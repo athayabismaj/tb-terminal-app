@@ -547,6 +547,382 @@ class PinVerificationFlowTest {
         vm.forceClearUnlockState()
     }
 
+    @Test
+    fun cancellingInFlightUnlockResetsLoadingStateToIdle() = runTest(testDispatcher) {
+        val gate = kotlinx.coroutines.CompletableDeferred<PinUnlockResult>()
+        val sessionManager = seededSessionManager()
+        val fakeRepo = object : com.tbterminal.app.data.repository.AuthRepository {
+            override suspend fun login(username: String, password: String) = error("unused")
+            override suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult> {
+                return RepositoryResult.Success(gate.await())
+            }
+            override suspend fun resetPinWithPassword(currentPassword: String, newPin: String) = error("unused")
+            override suspend fun getProfile() = error("unused")
+            override suspend fun changeMyPassword(oldPassword: String, newPassword: String) = error("unused")
+            override suspend fun changeMyPin(oldPin: String, newPin: String) = error("unused")
+        }
+        val vm = AuthViewModel(
+            authRepository = fakeRepo,
+            tickIntervalMillis = 100L,
+        )
+
+        vm.unlock("123456")
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(UnlockState.Loading, vm.unlockState.value)
+
+        // Simulating interruption / cancellation clears Loading back to Idle via finally + job cancel
+        vm.forceClearUnlockState()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(UnlockState.Idle, vm.unlockState.value)
+
+        // Starting another unlock also cancels any prior in-flight job cleanly and succeeds
+        gate.complete(PinUnlockResult.Unlocked)
+        vm.unlock("123456")
+        advanceUntilIdle()
+        assertEquals(UnlockState.Success, vm.unlockState.value)
+    }
+
+    @Test
+    fun wallClockForward1HourAnd1Day_doesNotOpenLockout_orShortenRemainingSeconds() = runTest(testDispatcher) {
+        var wallMillis = 1_795_000_000_000L
+        var elapsedMillis = 50_000L
+        var isOnline = true
+        val api = FakeUnlockAuthApi {
+            if (!isOnline) throw ConnectException("offline")
+            Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+        }
+        val sessionManager = seededSessionManager()
+        val verifierStore = InMemoryOfflinePinVerifierStore(pbkdf2Iterations = 100)
+        val service = DefaultPinUnlockService(
+            authApiProvider = { api },
+            sessionManager = sessionManager,
+            deviceIdProvider = { "android-phone" },
+            verifierStore = verifierStore,
+            ioDispatcher = testDispatcher,
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { 1L },
+            clockMillis = { wallMillis },
+        )
+        val repo = RemoteAuthRepository(
+            sessionManager = sessionManager,
+            authApiProvider = { api },
+            deviceIdProvider = { "android-phone" },
+            ioDispatcher = testDispatcher,
+            clockMillis = { wallMillis },
+            pinUnlockService = service,
+        )
+        val viewModel = AuthViewModel(
+            authRepository = repo,
+            clockMillis = { wallMillis },
+            tickIntervalMillis = 100L,
+            elapsedRealtimeMillis = { elapsedMillis },
+        )
+
+        // Online unlock seeds verifier, then lock offline with 5 wrong PINs
+        viewModel.unlock("654321")
+        testDispatcher.scheduler.runCurrent()
+        viewModel.forceClearUnlockState()
+        sessionManager.lockForResume()
+        isOnline = false
+
+        repeat(5) {
+            viewModel.unlock("999999")
+            testDispatcher.scheduler.runCurrent()
+        }
+        assertEquals(30L, (viewModel.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+
+        // Advance wall clock +1 hour, +1 day, and +4 days (> 72h verifier TTL) while only 5s elapsed monotonically
+        wallMillis += 3_600_000L
+        elapsedMillis += 2_000L
+        advanceTimeBy(100L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(28L, (viewModel.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+
+        wallMillis += 86_400_000L
+        elapsedMillis += 2_000L
+        advanceTimeBy(100L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(26L, (viewModel.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+
+        wallMillis += 4L * 86_400_000L
+        elapsedMillis += 1_000L
+        advanceTimeBy(100L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(25L, (viewModel.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+
+        // Direct service attempt (even with correct PIN) remains locked
+        val directResult = (service.unlock("654321") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(directResult.isLocked)
+        assertEquals(25_000L, directResult.remainingLockMillis)
+
+        // Returning to app / refreshing persisted lockout still keeps 25s
+        viewModel.refreshPersistedLockout()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(25L, (viewModel.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+        viewModel.forceClearUnlockState()
+    }
+
+    @Test
+    fun wallClockBackward1Hour_doesNotExtendOfflineOrOnlineLockout() = runTest(testDispatcher) {
+        var wallMillis = 1_795_000_000_000L
+        var elapsedMillis = 50_000L
+        var isOnline = true
+        val api = FakeUnlockAuthApi {
+            if (!isOnline) throw ConnectException("offline")
+            val serverNow = 1_795_000_000_000L
+            val payload = testJson.encodeToString(
+                ApiResponse.serializer(PinUnlockResponse.serializer()),
+                ApiResponse(
+                    success = false,
+                    data = PinUnlockResponse(
+                        valid = false,
+                        attemptsLeft = 0,
+                        lockedUntil = Instant.ofEpochMilli(serverNow + 30_000L).toString(),
+                        forceLogout = false,
+                    ),
+                    error = "PIN terkunci",
+                    code = "PIN_LOCKED",
+                ),
+            )
+            Response.error(
+                423,
+                payload.toResponseBody("application/json".toMediaType()),
+            )
+        }
+        val sessionManager = seededSessionManager()
+        val verifierStore = InMemoryOfflinePinVerifierStore(pbkdf2Iterations = 100)
+        // First seed offline verifier with valid PIN before testing -1h jumps
+        verifierStore.saveVerifier(
+            userId = "u1",
+            pin = "654321",
+            verifiedAtMillis = wallMillis,
+            verifiedAtElapsedMillis = elapsedMillis,
+            verifiedAtBootCount = 1L,
+        )
+        val service = DefaultPinUnlockService(
+            authApiProvider = { api },
+            sessionManager = sessionManager,
+            deviceIdProvider = { "android-phone" },
+            verifierStore = verifierStore,
+            ioDispatcher = testDispatcher,
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { 1L },
+            clockMillis = { wallMillis },
+        )
+        val repo = RemoteAuthRepository(
+            sessionManager = sessionManager,
+            authApiProvider = { api },
+            deviceIdProvider = { "android-phone" },
+            ioDispatcher = testDispatcher,
+            clockMillis = { wallMillis },
+            pinUnlockService = service,
+        )
+        val viewModel = AuthViewModel(
+            authRepository = repo,
+            clockMillis = { wallMillis },
+            tickIntervalMillis = 100L,
+            elapsedRealtimeMillis = { elapsedMillis },
+        )
+
+        // 1. Offline lockout -> rewind wall clock by 1 hour -> remaining stays 20s after 10s monotonic elapsed, never 3620s
+        isOnline = false
+        repeat(5) {
+            viewModel.unlock("999999")
+            testDispatcher.scheduler.runCurrent()
+        }
+        assertEquals(30L, (viewModel.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+
+        wallMillis -= 3_600_000L
+        elapsedMillis += 10_000L
+        advanceTimeBy(100L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(20L, (viewModel.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+
+        // Finish remaining 20s monotonically -> unlocks at 30s elapsed
+        elapsedMillis += 20_001L
+        advanceTimeBy(100L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(UnlockState.Idle, viewModel.unlockState.value)
+
+        // 2. Online lockout with Date header while phone clock is -1h skewed -> remaining is capped/computed from Date header (30s)
+        val headersApi = FakeUnlockAuthApi {
+            val serverNow = 1_795_000_000_000L
+            val serverDateHeader = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
+                .withZone(ZoneOffset.UTC)
+                .format(Instant.ofEpochMilli(serverNow))
+            val payload = testJson.encodeToString(
+                ApiResponse.serializer(PinUnlockResponse.serializer()),
+                ApiResponse(
+                    success = false,
+                    data = PinUnlockResponse(
+                        valid = false,
+                        attemptsLeft = 0,
+                        lockedUntil = Instant.ofEpochMilli(serverNow + 30_000L).toString(),
+                        forceLogout = false,
+                    ),
+                    error = "PIN terkunci",
+                    code = "PIN_LOCKED",
+                ),
+            )
+            val okHttpResponse = okhttp3.Response.Builder()
+                .code(423)
+                .message("Locked")
+                .protocol(okhttp3.Protocol.HTTP_1_1)
+                .request(okhttp3.Request.Builder().url("http://localhost/unlock").build())
+                .header("Date", serverDateHeader)
+                .body(payload.toResponseBody("application/json".toMediaType()))
+                .build()
+            Response.error(okHttpResponse.body!!, okHttpResponse)
+        }
+        val onlineService = DefaultPinUnlockService(
+            authApiProvider = { headersApi },
+            sessionManager = sessionManager,
+            deviceIdProvider = { "android-phone" },
+            verifierStore = InMemoryOfflinePinVerifierStore(pbkdf2Iterations = 100),
+            ioDispatcher = testDispatcher,
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { 1L },
+            clockMillis = { wallMillis }, // still -1h behind server!
+        )
+        val onlineRes = (onlineService.unlock("999999") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(onlineRes.isLocked)
+        assertEquals(30_000L, onlineRes.remainingLockMillis)
+    }
+
+    @Test
+    fun forceCloseInSameBoot_andRebootOpsiB_behaveDeterministicallyAcrossClockJumps() = runTest(testDispatcher) {
+        var wallMillis = 1_795_000_000_000L
+        var elapsedMillis = 50_000L
+        var bootCount = 1L
+        val sessionManager = seededSessionManager()
+        val verifierStore = InMemoryOfflinePinVerifierStore(pbkdf2Iterations = 100)
+        verifierStore.saveVerifier("u1", "654321", wallMillis, verifiedAtElapsedMillis = elapsedMillis, verifiedAtBootCount = bootCount)
+
+        val api = FakeUnlockAuthApi { throw ConnectException("offline") }
+        fun createService() = DefaultPinUnlockService(
+            authApiProvider = { api },
+            sessionManager = sessionManager,
+            deviceIdProvider = { "android-phone" },
+            verifierStore = verifierStore,
+            ioDispatcher = testDispatcher,
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { bootCount },
+            clockMillis = { wallMillis },
+        )
+        fun createVm(service: DefaultPinUnlockService): AuthViewModel {
+            val repo = RemoteAuthRepository(
+                sessionManager = sessionManager,
+                authApiProvider = { api },
+                deviceIdProvider = { "android-phone" },
+                ioDispatcher = testDispatcher,
+                clockMillis = { wallMillis },
+                pinUnlockService = service,
+            )
+            return AuthViewModel(
+                authRepository = repo,
+                clockMillis = { wallMillis },
+                tickIntervalMillis = 100L,
+                elapsedRealtimeMillis = { elapsedMillis },
+            )
+        }
+
+        // Trigger 30s lockout
+        val vm1 = createVm(createService())
+        repeat(5) {
+            vm1.unlock("999999")
+            testDispatcher.scheduler.runCurrent()
+        }
+        assertEquals(30L, (vm1.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+        vm1.forceClearUnlockState()
+
+        // Simulate force close in same boot while 10s elapse AND user advances phone clock +1 hour
+        elapsedMillis += 10_000L
+        wallMillis += 3_600_000L
+        val vmAfterForceClose = createVm(createService())
+        vmAfterForceClose.refreshPersistedLockout()
+        testDispatcher.scheduler.runCurrent()
+        val restored = vmAfterForceClose.unlockState.value as UnlockState.LockedOut
+        assertEquals(20L, restored.remainingSeconds)
+
+        // Countdown follows monotonic elapsed time across forward and backward clock jumps
+        wallMillis -= 7_200_000L
+        elapsedMillis += 10_000L
+        advanceTimeBy(100L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(10L, (vmAfterForceClose.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+        vmAfterForceClose.forceClearUnlockState()
+
+        // Now simulate REBOOT while still locked out -> Opsi B re-arms full 30s lockout
+        bootCount = 2L
+        elapsedMillis = 2_000L
+        val vmAfterReboot = createVm(createService())
+        vmAfterReboot.refreshPersistedLockout()
+        testDispatcher.scheduler.runCurrent()
+        val rearmed = vmAfterReboot.unlockState.value as UnlockState.LockedOut
+        assertEquals(30L, rearmed.remainingSeconds)
+        vmAfterReboot.forceClearUnlockState()
+    }
+
+    @Test
+    fun onlineLockout_isPersistedMonotonicallyAndSurvivesForceCloseWithClockJump() = runTest(testDispatcher) {
+        var wallMillis = 1_795_000_000_000L
+        var elapsedMillis = 50_000L
+        val serverNow = 1_795_000_000_000L
+        val sessionManager = seededSessionManager()
+        val verifierStore = InMemoryOfflinePinVerifierStore(pbkdf2Iterations = 100)
+        val api = FakeUnlockAuthApi {
+            errorResponse(
+                httpCode = 423,
+                code = "PIN_LOCKED",
+                error = "PIN terkunci",
+                data = PinUnlockResponse(
+                    valid = false,
+                    attemptsLeft = 0,
+                    lockedUntil = Instant.ofEpochMilli(serverNow + 30_000L).toString(),
+                    forceLogout = false,
+                ),
+            )
+        }
+        val service = DefaultPinUnlockService(
+            authApiProvider = { api },
+            sessionManager = sessionManager,
+            deviceIdProvider = { "android-phone" },
+            verifierStore = verifierStore,
+            ioDispatcher = testDispatcher,
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { 1L },
+            clockMillis = { wallMillis },
+        )
+        fun createVm() = AuthViewModel(
+            authRepository = RemoteAuthRepository(
+                sessionManager = sessionManager,
+                authApiProvider = { api },
+                deviceIdProvider = { "android-phone" },
+                ioDispatcher = testDispatcher,
+                clockMillis = { wallMillis },
+                pinUnlockService = service,
+            ),
+            clockMillis = { wallMillis },
+            tickIntervalMillis = 100L,
+            elapsedRealtimeMillis = { elapsedMillis },
+        )
+
+        val vm1 = createVm()
+        vm1.unlock("999999")
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(30L, (vm1.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+        vm1.forceClearUnlockState()
+
+        // Force close + reopen in same boot with wall clock +1 day and only 12s elapsed -> 18s remaining!
+        wallMillis += 86_400_000L
+        elapsedMillis += 12_000L
+        val vm2 = createVm()
+        vm2.refreshPersistedLockout()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(18L, (vm2.unlockState.value as UnlockState.LockedOut).remainingSeconds)
+        vm2.forceClearUnlockState()
+    }
+
     private fun seededSessionManager(): SessionManager {
         val store = InMemoryPinTokenStore().apply {
             saveTokens("access-token", "refresh-token")

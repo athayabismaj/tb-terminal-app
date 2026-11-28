@@ -138,6 +138,10 @@ fun PinScreen(
     var lastSubmittedPin by rememberSaveable { mutableStateOf("") }
     var alertDismissed by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        viewModel.refreshPersistedLockout()
+    }
+
     val isVerifying = unlockState is UnlockState.Loading
     val lockedState = unlockState as? UnlockState.LockedOut
     val wrongPinState = unlockState as? UnlockState.WrongPin

@@ -78,7 +78,9 @@ internal fun isTransactionAlreadyRefundedError(code: String, message: String): B
     }
     val lowerMessage = message.trim().lowercase()
     return normalizedCode in setOf("VALIDATION_ERROR", "HTTP_400", "HTTP_409") &&
-        (lowerMessage.contains("sudah pernah direfund") || lowerMessage.contains("sudah direfund"))
+        (lowerMessage.contains("sudah pernah direfund") ||
+            lowerMessage.contains("sudah direfund") ||
+            lowerMessage.contains("already refunded"))
 }
 
 internal fun isTransactionAlreadyVoidedError(code: String, message: String): Boolean {

@@ -133,6 +133,8 @@ class CheckoutViewModel(
     private var searchJob: Job? = null
     private var customerSearchJob: Job? = null
     private var lockScreenCountdownJob: Job? = null
+    private var lockScreenDeadlineElapsedMillis: Long = 0L
+    private var restoreQuickLockoutJob: Job? = null
     private var latestOfflineStatus: OfflineStatus = OfflineStatus()
     private var pendingOnlineCheckout: PendingOnlineCheckout? = null
     private var ambiguousOnlineCheckout: CheckoutSubmitCommand? = null
@@ -1911,6 +1913,22 @@ class CheckoutViewModel(
     }
 
     fun lockScreen() {
+        val nowElapsed = elapsedRealtimeMillis()
+        if (lockScreenDeadlineElapsedMillis > nowElapsed) {
+            val remaining = remainingLockSecondsUntilElapsed(lockScreenDeadlineElapsedMillis)
+            if (remaining > 0L) {
+                _uiState.update {
+                    it.copy(
+                        isScreenLocked = true,
+                        lockPinInput = "",
+                        isUnlockingScreen = false,
+                        lockScreenRemainingSeconds = remaining,
+                        lockPinError = formatPinLockoutMessage(it.lockScreenLockedUntilEpochMillis ?: 0L, remaining),
+                    )
+                }
+                return
+            }
+        }
         lockScreenCountdownJob?.cancel()
         _uiState.update {
             it.copy(
@@ -1922,11 +1940,36 @@ class CheckoutViewModel(
                 lockScreenRemainingSeconds = 0L,
             )
         }
+        refreshQuickPinLockout()
+    }
+
+    fun refreshQuickPinLockout() {
+        val verifierService = pinUnlockService ?: return
+        restoreQuickLockoutJob?.cancel()
+        restoreQuickLockoutJob = viewModelScope.launch {
+            val persisted = runCatching { verifierService.readActiveLockout() }.getOrNull() ?: return@launch
+            if (!persisted.isLocked || !_uiState.value.isScreenLocked || _uiState.value.isUnlockingScreen) {
+                return@launch
+            }
+            val nowWall = clockMillis()
+            val remainingMillis = persisted.remainingLockMillis?.takeIf { it > 0L } ?: DEFAULT_LOCKOUT_FALLBACK_MILLIS
+            val candidateDeadline = elapsedRealtimeMillis() + remainingMillis
+            if (_uiState.value.lockScreenRemainingSeconds <= 0L || candidateDeadline > lockScreenDeadlineElapsedMillis + 1_000L) {
+                startLockScreenCountdown(
+                    displayLockedUntilEpochMillis = persisted.lockedUntilEpochMillis?.takeIf { it > nowWall } ?: 0L,
+                    deadlineElapsedMillis = candidateDeadline,
+                    initialRemainingSeconds = remainingLockSecondsFromMillis(remainingMillis),
+                )
+            }
+        }
     }
 
     fun updateLockPinInput(pin: String) {
         val currentState = _uiState.value
-        if (currentState.isUnlockingScreen || currentState.lockScreenRemainingSeconds > 0L) {
+        if (currentState.isUnlockingScreen ||
+            currentState.lockScreenRemainingSeconds > 0L ||
+            lockScreenDeadlineElapsedMillis > elapsedRealtimeMillis()
+        ) {
             return
         }
         val cleanPin = pin.filter(Char::isDigit).take(CredentialValidator.PIN_MAX_LENGTH)
@@ -1935,7 +1978,11 @@ class CheckoutViewModel(
 
     fun unlockScreen() {
         val currentState = _uiState.value
-        if (currentState.isUnlockingScreen || currentState.lockScreenRemainingSeconds > 0L) {
+        if (currentState.isUnlockingScreen ||
+            currentState.lockScreenRemainingSeconds > 0L ||
+            lockScreenDeadlineElapsedMillis > elapsedRealtimeMillis()
+        ) {
+            refreshQuickPinLockout()
             return
         }
         val input = currentState.lockPinInput
@@ -1989,6 +2036,8 @@ class CheckoutViewModel(
     private fun handleQuickPinUnlockResult(result: PinUnlockResult) {
         when (result) {
             PinUnlockResult.Unlocked -> {
+                lockScreenDeadlineElapsedMillis = 0L
+                restoreQuickLockoutJob?.cancel()
                 lockScreenCountdownJob?.cancel()
                 _uiState.update {
                     it.copy(
@@ -2052,6 +2101,7 @@ class CheckoutViewModel(
         initialRemainingSeconds: Long,
     ) {
         lockScreenCountdownJob?.cancel()
+        lockScreenDeadlineElapsedMillis = deadlineElapsedMillis
         val storedLockedUntil = displayLockedUntilEpochMillis.takeIf { it > 0L }
         _uiState.update {
             it.copy(
@@ -2077,6 +2127,7 @@ class CheckoutViewModel(
                     }
                 }
             }
+            lockScreenDeadlineElapsedMillis = 0L
             _uiState.update {
                 it.copy(
                     lockScreenLockedUntilEpochMillis = null,

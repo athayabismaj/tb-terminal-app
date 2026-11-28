@@ -239,6 +239,9 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     }
+                                    if (sessionManager.requiresPinUnlock() || currentRoute == AppRoute.Pin.route) {
+                                        authViewModel.refreshPersistedLockout()
+                                    }
                                 }
 
                                 else -> Unit

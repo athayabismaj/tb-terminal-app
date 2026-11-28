@@ -254,6 +254,7 @@ class CashierTransactionHistoryViewModel(
                 "semua" -> null
                 "belum lunas", "hutang" -> "hutang"
                 "dibatalkan", "voided" -> "voided"
+                "dikembalikan", "refund", "refunded" -> "refunded"
                 else -> _uiState.value.statusFilter
             }
             val searchParam = _uiState.value.query.takeIf { it.isNotBlank() }
@@ -280,15 +281,15 @@ class CashierTransactionHistoryViewModel(
                 )
             ) {
                 is RepositoryResult.Success -> {
+                    val data = result.data.data
+                    val mergedData = if (page == 1) {
+                        mergeActiveSessionTransactions(data)
+                    } else {
+                        data
+                    }
+                    val sortedData = sortTransactions(mergedData, _uiState.value.sortOrder)
+                    syncLocalTransactionStatuses(sortedData)
                     _uiState.update {
-                        val data = result.data.data
-                        val mergedData = if (page == 1) {
-                            mergeActiveSessionTransactions(data)
-                        } else {
-                            data
-                        }
-                        val sortedData = sortTransactions(mergedData, it.sortOrder)
-
                         val totalSales = sortedData.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.total }
                         val totalPaid = sortedData.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.paidAmount }
                         val totalRemaining = sortedData.fold(java.math.BigDecimal.ZERO) { acc, tx ->
@@ -375,7 +376,8 @@ class CashierTransactionHistoryViewModel(
                 (targetStatus == "lunas" && normalizedStatus in listOf("lunas", "paid", "success", "completed")) ||
                 (targetStatus == "dp" && normalizedStatus in listOf("dp", "partial")) ||
                 (targetStatus in listOf("hutang", "tempo", "belum lunas") && normalizedStatus in listOf("hutang", "tempo", "unpaid", "belum lunas")) ||
-                (targetStatus in listOf("voided", "void", "dibatalkan", "cancelled", "batal") && normalizedStatus in listOf("voided", "void", "dibatalkan", "cancelled", "batal"))
+                (targetStatus in listOf("voided", "void", "dibatalkan", "cancelled", "batal") && normalizedStatus in listOf("voided", "void", "dibatalkan", "cancelled", "batal")) ||
+                (targetStatus in listOf("refunded", "refund", "dikembalikan") && normalizedStatus in listOf("refunded", "refund", "dikembalikan"))
             if (!matchesStatus) return false
         }
 
@@ -663,6 +665,7 @@ class CashierTransactionHistoryViewModel(
             when (val result = repository.getTransactionById(transactionId)) {
                 is RepositoryResult.Success -> {
                     pendingActionsRestoreJob.join()
+                    syncLocalTransactionStatus(result.data.id, result.data.status)
                     val isTerminalVoided = result.data.status.equals("VOIDED", ignoreCase = true)
                     val isTerminalRefunded = result.data.status.equals("REFUNDED", ignoreCase = true)
                     if (isTerminalVoided && restoredVoid?.transactionId == result.data.id) {
@@ -887,8 +890,10 @@ class CashierTransactionHistoryViewModel(
             ) {
                 is RepositoryResult.Success -> {
                     clearPersistedVoidState()
-                    _uiState.update {
-                        it.copy(
+                    syncLocalTransactionStatus(transactionId, "VOIDED")
+                    _uiState.update { state ->
+                        val updated = state.withTerminalStatusLocally(transactionId, "VOIDED")
+                        updated.copy(
                             isSubmittingVoid = false,
                             isVoidDialogOpen = false,
                             voidIdempotencyKey = null,
@@ -902,12 +907,15 @@ class CashierTransactionHistoryViewModel(
                         )
                     }
                     loadReceipt(transactionId, preserveMessage = true)
+                    loadTransactions(_uiState.value.page)
                 }
                 is RepositoryResult.Error -> {
                     if (isTransactionAlreadyVoidedError(result.code, result.message)) {
                         clearPersistedVoidState()
-                        _uiState.update {
-                            it.copy(
+                        syncLocalTransactionStatus(transactionId, "VOIDED")
+                        _uiState.update { state ->
+                            val updated = state.withTerminalStatusLocally(transactionId, "VOIDED")
+                            updated.copy(
                                 isSubmittingVoid = false,
                                 isVoidDialogOpen = false,
                                 voidIdempotencyKey = null,
@@ -918,6 +926,7 @@ class CashierTransactionHistoryViewModel(
                             )
                         }
                         loadReceipt(transactionId, preserveMessage = true)
+                        loadTransactions(_uiState.value.page)
                         return@launch
                     }
                     if (isTransactionActionIdempotencyConflictError(result.code, result.message)) {
@@ -926,8 +935,10 @@ class CashierTransactionHistoryViewModel(
                             latestResult.data.status.equals("VOIDED", ignoreCase = true)
                         ) {
                             clearPersistedVoidState()
-                            _uiState.update {
-                                it.copy(
+                            syncLocalTransactionStatus(transactionId, latestResult.data.status)
+                            _uiState.update { state ->
+                                val updated = state.withTerminalStatusLocally(transactionId, latestResult.data.status)
+                                updated.copy(
                                     selectedTransaction = latestResult.data,
                                     isSubmittingVoid = false,
                                     isVoidDialogOpen = false,
@@ -938,6 +949,7 @@ class CashierTransactionHistoryViewModel(
                                     receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_VOIDED", result.message),
                                 )
                             }
+                            loadTransactions(_uiState.value.page)
                             return@launch
                         }
                         clearPersistedVoidState()
@@ -1197,8 +1209,10 @@ class CashierTransactionHistoryViewModel(
             ) {
                 is RepositoryResult.Success -> {
                     clearPersistedRefundState()
-                    _uiState.update {
-                        it.copy(
+                    syncLocalTransactionStatus(transactionId, "REFUNDED")
+                    _uiState.update { state ->
+                        val updated = state.withTerminalStatusLocally(transactionId, "REFUNDED")
+                        updated.copy(
                             isSubmittingRefund = false,
                             isRefundDialogOpen = false,
                             refundIdempotencyKey = null,
@@ -1213,12 +1227,15 @@ class CashierTransactionHistoryViewModel(
                         )
                     }
                     loadReceipt(transactionId, preserveMessage = true)
+                    loadTransactions(_uiState.value.page)
                 }
                 is RepositoryResult.Error -> {
                     if (isTransactionAlreadyRefundedError(result.code, result.message)) {
                         clearPersistedRefundState()
-                        _uiState.update {
-                            it.copy(
+                        syncLocalTransactionStatus(transactionId, "REFUNDED")
+                        _uiState.update { state ->
+                            val updated = state.withTerminalStatusLocally(transactionId, "REFUNDED")
+                            updated.copy(
                                 isSubmittingRefund = false,
                                 isRefundDialogOpen = false,
                                 refundIdempotencyKey = null,
@@ -1229,6 +1246,7 @@ class CashierTransactionHistoryViewModel(
                             )
                         }
                         loadReceipt(transactionId, preserveMessage = true)
+                        loadTransactions(_uiState.value.page)
                         return@launch
                     }
                     if (isTransactionActionIdempotencyConflictError(result.code, result.message)) {
@@ -1237,8 +1255,10 @@ class CashierTransactionHistoryViewModel(
                             latestResult.data.status.equals("REFUNDED", ignoreCase = true)
                         ) {
                             clearPersistedRefundState()
-                            _uiState.update {
-                                it.copy(
+                            syncLocalTransactionStatus(transactionId, latestResult.data.status)
+                            _uiState.update { state ->
+                                val updated = state.withTerminalStatusLocally(transactionId, latestResult.data.status)
+                                updated.copy(
                                     selectedTransaction = latestResult.data,
                                     isSubmittingRefund = false,
                                     isRefundDialogOpen = false,
@@ -1249,6 +1269,7 @@ class CashierTransactionHistoryViewModel(
                                     receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_REFUNDED", result.message),
                                 )
                             }
+                            loadTransactions(_uiState.value.page)
                             return@launch
                         }
                         clearPersistedRefundState()
@@ -1735,6 +1756,55 @@ class CashierTransactionHistoryViewModel(
 
     fun clearFeedback() {
         _uiState.update { it.copy(errorMessage = null, receiptMessage = null) }
+    }
+
+    private suspend fun syncLocalTransactionStatus(serverId: String, status: String) {
+        val dao = transactionDao ?: return
+        val normalizedStatus = status.trim().uppercase()
+        if (normalizedStatus.isBlank()) return
+        runSuspendCatching {
+            dao.updateStatusByServerId(
+                serverId = serverId,
+                status = normalizedStatus,
+                updatedAt = clockMillis(),
+            )
+        }
+    }
+
+    private suspend fun syncLocalTransactionStatuses(transactions: List<CashTransaction>) {
+        val dao = transactionDao ?: return
+        val now = clockMillis()
+        for (tx in transactions) {
+            val normalizedStatus = tx.status.trim().uppercase()
+            if (normalizedStatus.isBlank()) continue
+            runSuspendCatching {
+                dao.updateStatusByServerId(
+                    serverId = tx.id,
+                    status = normalizedStatus,
+                    updatedAt = now,
+                )
+            }
+        }
+    }
+
+    private fun CashierTransactionHistoryUiState.withTerminalStatusLocally(
+        transactionId: String,
+        terminalStatus: String,
+    ): CashierTransactionHistoryUiState {
+        val updatedSelected = selectedTransaction?.takeIf { it.id == transactionId }
+            ?.copy(status = terminalStatus)
+            ?: selectedTransaction
+        val updatedTransactions = if (transactions.any { it.id == transactionId }) {
+            transactions.map { tx ->
+                if (tx.id == transactionId) tx.copy(status = terminalStatus) else tx
+            }
+        } else {
+            transactions
+        }
+        return copy(
+            selectedTransaction = updatedSelected,
+            transactions = updatedTransactions,
+        )
     }
 
     companion object {

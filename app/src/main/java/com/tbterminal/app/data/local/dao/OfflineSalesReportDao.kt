@@ -15,6 +15,7 @@ interface OfflineSalesReportDao {
                 SELECT COUNT(*)
                 FROM local_transactions
                 WHERE deletedAt IS NULL
+                    AND UPPER(status) NOT IN ('VOIDED', 'REFUNDED')
                     AND occurredAt >= :startAt
                     AND occurredAt < :endAt
             ) AS totalTransactions,
@@ -22,6 +23,7 @@ interface OfflineSalesReportDao {
                 SELECT COALESCE(SUM(total), 0)
                 FROM local_transactions
                 WHERE deletedAt IS NULL
+                    AND UPPER(status) NOT IN ('VOIDED', 'REFUNDED')
                     AND occurredAt >= :startAt
                     AND occurredAt < :endAt
             ) AS localRevenue,

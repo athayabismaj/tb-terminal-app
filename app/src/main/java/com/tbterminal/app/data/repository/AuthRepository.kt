@@ -38,6 +38,8 @@ interface AuthRepository {
 
     suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult>
 
+    suspend fun readActiveLockout(): PinUnlockResult.Failed? = null
+
     suspend fun resetPinWithPassword(currentPassword: String, newPin: String): RepositoryResult<Unit>
 
     suspend fun getProfile(): RepositoryResult<UserProfile>
@@ -147,6 +149,9 @@ class RemoteAuthRepository private constructor(
 
     override suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult> =
         resolvedPinUnlockService.unlock(pin)
+
+    override suspend fun readActiveLockout(): PinUnlockResult.Failed? =
+        resolvedPinUnlockService.readActiveLockout()
 
     override suspend fun resetPinWithPassword(currentPassword: String, newPin: String): RepositoryResult<Unit> {
         if (currentPassword.isBlank()) {

@@ -68,6 +68,7 @@ interface OfflinePinVerifierStore {
     fun readLockout(userId: String): OfflinePinLockoutRecord?
     fun saveLockout(record: OfflinePinLockoutRecord)
     fun clearLockout(userId: String)
+    fun clearVerifierOnly() = clearAll()
     fun clearAll()
 
     companion object {
@@ -300,6 +301,12 @@ class EncryptedOfflinePinVerifierStore(
         }
     }
 
+    override fun clearVerifierOnly() {
+        synchronized(lock) {
+            keyValueStore.remove(VERIFIER_KEY)
+        }
+    }
+
     override fun clearAll() {
         synchronized(lock) {
             keyValueStore.remove(VERIFIER_KEY)
@@ -373,6 +380,9 @@ internal class InMemoryOfflinePinVerifierStore(
 
     override fun clearLockout(userId: String) =
         delegate.clearLockout(userId)
+
+    override fun clearVerifierOnly() =
+        delegate.clearVerifierOnly()
 
     override fun clearAll() =
         delegate.clearAll()

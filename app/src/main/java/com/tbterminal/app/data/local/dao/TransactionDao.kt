@@ -178,6 +178,9 @@ interface TransactionDao {
     @Query("UPDATE local_transactions SET syncStatus = :status, syncedAt = :syncedAt, updatedAt = :updatedAt WHERE localId = :localId")
     suspend fun updateSyncStatus(localId: Long, status: SyncStatus, syncedAt: Long?, updatedAt: Long): Unit
 
+    @Query("UPDATE local_transactions SET status = :status, updatedAt = :updatedAt WHERE serverId = :serverId")
+    suspend fun updateStatusByServerId(serverId: String, status: String, updatedAt: Long): Int
+
     @Query(
         """
         UPDATE local_transactions

@@ -269,10 +269,12 @@ private fun CashTransactionDetail.taxRateLabel(): String {
 
 internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName: String = "TB TERMINAL"): String {
     val isVoided = transaction.status.equals("voided", true)
+    val isRefunded = transaction.status.equals("refunded", true)
     val remaining = transaction.remainingAmount()
-    val isSettled = !isVoided && remaining <= BigDecimal.ZERO
+    val isSettled = !isVoided && !isRefunded && remaining <= BigDecimal.ZERO
     val statusText = when {
         isVoided -> "BATAL / VOID"
+        isRefunded -> "REFUND"
         isSettled -> "LUNAS"
         transaction.paymentMethods.any { it.lowercase() in setOf("dp", "partial") } -> "DP / UANG MUKA"
         transaction.paymentMethods.any { it.lowercase() in setOf("hutang", "credit") } -> "HUTANG"
@@ -1517,7 +1519,11 @@ internal fun ReceiptActions(
         }
 
         // Contextual: Pay Debt Button if remaining amount exists
-        if (!transaction.status.equals("voided", true) && remaining > BigDecimal.ZERO && canAcceptPayment) {
+        if (!transaction.status.equals("voided", true) &&
+            !transaction.status.equals("refunded", true) &&
+            remaining > BigDecimal.ZERO &&
+            canAcceptPayment
+        ) {
             Button(
                 onClick = onShowPayDebt,
                 modifier = Modifier

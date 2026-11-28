@@ -396,6 +396,7 @@ class DefaultAppContainer(
             verifierStore = offlinePinVerifierStore,
             elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
             bootCountProvider = { readDeviceBootCount(appContext) },
+            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
