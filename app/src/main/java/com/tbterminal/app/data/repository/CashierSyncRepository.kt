@@ -27,6 +27,7 @@ import com.tbterminal.app.data.sync.TrustedClockStatus
 import com.tbterminal.app.data.sync.TrustedOfflineClock
 import com.tbterminal.app.data.sync.isCashierPendingSubmissionScope
 import com.tbterminal.app.data.sync.isPendingSubmissionActive
+import com.tbterminal.app.data.sync.isUserPendingSubmissionScope
 import com.tbterminal.app.data.sync.partitionSyncQueueByUser
 import com.tbterminal.app.ui.cashier.sync.CashierSyncErrorFormatter
 import com.tbterminal.app.ui.common.toRupiahText
@@ -65,6 +66,9 @@ enum class CashierSyncItemKind {
     VOID_TRANSACTION,
     REFUND_TRANSACTION,
     RECEIVABLE_PAYMENT,
+    PURCHASE,
+    SUPPLIER_PAYMENT,
+    OTHER_SUBMISSION,
 }
 
 enum class CashierSyncItemStatus {
@@ -179,6 +183,10 @@ class CashierSyncRepository(
         trustedOfflineClock?.notifySystemTimeChanged()
     }
 
+    suspend fun refreshClockCheck() {
+        trustedOfflineClock?.refreshAndNotifyClockCheck()
+    }
+
     fun observeSnapshot(): Flow<CashierSyncSnapshot> {
         val clockChangesFlow = trustedOfflineClock?.clockChanges ?: flowOf(0L)
         return combine(
@@ -249,7 +257,7 @@ class CashierSyncRepository(
         val bootNow = bootCountProvider()
         val submissionUiItems = userScoped.pendingSubmissions
             .filter { entity ->
-                isCashierPendingSubmissionScope(entity.scope) &&
+                isUserPendingSubmissionScope(entity.scope) &&
                     isPendingSubmissionActive(
                         entity = entity,
                         wallNow = wallNow,
@@ -314,10 +322,12 @@ class CashierSyncRepository(
         if (reading == null) return null
         return when (reading.status) {
             TrustedClockStatus.DEVICE_CLOCK_SKEWED -> {
-                val diffMinutes = max(1L, abs(reading.skewMillis ?: 0L) / 60_000L)
+                val skewMillis = reading.skewMillis ?: 0L
+                val diffMinutes = max(1L, abs(skewMillis / 60_000.0).roundToLong())
+                val direction = if (skewMillis >= 0L) "lebih cepat" else "lebih lambat"
                 CashierClockWarning(
                     kind = CashierClockWarningKind.DEVICE_CLOCK_SKEWED,
-                    message = "Jam HP melenceng ±$diffMinutes menit dari jam server. Data offline tetap memakai jam terpercaya; sesuaikan jam perangkat.",
+                    message = "Jam HP $direction $diffMinutes menit dari jam server. Data offline tetap memakai jam terpercaya; sesuaikan jam perangkat.",
                 )
             }
             TrustedClockStatus.UNCALIBRATED_AFTER_REBOOT -> CashierClockWarning(
@@ -552,7 +562,28 @@ class CashierSyncRepository(
                 Triple(CashierSyncItemKind.REFUND_TRANSACTION, "Refund Transaksi", summaryText)
             }
 
-            else -> {
+            entity.scope == PendingSubmissionScopes.PURCHASE -> {
+                val itemCount = intentObj?.get("items")?.jsonArrayOrNull()?.size ?: 0
+                val invoiceNo = intentObj?.stringField("invoiceNo")?.takeIf(String::isNotBlank)
+                val amount = intentObj?.stringField("normalizedAmountPaid")?.toBigDecimalOrNull()?.toRupiahText()
+                val summaryText = buildList {
+                    if (invoiceNo != null) add("Nota $invoiceNo")
+                    if (itemCount > 0) add("$itemCount item")
+                    if (amount != null) add("Bayar $amount")
+                }.joinToString(" · ").ifBlank { "Pencatatan pembelian barang masuk" }
+                Triple(CashierSyncItemKind.PURCHASE, "Pembelian / Barang Masuk", summaryText)
+            }
+
+            entity.scope.startsWith(PendingSubmissionScopes.SUPPLIER_PAYMENT_PREFIX) -> {
+                val amount = intentObj?.stringField("normalizedAmount")?.toBigDecimalOrNull()?.toRupiahText()
+                val method = intentObj?.stringField("method")?.uppercase()?.takeIf(String::isNotBlank)
+                val reference = intentObj?.stringField("reference")?.takeIf(String::isNotBlank)
+                val summaryText = listOfNotNull(amount, method, reference).joinToString(" · ")
+                    .ifBlank { "Pembayaran hutang supplier" }
+                Triple(CashierSyncItemKind.SUPPLIER_PAYMENT, "Pembayaran Hutang Supplier", summaryText)
+            }
+
+            entity.scope.startsWith("receivable-pay:") -> {
                 val amount = intentObj?.stringField("normalizedAmount")?.toBigDecimalOrNull()?.toRupiahText()
                 val invoiceCount = intentObj?.get("invoiceIds")?.jsonArrayOrNull()?.size ?: 0
                 val summaryText = buildList {
@@ -561,10 +592,19 @@ class CashierSyncRepository(
                 }.joinToString(" · ").ifBlank { "Pembayaran piutang pelanggan" }
                 Triple(CashierSyncItemKind.RECEIVABLE_PAYMENT, "Pembayaran Piutang", summaryText)
             }
+
+            else -> {
+                Triple(CashierSyncItemKind.OTHER_SUBMISSION, "Pengiriman Data", "Data menunggu konfirmasi server")
+            }
         }
 
+        val isCashierScope = isCashierPendingSubmissionScope(entity.scope)
         val reasonText = if (status == CashierSyncItemStatus.NEEDS_CHECK) {
-            "Status di server belum pasti karena koneksi sempat terputus. Cek dulu di riwayat transaksi sebelum kirim ulang."
+            if (isCashierScope) {
+                "Status di server belum pasti karena koneksi sempat terputus. Cek dulu di riwayat transaksi sebelum kirim ulang."
+            } else {
+                "Status di server belum pasti karena koneksi sempat terputus. Cek dulu di riwayat terkait sebelum kirim ulang."
+            }
         } else {
             "Pengiriman sebelumnya sempat terputus. Cek dulu hasilnya sebelum kirim ulang."
         }

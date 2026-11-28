@@ -76,7 +76,7 @@ object ServerUnavailabilityClassifier {
         }
     }
 
-    private fun isServerUnavailableThrowable(throwable: Throwable?): Boolean {
+    fun isServerUnavailableThrowable(throwable: Throwable?): Boolean {
         return hasCauseMatching(throwable) { it is IOException }
     }
 

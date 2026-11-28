@@ -55,8 +55,8 @@ fun AppNavGraph(
         }
     }
 
-    val isCashierSession = sessionRole?.trim()?.equals("kasir", ignoreCase = true) == true
-    val cashierSyncNavigator: (() -> Unit)? = if (isCashierSession) {
+    val canOpenPersonalSyncPage = AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, sessionRole)
+    val cashierSyncNavigator: (() -> Unit)? = if (canOpenPersonalSyncPage) {
         {
             if (navController.currentBackStackEntry?.destination?.route != AppRoute.CashierSync.route) {
                 navController.navigate(AppRoute.CashierSync.route) {

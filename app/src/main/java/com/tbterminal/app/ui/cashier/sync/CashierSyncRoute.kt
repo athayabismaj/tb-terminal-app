@@ -16,6 +16,10 @@ import com.tbterminal.app.data.repository.CashierSyncRepository
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.SyncManager
+import com.tbterminal.app.navigation.AppAccessPolicy
+import com.tbterminal.app.navigation.AppCapability
+import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
+import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardShell
 import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
 import kotlinx.coroutines.Dispatchers
@@ -80,28 +84,53 @@ fun CashierSyncRoute(
         }
     }
 
-    CashierDashboardShell(
-        userName = name,
-        role = role,
-        activeDestination = CashierDestination.SyncData,
-        pageTitle = "Sinkron Data",
-        showBottomBar = false,
-        onBackClick = onBack,
-        onDashboardClick = onDashboardClick,
-        onPosClick = onPosClick,
-        onCashSessionClick = onCashSessionClick,
-        onTransactionHistoryClick = onTransactionHistoryClick,
-        onProfileClick = onProfileClick,
-        onSettingsClick = onSettingsClick,
-        onSyncDataClick = {},
-        onLogout = onLogout,
-    ) { contentModifier ->
-        CashierSyncScreen(
-            uiState = uiState,
-            onSyncNowClick = viewModel::onSyncNowClick,
-            onRefreshServerStatus = viewModel::refreshServerStatus,
-            onDismissFeedback = viewModel::clearFeedback,
-            modifier = contentModifier,
-        )
+    if (AppAccessPolicy.can(role, AppCapability.BACKOFFICE)) {
+        AdminDashboardShell(
+            userName = name,
+            role = role,
+            activeDestination = AdminDestination.SyncCenter,
+            pageTitle = "Sinkron Data",
+            onBack = onBack,
+            showPageHeader = true,
+            showBottomBar = false,
+            onDashboardClick = onDashboardClick,
+            onProductsClick = onDashboardClick,
+            onProfileClick = onProfileClick,
+            onSettingsClick = onSettingsClick,
+            onLogout = onLogout,
+        ) { contentModifier ->
+            CashierSyncScreen(
+                uiState = uiState,
+                onSyncNowClick = viewModel::onSyncNowClick,
+                onRefreshServerStatus = viewModel::refreshServerStatus,
+                onDismissFeedback = viewModel::clearFeedback,
+                modifier = contentModifier,
+            )
+        }
+    } else {
+        CashierDashboardShell(
+            userName = name,
+            role = role,
+            activeDestination = CashierDestination.SyncData,
+            pageTitle = "Sinkron Data",
+            showBottomBar = false,
+            onBackClick = onBack,
+            onDashboardClick = onDashboardClick,
+            onPosClick = onPosClick,
+            onCashSessionClick = onCashSessionClick,
+            onTransactionHistoryClick = onTransactionHistoryClick,
+            onProfileClick = onProfileClick,
+            onSettingsClick = onSettingsClick,
+            onSyncDataClick = {},
+            onLogout = onLogout,
+        ) { contentModifier ->
+            CashierSyncScreen(
+                uiState = uiState,
+                onSyncNowClick = viewModel::onSyncNowClick,
+                onRefreshServerStatus = viewModel::refreshServerStatus,
+                onDismissFeedback = viewModel::clearFeedback,
+                modifier = contentModifier,
+            )
+        }
     }
 }

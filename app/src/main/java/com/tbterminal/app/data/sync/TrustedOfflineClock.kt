@@ -126,6 +126,21 @@ class TrustedOfflineClock(
         }
     }
 
+    /**
+     * Ensures the persisted anchor is loaded from Room before re-evaluating device clock skew
+     * and signaling observers.
+     */
+    suspend fun refreshAndNotifyClockCheck(): TrustedClockReading {
+        val anchor = ensureLoaded()
+        _clockChanges.value += 1L
+        val reading = evaluateAnchor(anchor)
+        if (reading.status == TrustedClockStatus.DEVICE_CLOCK_SKEWED || reading.status != lastLoggedStatus) {
+            lastLoggedStatus = reading.status
+            logger("Clock re-evaluated: status=${reading.status} skewMs=${reading.skewMillis}")
+        }
+        return reading
+    }
+
     suspend fun readNow(): TrustedClockReading {
         val anchor = ensureLoaded()
         return evaluateAnchor(anchor)

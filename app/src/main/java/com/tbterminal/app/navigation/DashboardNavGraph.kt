@@ -681,7 +681,7 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                         launchSingleTop = true
                     }
                 }
-            } else if (!sessionUser.role.trim().equals("kasir", ignoreCase = true)) {
+            } else if (!AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, sessionUser.role)) {
                 LaunchedEffect(sessionUser.role) {
                     navController.navigate(AppRoute.Dashboard.route) {
                         popUpTo(AppRoute.CashierSync.route) { inclusive = true }

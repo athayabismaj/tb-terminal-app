@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.tbterminal.app.navigation.LocalCashierSyncNavigator
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,6 +96,7 @@ fun BackofficeAccountBottomSheet(
     onProfileClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onSyncCenterClick: (() -> Unit)? = null,
+    onSyncDataClick: (() -> Unit)? = null,
     onReportsClick: (() -> Unit)? = null,
     onStoreSettingsClick: (() -> Unit)? = null,
     onLockScreen: (() -> Unit)? = null,
@@ -396,6 +398,22 @@ fun BackofficeAccountBottomSheet(
                             }
                         )
                     }
+                }
+
+                val resolvedSyncDataClick = onSyncDataClick ?: LocalCashierSyncNavigator.current
+                if (resolvedSyncDataClick != null) {
+                    BackofficeAccountActionRow(
+                        icon = Icons.Outlined.Sync,
+                        title = "Sinkron Data",
+                        subtitle = "Status antrean & pengiriman data milik Anda",
+                        badge = if (offlineStatus.totalSyncBadgeCount > 0) "${offlineStatus.totalSyncBadgeCount}" else null,
+                        badgeColor = TbAmber,
+                        testTag = "account-row-sync-data",
+                        onClick = {
+                            onDismiss()
+                            resolvedSyncDataClick()
+                        }
+                    )
                 }
             }
 

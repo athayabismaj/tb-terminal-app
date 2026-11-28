@@ -672,24 +672,306 @@ class CashierSyncRepositoryAndViewModelTest {
                 item.failureReason,
             )
 
-            // Simulate reboot -> UNCALIBRATED_AFTER_REBOOT warning
-            currentBoot = 2L
-            elapsedMillis = 1_000L
-            wallMillis = fakeClockMillis
+        // Simulate reboot -> UNCALIBRATED_AFTER_REBOOT warning
+        currentBoot = 2L
+        elapsedMillis = 1_000L
+        wallMillis = fakeClockMillis
+        trustedClock.recordServerSample(
+            serverTimeIso = Instant.ofEpochMilli(fakeClockMillis).toString(),
+            requestElapsedMillis = 1_000L,
+            responseElapsedMillis = 1_000L,
+        )
+        currentBoot = 3L
+        elapsedMillis = 500L
+        val rebootSnapshot = clockRepo.observeSnapshot().first {
+            it.clockWarning?.kind == CashierClockWarningKind.UNCALIBRATED_AFTER_REBOOT
+        }
+        assertEquals(
+            CashierClockWarningKind.UNCALIBRATED_AFTER_REBOOT,
+            rebootSnapshot.clockWarning?.kind,
+        )
+        }
+    }
+
+    @Test
+    fun clockSkewWarningShowsDirectionOnEmptyQueueForNegativeAndPositiveSkews() = runBlocking {
+        withTimeout(10_000L) {
+            var wallMillis = fakeClockMillis
+            val elapsedMillis = 100_000L
+            val trustedClock = TrustedOfflineClock(
+                localAppSettingsDataSource = settings,
+                wallClockMillis = { wallMillis },
+                elapsedRealtimeMillis = { elapsedMillis },
+                bootCountProvider = { 1L },
+            )
             trustedClock.recordServerSample(
                 serverTimeIso = Instant.ofEpochMilli(fakeClockMillis).toString(),
-                requestElapsedMillis = 1_000L,
-                responseElapsedMillis = 1_000L,
+                requestElapsedMillis = 100_000L,
+                responseElapsedMillis = 100_000L,
             )
-            currentBoot = 3L
-            elapsedMillis = 500L
-            val rebootSnapshot = clockRepo.observeSnapshot().first {
-                it.clockWarning?.kind == CashierClockWarningKind.UNCALIBRATED_AFTER_REBOOT
+            val debugRepo = CashierSyncRepository(
+                offlineStatusRepository = offlineStatusRepository,
+                syncQueueDao = database.syncQueueDao(),
+                cashSessionDao = database.cashSessionDao(),
+                transactionDao = database.transactionDao(),
+                cashExpenseDao = database.cashExpenseDao(),
+                pendingSubmissionDao = database.pendingSubmissionDao(),
+                localAppSettingsDataSource = settings,
+                activeUserIdFlow = sessionManager.activeUserIdFlow,
+                activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+                clockMillis = { wallMillis },
+                monotonicClockMillis = { elapsedMillis },
+                bootCountProvider = { 1L },
+                trustedOfflineClock = trustedClock,
+                isDebugBuild = true,
+            )
+
+            // -60 minutes skew on empty queue
+            wallMillis = fakeClockMillis - 60L * 60_000L
+            debugRepo.notifyClockCheck()
+            val minusOneHour = debugRepo.observeSnapshot().first {
+                it.clockWarning?.message?.contains("lebih lambat 60 menit") == true
             }
-            assertEquals(
-                CashierClockWarningKind.UNCALIBRATED_AFTER_REBOOT,
-                rebootSnapshot.clockWarning?.kind,
+            assertTrue(minusOneHour.items.isEmpty())
+            assertEquals(CashierClockWarningKind.DEVICE_CLOCK_SKEWED, minusOneHour.clockWarning?.kind)
+            assertTrue(minusOneHour.debugClockInfo?.contains("-60 menit") == true)
+
+            // -23 hours (-1380 minutes) skew on empty queue
+            wallMillis = fakeClockMillis - 23L * 60L * 60_000L
+            debugRepo.notifyClockCheck()
+            val minus23Hours = debugRepo.observeSnapshot().first {
+                it.clockWarning?.message?.contains("lebih lambat 1380 menit") == true
+            }
+            assertTrue(minus23Hours.items.isEmpty())
+            assertTrue(minus23Hours.debugClockInfo?.contains("-1380 menit") == true)
+
+            // +60 minutes skew on empty queue
+            wallMillis = fakeClockMillis + 60L * 60_000L
+            debugRepo.notifyClockCheck()
+            val plusOneHour = debugRepo.observeSnapshot().first {
+                it.clockWarning?.message?.contains("lebih cepat 60 menit") == true
+            }
+            assertTrue(plusOneHour.items.isEmpty())
+            assertTrue(plusOneHour.debugClockInfo?.contains("+60 menit") == true)
+        }
+    }
+
+    @Test
+    fun clockSkewReEvaluatesAfterResumeAndPinUnlockWithFreshClockInstance() = runBlocking {
+        withTimeout(10_000L) {
+            val elapsedMillis = 100_000L
+            // First session calibrated & persisted anchor in Room
+            val initialClock = TrustedOfflineClock(
+                localAppSettingsDataSource = settings,
+                wallClockMillis = { fakeClockMillis },
+                elapsedRealtimeMillis = { elapsedMillis },
+                bootCountProvider = { 1L },
             )
+            initialClock.recordServerSample(
+                serverTimeIso = Instant.ofEpochMilli(fakeClockMillis).toString(),
+                requestElapsedMillis = elapsedMillis,
+                responseElapsedMillis = elapsedMillis,
+            )
+
+            // Simulate user went to Settings, turned clock back -1h, and returned through PIN unlock
+            // onto a fresh/recreated screen where TrustedOfflineClock has not yet loaded from Room
+            val skewedWallMillis = fakeClockMillis - 3_600_000L
+            val resumedClock = TrustedOfflineClock(
+                localAppSettingsDataSource = settings,
+                wallClockMillis = { skewedWallMillis },
+                elapsedRealtimeMillis = { elapsedMillis },
+                bootCountProvider = { 1L },
+            )
+            val repo = CashierSyncRepository(
+                offlineStatusRepository = offlineStatusRepository,
+                syncQueueDao = database.syncQueueDao(),
+                cashSessionDao = database.cashSessionDao(),
+                transactionDao = database.transactionDao(),
+                cashExpenseDao = database.cashExpenseDao(),
+                pendingSubmissionDao = database.pendingSubmissionDao(),
+                localAppSettingsDataSource = settings,
+                activeUserIdFlow = sessionManager.activeUserIdFlow,
+                activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+                clockMillis = { skewedWallMillis },
+                monotonicClockMillis = { elapsedMillis },
+                bootCountProvider = { 1L },
+                trustedOfflineClock = resumedClock,
+                isDebugBuild = true,
+            )
+            val runner = FakeCashierSyncRunner()
+            val store = ViewModelStore()
+            try {
+                val vmFactory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        return CashierSyncViewModel(repository = repo, runner = runner) as T
+                    }
+                }
+                val viewModel = ViewModelProvider(store, vmFactory)[CashierSyncViewModel::class.java]
+                viewModel.onScreenResumed()
+                val resumedState = viewModel.uiState.first {
+                    !it.isInitialLoading && it.clockWarning?.kind == CashierClockWarningKind.DEVICE_CLOCK_SKEWED
+                }
+                assertTrue(resumedState.clockWarning?.message?.contains("lebih lambat 60 menit") == true)
+                assertTrue(resumedState.debugClockInfo?.contains("-60 menit") == true)
+            } finally {
+                store.clear()
+            }
+        }
+    }
+
+    @Test
+    fun manualSyncWhenQueueEmptyShowsSemuaDataSudahTersinkron() = runBlocking {
+        withTimeout(10_000L) {
+            val runner = FakeCashierSyncRunner()
+            val store = ViewModelStore()
+            try {
+                val viewModel = createViewModel(store, runner)
+                viewModel.uiState.first { !it.isInitialLoading && it.isServerOnline && it.items.isEmpty() }
+
+                viewModel.onSyncNowClick()
+                viewModel.uiState.first { it.isSyncing }
+
+                runner.completeRun(
+                    SyncRunSummary(
+                        runId = 1L,
+                        ownerUserId = "kasir-a",
+                        includedFailed = true,
+                        syncedCount = 0,
+                        failedCount = 0,
+                        outcome = SyncRunOutcome.SUCCESS,
+                        completedAtMillis = fakeClockMillis,
+                    )
+                )
+
+                val finishedState = viewModel.uiState.first {
+                    !it.isSyncing && it.feedbackMessage == "Semua data sudah tersinkron."
+                }
+                assertEquals("Semua data sudah tersinkron.", finishedState.feedbackMessage)
+                assertFalse(finishedState.isFeedbackError)
+            } finally {
+                store.clear()
+            }
+        }
+    }
+
+    @Test
+    fun ownerAndAdminSeeOwnNonCashierPendingSubmissionsAndIsolateOtherUsers() = runBlocking {
+        withTimeout(10_000L) {
+            val ownerSession = SessionManager(
+                FakeSyncTokenStore(
+                    user = SessionUser(
+                        name = "Pemilik Toko",
+                        role = "OWNER",
+                        isActive = true,
+                        joinedAt = "2026-01-01",
+                        lastLoginAt = null,
+                        userId = "owner-1",
+                    )
+                )
+            )
+            val ownerStatusRepo = OfflineStatusRepository(
+                networkMonitor = object : NetworkConnectivity {
+                    override fun isOnline(): Boolean = onlineFlow.value
+                    override fun observeOnline(): Flow<Boolean> = onlineFlow
+                },
+                backendHealthMonitor = healthMonitor,
+                localAppSettingsDataSource = settings,
+                syncQueueDao = database.syncQueueDao(),
+                cashSessionDao = database.cashSessionDao(),
+                transactionDao = database.transactionDao(),
+                cashExpenseDao = database.cashExpenseDao(),
+                activeUserIdFlow = ownerSession.activeUserIdFlow,
+                pendingSubmissionDao = database.pendingSubmissionDao(),
+                clockMillis = { fakeClockMillis },
+                monotonicClockMillis = { fakeClockMillis },
+                bootCountProvider = { 1L },
+            )
+            val ownerSyncRepo = CashierSyncRepository(
+                offlineStatusRepository = ownerStatusRepo,
+                syncQueueDao = database.syncQueueDao(),
+                cashSessionDao = database.cashSessionDao(),
+                transactionDao = database.transactionDao(),
+                cashExpenseDao = database.cashExpenseDao(),
+                pendingSubmissionDao = database.pendingSubmissionDao(),
+                localAppSettingsDataSource = settings,
+                activeUserIdFlow = ownerSession.activeUserIdFlow,
+                activeUserIdProvider = { ownerSession.resolveOwnerUserId() },
+                clockMillis = { fakeClockMillis },
+                monotonicClockMillis = { fakeClockMillis },
+                bootCountProvider = { 1L },
+            )
+
+            // Owner's own supplier payment + purchase pending submissions
+            database.pendingSubmissionDao().upsert(
+                PendingSubmissionEntity(
+                    ownerUserId = "owner-1",
+                    scope = PendingSubmissionScopes.supplierPayment("pay-1"),
+                    idempotencyKey = "idem-sup-1",
+                    intentJson = """{"payableId":"pay-1","normalizedAmount":"250000","method":"transfer","reference":"BCA-01"}""",
+                    status = PendingSubmissionStatus.AMBIGUOUS.name,
+                    createdAt = fakeClockMillis - 5_000L,
+                    updatedAt = fakeClockMillis - 5_000L,
+                    createdAtElapsedMillis = fakeClockMillis - 5_000L,
+                    bootCount = 1L,
+                )
+            )
+            database.pendingSubmissionDao().upsert(
+                PendingSubmissionEntity(
+                    ownerUserId = "owner-1",
+                    scope = PendingSubmissionScopes.PURCHASE,
+                    idempotencyKey = "idem-pur-1",
+                    intentJson = """{"supplierId":"sup-1","invoiceNo":"INV-88","paymentMethod":"tunai","normalizedAmountPaid":"150000","dueDays":0,"items":[{"productId":"p-1","normalizedQty":"2","normalizedPrice":"75000"}]}""",
+                    status = PendingSubmissionStatus.IN_FLIGHT.name,
+                    createdAt = fakeClockMillis - 3_000L,
+                    updatedAt = fakeClockMillis - 3_000L,
+                    createdAtElapsedMillis = fakeClockMillis - 3_000L,
+                    bootCount = 1L,
+                )
+            )
+            // Other user's pending submission & sync_queue item must NOT appear in owner's item list
+            database.pendingSubmissionDao().upsert(
+                PendingSubmissionEntity(
+                    ownerUserId = "kasir-a",
+                    scope = PendingSubmissionScopes.CASHIER_REFUND,
+                    idempotencyKey = "idem-kasir-a",
+                    intentJson = """{"transactionId":"tx-a","reason":"Salah"}""",
+                    status = PendingSubmissionStatus.AMBIGUOUS.name,
+                    createdAt = fakeClockMillis - 2_000L,
+                    updatedAt = fakeClockMillis - 2_000L,
+                    createdAtElapsedMillis = fakeClockMillis - 2_000L,
+                    bootCount = 1L,
+                )
+            )
+            val sessKasir = database.cashSessionDao().upsert(
+                LocalCashSessionEntity(
+                    clientGeneratedId = "sess-kasir-other",
+                    cashierUserId = "kasir-a",
+                    status = "OPEN",
+                    startingCash = ScaledDecimal2.ofWhole(100_000L),
+                    syncStatus = SyncStatus.PENDING,
+                )
+            )
+            database.syncQueueDao().enqueue(
+                SyncQueueEntity(
+                    entityType = SyncEntityType.CASH_SESSION,
+                    entityLocalId = sessKasir,
+                    operation = SyncOperation.CREATE,
+                    payloadJson = "{}",
+                    status = SyncStatus.PENDING,
+                )
+            )
+
+            val snapshot = ownerSyncRepo.observeSnapshot().first { it.items.size == 2 }
+            assertEquals(1, snapshot.sendingCount)
+            assertEquals(1, snapshot.needsCheckCount)
+            assertEquals(1, snapshot.otherUsersPendingSyncCount)
+            val supItem = snapshot.items.first { it.kind == CashierSyncItemKind.SUPPLIER_PAYMENT }
+            assertEquals("Pembayaran Hutang Supplier", supItem.title)
+            assertTrue(supItem.summary.contains("TRANSFER"))
+            val purItem = snapshot.items.first { it.kind == CashierSyncItemKind.PURCHASE }
+            assertEquals("Pembelian / Barang Masuk", purItem.title)
+            assertTrue(purItem.summary.contains("Nota INV-88"))
         }
     }
 

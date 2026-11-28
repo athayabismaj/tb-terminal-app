@@ -7,6 +7,10 @@ import com.tbterminal.app.data.local.entity.PendingSubmissionEntity
 
 private const val RECEIVABLE_PAYMENT_PREFIX = "receivable-pay:"
 
+internal fun isUserPendingSubmissionScope(scope: String): Boolean {
+    return scope.trim().isNotBlank()
+}
+
 internal fun isCashierPendingSubmissionScope(scope: String): Boolean {
     val normalized = scope.trim()
     return normalized == PendingSubmissionScopes.CHECKOUT ||

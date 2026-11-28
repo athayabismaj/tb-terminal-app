@@ -188,7 +188,10 @@ class SyncManager(
                                                 outcome = SyncRunOutcome.AUTH_REQUIRED,
                                                 reason = "Sesi login tidak valid. Login ulang sebelum sinkronisasi.",
                                             ) { SyncResult.AuthRequired("Sesi login tidak valid. Login ulang sebelum sinkronisasi.") }
-                                        OfflineCheckoutSyncFailureKind.TRANSIENT ->
+                                        OfflineCheckoutSyncFailureKind.TRANSIENT -> {
+                                            if (openResult.isServerUnavailable) {
+                                                backendHealthMonitor.markUnreachable()
+                                            }
                                             return@withSyncLock recordSummary(
                                                 ownerUserId = activeUserId,
                                                 includedFailed = includeFailed,
@@ -204,6 +207,7 @@ class SyncManager(
                                                     failedCount = totalFailed,
                                                 )
                                             }
+                                        }
                                         else -> {
                                             sessionProcessed += 1
                                             totalFailed += 1
@@ -239,6 +243,9 @@ class SyncManager(
                                 ) { SyncResult.AuthRequired("Sesi login tidak valid. Login ulang sebelum sinkronisasi.") }
                             }
                             if (txResult.hasTransientFailure) {
+                                if (txResult.hasServerUnavailableFailure) {
+                                    backendHealthMonitor.markUnreachable()
+                                }
                                 return@withSyncLock recordSummary(
                                     ownerUserId = activeUserId,
                                     includedFailed = includeFailed,
@@ -281,6 +288,9 @@ class SyncManager(
                                 ) { SyncResult.AuthRequired("Sesi login tidak valid. Login ulang sebelum sinkronisasi.") }
                             }
                             if (expResult.hasTransientFailure) {
+                                if (expResult.hasServerUnavailableFailure) {
+                                    backendHealthMonitor.markUnreachable()
+                                }
                                 return@withSyncLock recordSummary(
                                     ownerUserId = activeUserId,
                                     includedFailed = includeFailed,
@@ -325,7 +335,10 @@ class SyncManager(
                                                     outcome = SyncRunOutcome.AUTH_REQUIRED,
                                                     reason = "Sesi login tidak valid. Login ulang sebelum sinkronisasi.",
                                                 ) { SyncResult.AuthRequired("Sesi login tidak valid. Login ulang sebelum sinkronisasi.") }
-                                            OfflineCheckoutSyncFailureKind.TRANSIENT ->
+                                            OfflineCheckoutSyncFailureKind.TRANSIENT -> {
+                                                if (closeResult.isServerUnavailable) {
+                                                    backendHealthMonitor.markUnreachable()
+                                                }
                                                 return@withSyncLock recordSummary(
                                                     ownerUserId = activeUserId,
                                                     includedFailed = includeFailed,
@@ -341,6 +354,7 @@ class SyncManager(
                                                         failedCount = totalFailed,
                                                     )
                                                 }
+                                            }
                                             else -> {
                                                 sessionProcessed += 1
                                                 totalFailed += 1
@@ -384,6 +398,9 @@ class SyncManager(
                             ) { SyncResult.AuthRequired("Sesi login tidak valid. Login ulang sebelum sinkronisasi.") }
                         }
                         if (orphanTxResult.hasTransientFailure) {
+                            if (orphanTxResult.hasServerUnavailableFailure) {
+                                backendHealthMonitor.markUnreachable()
+                            }
                             return@withSyncLock recordSummary(
                                 ownerUserId = activeUserId,
                                 includedFailed = includeFailed,
@@ -425,6 +442,9 @@ class SyncManager(
                             ) { SyncResult.AuthRequired("Sesi login tidak valid. Login ulang sebelum sinkronisasi.") }
                         }
                         if (orphanExpResult.hasTransientFailure) {
+                            if (orphanExpResult.hasServerUnavailableFailure) {
+                                backendHealthMonitor.markUnreachable()
+                            }
                             return@withSyncLock recordSummary(
                                 ownerUserId = activeUserId,
                                 includedFailed = includeFailed,

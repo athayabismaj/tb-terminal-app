@@ -2,6 +2,10 @@ package com.tbterminal.app.data.sync
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -20,10 +24,15 @@ import com.tbterminal.app.data.remote.HealthResponseDto
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -296,5 +305,221 @@ class CashierSyncSchedulerAndWorkerTest {
         assertEquals(2, triggerCount)
 
         job.cancel()
+    }
+
+    @Test
+    fun pollingRecoveryTriggersAutoSyncExactlyOnceWithoutNetworkChange() = runBlocking {
+        val onlineFlow = MutableStateFlow(true)
+        var backendAlive = false
+        lateinit var healthMonitor: BackendHealthMonitor
+        healthMonitor = BackendHealthMonitor(
+            healthApi = object : HealthApi {
+                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                    return if (backendAlive) {
+                        Response.success(HealthResponseDto(status = "ready", database = "up"))
+                    } else {
+                        Response.error(503, okhttp3.ResponseBody.create(null, ""))
+                    }
+                }
+            },
+            networkMonitor = object : NetworkConnectivity {
+                override fun isOnline(): Boolean = onlineFlow.value
+                override fun observeOnline(): Flow<Boolean> = onlineFlow
+            },
+            throttleMillis = 0L,
+            timeoutMillis = 1_000L,
+        )
+        healthMonitor.markUnreachable()
+        assertEquals(BackendStatus.UNREACHABLE, healthMonitor.status.value)
+
+        val pinRequiredFlow = MutableStateFlow(false)
+        var triggerCount = 0
+        val synced = CompletableDeferred<Unit>()
+        val pollCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+        val triggerJob = launch {
+            observeAutoSyncTriggers(
+                onlineFlow = onlineFlow,
+                backendStatusFlow = healthMonitor.status,
+                pinUnlockRequiredFlow = pinRequiredFlow,
+                onTriggerSyncNow = {
+                    triggerCount += 1
+                    synced.complete(Unit)
+                },
+            )
+        }
+        val pollJob = launch {
+            observeBackendRecoveryPolling(
+                onlineFlow = onlineFlow,
+                backendStatusFlow = healthMonitor.status,
+                pollIntervalMillis = 20L,
+                onRefreshHealth = {
+                    if (pollCount.incrementAndGet() >= 2) {
+                        backendAlive = true
+                    }
+                    healthMonitor.refresh(force = true)
+                },
+            )
+        }
+
+        withTimeout(3_000L) { synced.await() }
+        kotlinx.coroutines.delay(80L)
+        assertEquals(BackendStatus.CONNECTED, healthMonitor.status.value)
+        assertEquals(1, triggerCount)
+
+        triggerJob.cancel()
+        pollJob.cancel()
+    }
+
+    @Test
+    fun periodicRecalibrationDoesNotInterfereWithUnreachablePolling() = runBlocking {
+        val onlineFlow = MutableStateFlow(true)
+        var backendAlive = true
+        val healthMonitor = BackendHealthMonitor(
+            healthApi = object : HealthApi {
+                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                    return if (backendAlive) {
+                        Response.success(HealthResponseDto(status = "ready", database = "up"))
+                    } else {
+                        Response.error(503, okhttp3.ResponseBody.create(null, ""))
+                    }
+                }
+            },
+            networkMonitor = object : NetworkConnectivity {
+                override fun isOnline(): Boolean = onlineFlow.value
+                override fun observeOnline(): Flow<Boolean> = onlineFlow
+            },
+            throttleMillis = 0L,
+            timeoutMillis = 1_000L,
+        )
+        healthMonitor.markConnected()
+
+        val pinRequiredFlow = MutableStateFlow(false)
+        var triggerCount = 0
+        val firstConnected = CompletableDeferred<Unit>()
+        val recoveredAfterDrop = CompletableDeferred<Unit>()
+
+        val triggerJob = launch {
+            observeAutoSyncTriggers(
+                onlineFlow = onlineFlow,
+                backendStatusFlow = healthMonitor.status,
+                pinUnlockRequiredFlow = pinRequiredFlow,
+                onTriggerSyncNow = {
+                    triggerCount += 1
+                    if (triggerCount == 1) firstConnected.complete(Unit)
+                    if (triggerCount == 2) recoveredAfterDrop.complete(Unit)
+                },
+            )
+        }
+        val pollJob = launch {
+            observeBackendRecoveryPolling(
+                onlineFlow = onlineFlow,
+                backendStatusFlow = healthMonitor.status,
+                pollIntervalMillis = 20L,
+                onRefreshHealth = { healthMonitor.refresh(force = true) },
+            )
+        }
+        val recalJob = launch {
+            observeConnectedClockRecalibration(
+                onlineFlow = onlineFlow,
+                backendStatusFlow = healthMonitor.status,
+                intervalMillis = 40L,
+                onRefreshHealth = { healthMonitor.refresh(force = true) },
+            )
+        }
+
+        withTimeout(2_000L) { firstConnected.await() }
+        assertEquals(1, triggerCount)
+
+        // Backend drops while Wi-Fi stays online -> recalibration detects or markUnreachable triggers polling
+        backendAlive = false
+        healthMonitor.markUnreachable()
+        kotlinx.coroutines.delay(50L)
+
+        // Backend comes back while Wi-Fi stays online -> polling recovers CONNECTED and triggers once
+        backendAlive = true
+        withTimeout(3_000L) { recoveredAfterDrop.await() }
+        kotlinx.coroutines.delay(80L)
+        assertEquals(2, triggerCount)
+
+        triggerJob.cancel()
+        pollJob.cancel()
+        recalJob.cancel()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun pollingAndRecalibrationOnlyRunWhileLifecycleIsStarted() = runBlocking {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            withTimeout(5_000L) {
+                val owner = object : LifecycleOwner {
+                    val registry = LifecycleRegistry.createUnsafe(this)
+                    override val lifecycle: Lifecycle get() = registry
+                }
+                owner.registry.currentState = Lifecycle.State.CREATED
+
+                val onlineFlow = MutableStateFlow(true)
+                val backendStatusFlow = MutableStateFlow(BackendStatus.UNREACHABLE)
+                val pollCalls = java.util.concurrent.atomic.AtomicInteger(0)
+                val recalCalls = java.util.concurrent.atomic.AtomicInteger(0)
+                val firstPoll = CompletableDeferred<Unit>()
+                val firstRecal = CompletableDeferred<Unit>()
+
+                val job = launch {
+                    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        launch {
+                            observeBackendRecoveryPolling(
+                                onlineFlow = onlineFlow,
+                                backendStatusFlow = backendStatusFlow,
+                                pollIntervalMillis = 20L,
+                                onRefreshHealth = {
+                                    pollCalls.incrementAndGet()
+                                    firstPoll.complete(Unit)
+                                },
+                            )
+                        }
+                        launch {
+                            observeConnectedClockRecalibration(
+                                onlineFlow = onlineFlow,
+                                backendStatusFlow = backendStatusFlow,
+                                intervalMillis = 20L,
+                                onRefreshHealth = {
+                                    recalCalls.incrementAndGet()
+                                    firstRecal.complete(Unit)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // Background (CREATED) -> must NOT poll or recalibrate
+                kotlinx.coroutines.delay(70L)
+                assertEquals(0, pollCalls.get())
+                assertEquals(0, recalCalls.get())
+
+                // Foreground (STARTED) with UNREACHABLE -> polling runs
+                owner.registry.currentState = Lifecycle.State.STARTED
+                firstPoll.await()
+                assertEquals(0, recalCalls.get())
+
+                // Switch to CONNECTED in foreground -> recalibration runs
+                backendStatusFlow.value = BackendStatus.CONNECTED
+                firstRecal.await()
+
+                // Move back to background (CREATED / ON_STOP) -> both stop completely
+                owner.registry.currentState = Lifecycle.State.CREATED
+                val pollsAtStop = pollCalls.get()
+                val recalsAtStop = recalCalls.get()
+                kotlinx.coroutines.delay(80L)
+                assertEquals(pollsAtStop, pollCalls.get())
+                assertEquals(recalsAtStop, recalCalls.get())
+
+                owner.registry.currentState = Lifecycle.State.DESTROYED
+                job.join()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 }

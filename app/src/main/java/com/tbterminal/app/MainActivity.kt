@@ -31,6 +31,8 @@ import androidx.navigation.compose.rememberNavController
 import com.tbterminal.app.data.session.SessionEvent
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.observeAutoSyncTriggers
+import com.tbterminal.app.data.sync.observeBackendRecoveryPolling
+import com.tbterminal.app.data.sync.observeConnectedClockRecalibration
 import com.tbterminal.app.navigation.AppNavGraph
 import com.tbterminal.app.navigation.AppRoute
 import com.tbterminal.app.navigation.resolveStartDestination
@@ -120,8 +122,17 @@ class MainActivity : ComponentActivity() {
                                 val onlineState = appContainer.networkMonitor
                                     .observeOnline()
                                     .stateIn(this)
-                                appContainer.trustedOfflineClock.notifySystemTimeChanged()
+                                appContainer.trustedOfflineClock.refreshAndNotifyClockCheck()
                                 appContainer.backendHealthMonitor.refreshAsync(force = true)
+                                launch {
+                                    sessionManager.pinUnlockRequiredFlow
+                                        .collect { requiresPin ->
+                                            if (!requiresPin) {
+                                                appContainer.trustedOfflineClock.refreshAndNotifyClockCheck()
+                                                appContainer.backendHealthMonitor.refreshAsync(force = true)
+                                            }
+                                        }
+                                }
                                 launch {
                                     observeAutoSyncTriggers(
                                         onlineFlow = onlineState,
@@ -148,38 +159,22 @@ class MainActivity : ComponentActivity() {
                                         }
                                 }
                                 launch {
-                                    combine(
-                                        onlineState,
-                                        appContainer.backendHealthMonitor.status,
-                                    ) { online, backendStatus ->
-                                        online && backendStatus == BackendStatus.UNREACHABLE
-                                    }
-                                        .distinctUntilChanged()
-                                        .collectLatest { shouldPoll ->
-                                            if (shouldPoll) {
-                                                while (true) {
-                                                    delay(30_000L)
-                                                    appContainer.backendHealthMonitor.refresh(force = true)
-                                                }
-                                            }
-                                        }
+                                    observeBackendRecoveryPolling(
+                                        onlineFlow = onlineState,
+                                        backendStatusFlow = appContainer.backendHealthMonitor.status,
+                                        onRefreshHealth = {
+                                            appContainer.backendHealthMonitor.refresh(force = true)
+                                        },
+                                    )
                                 }
                                 launch {
-                                    combine(
-                                        onlineState,
-                                        appContainer.backendHealthMonitor.status,
-                                    ) { online, backendStatus ->
-                                        online && backendStatus == BackendStatus.CONNECTED
-                                    }
-                                        .distinctUntilChanged()
-                                        .collectLatest { isConnected ->
-                                            if (isConnected) {
-                                                while (true) {
-                                                    delay(CONNECTED_RECALIBRATION_INTERVAL_MILLIS)
-                                                    appContainer.backendHealthMonitor.refresh(force = true)
-                                                }
-                                            }
-                                        }
+                                    observeConnectedClockRecalibration(
+                                        onlineFlow = onlineState,
+                                        backendStatusFlow = appContainer.backendHealthMonitor.status,
+                                        onRefreshHealth = {
+                                            appContainer.backendHealthMonitor.refresh(force = true)
+                                        },
+                                    )
                                 }
                             }
                         }

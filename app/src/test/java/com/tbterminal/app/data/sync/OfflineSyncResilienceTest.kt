@@ -47,6 +47,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1318,6 +1319,121 @@ class OfflineSyncResilienceTest {
         assertEquals(1, result.failedCount)
         assertEquals(1, server.requestCount)
         assertEquals(SyncStatus.FAILED, database.transactionDao().getByLocalId(failedTxId)!!.syncStatus)
+    }
+
+    @Test
+    fun transientFailureDuringRunOnceMarksBackendUnreachableOnlyForServerUnavailableErrors() = runBlocking {
+        val openSessionId = insertSyncedOpenSession("srv-sess-transient-health")
+        insertCheckout(openSessionId, "tx-transient-health", occurredAt = fakeClockMillis - 30_000L)
+
+        // 1. HTTP 502, 503, 504 -> must mark UNREACHABLE
+        for (code in listOf(502, 503, 504)) {
+            healthMonitor.markConnected()
+            assertEquals(BackendStatus.CONNECTED, healthMonitor.status.value)
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(code)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("""{"success":false,"error":{"message":"Gateway error $code"}}""")
+            )
+            val result = syncManager.runOnce(includeFailed = false)
+            assertTrue("Expected Retry for HTTP $code", result is SyncResult.Retry)
+            assertEquals("Expected UNREACHABLE for HTTP $code", BackendStatus.UNREACHABLE, healthMonitor.status.value)
+        }
+
+        // 2. HTTP 500 -> server responded (alive), must NOT mark UNREACHABLE
+        healthMonitor.markConnected()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(500)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"success":false,"error":{"message":"Internal error"}}""")
+        )
+        val http500Result = syncManager.runOnce(includeFailed = false)
+        assertTrue("Expected Retry for HTTP 500, got $http500Result", http500Result is SyncResult.Retry)
+        assertEquals(BackendStatus.CONNECTED, healthMonitor.status.value)
+
+        // 3. HTTP 429 rate-limit -> server responded (alive), must NOT mark UNREACHABLE
+        healthMonitor.markConnected()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(429)
+                .setHeader("Retry-After", "30")
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"success":false,"error":{"message":"Too many requests"}}""")
+        )
+        val http429Result = syncManager.runOnce(includeFailed = false)
+        assertTrue("Expected Retry for HTTP 429, got $http429Result", http429Result is SyncResult.Retry)
+        assertEquals(BackendStatus.CONNECTED, healthMonitor.status.value)
+
+        // 4. Transport IOException (server unreachable) -> must mark UNREACHABLE
+        healthMonitor.markConnected()
+        server.shutdown()
+        val ioResult = syncManager.runOnce(includeFailed = false)
+        assertTrue("Expected Retry for transport error, got $ioResult", ioResult is SyncResult.Retry)
+        assertEquals(BackendStatus.UNREACHABLE, healthMonitor.status.value)
+
+        // 5. HTTP 400 validation error -> server responded (alive), must NOT mark UNREACHABLE
+        val freshServer = MockWebServer()
+        freshServer.start()
+        try {
+            val freshSalesApi = Retrofit.Builder()
+                .baseUrl(freshServer.url("/"))
+                .addConverterFactory(
+                    Json { ignoreUnknownKeys = true; explicitNulls = false }
+                        .asConverterFactory("application/json".toMediaType())
+                )
+                .build()
+                .create(SalesApi::class.java)
+            val freshSessionSync = OfflineCashSessionSyncService(
+                database = database,
+                salesApi = freshSalesApi,
+                deviceId = "android-dev-1",
+                clockMillis = { fakeClockMillis },
+                roleProvider = { sessionManager.readSessionUser()?.role },
+                activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+            )
+            val freshExpenseSync = OfflineCashExpenseSyncService(
+                database = database,
+                salesApi = freshSalesApi,
+                deviceId = "android-dev-1",
+                cashSessionSyncService = freshSessionSync,
+                clockMillis = { fakeClockMillis },
+                activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+            )
+            val freshCheckoutSync = OfflineCheckoutSyncService(
+                database = database,
+                salesApi = freshSalesApi,
+                deviceId = "android-dev-1",
+                cashSessionSyncService = freshSessionSync,
+                cashExpenseSyncService = freshExpenseSync,
+                clockMillis = { fakeClockMillis },
+                activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+            )
+            val freshSyncManager = SyncManager(
+                database = database,
+                networkMonitor = AlwaysOnlineConnectivity,
+                backendHealthMonitor = healthMonitor,
+                localAppSettingsDataSource = settings,
+                sessionManager = sessionManager,
+                offlineCashSessionSyncService = freshSessionSync,
+                offlineCheckoutSyncService = freshCheckoutSync,
+                offlineCashExpenseSyncService = freshExpenseSync,
+                clockMillis = { fakeClockMillis },
+            )
+            healthMonitor.markConnected()
+            freshServer.enqueue(
+                MockResponse()
+                    .setResponseCode(400)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("""{"success":false,"error":{"message":"Validasi ditolak"}}""")
+            )
+            val http400Result = freshSyncManager.runOnce(includeFailed = false)
+            assertTrue("Expected Success for HTTP 400, got $http400Result", http400Result is SyncResult.Success)
+            assertEquals(BackendStatus.CONNECTED, healthMonitor.status.value)
+        } finally {
+            freshServer.shutdown()
+        }
     }
 }
 

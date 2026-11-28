@@ -72,7 +72,6 @@ internal object AppAccessPolicy {
         AppCapability.OWN_TRANSACTIONS,
         AppCapability.APPROVED_TRANSACTION_CORRECTION,
         AppCapability.CASHIER_SHIFT,
-        AppCapability.CASHIER_SYNC,
     )
 
     private val adminCapabilities = (ownerCapabilities + setOf(

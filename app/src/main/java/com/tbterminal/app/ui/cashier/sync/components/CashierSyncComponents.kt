@@ -129,6 +129,7 @@ internal fun CashierSyncStatusCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -701,9 +702,12 @@ private fun CashierSyncItemKind.icon(): ImageVector = when (this) {
     CashierSyncItemKind.CASH_EXPENSE,
     CashierSyncItemKind.CASH_IN -> Icons.Outlined.Payments
     CashierSyncItemKind.PAY_DEBT,
-    CashierSyncItemKind.RECEIVABLE_PAYMENT -> Icons.Outlined.AccountBalanceWallet
+    CashierSyncItemKind.RECEIVABLE_PAYMENT,
+    CashierSyncItemKind.SUPPLIER_PAYMENT -> Icons.Outlined.AccountBalanceWallet
     CashierSyncItemKind.VOID_TRANSACTION,
-    CashierSyncItemKind.REFUND_TRANSACTION -> Icons.AutoMirrored.Outlined.ReceiptLong
+    CashierSyncItemKind.REFUND_TRANSACTION,
+    CashierSyncItemKind.PURCHASE -> Icons.AutoMirrored.Outlined.ReceiptLong
+    CashierSyncItemKind.OTHER_SUBMISSION -> Icons.Outlined.Sync
 }
 
 private fun formatLastSyncText(

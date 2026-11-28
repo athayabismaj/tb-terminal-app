@@ -113,7 +113,7 @@ class OfflineStatusRepository(
                             val elapsedNow = monotonicClockMillis()
                             val bootNow = bootCountProvider()
                             entities.count { entity ->
-                                isCashierPendingSubmissionScope(entity.scope) &&
+                                isUserPendingSubmissionScope(entity.scope) &&
                                     isPendingSubmissionActive(
                                         entity = entity,
                                         wallNow = wallNow,

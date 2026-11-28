@@ -109,7 +109,8 @@ class CashierSyncViewModel(
     private var runIdAtButtonTap: Long = 0L
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.refreshClockCheck()
             runner.refreshServerStatus()
         }
         viewModelScope.launch {
@@ -249,6 +250,7 @@ class CashierSyncViewModel(
     fun refreshServerStatus() {
         repository.notifyClockCheck()
         viewModelScope.launch(Dispatchers.IO) {
+            repository.refreshClockCheck()
             runner.refreshServerStatus()
         }
     }
@@ -256,6 +258,7 @@ class CashierSyncViewModel(
     fun onScreenResumed() {
         repository.notifyClockCheck()
         viewModelScope.launch(Dispatchers.IO) {
+            repository.refreshClockCheck()
             runner.refreshServerStatus()
         }
     }
@@ -275,10 +278,13 @@ class CashierSyncViewModel(
     ): Pair<String, Boolean> {
         val remainingFailedCount = snapshot.failedCount
         if (!hasNewSummary || summary == null) {
-            return if (remainingFailedCount > 0) {
-                "Sinkron selesai. Masih ada $remainingFailedCount data gagal. Tekan lagi untuk mencoba ulang data yang gagal." to true
-            } else {
-                "Sinkron selesai." to false
+            return when {
+                remainingFailedCount > 0 ->
+                    "Sinkron selesai. Masih ada $remainingFailedCount data gagal. Tekan lagi untuk mencoba ulang data yang gagal." to true
+                snapshot.items.isEmpty() ->
+                    "Semua data sudah tersinkron." to false
+                else ->
+                    "Sinkron selesai." to false
             }
         }
 
@@ -307,6 +313,7 @@ class CashierSyncViewModel(
                         snapshot.deferredClockCount > 0 -> {
                             "Belum ada data yang terkirim. ${snapshot.deferredClockCount} data menunggu jam server." to false
                         }
+                        snapshot.items.isEmpty() -> "Semua data sudah tersinkron." to false
                         else -> "Sinkron selesai: berhasil 0, gagal 0.$retryFailedHint" to false
                     }
                 } else {

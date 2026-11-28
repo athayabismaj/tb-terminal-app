@@ -1,5 +1,7 @@
 package com.tbterminal.app.data.sync
 
+import android.util.Log
+import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.data.remote.HealthApi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +26,7 @@ class BackendHealthMonitor(
     private val clockMillis: () -> Long = { defaultElapsedRealtimeMillis() },
     private val ioDispatcher: CoroutineDispatcher? = null,
     private val trustedOfflineClock: TrustedOfflineClock? = null,
+    private val logger: (String) -> Unit = ::defaultBackendHealthDebugLog,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + (ioDispatcher ?: Dispatchers.IO))
     private val refreshMutex = Mutex()
@@ -58,16 +61,28 @@ class BackendHealthMonitor(
 
     fun markConnected() {
         lastCheckedAtMillis = clockMillis()
+        val prev = _status.value
         _status.value = BackendStatus.CONNECTED
+        if (prev != BackendStatus.CONNECTED) {
+            logger("Status transition: $prev -> CONNECTED (markConnected)")
+        }
     }
 
     fun markUnreachable() {
         if (!networkMonitor.isOnline()) {
+            val prev = _status.value
             _status.value = BackendStatus.UNKNOWN
+            if (prev != BackendStatus.UNKNOWN) {
+                logger("Status transition: $prev -> UNKNOWN (offline)")
+            }
             return
         }
         lastCheckedAtMillis = clockMillis()
+        val prev = _status.value
         _status.value = BackendStatus.UNREACHABLE
+        if (prev != BackendStatus.UNREACHABLE) {
+            logger("Status transition: $prev -> UNREACHABLE (markUnreachable)")
+        }
     }
 
     fun isStale(nowMillis: Long = clockMillis()): Boolean {
@@ -124,6 +139,7 @@ class BackendHealthMonitor(
             }
             val responseElapsedMillis = clockMillis()
             lastCheckedAtMillis = responseElapsedMillis
+            val prevStatus = _status.value
             val nextStatus = response.toBackendStatus()
             if (nextStatus == BackendStatus.CONNECTED) {
                 val serverTimeIso = response?.body()?.time
@@ -136,6 +152,12 @@ class BackendHealthMonitor(
                 }
             }
             _status.value = nextStatus
+            val rttMs = responseElapsedMillis - requestElapsedMillis
+            if (prevStatus != nextStatus) {
+                logger("Status transition: $prevStatus -> $nextStatus (force=$force rttMs=$rttMs)")
+            } else {
+                logger("Readiness checked: status=$nextStatus (force=$force rttMs=$rttMs)")
+            }
             nextStatus
         }
     }
@@ -148,8 +170,15 @@ class BackendHealthMonitor(
         }
     }
 
-    private companion object {
+    companion object {
+        const val LOG_TAG = "BackendHealth"
         const val DEFAULT_THROTTLE_MILLIS = 30_000L
         const val DEFAULT_TIMEOUT_MILLIS = 2_000L
+    }
+}
+
+private fun defaultBackendHealthDebugLog(message: String) {
+    if (BuildConfig.DEBUG) {
+        runCatching { Log.d(BackendHealthMonitor.LOG_TAG, message) }
     }
 }
