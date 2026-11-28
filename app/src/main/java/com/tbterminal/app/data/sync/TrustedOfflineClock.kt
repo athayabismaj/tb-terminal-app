@@ -1,5 +1,7 @@
 package com.tbterminal.app.data.sync
 
+import android.util.Log
+import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
 import com.tbterminal.app.data.local.database.TrustedClockAnchor
 import java.time.Instant
@@ -25,6 +27,7 @@ data class TrustedClockReading(
     val isAnchorValid: Boolean,
     val status: TrustedClockStatus,
     val skewMillis: Long? = null,
+    val lastCalibratedAtMillis: Long? = null,
 )
 
 /**
@@ -41,13 +44,18 @@ class TrustedOfflineClock(
     private val bootCountProvider: () -> Long? = { null },
     private val maxAcceptedRttMillis: Long = DEFAULT_MAX_ACCEPTED_RTT_MILLIS,
     private val skewWarningThresholdMillis: Long = DEFAULT_SKEW_WARNING_THRESHOLD_MILLIS,
+    private val logger: (String) -> Unit = ::defaultTrustedClockDebugLog,
 ) {
     private val anchorMutex = Mutex()
     private var loadedFromStore = false
     @Volatile
     private var cachedAnchor: TrustedClockAnchor? = null
+    @Volatile
+    private var lastLoggedStatus: TrustedClockStatus? = null
     private val _anchorUpdates = MutableStateFlow<TrustedClockAnchor?>(null)
     val anchorUpdates: StateFlow<TrustedClockAnchor?> = _anchorUpdates.asStateFlow()
+    private val _clockChanges = MutableStateFlow(0L)
+    val clockChanges: StateFlow<Long> = _clockChanges.asStateFlow()
 
     suspend fun ensureLoaded(): TrustedClockAnchor? {
         if (loadedFromStore) return cachedAnchor
@@ -67,9 +75,14 @@ class TrustedOfflineClock(
         requestElapsedMillis: Long,
         responseElapsedMillis: Long,
     ): Boolean {
-        val serverTimeMillis = parseServerTimeMillis(serverTimeIso) ?: return false
+        val serverTimeMillis = parseServerTimeMillis(serverTimeIso)
+        if (serverTimeMillis == null) {
+            logger("Rejected readiness sample: invalid or empty server time")
+            return false
+        }
         val rtt = responseElapsedMillis - requestElapsedMillis
         if (rtt < 0L || rtt > maxAcceptedRttMillis) {
+            logger("Rejected readiness sample: rttMs=$rtt (max=${maxAcceptedRttMillis}ms)")
             return false
         }
         val elapsedMid = requestElapsedMillis + (rtt / 2L)
@@ -89,7 +102,27 @@ class TrustedOfflineClock(
             localAppSettingsDataSource.setTrustedClockAnchor(anchor)
             cachedAnchor = anchor
             _anchorUpdates.value = anchor
+            _clockChanges.value += 1L
+            val reading = evaluateAnchor(anchor)
+            lastLoggedStatus = reading.status
+            logger("Calibrated serverAnchor=$serverTimeMillis elapsedMid=$elapsedMid rttMs=$rtt boot=${anchor.bootCount}")
+            if (reading.status == TrustedClockStatus.DEVICE_CLOCK_SKEWED) {
+                logger("Device clock skew detected: skewMs=${reading.skewMillis}")
+            }
             true
+        }
+    }
+
+    /**
+     * Signals observers that device wall clock or timezone may have changed (purely in-memory;
+     * safe to invoke from main-thread broadcast receivers without StrictMode disk I/O).
+     */
+    fun notifySystemTimeChanged() {
+        _clockChanges.value += 1L
+        val reading = readNowCached()
+        if (reading.status == TrustedClockStatus.DEVICE_CLOCK_SKEWED || reading.status != lastLoggedStatus) {
+            lastLoggedStatus = reading.status
+            logger("Clock re-evaluated: status=${reading.status} skewMs=${reading.skewMillis}")
         }
     }
 
@@ -120,6 +153,7 @@ class TrustedOfflineClock(
                 val updated = existing.copy(lastTrustedMillis = timestampMillis)
                 cachedAnchor = updated
                 _anchorUpdates.value = updated
+                _clockChanges.value += 1L
             }
         }
     }
@@ -134,6 +168,7 @@ class TrustedOfflineClock(
                 isAnchorValid = false,
                 status = TrustedClockStatus.NO_ANCHOR,
                 skewMillis = null,
+                lastCalibratedAtMillis = null,
             )
         }
         val validForCurrentBoot = isSameBootSession(anchor.bootCount, currentBoot) &&
@@ -151,6 +186,7 @@ class TrustedOfflineClock(
                 isAnchorValid = true,
                 status = status,
                 skewMillis = skew,
+                lastCalibratedAtMillis = anchor.serverAnchorMillis,
             )
         }
         val clampedFallback = maxOf(wallNow, anchor.lastTrustedMillis)
@@ -159,23 +195,33 @@ class TrustedOfflineClock(
             isAnchorValid = false,
             status = TrustedClockStatus.UNCALIBRATED_AFTER_REBOOT,
             skewMillis = null,
+            lastCalibratedAtMillis = anchor.serverAnchorMillis,
         )
     }
 
     companion object {
-        const val DEFAULT_MAX_ACCEPTED_RTT_MILLIS = 15_000L
+        const val LOG_TAG = "TrustedClock"
+        const val DEFAULT_MAX_ACCEPTED_RTT_MILLIS = 10_000L
         const val DEFAULT_SKEW_WARNING_THRESHOLD_MILLIS = 2L * 60_000L
+        private val COMPACT_OFFSET_REGEX = Regex("([+-]\\d{2})(\\d{2})$")
 
         internal fun parseServerTimeMillis(raw: String?): Long? {
             val trimmed = raw?.trim()?.takeIf(String::isNotBlank) ?: return null
-            return runCatching { OffsetDateTime.parse(trimmed).toInstant().toEpochMilli() }.getOrNull()
-                ?: runCatching { Instant.parse(trimmed).toEpochMilli() }.getOrNull()
+            val normalized = COMPACT_OFFSET_REGEX.replace(trimmed, "$1:$2")
+            return runCatching { OffsetDateTime.parse(normalized).toInstant().toEpochMilli() }.getOrNull()
+                ?: runCatching { Instant.parse(normalized).toEpochMilli() }.getOrNull()
                 ?: runCatching {
-                    LocalDateTime.parse(trimmed)
+                    LocalDateTime.parse(normalized)
                         .atZone(ZoneId.of("Asia/Jakarta"))
                         .toInstant()
                         .toEpochMilli()
                 }.getOrNull()
         }
+    }
+}
+
+private fun defaultTrustedClockDebugLog(message: String) {
+    if (BuildConfig.DEBUG) {
+        runCatching { Log.d(TrustedOfflineClock.LOG_TAG, message) }
     }
 }

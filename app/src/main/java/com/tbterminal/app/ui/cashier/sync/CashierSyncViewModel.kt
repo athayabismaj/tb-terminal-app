@@ -21,6 +21,7 @@ import com.tbterminal.app.data.sync.SyncRunOutcome
 import com.tbterminal.app.data.sync.SyncRunSummary
 import com.tbterminal.app.data.sync.SyncWorker
 import com.tbterminal.app.ui.common.viewModelFactory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -86,6 +87,7 @@ data class CashierSyncUiState(
     val items: List<CashierSyncItemUi> = emptyList(),
     val offlineSessionAgeAlert: OfflineSessionAgeAlert? = null,
     val clockWarning: CashierClockWarning? = null,
+    val debugClockInfo: String? = null,
     val otherUsersPendingSyncCount: Int = 0,
     val isSyncing: Boolean = false,
     val feedbackMessage: String? = null,
@@ -158,6 +160,7 @@ class CashierSyncViewModel(
                         items = snapshot.items,
                         offlineSessionAgeAlert = snapshot.offlineSessionAgeAlert,
                         clockWarning = snapshot.clockWarning,
+                        debugClockInfo = snapshot.debugClockInfo,
                         otherUsersPendingSyncCount = snapshot.otherUsersPendingSyncCount,
                         isSyncing = runnerRunning || awaitingRunCompletion,
                         feedbackMessage = nextFeedback,
@@ -244,9 +247,21 @@ class CashierSyncViewModel(
     }
 
     fun refreshServerStatus() {
-        viewModelScope.launch {
+        repository.notifyClockCheck()
+        viewModelScope.launch(Dispatchers.IO) {
             runner.refreshServerStatus()
         }
+    }
+
+    fun onScreenResumed() {
+        repository.notifyClockCheck()
+        viewModelScope.launch(Dispatchers.IO) {
+            runner.refreshServerStatus()
+        }
+    }
+
+    fun onClockTick() {
+        repository.notifyClockCheck()
     }
 
     fun clearFeedback() {

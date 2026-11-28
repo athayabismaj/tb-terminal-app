@@ -289,12 +289,100 @@ class TrustedOfflineClockTest {
         assertEquals(serverBase + 20_000L, closeRes.session.closedAt)
     }
 
-    private fun createClock(): TrustedOfflineClock {
+    @Test
+    fun parseServerTimeMillisHandlesUtcOffsetNanosMillisAndCompactOffsets() {
+        val expected = 1_795_883_464_000L // 2026-11-28T16:31:04Z == 2026-11-28T23:31:04+07:00
+        assertEquals(expected, TrustedOfflineClock.parseServerTimeMillis("2026-11-28T16:31:04Z"))
+        assertEquals(expected + 195L, TrustedOfflineClock.parseServerTimeMillis("2026-11-28T16:31:04.195Z"))
+        assertEquals(expected + 195L, TrustedOfflineClock.parseServerTimeMillis("2026-11-28T16:31:04.195075508Z"))
+        assertEquals(expected, TrustedOfflineClock.parseServerTimeMillis("2026-11-28T23:31:04+07:00"))
+        assertEquals(expected + 195L, TrustedOfflineClock.parseServerTimeMillis("2026-11-28T23:31:04.195+07:00"))
+        assertEquals(expected + 195L, TrustedOfflineClock.parseServerTimeMillis("2026-11-28T23:31:04.195075508+07:00"))
+        assertEquals(expected, TrustedOfflineClock.parseServerTimeMillis("2026-11-28T23:31:04+0700"))
+        assertEquals(expected + 195L, TrustedOfflineClock.parseServerTimeMillis("2026-11-28T23:31:04.195+0700"))
+        assertEquals(expected, TrustedOfflineClock.parseServerTimeMillis("2026-11-28T11:31:04-05:00"))
+        assertNull(TrustedOfflineClock.parseServerTimeMillis(null))
+        assertNull(TrustedOfflineClock.parseServerTimeMillis("   "))
+        assertNull(TrustedOfflineClock.parseServerTimeMillis("not-a-timestamp"))
+    }
+
+    @Test
+    fun rejectsSamplesWithRttExceedingTenSecondsOrNegative() = runBlocking {
+        val logs = mutableListOf<String>()
+        val clock = createClock(logger = { logs += it })
+        val initialIso = "2026-11-28T23:31:04.000+07:00"
+
+        // Exactly 10_000ms RTT is accepted
+        assertTrue(clock.recordServerSample(initialIso, requestElapsedMillis = 10_000L, responseElapsedMillis = 20_000L))
+        val acceptedAnchor = settings.getTrustedClockAnchor()
+        assertNotNull(acceptedAnchor)
+        assertEquals(15_000L, acceptedAnchor!!.elapsedAnchorMillis)
+
+        // 10_001ms RTT is rejected -> anchor stays unchanged
+        val newerIso = "2026-11-28T23:35:00.000+07:00"
+        assertFalse(clock.recordServerSample(newerIso, requestElapsedMillis = 30_000L, responseElapsedMillis = 40_001L))
+        assertEquals(acceptedAnchor, settings.getTrustedClockAnchor())
+        assertTrue(logs.any { it.contains("Rejected readiness sample") && it.contains("10001") })
+
+        // Negative RTT is rejected
+        assertFalse(clock.recordServerSample(newerIso, requestElapsedMillis = 50_000L, responseElapsedMillis = 49_999L))
+        assertEquals(acceptedAnchor, settings.getTrustedClockAnchor())
+
+        // Blank / invalid time is rejected (never falls back to wall clock)
+        assertFalse(clock.recordServerSample("", requestElapsedMillis = 50_000L, responseElapsedMillis = 50_050L))
+        assertEquals(acceptedAnchor, settings.getTrustedClockAnchor())
+    }
+
+    @Test
+    fun recalibratesOnReadinessSuccessWhileStatusRemainsConnectedWithoutTransition() = runBlocking {
+        val logs = mutableListOf<String>()
+        val clock = createClock(logger = { logs += it })
+        val t0Millis = 1_795_883_464_000L
+        val t1Millis = t0Millis + 300_000L
+        var readinessTime = Instant.ofEpochMilli(t0Millis).atZone(ZoneId.of("Asia/Jakarta")).toOffsetDateTime().toString()
+        val connectivity = MutableStateFlow(false)
+
+        val monitor = BackendHealthMonitor(
+            healthApi = object : HealthApi {
+                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                    elapsedMillis += 40L
+                    return Response.success(HealthResponseDto(status = "ready", database = "up", time = readinessTime))
+                }
+            },
+            networkMonitor = object : NetworkConnectivity {
+                override fun isOnline(): Boolean = true
+                override fun observeOnline(): Flow<Boolean> = connectivity
+            },
+            throttleMillis = 0L,
+            timeoutMillis = 1_000L,
+            clockMillis = { elapsedMillis },
+            trustedOfflineClock = clock,
+        )
+
+        assertEquals(BackendStatus.CONNECTED, monitor.refresh(force = true))
+        val firstAnchor = settings.getTrustedClockAnchor()!!
+        assertEquals(t0Millis, firstAnchor.serverAnchorMillis)
+        val changesAfterFirst = clock.clockChanges.value
+
+        // Status stays CONNECTED (no transition) -> second readiness at T1 still recalibrates
+        elapsedMillis += 300_000L
+        readinessTime = Instant.ofEpochMilli(t1Millis).atZone(ZoneId.of("Asia/Jakarta")).toOffsetDateTime().toString()
+        assertEquals(BackendStatus.CONNECTED, monitor.refresh(force = true))
+
+        val secondAnchor = settings.getTrustedClockAnchor()!!
+        assertEquals(t1Millis, secondAnchor.serverAnchorMillis)
+        assertTrue(secondAnchor.elapsedAnchorMillis > firstAnchor.elapsedAnchorMillis)
+        assertTrue(clock.clockChanges.value > changesAfterFirst)
+        assertTrue(logs.any { it.contains("Calibrated serverAnchor=$t1Millis") })
+    }
+
+    private fun createClock(logger: (String) -> Unit = {}): TrustedOfflineClock {
         return TrustedOfflineClock(
             localAppSettingsDataSource = settings,
             wallClockMillis = { wallClockMillis },
             elapsedRealtimeMillis = { elapsedMillis },
             bootCountProvider = { bootCount },
+            logger = logger,
         )
     }
 }

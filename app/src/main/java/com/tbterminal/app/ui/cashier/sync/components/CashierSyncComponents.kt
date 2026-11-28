@@ -167,6 +167,14 @@ internal fun CashierSyncStatusCard(
                             fontSize = 12.sp,
                             color = Slate500,
                         )
+                        uiState.debugClockInfo?.takeIf(String::isNotBlank)?.let { debugInfo ->
+                            Text(
+                                text = debugInfo,
+                                fontSize = 11.sp,
+                                color = Slate500,
+                                modifier = Modifier.testTag("cashier-sync-debug-clock-info"),
+                            )
+                        }
                     }
                 }
 

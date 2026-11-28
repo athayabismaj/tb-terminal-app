@@ -1,5 +1,6 @@
 package com.tbterminal.app.data.repository
 
+import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.data.local.dao.CashExpenseDao
 import com.tbterminal.app.data.local.dao.CashSessionDao
 import com.tbterminal.app.data.local.dao.PendingSubmissionDao
@@ -21,6 +22,7 @@ import com.tbterminal.app.data.sync.OfflineSessionAgePolicy
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.OfflineTimeConflictPolicy
+import com.tbterminal.app.data.sync.TrustedClockReading
 import com.tbterminal.app.data.sync.TrustedClockStatus
 import com.tbterminal.app.data.sync.TrustedOfflineClock
 import com.tbterminal.app.data.sync.isCashierPendingSubmissionScope
@@ -35,12 +37,16 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToLong
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -71,6 +77,7 @@ enum class CashierSyncItemStatus {
 enum class CashierClockWarningKind {
     DEVICE_CLOCK_SKEWED,
     UNCALIBRATED_AFTER_REBOOT,
+    NOT_CALIBRATED_ONLINE,
 }
 
 data class CashierClockWarning(
@@ -107,6 +114,7 @@ data class CashierSyncSnapshot(
     val items: List<CashierSyncItemUi> = emptyList(),
     val offlineSessionAgeAlert: OfflineSessionAgeAlert? = null,
     val clockWarning: CashierClockWarning? = null,
+    val debugClockInfo: String? = null,
     val otherUsersPendingSyncCount: Int = 0,
 )
 
@@ -125,6 +133,8 @@ class CashierSyncRepository(
     private val monotonicClockMillis: () -> Long = clockMillis,
     private val bootCountProvider: () -> Long? = { 1L },
     private val trustedOfflineClock: TrustedOfflineClock? = null,
+    private val isDebugBuild: Boolean = BuildConfig.DEBUG,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val jsonParser = Json {
         ignoreUnknownKeys = true
@@ -165,14 +175,18 @@ class CashierSyncRepository(
             }
         }
 
+    fun notifyClockCheck() {
+        trustedOfflineClock?.notifySystemTimeChanged()
+    }
+
     fun observeSnapshot(): Flow<CashierSyncSnapshot> {
-        val clockUpdatesFlow = trustedOfflineClock?.anchorUpdates ?: flowOf(null)
+        val clockChangesFlow = trustedOfflineClock?.clockChanges ?: flowOf(0L)
         return combine(
             offlineStatusRepository.status,
             syncQueueDao.observeQueue(),
             cashSessionDao.observeSessions(),
             userScopedFlow,
-            clockUpdatesFlow,
+            clockChangesFlow,
         ) { status, queue, sessions, userScoped, _ ->
             buildSnapshot(
                 status = status,
@@ -180,7 +194,7 @@ class CashierSyncRepository(
                 sessions = sessions,
                 userScoped = userScoped,
             )
-        }
+        }.flowOn(ioDispatcher)
     }
 
     private suspend fun buildSnapshot(
@@ -258,17 +272,21 @@ class CashierSyncRepository(
                 activeUserId != null &&
                 session.cashierUserId.trim() == activeUserId
         }
+        val isServerOnline = status.isInternetOnline && status.backendStatus == BackendStatus.CONNECTED
+        val clockReading = trustedOfflineClock?.readNow()
         val ageAlert = if (ownUnsyncedSessions.isEmpty()) {
             null
         } else {
             OfflineSessionAgePolicy.evaluateUnsyncedSessions(
                 sessions = ownUnsyncedSessions,
-                nowMillis = trustedOfflineClock?.nowMillis() ?: wallNow,
+                nowMillis = clockReading?.millis ?: wallNow,
             )
         }
-        val clockWarning = buildClockWarning()
-
-        val isServerOnline = status.isInternetOnline && status.backendStatus == BackendStatus.CONNECTED
+        val clockWarning = buildClockWarning(
+            isServerOnline = isServerOnline,
+            reading = clockReading,
+        )
+        val debugClockInfo = buildDebugClockInfo(reading = clockReading)
 
         return CashierSyncSnapshot(
             isServerOnline = isServerOnline,
@@ -284,12 +302,16 @@ class CashierSyncRepository(
             items = allItems,
             offlineSessionAgeAlert = ageAlert,
             clockWarning = clockWarning,
+            debugClockInfo = debugClockInfo,
             otherUsersPendingSyncCount = partitioned.otherUsersPendingSyncCount,
         )
     }
 
-    private suspend fun buildClockWarning(): CashierClockWarning? {
-        val reading = trustedOfflineClock?.readNow() ?: return null
+    private fun buildClockWarning(
+        isServerOnline: Boolean,
+        reading: TrustedClockReading?,
+    ): CashierClockWarning? {
+        if (reading == null) return null
         return when (reading.status) {
             TrustedClockStatus.DEVICE_CLOCK_SKEWED -> {
                 val diffMinutes = max(1L, abs(reading.skewMillis ?: 0L) / 60_000L)
@@ -302,8 +324,30 @@ class CashierSyncRepository(
                 kind = CashierClockWarningKind.UNCALIBRATED_AFTER_REBOOT,
                 message = "Jam belum terkalibrasi sejak perangkat dinyalakan ulang. Hubungkan ke server untuk menyelaraskan jam.",
             )
-            TrustedClockStatus.CALIBRATED,
-            TrustedClockStatus.NO_ANCHOR -> null
+            TrustedClockStatus.NO_ANCHOR -> {
+                if (isServerOnline) {
+                    CashierClockWarning(
+                        kind = CashierClockWarningKind.NOT_CALIBRATED_ONLINE,
+                        message = "Jam belum terkalibrasi dengan server",
+                    )
+                } else {
+                    null
+                }
+            }
+            TrustedClockStatus.CALIBRATED -> null
+        }
+    }
+
+    private fun buildDebugClockInfo(reading: TrustedClockReading?): String? {
+        if (!isDebugBuild || reading == null) return null
+        val skew = reading.skewMillis
+        val calibratedAt = reading.lastCalibratedAtMillis
+        return if (reading.isAnchorValid && skew != null && calibratedAt != null) {
+            val signedMinutes = (skew / 60_000.0).roundToLong()
+            val signedText = if (signedMinutes >= 0L) "+$signedMinutes menit" else "$signedMinutes menit"
+            "Selisih jam HP vs server: $signedText · kalibrasi ${formatShortTime(calibratedAt)}"
+        } else {
+            "Selisih jam HP vs server: belum terkalibrasi"
         }
     }
 

@@ -693,6 +693,127 @@ class CashierSyncRepositoryAndViewModelTest {
         }
     }
 
+    @Test
+    fun clockSkewWarningAppearsReactivelyWhenDeviceClockChangesWithoutReopeningScreen() = runBlocking {
+        withTimeout(10_000L) {
+            var wallMillis = fakeClockMillis
+            val elapsedMillis = 100_000L
+            val trustedClock = TrustedOfflineClock(
+                localAppSettingsDataSource = settings,
+                wallClockMillis = { wallMillis },
+                elapsedRealtimeMillis = { elapsedMillis },
+                bootCountProvider = { 1L },
+            )
+            trustedClock.recordServerSample(
+                serverTimeIso = Instant.ofEpochMilli(fakeClockMillis).toString(),
+                requestElapsedMillis = 100_000L,
+                responseElapsedMillis = 100_000L,
+            )
+
+            val debugRepo = CashierSyncRepository(
+                offlineStatusRepository = offlineStatusRepository,
+                syncQueueDao = database.syncQueueDao(),
+                cashSessionDao = database.cashSessionDao(),
+                transactionDao = database.transactionDao(),
+                cashExpenseDao = database.cashExpenseDao(),
+                pendingSubmissionDao = database.pendingSubmissionDao(),
+                localAppSettingsDataSource = settings,
+                activeUserIdFlow = sessionManager.activeUserIdFlow,
+                activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+                clockMillis = { wallMillis },
+                monotonicClockMillis = { elapsedMillis },
+                bootCountProvider = { 1L },
+                trustedOfflineClock = trustedClock,
+                isDebugBuild = true,
+            )
+
+            val runner = FakeCashierSyncRunner()
+            val store = ViewModelStore()
+            try {
+                val vmFactory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        return CashierSyncViewModel(repository = debugRepo, runner = runner) as T
+                    }
+                }
+                val viewModel = ViewModelProvider(store, vmFactory)[CashierSyncViewModel::class.java]
+                val initial = viewModel.uiState.first { !it.isInitialLoading }
+                assertEquals(null, initial.clockWarning)
+                assertTrue(initial.debugClockInfo?.contains("+0 menit") == true)
+
+                // Move device clock +1 hour forward and trigger tick/broadcast WITHOUT recreating ViewModel
+                wallMillis = fakeClockMillis + 3_600_000L
+                viewModel.onClockTick()
+
+                val skewed = viewModel.uiState.first {
+                    it.clockWarning?.kind == CashierClockWarningKind.DEVICE_CLOCK_SKEWED
+                }
+                assertEquals(CashierClockWarningKind.DEVICE_CLOCK_SKEWED, skewed.clockWarning?.kind)
+                assertTrue(skewed.debugClockInfo?.contains("+60 menit") == true)
+            } finally {
+                store.clear()
+            }
+
+            // Release build hides debugClockInfo completely
+            val releaseRepo = CashierSyncRepository(
+                offlineStatusRepository = offlineStatusRepository,
+                syncQueueDao = database.syncQueueDao(),
+                cashSessionDao = database.cashSessionDao(),
+                transactionDao = database.transactionDao(),
+                cashExpenseDao = database.cashExpenseDao(),
+                pendingSubmissionDao = database.pendingSubmissionDao(),
+                localAppSettingsDataSource = settings,
+                activeUserIdFlow = sessionManager.activeUserIdFlow,
+                activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+                clockMillis = { wallMillis },
+                monotonicClockMillis = { elapsedMillis },
+                bootCountProvider = { 1L },
+                trustedOfflineClock = trustedClock,
+                isDebugBuild = false,
+            )
+            val releaseSnapshot = releaseRepo.observeSnapshot().first()
+            assertEquals(null, releaseSnapshot.debugClockInfo)
+        }
+    }
+
+    @Test
+    fun showsNotCalibratedWarningWhenOnlineWithoutAnchorAndHidesWhenOffline() = runBlocking {
+        withTimeout(10_000L) {
+            val uncalibratedClock = TrustedOfflineClock(
+                localAppSettingsDataSource = settings,
+                wallClockMillis = { fakeClockMillis },
+                elapsedRealtimeMillis = { fakeClockMillis },
+                bootCountProvider = { 1L },
+            )
+            val repo = CashierSyncRepository(
+                offlineStatusRepository = offlineStatusRepository,
+                syncQueueDao = database.syncQueueDao(),
+                cashSessionDao = database.cashSessionDao(),
+                transactionDao = database.transactionDao(),
+                cashExpenseDao = database.cashExpenseDao(),
+                pendingSubmissionDao = database.pendingSubmissionDao(),
+                localAppSettingsDataSource = settings,
+                activeUserIdFlow = sessionManager.activeUserIdFlow,
+                activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+                clockMillis = { fakeClockMillis },
+                monotonicClockMillis = { fakeClockMillis },
+                bootCountProvider = { 1L },
+                trustedOfflineClock = uncalibratedClock,
+                isDebugBuild = true,
+            )
+
+            healthMonitor.markConnected()
+            val onlineSnapshot = repo.observeSnapshot().first { it.isServerOnline }
+            assertEquals(CashierClockWarningKind.NOT_CALIBRATED_ONLINE, onlineSnapshot.clockWarning?.kind)
+            assertEquals("Jam belum terkalibrasi dengan server", onlineSnapshot.clockWarning?.message)
+            assertEquals("Selisih jam HP vs server: belum terkalibrasi", onlineSnapshot.debugClockInfo)
+
+            healthMonitor.markUnreachable()
+            val offlineSnapshot = repo.observeSnapshot().first { !it.isServerOnline }
+            assertEquals(null, offlineSnapshot.clockWarning)
+        }
+    }
+
     private fun createViewModel(
         store: ViewModelStore,
         runner: CashierSyncRunner,

@@ -1,6 +1,11 @@
 package com.tbterminal.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -48,6 +53,10 @@ internal fun shouldNavigateToPinOnStart(
 ): Boolean = requiresPinUnlock && currentRoute != AppRoute.Pin.route
 
 class MainActivity : ComponentActivity() {
+    private companion object {
+        const val CONNECTED_RECALIBRATION_INTERVAL_MILLIS = 5L * 60_000L
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -111,6 +120,7 @@ class MainActivity : ComponentActivity() {
                                 val onlineState = appContainer.networkMonitor
                                     .observeOnline()
                                     .stateIn(this)
+                                appContainer.trustedOfflineClock.notifySystemTimeChanged()
                                 appContainer.backendHealthMonitor.refreshAsync(force = true)
                                 launch {
                                     observeAutoSyncTriggers(
@@ -154,6 +164,70 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                 }
+                                launch {
+                                    combine(
+                                        onlineState,
+                                        appContainer.backendHealthMonitor.status,
+                                    ) { online, backendStatus ->
+                                        online && backendStatus == BackendStatus.CONNECTED
+                                    }
+                                        .distinctUntilChanged()
+                                        .collectLatest { isConnected ->
+                                            if (isConnected) {
+                                                while (true) {
+                                                    delay(CONNECTED_RECALIBRATION_INTERVAL_MILLIS)
+                                                    appContainer.backendHealthMonitor.refresh(force = true)
+                                                }
+                                            }
+                                        }
+                                }
+                            }
+                        }
+                    }
+
+                    DisposableEffect(appContainer) {
+                        val timeChangeReceiver = object : BroadcastReceiver() {
+                            override fun onReceive(context: Context?, intent: Intent?) {
+                                val action = intent?.action ?: return
+                                if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
+                                    appContainer.trustedOfflineClock.notifySystemTimeChanged()
+                                    appContainer.backendHealthMonitor.refreshAsync(force = true)
+                                }
+                            }
+                        }
+                        val timeFilter = IntentFilter().apply {
+                            addAction(Intent.ACTION_TIME_CHANGED)
+                            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                        }
+                        var receiverRegistered = false
+                        val lifecycleObserver = LifecycleEventObserver { _, event ->
+                            when (event) {
+                                Lifecycle.Event.ON_START -> {
+                                    if (!receiverRegistered) {
+                                        ContextCompat.registerReceiver(
+                                            this@MainActivity,
+                                            timeChangeReceiver,
+                                            timeFilter,
+                                            ContextCompat.RECEIVER_NOT_EXPORTED,
+                                        )
+                                        receiverRegistered = true
+                                    }
+                                }
+                                Lifecycle.Event.ON_STOP -> {
+                                    if (receiverRegistered) {
+                                        runCatching { unregisterReceiver(timeChangeReceiver) }
+                                        receiverRegistered = false
+                                    }
+                                }
+                                else -> Unit
+                            }
+                        }
+                        lifecycle.addObserver(lifecycleObserver)
+                        onDispose {
+                            lifecycle.removeObserver(lifecycleObserver)
+                            if (receiverRegistered) {
+                                runCatching { unregisterReceiver(timeChangeReceiver) }
+                                receiverRegistered = false
                             }
                         }
                     }
