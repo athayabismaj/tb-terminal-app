@@ -27,7 +27,8 @@ sealed interface PinUnlockResult {
         val message: String,
         val attemptsLeft: Int,
         val lockedUntilEpochMillis: Long? = null,
-        val isLocked: Boolean = false
+        val isLocked: Boolean = false,
+        val remainingLockMillis: Long? = null,
     ) : PinUnlockResult
     data class ForceLogout(val message: String) : PinUnlockResult
 }
@@ -36,6 +37,8 @@ interface AuthRepository {
     suspend fun login(username: String, password: String): RepositoryResult<AuthenticatedSession>
 
     suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult>
+
+    suspend fun readActiveLockout(): PinUnlockResult.Failed? = null
 
     suspend fun resetPinWithPassword(currentPassword: String, newPin: String): RepositoryResult<Unit>
 
@@ -146,6 +149,9 @@ class RemoteAuthRepository private constructor(
 
     override suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult> =
         resolvedPinUnlockService.unlock(pin)
+
+    override suspend fun readActiveLockout(): PinUnlockResult.Failed? =
+        resolvedPinUnlockService.readActiveLockout()
 
     override suspend fun resetPinWithPassword(currentPassword: String, newPin: String): RepositoryResult<Unit> {
         if (currentPassword.isBlank()) {

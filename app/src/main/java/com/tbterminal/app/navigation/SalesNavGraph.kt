@@ -86,6 +86,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     localCashSessionService = appContainer.localCashSessionService,
                     localCashExpenseService = appContainer.localCashExpenseService,
                     offlineStatusRepository = appContainer.offlineStatusRepository,
+                    offlineSyncScheduler = appContainer.offlineSyncScheduler,
                     thermalPrinterManager = appContainer.thermalPrinterManager,
                     cashierUserId = sessionUser.userId ?: sessionUser.name,
                     cashierNameFallback = sessionUser.name,
@@ -240,6 +241,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                 val cashierReceiptViewModel: CashierTransactionHistoryViewModel = viewModel(
                     factory = CashierTransactionHistoryViewModel.factory(
                         repository = appContainer.cashReconciliationRepository,
+                        transactionDao = appContainer.localDatabase.transactionDao(),
                         actorRole = sessionUser.role,
                         pendingSubmissionStore = appContainer.pendingSubmissionStore,
                     )
@@ -339,6 +341,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         localCashSessionService = appContainer.localCashSessionService,
                         localCashExpenseService = appContainer.localCashExpenseService,
                         offlineStatusRepository = appContainer.offlineStatusRepository,
+                        offlineSyncScheduler = appContainer.offlineSyncScheduler,
                         thermalPrinterManager = appContainer.thermalPrinterManager,
                         cashierUserId = sessionUser.userId ?: sessionUser.name,
                         cashierNameFallback = sessionUser.name,
@@ -640,6 +643,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                 val adminReceiptViewModel: CashierTransactionHistoryViewModel = viewModel(
                     factory = CashierTransactionHistoryViewModel.factory(
                         repository = appContainer.cashReconciliationRepository,
+                        transactionDao = appContainer.localDatabase.transactionDao(),
                         actorRole = sessionUser.role,
                         pendingSubmissionStore = appContainer.pendingSubmissionStore,
                     )

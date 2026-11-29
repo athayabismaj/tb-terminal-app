@@ -352,6 +352,7 @@ internal fun String.statusColor(): Color = when (lowercase()) {
     "dp", "partial" -> DashboardWarningOrange
     "hutang", "unpaid" -> Color(0xFFEF4444)
     "voided" -> Color(0xFF7F1D1D)
+    "refunded", "refund" -> Color(0xFFE11D48)
     else -> DashboardTextSecondary
 }
 

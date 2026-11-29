@@ -8,6 +8,7 @@ import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.remote.OfflineCashExpenseSyncRequestDto
 import com.tbterminal.app.data.remote.SalesApi
+import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
 import java.io.IOException
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -21,6 +22,7 @@ class OfflineCashExpenseSyncService(
     private val cashSessionSyncService: OfflineCashSessionSyncService,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val activeUserIdProvider: (() -> String?)? = null,
+    private val trustedOfflineClock: TrustedOfflineClock? = null,
 ) {
     suspend fun recoverStaleSyncing(nowMillis: Long = clockMillis()) {
         OfflineSyncCoordinator.withSyncLock {
@@ -28,8 +30,11 @@ class OfflineCashExpenseSyncService(
         }
     }
 
-    internal suspend fun recoverStaleSyncingUnlocked(nowMillis: Long = clockMillis()) {
-        val cutoff = nowMillis - SYNC_STALE_TIMEOUT_MS
+    internal suspend fun recoverStaleSyncingUnlocked(
+        nowMillis: Long = clockMillis(),
+        recoverAll: Boolean = false,
+    ) {
+        val cutoff = if (recoverAll) Long.MAX_VALUE else nowMillis - SYNC_STALE_TIMEOUT_MS
         database.withTransaction {
             database.syncQueueDao().recoverStaleSyncingCashExpenses(
                 syncing = SyncStatus.SYNCING,
@@ -67,6 +72,32 @@ class OfflineCashExpenseSyncService(
                 kind = OfflineCheckoutSyncFailureKind.VALIDATION,
             )
         }
+        if (preflightExpense != null) {
+            val preflightQueue = database.syncQueueDao().getLatestForEntityAndOperation(
+                entityLocalId = localExpenseId,
+                entityType = SyncEntityType.CASH_EXPENSE,
+                operation = SyncOperation.CREATE,
+            )
+            val validTrustedNow = trustedOfflineClock?.readValidNowMillis()
+            if (OfflineTimeConflictPolicy.shouldDeferBeforeSend(
+                    queueStatus = preflightQueue?.status,
+                    queueErrorCode = preflightQueue?.lastErrorCode,
+                    occurredAtMillis = preflightExpense.occurredAt,
+                    trustedNowMillis = validTrustedNow,
+                )
+            ) {
+                val nowMillis = validTrustedNow!!
+                return OfflineCashExpenseSyncResult.Deferred(
+                    message = preflightQueue?.lastError
+                        ?: "Menunggu jam server melewati waktu pengeluaran kas.",
+                    eligibleAtMillis = OfflineTimeConflictPolicy.eligibleAtMillis(preflightExpense.occurredAt),
+                    retryAfterSeconds = OfflineTimeConflictPolicy.secondsUntilEligible(
+                        occurredAtMillis = preflightExpense.occurredAt,
+                        trustedNowMillis = nowMillis,
+                    ),
+                )
+            }
+        }
         if (!markSyncingIfAllowed(localExpenseId)) {
             return OfflineCashExpenseSyncResult.Failed("Pengeluaran kas sedang disinkronkan atau sudah selesai.")
         }
@@ -84,6 +115,7 @@ class OfflineCashExpenseSyncService(
                         retryIncrement = 1,
                         kind = ensureResult.kind,
                         retryAfterSeconds = ensureResult.retryAfterSeconds,
+                        isServerUnavailable = ensureResult.isServerUnavailable,
                     )
                 }
             }
@@ -117,6 +149,21 @@ class OfflineCashExpenseSyncService(
                     parsedError.message
                 }
                 val errorCode = if (response.code() >= 500) null else parsedError.code
+                val validTrustedNow = trustedOfflineClock?.readValidNowMillis()
+                if (OfflineTimeConflictPolicy.isFutureTimeRejection(
+                        errorCode = errorCode,
+                        occurredAtMillis = expenseForSync.occurredAt,
+                        trustedNowMillis = validTrustedNow,
+                    )
+                ) {
+                    return@runSuspendCatching deferFutureOccurredAt(
+                        localExpenseId = localExpenseId,
+                        message = message,
+                        errorCode = errorCode!!,
+                        occurredAtMillis = expenseForSync.occurredAt,
+                        trustedNowMillis = validTrustedNow!!,
+                    )
+                }
                 return@runSuspendCatching fail(
                     localExpenseId = localExpenseId,
                     message = message,
@@ -128,6 +175,7 @@ class OfflineCashExpenseSyncService(
                         errorCode = errorCode
                     ).toFailureKind(),
                     retryAfterSeconds = parsedError.retryAfterSeconds,
+                    isServerUnavailable = ServerUnavailabilityClassifier.isServerUnavailableHttpStatus(response.code()),
                 )
             }
 
@@ -165,7 +213,8 @@ class OfflineCashExpenseSyncService(
                 kind = SyncErrorClassifier.classify(
                     message = error.message,
                     throwable = error
-                ).toFailureKind()
+                ).toFailureKind(),
+                isServerUnavailable = ServerUnavailabilityClassifier.isServerUnavailableThrowable(error),
             )
         }
     }
@@ -201,6 +250,7 @@ class OfflineCashExpenseSyncService(
     internal suspend fun syncPendingWithoutLocalSessionUnlocked(
         limit: Int = DEFAULT_AUTO_SYNC_LIMIT,
         includeFailed: Boolean = false,
+        excludeLocalIds: Set<Long> = emptySet(),
         cashierUserId: String? = resolvedActiveUserIdFilter(),
     ): OfflineCashExpenseBulkSyncResult {
         if (activeUserIdProvider != null && cashierUserId == null) {
@@ -213,7 +263,7 @@ class OfflineCashExpenseSyncService(
             failed = failedStatus,
             limit = limit,
             cashierUserId = cashierUserId,
-        )
+        ).filterNot { it.localId in excludeLocalIds }
         return syncBatch(expenses)
     }
 
@@ -235,6 +285,7 @@ class OfflineCashExpenseSyncService(
         cashSessionLocalId: Long,
         limit: Int = DEFAULT_AUTO_SYNC_LIMIT,
         includeFailed: Boolean = false,
+        excludeLocalIds: Set<Long> = emptySet(),
         cashierUserId: String? = resolvedActiveUserIdFilter(),
     ): OfflineCashExpenseBulkSyncResult {
         if (activeUserIdProvider != null && cashierUserId == null) {
@@ -248,7 +299,7 @@ class OfflineCashExpenseSyncService(
             failed = failedStatus,
             limit = limit,
             cashierUserId = cashierUserId,
-        )
+        ).filterNot { it.localId in excludeLocalIds }
         return syncBatch(expenses)
     }
 
@@ -270,16 +321,33 @@ class OfflineCashExpenseSyncService(
 
         var successCount = 0
         var failedCount = 0
+        var deferredCount = 0
         var authFailureCount = 0
         var transientFailureCount = 0
+        var serverUnavailableFailureCount = 0
         var validationFailureCount = 0
         var maxRetryAfterSeconds: Long? = null
+        var minDeferredRetryAfterSeconds: Long? = null
+        val failedLocalIds = mutableSetOf<Long>()
+        val deferredLocalIds = mutableSetOf<Long>()
         expenses.forEach { expense ->
             when (val result = syncExpenseUnlocked(expense.localId)) {
                 is OfflineCashExpenseSyncResult.Success -> successCount += 1
+                is OfflineCashExpenseSyncResult.Deferred -> {
+                    deferredCount += 1
+                    deferredLocalIds += expense.localId
+                    minDeferredRetryAfterSeconds = minNullableSeconds(
+                        current = minDeferredRetryAfterSeconds,
+                        candidate = result.retryAfterSeconds,
+                    )
+                }
                 is OfflineCashExpenseSyncResult.Failed -> {
                     failedCount += 1
+                    failedLocalIds += expense.localId
                     maxRetryAfterSeconds = maxNullableSeconds(maxRetryAfterSeconds, result.retryAfterSeconds)
+                    if (result.isServerUnavailable) {
+                        serverUnavailableFailureCount += 1
+                    }
                     when (result.kind) {
                         OfflineCheckoutSyncFailureKind.AUTH -> authFailureCount += 1
                         OfflineCheckoutSyncFailureKind.TRANSIENT -> transientFailureCount += 1
@@ -292,10 +360,15 @@ class OfflineCashExpenseSyncService(
                             total = expenses.size,
                             successCount = successCount,
                             failedCount = failedCount,
+                            deferredCount = deferredCount,
                             authFailureCount = authFailureCount,
                             transientFailureCount = transientFailureCount,
+                            serverUnavailableFailureCount = serverUnavailableFailureCount,
                             validationFailureCount = validationFailureCount,
                             maxRetryAfterSeconds = maxRetryAfterSeconds,
+                            minDeferredRetryAfterSeconds = minDeferredRetryAfterSeconds,
+                            failedLocalIds = failedLocalIds,
+                            deferredLocalIds = deferredLocalIds,
                         )
                     }
                 }
@@ -306,10 +379,15 @@ class OfflineCashExpenseSyncService(
             total = expenses.size,
             successCount = successCount,
             failedCount = failedCount,
+            deferredCount = deferredCount,
             authFailureCount = authFailureCount,
             transientFailureCount = transientFailureCount,
+            serverUnavailableFailureCount = serverUnavailableFailureCount,
             validationFailureCount = validationFailureCount,
             maxRetryAfterSeconds = maxRetryAfterSeconds,
+            minDeferredRetryAfterSeconds = minDeferredRetryAfterSeconds,
+            failedLocalIds = failedLocalIds,
+            deferredLocalIds = deferredLocalIds,
         )
     }
 
@@ -348,7 +426,12 @@ class OfflineCashExpenseSyncService(
                 }
             }
             is OfflineCashSessionSyncResult.Failed ->
-                EnsureExpenseSessionResult.Error(result.message, result.kind, result.retryAfterSeconds)
+                EnsureExpenseSessionResult.Error(
+                    message = result.message,
+                    kind = result.kind,
+                    retryAfterSeconds = result.retryAfterSeconds,
+                    isServerUnavailable = result.isServerUnavailable,
+                )
             is OfflineCashSessionSyncResult.Skipped -> EnsureExpenseSessionResult.Error(
                 message = result.message,
                 kind = OfflineCheckoutSyncFailureKind.VALIDATION
@@ -467,6 +550,7 @@ class OfflineCashExpenseSyncService(
         kind: OfflineCheckoutSyncFailureKind = OfflineCheckoutSyncFailureKind.VALIDATION,
         errorCode: String? = null,
         retryAfterSeconds: Long? = null,
+        isServerUnavailable: Boolean = false,
     ): OfflineCashExpenseSyncResult.Failed {
         val now = clockMillis()
         val effectiveRetryIncrement = if (kind == OfflineCheckoutSyncFailureKind.AUTH) 0 else retryIncrement
@@ -498,7 +582,46 @@ class OfflineCashExpenseSyncService(
                 )
             }
         }
-        return OfflineCashExpenseSyncResult.Failed(message, kind, retryAfterSeconds)
+        return OfflineCashExpenseSyncResult.Failed(message, kind, retryAfterSeconds, isServerUnavailable)
+    }
+
+    private suspend fun deferFutureOccurredAt(
+        localExpenseId: Long,
+        message: String,
+        errorCode: String,
+        occurredAtMillis: Long,
+        trustedNowMillis: Long,
+    ): OfflineCashExpenseSyncResult.Deferred {
+        database.withTransaction {
+            database.cashExpenseDao().updateSyncStatus(
+                localId = localExpenseId,
+                status = SyncStatus.PENDING,
+                syncedAt = null,
+                updatedAt = trustedNowMillis,
+            )
+            database.syncQueueDao().getLatestForEntityAndOperation(
+                entityLocalId = localExpenseId,
+                entityType = SyncEntityType.CASH_EXPENSE,
+                operation = SyncOperation.CREATE,
+            )?.let { queue ->
+                database.syncQueueDao().updateStatus(
+                    id = queue.id,
+                    status = SyncStatus.PENDING,
+                    lastError = message,
+                    lastErrorCode = errorCode,
+                    retryIncrement = 0,
+                    updatedAt = trustedNowMillis,
+                )
+            }
+        }
+        return OfflineCashExpenseSyncResult.Deferred(
+            message = message,
+            eligibleAtMillis = OfflineTimeConflictPolicy.eligibleAtMillis(occurredAtMillis),
+            retryAfterSeconds = OfflineTimeConflictPolicy.secondsUntilEligible(
+                occurredAtMillis = occurredAtMillis,
+                trustedNowMillis = trustedNowMillis,
+            ),
+        )
     }
 
     private fun Long.toOffsetDateTimeString(): String =
@@ -513,6 +636,7 @@ class OfflineCashExpenseSyncService(
             val message: String,
             val kind: OfflineCheckoutSyncFailureKind,
             val retryAfterSeconds: Long? = null,
+            val isServerUnavailable: Boolean = false,
         ) : EnsureExpenseSessionResult
     }
 
@@ -533,10 +657,17 @@ sealed interface OfflineCashExpenseSyncResult {
         val syncStatus: String
     ) : OfflineCashExpenseSyncResult
 
+    data class Deferred(
+        val message: String,
+        val eligibleAtMillis: Long,
+        val retryAfterSeconds: Long? = null,
+    ) : OfflineCashExpenseSyncResult
+
     data class Failed(
         val message: String,
         val kind: OfflineCheckoutSyncFailureKind = OfflineCheckoutSyncFailureKind.UNKNOWN,
         val retryAfterSeconds: Long? = null,
+        val isServerUnavailable: Boolean = false,
     ) : OfflineCashExpenseSyncResult
 }
 
@@ -544,11 +675,17 @@ data class OfflineCashExpenseBulkSyncResult(
     val total: Int,
     val successCount: Int,
     val failedCount: Int,
+    val deferredCount: Int = 0,
     val authFailureCount: Int = 0,
     val transientFailureCount: Int = 0,
+    val serverUnavailableFailureCount: Int = 0,
     val validationFailureCount: Int = 0,
     val maxRetryAfterSeconds: Long? = null,
+    val minDeferredRetryAfterSeconds: Long? = null,
+    val failedLocalIds: Set<Long> = emptySet(),
+    val deferredLocalIds: Set<Long> = emptySet(),
 ) {
     val hasAuthFailure: Boolean get() = authFailureCount > 0
     val hasTransientFailure: Boolean get() = transientFailureCount > 0
+    val hasServerUnavailableFailure: Boolean get() = serverUnavailableFailureCount > 0
 }

@@ -21,6 +21,16 @@ interface TransactionDao {
     @Query("SELECT * FROM local_transactions WHERE serverId = :serverId LIMIT 1")
     suspend fun getByServerId(serverId: String): LocalTransactionEntity?
 
+    @Query(
+        """
+        SELECT * FROM local_transactions
+        WHERE cashSessionLocalId = :cashSessionLocalId
+          AND deletedAt IS NULL
+        ORDER BY occurredAt ASC
+        """
+    )
+    suspend fun getByCashSession(cashSessionLocalId: Long): List<LocalTransactionEntity>
+
     @Query("SELECT * FROM local_transactions WHERE syncStatus = :status ORDER BY createdAt ASC LIMIT :limit")
     suspend fun getBySyncStatus(status: SyncStatus, limit: Int): List<LocalTransactionEntity>
 
@@ -61,7 +71,7 @@ interface TransactionDao {
         FROM local_transactions
         WHERE cashSessionLocalId = :cashSessionLocalId
           AND deletedAt IS NULL
-          AND syncStatus = :pending
+          AND syncStatus IN (:pending, :failed)
           AND (:cashierUserId IS NULL OR cashierUserId = :cashierUserId)
         ORDER BY occurredAt ASC, localId ASC
         LIMIT :limit
@@ -70,6 +80,7 @@ interface TransactionDao {
     suspend fun getPendingLocalIdsForSession(
         cashSessionLocalId: Long,
         pending: SyncStatus = SyncStatus.PENDING,
+        failed: SyncStatus = SyncStatus.PENDING,
         limit: Int,
         cashierUserId: String? = null,
     ): List<Long>
@@ -80,7 +91,7 @@ interface TransactionDao {
         FROM local_transactions
         WHERE cashSessionLocalId IS NULL
           AND deletedAt IS NULL
-          AND syncStatus = :pending
+          AND syncStatus IN (:pending, :failed)
           AND (:cashierUserId IS NULL OR cashierUserId = :cashierUserId)
         ORDER BY occurredAt ASC, localId ASC
         LIMIT :limit
@@ -88,6 +99,7 @@ interface TransactionDao {
     )
     suspend fun getPendingLocalIdsWithoutLocalSession(
         pending: SyncStatus = SyncStatus.PENDING,
+        failed: SyncStatus = SyncStatus.PENDING,
         limit: Int,
         cashierUserId: String? = null,
     ): List<Long>
@@ -166,13 +178,16 @@ interface TransactionDao {
     @Query("UPDATE local_transactions SET syncStatus = :status, syncedAt = :syncedAt, updatedAt = :updatedAt WHERE localId = :localId")
     suspend fun updateSyncStatus(localId: Long, status: SyncStatus, syncedAt: Long?, updatedAt: Long): Unit
 
+    @Query("UPDATE local_transactions SET status = :status, updatedAt = :updatedAt WHERE serverId = :serverId")
+    suspend fun updateStatusByServerId(serverId: String, status: String, updatedAt: Long): Int
+
     @Query(
         """
         UPDATE local_transactions
         SET cashSessionServerId = :serverId,
             updatedAt = :updatedAt
         WHERE cashSessionLocalId = :cashSessionLocalId
-            AND cashSessionServerId IS NULL
+            AND (cashSessionServerId IS NULL OR TRIM(cashSessionServerId) = '')
         """
     )
     suspend fun updateCashSessionServerIdForLocalSession(
@@ -224,7 +239,7 @@ interface TransactionDao {
             syncedAt = NULL,
             updatedAt = :updatedAt
         WHERE syncStatus = :syncing
-            AND updatedAt < :cutoffUpdatedAt
+            AND (updatedAt < :cutoffUpdatedAt OR updatedAt > :updatedAt)
         """
     )
     suspend fun recoverStaleSyncing(
@@ -251,6 +266,15 @@ interface TransactionDao {
         syncedAt: Long,
         updatedAt: Long
     ): Unit
+
+    @Query("SELECT COUNT(*) FROM local_transactions WHERE deletedAt IS NULL AND syncStatus != :syncedStatus AND (:cashierUserId IS NULL OR cashierUserId = :cashierUserId)")
+    suspend fun countAllUnsyncedForUser(
+        cashierUserId: String?,
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+    ): Int
+
+    @Query("SELECT MAX(occurredAt) FROM local_transactions WHERE cashSessionLocalId = :cashSessionLocalId AND deletedAt IS NULL")
+    suspend fun getMaxOccurredAtByCashSession(cashSessionLocalId: Long): Long?
 
     @Query("UPDATE local_transactions SET deletedAt = :deletedAt, syncStatus = :status, updatedAt = :updatedAt WHERE localId = :localId")
     suspend fun markDeleted(localId: Long, deletedAt: Long, status: SyncStatus, updatedAt: Long): Unit

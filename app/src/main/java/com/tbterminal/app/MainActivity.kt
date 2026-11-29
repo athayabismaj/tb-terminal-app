@@ -1,6 +1,11 @@
 package com.tbterminal.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,20 +30,35 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
 import com.tbterminal.app.data.session.SessionEvent
 import com.tbterminal.app.data.sync.BackendStatus
+import com.tbterminal.app.data.sync.observeAutoSyncTriggers
+import com.tbterminal.app.data.sync.observeBackendRecoveryPolling
+import com.tbterminal.app.data.sync.observeConnectedClockRecalibration
 import com.tbterminal.app.navigation.AppNavGraph
 import com.tbterminal.app.navigation.AppRoute
-import com.tbterminal.app.navigation.AppRouteAccessPolicy
 import com.tbterminal.app.navigation.resolveStartDestination
 import com.tbterminal.app.ui.auth.AuthViewModel
 import com.tbterminal.app.ui.auth.SplashScreen
 import com.tbterminal.app.ui.theme.TbterminalappTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal fun shouldNavigateToPinOnStart(
+    requiresPinUnlock: Boolean,
+    currentRoute: String?,
+): Boolean = requiresPinUnlock && currentRoute != AppRoute.Pin.route
 
 class MainActivity : ComponentActivity() {
+    private companion object {
+        const val CONNECTED_RECALIBRATION_INTERVAL_MILLIS = 5L * 60_000L
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -96,52 +116,113 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    LaunchedEffect(navController, sessionManager) {
-                        navController.currentBackStackEntryFlow.collect { entry ->
-                            val route = entry.destination.route
-                            val role = sessionManager.readSessionUser()?.role
-                            if (!AppRouteAccessPolicy.isAllowed(route, role)) {
-                                navController.navigate(AppRoute.Dashboard.route) {
-                                    popUpTo(route ?: AppRoute.Dashboard.route) { inclusive = true }
-                                    launchSingleTop = true
+                    LaunchedEffect(appContainer, sessionManager) {
+                        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            withContext(Dispatchers.IO) {
+                                val onlineState = appContainer.networkMonitor
+                                    .observeOnline()
+                                    .stateIn(this)
+                                appContainer.trustedOfflineClock.refreshAndNotifyClockCheck()
+                                appContainer.backendHealthMonitor.refreshAsync(force = true)
+                                launch {
+                                    sessionManager.pinUnlockRequiredFlow
+                                        .collect { requiresPin ->
+                                            if (!requiresPin) {
+                                                appContainer.trustedOfflineClock.refreshAndNotifyClockCheck()
+                                                appContainer.backendHealthMonitor.refreshAsync(force = true)
+                                            }
+                                        }
+                                }
+                                launch {
+                                    observeAutoSyncTriggers(
+                                        onlineFlow = onlineState,
+                                        backendStatusFlow = appContainer.backendHealthMonitor.status,
+                                        pinUnlockRequiredFlow = sessionManager.pinUnlockRequiredFlow,
+                                        onTriggerSyncNow = {
+                                            appContainer.offlineSyncScheduler.scheduleSyncNowIfConnected(includeFailed = false)
+                                        },
+                                    )
+                                }
+                                launch {
+                                    combine(
+                                        onlineState,
+                                        sessionManager.pinUnlockRequiredFlow,
+                                        appContainer.backendHealthMonitor.status,
+                                    ) { isOnline, requiresPin, backendStatus ->
+                                        isOnline && !requiresPin && backendStatus != BackendStatus.CONNECTED
+                                    }
+                                        .distinctUntilChanged()
+                                        .collect { shouldScheduleFallback ->
+                                            if (shouldScheduleFallback) {
+                                                appContainer.offlineSyncScheduler.scheduleIfEnabled()
+                                            }
+                                        }
+                                }
+                                launch {
+                                    observeBackendRecoveryPolling(
+                                        onlineFlow = onlineState,
+                                        backendStatusFlow = appContainer.backendHealthMonitor.status,
+                                        onRefreshHealth = {
+                                            appContainer.backendHealthMonitor.refresh(force = true)
+                                        },
+                                    )
+                                }
+                                launch {
+                                    observeConnectedClockRecalibration(
+                                        onlineFlow = onlineState,
+                                        backendStatusFlow = appContainer.backendHealthMonitor.status,
+                                        onRefreshHealth = {
+                                            appContainer.backendHealthMonitor.refresh(force = true)
+                                        },
+                                    )
                                 }
                             }
                         }
                     }
 
-                    LaunchedEffect(appContainer) {
-                        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                            appContainer.backendHealthMonitor.refreshAsync(force = true)
-                            launch {
-                                appContainer.networkMonitor.observeOnline().collect { isOnline ->
-                                    if (isOnline) {
-                                        appContainer.offlineSyncScheduler.scheduleIfEnabled()
-                                    }
+                    DisposableEffect(appContainer) {
+                        val timeChangeReceiver = object : BroadcastReceiver() {
+                            override fun onReceive(context: Context?, intent: Intent?) {
+                                val action = intent?.action ?: return
+                                if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
+                                    appContainer.trustedOfflineClock.notifySystemTimeChanged()
+                                    appContainer.backendHealthMonitor.refreshAsync(force = true)
                                 }
                             }
-                            launch {
-                                appContainer.backendHealthMonitor.status.collect { backendStatus ->
-                                    if (backendStatus == BackendStatus.CONNECTED) {
-                                        appContainer.offlineSyncScheduler.scheduleIfEnabled()
+                        }
+                        val timeFilter = IntentFilter().apply {
+                            addAction(Intent.ACTION_TIME_CHANGED)
+                            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                        }
+                        var receiverRegistered = false
+                        val lifecycleObserver = LifecycleEventObserver { _, event ->
+                            when (event) {
+                                Lifecycle.Event.ON_START -> {
+                                    if (!receiverRegistered) {
+                                        ContextCompat.registerReceiver(
+                                            this@MainActivity,
+                                            timeChangeReceiver,
+                                            timeFilter,
+                                            ContextCompat.RECEIVER_NOT_EXPORTED,
+                                        )
+                                        receiverRegistered = true
                                     }
                                 }
+                                Lifecycle.Event.ON_STOP -> {
+                                    if (receiverRegistered) {
+                                        runCatching { unregisterReceiver(timeChangeReceiver) }
+                                        receiverRegistered = false
+                                    }
+                                }
+                                else -> Unit
                             }
-                            launch {
-                                combine(
-                                    appContainer.networkMonitor.observeOnline(),
-                                    appContainer.backendHealthMonitor.status,
-                                ) { online, backendStatus ->
-                                    online && backendStatus == BackendStatus.UNREACHABLE
-                                }
-                                    .distinctUntilChanged()
-                                    .collectLatest { shouldPoll ->
-                                        if (shouldPoll) {
-                                            while (true) {
-                                                delay(30_000L)
-                                                appContainer.backendHealthMonitor.refresh(force = true)
-                                            }
-                                        }
-                                    }
+                        }
+                        lifecycle.addObserver(lifecycleObserver)
+                        onDispose {
+                            lifecycle.removeObserver(lifecycleObserver)
+                            if (receiverRegistered) {
+                                runCatching { unregisterReceiver(timeChangeReceiver) }
+                                receiverRegistered = false
                             }
                         }
                     }
@@ -151,11 +232,15 @@ class MainActivity : ComponentActivity() {
                             when (event) {
                                 Lifecycle.Event.ON_STOP -> sessionManager.lockForResume()
                                 Lifecycle.Event.ON_START -> {
-                                    if (sessionManager.requiresPinUnlock()) {
+                                    val currentRoute = navController.currentDestination?.route
+                                    if (shouldNavigateToPinOnStart(sessionManager.requiresPinUnlock(), currentRoute)) {
                                         navController.navigate(AppRoute.Pin.route) {
-                                            popUpTo(0)
+                                            popUpTo(navController.graph.id) { inclusive = true }
                                             launchSingleTop = true
                                         }
+                                    }
+                                    if (sessionManager.requiresPinUnlock() || currentRoute == AppRoute.Pin.route) {
+                                        authViewModel.refreshPersistedLockout()
                                     }
                                 }
 

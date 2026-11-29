@@ -11,6 +11,7 @@ import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.sync.OfflineCheckoutSyncResult
 import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.runSuspendCatching
 import com.tbterminal.app.ui.offline.LocalPendingTransactionUi
 import com.tbterminal.app.ui.offline.toLocalPendingTransactionUi
 import kotlinx.coroutines.Job
@@ -113,6 +114,7 @@ class AdminTransactionHistoryViewModel(
                 "semua" -> null
                 "belum lunas" -> "hutang"
                 "dibatalkan" -> "voided"
+                "dikembalikan", "refund", "refunded" -> "refunded"
                 else -> _uiState.value.statusFilter
             }
             val searchParam = _uiState.value.query.takeIf { it.isNotBlank() }
@@ -139,14 +141,15 @@ class AdminTransactionHistoryViewModel(
                 )
             ) {
                 is RepositoryResult.Success -> {
+                    val data = result.data.data
+                    val mergedData = if (page == 1) {
+                        mergeActiveSessionTransactions(data)
+                    } else {
+                        data
+                    }
+                    val sortedData = sortTransactions(mergedData, _uiState.value.sortOrder)
+                    syncLocalTransactionStatuses(sortedData)
                     _uiState.update {
-                        val data = result.data.data
-                        val mergedData = if (page == 1) {
-                            mergeActiveSessionTransactions(data)
-                        } else {
-                            data
-                        }
-                        val sortedData = sortTransactions(mergedData, it.sortOrder)
                         val currentStart = if (sortedData.isEmpty()) 0 else (result.data.page - 1) * 50 + 1
                         val currentEnd = currentStart + sortedData.size - 1
                         it.copy(
@@ -237,8 +240,14 @@ class AdminTransactionHistoryViewModel(
                     _uiState.update { it.copy(localSyncMessage = "Transaksi lokal berhasil disinkronkan") }
                     loadTransactions(page = 1)
                 }
+                is OfflineCheckoutSyncResult.Deferred,
                 is OfflineCheckoutSyncResult.Failed -> {
-                    _uiState.update { it.copy(localSyncMessage = result.message) }
+                    val message = when (result) {
+                        is OfflineCheckoutSyncResult.Deferred -> result.message
+                        is OfflineCheckoutSyncResult.Failed -> result.message
+                        is OfflineCheckoutSyncResult.Success -> null
+                    }
+                    _uiState.update { it.copy(localSyncMessage = message) }
                 }
             }
         }
@@ -291,7 +300,8 @@ class AdminTransactionHistoryViewModel(
                 (targetStatus == "lunas" && normalizedStatus in listOf("lunas", "paid", "success", "completed")) ||
                 (targetStatus == "dp" && normalizedStatus in listOf("dp", "partial")) ||
                 (targetStatus in listOf("hutang", "tempo", "belum lunas") && normalizedStatus in listOf("hutang", "tempo", "unpaid", "belum lunas")) ||
-                (targetStatus in listOf("voided", "void", "dibatalkan", "cancelled") && normalizedStatus in listOf("voided", "void", "dibatalkan", "cancelled"))
+                (targetStatus in listOf("voided", "void", "dibatalkan", "cancelled") && normalizedStatus in listOf("voided", "void", "dibatalkan", "cancelled")) ||
+                (targetStatus in listOf("refunded", "refund", "dikembalikan") && normalizedStatus in listOf("refunded", "refund", "dikembalikan"))
             if (!matchesStatus) return false
         }
         if (state.paymentMethodFilter != "Semua") {
@@ -479,6 +489,20 @@ class AdminTransactionHistoryViewModel(
 
     fun clearError() {
         _uiState.update { it.copy(error = null) }
+    }
+
+    private suspend fun syncLocalTransactionStatuses(transactions: List<CashTransaction>) {
+        val dao = transactionDao ?: return
+        val now = System.currentTimeMillis()
+        for (tx in transactions) {
+            runSuspendCatching {
+                dao.updateStatusByServerId(
+                    serverId = tx.id,
+                    status = tx.status.trim().uppercase(),
+                    updatedAt = now,
+                )
+            }
+        }
     }
 
     private fun LocalDate.endOfMonth(): LocalDate = withDayOfMonth(lengthOfMonth())

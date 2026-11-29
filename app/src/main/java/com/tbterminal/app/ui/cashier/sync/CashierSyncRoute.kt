@@ -1,0 +1,136 @@
+package com.tbterminal.app.ui.cashier.sync
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tbterminal.app.data.repository.CashierSyncRepository
+import com.tbterminal.app.data.sync.BackendHealthMonitor
+import com.tbterminal.app.data.sync.OfflineSyncScheduler
+import com.tbterminal.app.data.sync.SyncManager
+import com.tbterminal.app.navigation.AppAccessPolicy
+import com.tbterminal.app.navigation.AppCapability
+import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
+import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardShell
+import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+@Composable
+fun CashierSyncRoute(
+    name: String,
+    role: String,
+    cashierSyncRepository: CashierSyncRepository,
+    offlineSyncScheduler: OfflineSyncScheduler,
+    syncManager: SyncManager,
+    backendHealthMonitor: BackendHealthMonitor,
+    onBack: () -> Unit,
+    onDashboardClick: () -> Unit,
+    onPosClick: () -> Unit,
+    onCashSessionClick: () -> Unit,
+    onTransactionHistoryClick: () -> Unit,
+    onProfileClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val syncRunner = remember(context, offlineSyncScheduler, syncManager, backendHealthMonitor) {
+        WorkManagerCashierSyncRunner(
+            appContext = context,
+            offlineSyncScheduler = offlineSyncScheduler,
+            syncManager = syncManager,
+            backendHealthMonitor = backendHealthMonitor,
+        )
+    }
+    val viewModel: CashierSyncViewModel = viewModel(
+        factory = CashierSyncViewModel.factory(
+            repository = cashierSyncRepository,
+            runner = syncRunner,
+        )
+    )
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onScreenResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            withContext(Dispatchers.Default) {
+                while (true) {
+                    delay(30_000L)
+                    viewModel.onClockTick()
+                }
+            }
+        }
+    }
+
+    if (AppAccessPolicy.can(role, AppCapability.BACKOFFICE)) {
+        AdminDashboardShell(
+            userName = name,
+            role = role,
+            activeDestination = AdminDestination.SyncCenter,
+            pageTitle = "Sinkron Data",
+            onBack = onBack,
+            showPageHeader = true,
+            showBottomBar = false,
+            onDashboardClick = onDashboardClick,
+            onProductsClick = onDashboardClick,
+            onProfileClick = onProfileClick,
+            onSettingsClick = onSettingsClick,
+            onLogout = onLogout,
+        ) { contentModifier ->
+            CashierSyncScreen(
+                uiState = uiState,
+                onSyncNowClick = viewModel::onSyncNowClick,
+                onRefreshServerStatus = viewModel::refreshServerStatus,
+                onDismissFeedback = viewModel::clearFeedback,
+                modifier = contentModifier,
+            )
+        }
+    } else {
+        CashierDashboardShell(
+            userName = name,
+            role = role,
+            activeDestination = CashierDestination.SyncData,
+            pageTitle = "Sinkron Data",
+            showBottomBar = false,
+            onBackClick = onBack,
+            onDashboardClick = onDashboardClick,
+            onPosClick = onPosClick,
+            onCashSessionClick = onCashSessionClick,
+            onTransactionHistoryClick = onTransactionHistoryClick,
+            onProfileClick = onProfileClick,
+            onSettingsClick = onSettingsClick,
+            onSyncDataClick = {},
+            onLogout = onLogout,
+        ) { contentModifier ->
+            CashierSyncScreen(
+                uiState = uiState,
+                onSyncNowClick = viewModel::onSyncNowClick,
+                onRefreshServerStatus = viewModel::refreshServerStatus,
+                onDismissFeedback = viewModel::clearFeedback,
+                modifier = contentModifier,
+            )
+        }
+    }
+}

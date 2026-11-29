@@ -1531,12 +1531,14 @@ internal fun SalesTransactionMobileItem(
     val statusClean = transaction.status.lowercase()
     val isPaid = statusClean in listOf("lunas", "paid", "success", "completed")
     val isPartial = statusClean in listOf("dp", "partial", "pending")
-    val isVoided = statusClean in listOf("voided", "void", "refunded", "cancelled")
+    val isRefunded = statusClean in listOf("refunded", "refund")
+    val isVoided = statusClean in listOf("voided", "void", "cancelled", "dibatalkan")
     val isUnpaid = statusClean in listOf("hutang", "unpaid")
 
     val dotColor = when {
         isPaid -> Color(0xFF10533C)
         isPartial -> Color(0xFFD97706)
+        isRefunded -> Color(0xFFE11D48)
         isUnpaid -> Color(0xFFDC2626)
         isVoided -> Color(0xFF64748B)
         else -> Color(0xFF10533C)
@@ -1545,7 +1547,7 @@ internal fun SalesTransactionMobileItem(
     val customerName = transaction.customerName?.takeIf { it.isNotBlank() } ?: "Pelanggan Umum"
     val paymentLabel = transaction.paymentMethods.salesPaymentMethodsLabel(transaction.status)
     val remaining = transaction.remainingAmount ?: transaction.total.subtract(transaction.paidAmount).max(BigDecimal.ZERO)
-    val subtitle = if (remaining > BigDecimal.ZERO && !isPaid) {
+    val subtitle = if (remaining > BigDecimal.ZERO && !isPaid && !isVoided && !isRefunded) {
         "$customerName · $paymentLabel (Sisa ${remaining.moneyText()})"
     } else {
         "$customerName · $paymentLabel"
@@ -1584,7 +1586,11 @@ internal fun SalesTransactionMobileItem(
                     letterSpacing = (-0.3).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (isRefunded || isVoided) {
+                    SalesStatusBadge(transaction.status)
+                }
             }
 
             Spacer(Modifier.width(8.dp))

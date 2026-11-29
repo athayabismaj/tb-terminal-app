@@ -2,17 +2,21 @@ package com.tbterminal.app.data.local.database
 
 import com.tbterminal.app.data.local.dao.PendingSubmissionDao
 import com.tbterminal.app.data.local.entity.PendingSubmissionEntity
+import com.tbterminal.app.data.sync.isSameBootSession
 import com.tbterminal.app.data.sync.runSuspendCatching
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object PendingSubmissionScopes {
     const val CHECKOUT = "checkout"
     const val PURCHASE = "purchase"
-    const val SUPPLIER_PAYMENT_LIST = "supplier-pay"
+    const val SUPPLIER_PAYMENT_PREFIX = "supplier-pay:payable:"
     const val CASHIER_PAY_DEBT = "cashier-pay-debt"
     const val CASHIER_VOID = "cashier-void"
     const val CASHIER_REFUND = "cashier-refund"
 
-    fun supplierPaymentDetail(supplierId: String): String = "supplier-pay:${supplierId.trim()}"
+    fun supplierPayment(payableId: String): String = "$SUPPLIER_PAYMENT_PREFIX${payableId.trim()}"
 
     fun receivablePayment(customerId: String): String = "receivable-pay:${customerId.trim()}"
 }
@@ -36,7 +40,9 @@ data class PendingSubmissionRecord(
     val status: PendingSubmissionStatus,
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val createdAtElapsedMillis: Long? = null,
+    val bootCount: Long? = null,
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
@@ -45,9 +51,10 @@ data class PendingSubmissionRecord(
 
 interface PendingSubmissionStore {
     suspend fun load(scope: String): PendingSubmissionRecord?
-    suspend fun save(record: PendingSubmissionRecord)
-    suspend fun saveForOwner(ownerUserId: String, record: PendingSubmissionRecord) {
-        save(record)
+    suspend fun loadByScopePrefix(scopePrefix: String): List<PendingSubmissionRecord> = emptyList()
+    suspend fun save(record: PendingSubmissionRecord): Boolean
+    suspend fun saveForOwner(ownerUserId: String, record: PendingSubmissionRecord): Boolean {
+        return save(record)
     }
     suspend fun clear(scope: String)
     suspend fun purgeExpired()
@@ -59,16 +66,41 @@ class RoomPendingSubmissionStore(
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
     private val skipWhenOwnerBlank: Boolean = false,
+    private val monotonicClockMillis: () -> Long = clockMillis,
+    private val bootCountProvider: () -> Long? = { 1L },
+    private val ioDispatcher: CoroutineDispatcher? = null,
 ) : PendingSubmissionStore {
 
-    override suspend fun load(scope: String): PendingSubmissionRecord? {
-        val ownerUserId = resolveOwnerUserIdOrNull() ?: return null
-        val entity = runSuspendCatching { dao.get(ownerUserId, scope) }.getOrElse { return null }
-            ?: return null
+    private suspend fun <T> withConfiguredIo(block: suspend () -> T): T {
+        val dispatcher = ioDispatcher ?: return block()
+        return withContext(dispatcher) { block() }
+    }
 
+    override suspend fun load(scope: String): PendingSubmissionRecord? = withConfiguredIo {
+        val ownerUserId = resolveOwnerUserIdOrNull() ?: return@withConfiguredIo null
+        val entity = runSuspendCatching { dao.get(ownerUserId, scope) }.getOrElse { return@withConfiguredIo null }
+            ?: return@withConfiguredIo null
+        validateOrDeleteEntity(ownerUserId, entity)
+    }
+
+    override suspend fun loadByScopePrefix(scopePrefix: String): List<PendingSubmissionRecord> = withConfiguredIo {
+        val ownerUserId = resolveOwnerUserIdOrNull() ?: return@withConfiguredIo emptyList()
+        val entities = runSuspendCatching { dao.getByScopePrefix(ownerUserId, scopePrefix) }
+            .getOrElse { return@withConfiguredIo emptyList() }
+        entities.mapNotNull { entity -> validateOrDeleteEntity(ownerUserId, entity) }
+    }
+
+    private suspend fun validateOrDeleteEntity(
+        ownerUserId: String,
+        entity: PendingSubmissionEntity
+    ): PendingSubmissionRecord? {
         val status = PendingSubmissionStatus.fromRaw(entity.status)
-        val now = clockMillis()
-        val isExpired = entity.createdAt <= 0L || now - entity.createdAt > ttlMillis
+        val isExpired = isEntityExpired(
+            entity = entity,
+            wallNow = clockMillis(),
+            elapsedNow = monotonicClockMillis(),
+            bootNow = bootCountProvider(),
+        )
         val isInvalid = entity.schemaVersion != PendingSubmissionRecord.CURRENT_SCHEMA_VERSION ||
             entity.idempotencyKey.isBlank() ||
             entity.intentJson.isBlank() ||
@@ -76,7 +108,7 @@ class RoomPendingSubmissionStore(
             isExpired
 
         if (isInvalid) {
-            runSuspendCatching { dao.delete(ownerUserId, scope) }
+            runSuspendCatching { dao.delete(ownerUserId, entity.scope) }
             return null
         }
 
@@ -88,39 +120,82 @@ class RoomPendingSubmissionStore(
             status = status!!,
             schemaVersion = entity.schemaVersion,
             createdAt = entity.createdAt,
-            updatedAt = entity.updatedAt
+            updatedAt = entity.updatedAt,
+            createdAtElapsedMillis = entity.createdAtElapsedMillis,
+            bootCount = entity.bootCount,
         )
     }
 
-    override suspend fun save(record: PendingSubmissionRecord) {
-        val ownerUserId = resolveOwnerUserIdOrNull() ?: return
-        saveForOwner(ownerUserId, record)
+    override suspend fun save(record: PendingSubmissionRecord): Boolean {
+        val ownerUserId = resolveOwnerUserIdOrNull() ?: return false
+        return saveForOwner(ownerUserId, record)
     }
 
-    override suspend fun saveForOwner(ownerUserId: String, record: PendingSubmissionRecord) {
-        val resolvedOwner = ownerUserId.trim().takeIf(String::isNotBlank) ?: return
-        val entity = PendingSubmissionEntity(
-            ownerUserId = resolvedOwner,
-            scope = record.scope,
-            idempotencyKey = record.idempotencyKey,
-            intentJson = record.intentJson,
-            payloadJson = record.payloadJson,
-            status = record.status.name,
-            schemaVersion = record.schemaVersion,
-            createdAt = record.createdAt,
-            updatedAt = record.updatedAt
-        )
-        runSuspendCatching { dao.upsert(entity) }
-    }
+    override suspend fun saveForOwner(ownerUserId: String, record: PendingSubmissionRecord): Boolean =
+        withConfiguredIo {
+            val resolvedOwner = ownerUserId.trim().takeIf(String::isNotBlank) ?: return@withConfiguredIo false
+            val existing = runSuspendCatching { dao.get(resolvedOwner, record.scope) }.getOrNull()
+            val sameKeyExisting = existing?.takeIf { it.idempotencyKey == record.idempotencyKey }
+            val resolvedElapsed = record.createdAtElapsedMillis
+                ?: sameKeyExisting?.createdAtElapsedMillis
+                ?: monotonicClockMillis()
+            val resolvedBootCount = record.bootCount
+                ?: sameKeyExisting?.bootCount
+                ?: bootCountProvider()
+            val entity = PendingSubmissionEntity(
+                ownerUserId = resolvedOwner,
+                scope = record.scope,
+                idempotencyKey = record.idempotencyKey,
+                intentJson = record.intentJson,
+                payloadJson = record.payloadJson,
+                status = record.status.name,
+                schemaVersion = record.schemaVersion,
+                createdAt = record.createdAt,
+                updatedAt = record.updatedAt,
+                createdAtElapsedMillis = resolvedElapsed,
+                bootCount = resolvedBootCount,
+            )
+            runSuspendCatching { dao.upsert(entity) }.isSuccess
+        }
 
     override suspend fun clear(scope: String) {
-        val ownerUserId = resolveOwnerUserIdOrNull() ?: return
-        runSuspendCatching { dao.delete(ownerUserId, scope) }
+        withConfiguredIo {
+            val ownerUserId = resolveOwnerUserIdOrNull() ?: return@withConfiguredIo
+            runSuspendCatching { dao.delete(ownerUserId, scope) }
+        }
     }
 
     override suspend fun purgeExpired() {
-        val cutoff = clockMillis() - ttlMillis
-        runSuspendCatching { dao.deleteExpired(cutoff) }
+        withConfiguredIo {
+            val wallNow = clockMillis()
+            val elapsedNow = monotonicClockMillis()
+            val bootNow = bootCountProvider()
+            val allEntities = runSuspendCatching { dao.getAll() }.getOrElse { return@withConfiguredIo }
+            for (entity in allEntities) {
+                if (isEntityExpired(entity, wallNow, elapsedNow, bootNow)) {
+                    runSuspendCatching { dao.delete(entity.ownerUserId, entity.scope) }
+                }
+            }
+        }
+    }
+
+    private fun isEntityExpired(
+        entity: PendingSubmissionEntity,
+        wallNow: Long,
+        elapsedNow: Long,
+        bootNow: Long?,
+    ): Boolean {
+        if (entity.createdAt <= 0L) return true
+        val createdElapsed = entity.createdAtElapsedMillis
+        if (createdElapsed != null &&
+            isSameBootSession(entity.bootCount, bootNow) &&
+            elapsedNow >= createdElapsed
+        ) {
+            return (elapsedNow - createdElapsed) > ttlMillis
+        }
+        val wallAge = wallNow - entity.createdAt
+        if (wallAge < 0L) return false
+        return wallAge > ttlMillis
     }
 
     private fun resolveOwnerUserIdOrNull(): String? {

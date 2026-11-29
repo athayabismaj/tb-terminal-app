@@ -14,6 +14,7 @@ interface OfflineDashboardDao {
                 SELECT COALESCE(SUM(total), 0)
                 FROM local_transactions
                 WHERE deletedAt IS NULL
+                    AND UPPER(status) NOT IN ('VOIDED', 'REFUNDED')
                     AND occurredAt >= :startOfDay
                     AND occurredAt < :endOfDay
             ) AS localRevenueToday,
@@ -41,6 +42,7 @@ interface OfflineDashboardDao {
                 SELECT COUNT(*)
                 FROM local_transactions
                 WHERE deletedAt IS NULL
+                    AND UPPER(status) NOT IN ('VOIDED', 'REFUNDED')
                     AND occurredAt >= :startOfDay
                     AND occurredAt < :endOfDay
             ) AS localTransactionCount,

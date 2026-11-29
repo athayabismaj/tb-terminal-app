@@ -36,6 +36,7 @@ import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.data.remote.NetworkResult
 import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.data.repository.CheckoutRepository
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.CustomerRepository
@@ -46,6 +47,8 @@ import com.tbterminal.app.data.repository.SystemRepository
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.InternetStatus
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
+import com.tbterminal.app.data.sync.SyncNowScheduleResult
+import com.tbterminal.app.data.sync.defaultElapsedRealtimeMillis
 import com.tbterminal.app.data.sync.runSuspendCatching
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.data.sync.OfflineStatusRepository
@@ -62,8 +65,10 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -77,7 +82,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 sealed interface CheckoutEvent {
     data class NavigateToReceipt(val transactionId: String) : CheckoutEvent
@@ -100,6 +104,7 @@ class CheckoutViewModel(
     private val actorRole: String = "KASIR",
     private val pinUnlockService: PinUnlockService? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val elapsedRealtimeMillis: () -> Long = { defaultElapsedRealtimeMillis() },
     private val lockoutTickIntervalMillis: Long = 1_000L,
     private val pendingSubmissionStore: PendingSubmissionStore? = null,
     private val checkoutDraftStore: CheckoutDraftStore? = null,
@@ -108,6 +113,7 @@ class CheckoutViewModel(
     private val cartDraftSaveDebounceMs: Long = CheckoutCartDraftCoordinator.DEFAULT_DEBOUNCE_MILLIS,
     private val localCashSessionService: LocalCashSessionService? = null,
     private val cashierUserId: String? = null,
+    private val cashierNameFallback: String? = null,
     private val sessionManager: SessionManager? = null,
     private val logoutFlushDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
@@ -127,6 +133,8 @@ class CheckoutViewModel(
     private var searchJob: Job? = null
     private var customerSearchJob: Job? = null
     private var lockScreenCountdownJob: Job? = null
+    private var lockScreenDeadlineElapsedMillis: Long = 0L
+    private var restoreQuickLockoutJob: Job? = null
     private var latestOfflineStatus: OfflineStatus = OfflineStatus()
     private var pendingOnlineCheckout: PendingOnlineCheckout? = null
     private var ambiguousOnlineCheckout: CheckoutSubmitCommand? = null
@@ -148,6 +156,7 @@ class CheckoutViewModel(
     private var pendingSubmissionRestoreJob: Job? = null
     private var cashSessionLoadJob: Job? = null
     private var hasCompletedInitialCashSessionLoad = false
+    private var hasAmbiguousOpenCashSession = false
     private var beforeSessionClearedListener: (() -> Unit)? = null
 
     init {
@@ -158,8 +167,9 @@ class CheckoutViewModel(
                 val snapshotState = _uiState.value
                 val pendingKey = pendingOnlineCheckout
                 val pendingCmd = ambiguousOnlineCheckout
-                runBlocking(logoutFlushDispatcher) {
-                    cartDraftCoordinator?.flushAndStopForOwner(outgoingOwner, snapshotState)
+                cartDraftCoordinator?.stopForLogout()
+                CoroutineScope(SupervisorJob() + logoutFlushDispatcher).launch {
+                    cartDraftCoordinator?.flushForOwner(outgoingOwner, snapshotState)
                     if (outgoingOwner != null && pendingKey != null && pendingCmd != null) {
                         pendingSubmissionPersistence?.saveForOwner(
                             ownerUserId = outgoingOwner,
@@ -364,6 +374,7 @@ class CheckoutViewModel(
 
                 when (val result = cashReconciliationRepository.getActiveSession()) {
                     is RepositoryResult.Success -> {
+                        hasAmbiguousOpenCashSession = false
                         val remoteSession = result.data
                         val activeCashSession = if (remoteSession == null) {
                             reconcileNoActiveRemoteSessionSafely()
@@ -397,8 +408,11 @@ class CheckoutViewModel(
                         }
                     }
                     is RepositoryResult.Exception -> {
-                        markBackendUnreachableAndSyncState()
-                        if (!restoreLocalOpenCashSessionIfAvailable()) {
+                        val serverUnavailable = ServerUnavailabilityClassifier.isServerUnavailable(result)
+                        if (serverUnavailable) {
+                            markBackendUnreachableAndSyncState()
+                        }
+                        if (!serverUnavailable || !restoreLocalOpenCashSessionIfAvailable()) {
                             _uiState.update { state ->
                                 state.copy(
                                     activeCashSession = null,
@@ -417,6 +431,7 @@ class CheckoutViewModel(
     }
 
     fun onStartingCashChanged(value: String) {
+        hasAmbiguousOpenCashSession = false
         val sanitized = sanitizeWholeRupiahInput(value, MAX_CASH_INPUT_LENGTH)
         _uiState.update { state ->
             state.copy(startingCashInput = sanitized, cashSessionError = null)
@@ -443,13 +458,61 @@ class CheckoutViewModel(
                 state.copy(isOpeningCashSession = true, cashSessionError = null)
             }
 
-            if (shouldUseLocalCheckout()) {
-                openOrReuseLocalCashSession(startingCash)
+            val wasAmbiguous = hasAmbiguousOpenCashSession
+            if (shouldUseLocalForMutation(forceProbe = wasAmbiguous)) {
+                hasAmbiguousOpenCashSession = false
+                openOrReuseLocalCashSession(startingCash, adoptRemoteIfActive = wasAmbiguous)
                 return@launch
+            }
+
+            if (wasAmbiguous) {
+                when (val activeCheck = cashReconciliationRepository.getActiveSession()) {
+                    is RepositoryResult.Success -> {
+                        val existingRemote = activeCheck.data
+                        if (existingRemote != null && existingRemote.status.equals("OPEN", ignoreCase = true)) {
+                            hasAmbiguousOpenCashSession = false
+                            val activeCashSession = existingRemote.toMirroredActiveCashSessionUi()
+                            _uiState.update { state ->
+                                state.copy(
+                                    activeCashSession = activeCashSession,
+                                    hasActiveCashSession = true,
+                                    isOpeningCashSession = false,
+                                    startingCashInput = "",
+                                    cashSessionError = null,
+                                    errorEvent = UiText.DynamicString("Sesi kasir berhasil dibuka.")
+                                )
+                            }
+                            return@launch
+                        }
+                    }
+                    is RepositoryResult.Error -> {
+                        if (ServerUnavailabilityClassifier.isDefinitelyUnprocessedServerUnavailable(activeCheck)) {
+                            hasAmbiguousOpenCashSession = false
+                            markBackendUnreachableAndSyncState()
+                            openOrReuseLocalCashSession(startingCash, adoptRemoteIfActive = true)
+                            return@launch
+                        }
+                        if (ServerUnavailabilityClassifier.isServerUnavailable(activeCheck)) {
+                            markBackendUnreachableAndSyncState()
+                        }
+                    }
+                    is RepositoryResult.Exception -> {
+                        if (ServerUnavailabilityClassifier.isDefinitelyUnprocessedServerUnavailable(activeCheck)) {
+                            hasAmbiguousOpenCashSession = false
+                            markBackendUnreachableAndSyncState()
+                            openOrReuseLocalCashSession(startingCash, adoptRemoteIfActive = true)
+                            return@launch
+                        }
+                        if (ServerUnavailabilityClassifier.isServerUnavailable(activeCheck)) {
+                            markBackendUnreachableAndSyncState()
+                        }
+                    }
+                }
             }
 
             when (val result = cashReconciliationRepository.openSession(startingCash)) {
                 is RepositoryResult.Success -> {
+                    hasAmbiguousOpenCashSession = false
                     val activeCashSession = result.data.toMirroredActiveCashSessionUi()
                     _uiState.update { state ->
                         state.copy(
@@ -463,10 +526,15 @@ class CheckoutViewModel(
                     }
                 }
                 is RepositoryResult.Error -> {
-                    if (ServerUnavailabilityClassifier.isServerUnavailable(result)) {
+                    if (ServerUnavailabilityClassifier.isDefinitelyUnprocessedServerUnavailable(result)) {
+                        hasAmbiguousOpenCashSession = false
                         markBackendUnreachableAndSyncState()
                         openOrReuseLocalCashSession(startingCash)
                     } else {
+                        if (ServerUnavailabilityClassifier.isServerUnavailable(result)) {
+                            hasAmbiguousOpenCashSession = true
+                            markBackendUnreachableAndSyncState()
+                        }
                         _uiState.update { state ->
                             state.copy(
                                 isOpeningCashSession = false,
@@ -476,18 +544,33 @@ class CheckoutViewModel(
                     }
                 }
                 is RepositoryResult.Exception -> {
-                    markBackendUnreachableAndSyncState()
-                    openOrReuseLocalCashSession(startingCash)
+                    if (ServerUnavailabilityClassifier.isDefinitelyUnprocessedServerUnavailable(result)) {
+                        hasAmbiguousOpenCashSession = false
+                        markBackendUnreachableAndSyncState()
+                        openOrReuseLocalCashSession(startingCash)
+                    } else {
+                        if (ServerUnavailabilityClassifier.isServerUnavailable(result)) {
+                            hasAmbiguousOpenCashSession = true
+                            markBackendUnreachableAndSyncState()
+                        }
+                        _uiState.update { state ->
+                            state.copy(
+                                isOpeningCashSession = false,
+                                cashSessionError = UiText.DynamicString("Koneksi bermasalah. Sesi kasir gagal dibuka.")
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
-    private suspend fun openOrReuseLocalCashSession(startingCash: BigDecimal) {
+    private suspend fun openOrReuseLocalCashSession(
+        startingCash: BigDecimal,
+        adoptRemoteIfActive: Boolean = false,
+    ) {
         val resolvedCashierId = resolveCashierUserId()
-        val existingOpenSession = runCatching {
-            cashSessionLocalDataSource?.getLatestOpenSession(resolvedCashierId)
-        }.getOrNull()
+        val existingOpenSession = findExistingOpenSessionForCashier(resolvedCashierId)
         if (existingOpenSession != null) {
             _uiState.update { state ->
                 state.copy(
@@ -518,11 +601,12 @@ class CheckoutViewModel(
         when (
             val result = service.openLocalSession(
                 cashierUserId = resolvedCashierId,
-                startingCash = startingCash
+                startingCash = startingCash,
+                adoptRemoteIfActive = adoptRemoteIfActive,
             )
         ) {
             is LocalCashSessionResult.Success -> {
-                offlineSyncScheduler?.scheduleIfEnabled()
+                triggerAutoSyncAfterLocalSave()
                 _uiState.update { state ->
                     state.copy(
                         activeCashSession = result.session.toActiveCashSessionUi(),
@@ -545,11 +629,42 @@ class CheckoutViewModel(
         }
     }
 
+    private suspend fun triggerAutoSyncAfterLocalSave() {
+        val scheduler = offlineSyncScheduler ?: return
+        if (scheduler.scheduleSyncNowIfConnected(includeFailed = false) != SyncNowScheduleResult.ENQUEUED) {
+            scheduler.scheduleIfEnabled()
+        }
+    }
+
     private fun resolveCashierUserId(): String? {
         return cashierUserId
             ?.trim()
             ?.takeIf(String::isNotBlank)
             ?: _uiState.value.activeCashSession?.cashierUserId?.takeIf(String::isNotBlank)
+    }
+
+    private fun resolveCashierNameFallback(): String? {
+        return cashierNameFallback
+            ?.trim()
+            ?.takeIf(String::isNotBlank)
+    }
+
+    private suspend fun findExistingOpenSessionForCashier(
+        cashierId: String?,
+    ): LocalCashSessionEntity? {
+        val dataSource = cashSessionLocalDataSource ?: return null
+        val effectiveCashierId = cashierId?.trim()?.takeIf(String::isNotBlank)
+        val fallbackCashierId = resolveCashierNameFallback()
+        return runSuspendCatching {
+            if (effectiveCashierId == null) {
+                dataSource.getLatestOpenSession(fallbackCashierId)
+            } else {
+                dataSource.getLatestOpenSession(effectiveCashierId)
+                    ?: fallbackCashierId
+                        ?.takeIf { it != effectiveCashierId }
+                        ?.let { dataSource.getLatestOpenSession(it) }
+            }
+        }.getOrNull()
     }
 
     fun replaceProducts(products: List<Product>) {
@@ -1798,6 +1913,22 @@ class CheckoutViewModel(
     }
 
     fun lockScreen() {
+        val nowElapsed = elapsedRealtimeMillis()
+        if (lockScreenDeadlineElapsedMillis > nowElapsed) {
+            val remaining = remainingLockSecondsUntilElapsed(lockScreenDeadlineElapsedMillis)
+            if (remaining > 0L) {
+                _uiState.update {
+                    it.copy(
+                        isScreenLocked = true,
+                        lockPinInput = "",
+                        isUnlockingScreen = false,
+                        lockScreenRemainingSeconds = remaining,
+                        lockPinError = formatPinLockoutMessage(it.lockScreenLockedUntilEpochMillis ?: 0L, remaining),
+                    )
+                }
+                return
+            }
+        }
         lockScreenCountdownJob?.cancel()
         _uiState.update {
             it.copy(
@@ -1809,11 +1940,36 @@ class CheckoutViewModel(
                 lockScreenRemainingSeconds = 0L,
             )
         }
+        refreshQuickPinLockout()
+    }
+
+    fun refreshQuickPinLockout() {
+        val verifierService = pinUnlockService ?: return
+        restoreQuickLockoutJob?.cancel()
+        restoreQuickLockoutJob = viewModelScope.launch {
+            val persisted = runCatching { verifierService.readActiveLockout() }.getOrNull() ?: return@launch
+            if (!persisted.isLocked || !_uiState.value.isScreenLocked || _uiState.value.isUnlockingScreen) {
+                return@launch
+            }
+            val nowWall = clockMillis()
+            val remainingMillis = persisted.remainingLockMillis?.takeIf { it > 0L } ?: DEFAULT_LOCKOUT_FALLBACK_MILLIS
+            val candidateDeadline = elapsedRealtimeMillis() + remainingMillis
+            if (_uiState.value.lockScreenRemainingSeconds <= 0L || candidateDeadline > lockScreenDeadlineElapsedMillis + 1_000L) {
+                startLockScreenCountdown(
+                    displayLockedUntilEpochMillis = persisted.lockedUntilEpochMillis?.takeIf { it > nowWall } ?: 0L,
+                    deadlineElapsedMillis = candidateDeadline,
+                    initialRemainingSeconds = remainingLockSecondsFromMillis(remainingMillis),
+                )
+            }
+        }
     }
 
     fun updateLockPinInput(pin: String) {
         val currentState = _uiState.value
-        if (currentState.isUnlockingScreen || currentState.lockScreenRemainingSeconds > 0L) {
+        if (currentState.isUnlockingScreen ||
+            currentState.lockScreenRemainingSeconds > 0L ||
+            lockScreenDeadlineElapsedMillis > elapsedRealtimeMillis()
+        ) {
             return
         }
         val cleanPin = pin.filter(Char::isDigit).take(CredentialValidator.PIN_MAX_LENGTH)
@@ -1822,7 +1978,11 @@ class CheckoutViewModel(
 
     fun unlockScreen() {
         val currentState = _uiState.value
-        if (currentState.isUnlockingScreen || currentState.lockScreenRemainingSeconds > 0L) {
+        if (currentState.isUnlockingScreen ||
+            currentState.lockScreenRemainingSeconds > 0L ||
+            lockScreenDeadlineElapsedMillis > elapsedRealtimeMillis()
+        ) {
+            refreshQuickPinLockout()
             return
         }
         val input = currentState.lockPinInput
@@ -1876,6 +2036,8 @@ class CheckoutViewModel(
     private fun handleQuickPinUnlockResult(result: PinUnlockResult) {
         when (result) {
             PinUnlockResult.Unlocked -> {
+                lockScreenDeadlineElapsedMillis = 0L
+                restoreQuickLockoutJob?.cancel()
                 lockScreenCountdownJob?.cancel()
                 _uiState.update {
                     it.copy(
@@ -1902,17 +2064,21 @@ class CheckoutViewModel(
             }
 
             is PinUnlockResult.Failed -> {
-                val lockedUntil = result.lockedUntilEpochMillis
-                val remaining = if (result.isLocked && lockedUntil != null) {
-                    remainingLockSecondsUntil(lockedUntil)
-                } else {
-                    0L
-                }
-                if (result.isLocked && lockedUntil != null && remaining > 0L) {
-                    startLockScreenCountdown(lockedUntil, remaining)
+                if (result.isLocked) {
+                    val nowWall = clockMillis()
+                    val initialRemainingMillis = result.remainingLockMillis?.takeIf { it > 0L }
+                        ?: result.lockedUntilEpochMillis?.let { (it - nowWall).takeIf { diff -> diff > 0L } }
+                        ?: DEFAULT_LOCKOUT_FALLBACK_MILLIS
+                    val deadlineElapsedMillis = elapsedRealtimeMillis() + initialRemainingMillis
+                    val initialRemainingSeconds = remainingLockSecondsFromMillis(initialRemainingMillis)
+                    val displayLockedUntil = result.lockedUntilEpochMillis?.takeIf { it > nowWall } ?: 0L
+                    startLockScreenCountdown(
+                        displayLockedUntilEpochMillis = displayLockedUntil,
+                        deadlineElapsedMillis = deadlineElapsedMillis,
+                        initialRemainingSeconds = initialRemainingSeconds,
+                    )
                 } else {
                     val errorText = when {
-                        result.isLocked -> result.message
                         result.attemptsLeft > 0 -> "PIN salah. Sisa percobaan: ${result.attemptsLeft}."
                         else -> "PIN salah. Coba lagi."
                     }
@@ -1930,34 +2096,38 @@ class CheckoutViewModel(
     }
 
     private fun startLockScreenCountdown(
-        lockedUntilEpochMillis: Long,
+        displayLockedUntilEpochMillis: Long,
+        deadlineElapsedMillis: Long,
         initialRemainingSeconds: Long,
     ) {
         lockScreenCountdownJob?.cancel()
+        lockScreenDeadlineElapsedMillis = deadlineElapsedMillis
+        val storedLockedUntil = displayLockedUntilEpochMillis.takeIf { it > 0L }
         _uiState.update {
             it.copy(
                 isScreenLocked = true,
                 lockPinInput = "",
                 isUnlockingScreen = false,
-                lockScreenLockedUntilEpochMillis = lockedUntilEpochMillis,
+                lockScreenLockedUntilEpochMillis = storedLockedUntil,
                 lockScreenRemainingSeconds = initialRemainingSeconds,
-                lockPinError = formatPinLockoutMessage(lockedUntilEpochMillis, initialRemainingSeconds),
+                lockPinError = formatPinLockoutMessage(displayLockedUntilEpochMillis, initialRemainingSeconds),
             )
         }
         lockScreenCountdownJob = viewModelScope.launch {
             var remaining = initialRemainingSeconds
             while (remaining > 0L) {
                 delay(lockoutTickIntervalMillis)
-                remaining = remainingLockSecondsUntil(lockedUntilEpochMillis)
+                remaining = remainingLockSecondsUntilElapsed(deadlineElapsedMillis)
                 if (remaining > 0L) {
                     _uiState.update {
                         it.copy(
                             lockScreenRemainingSeconds = remaining,
-                            lockPinError = formatPinLockoutMessage(lockedUntilEpochMillis, remaining),
+                            lockPinError = formatPinLockoutMessage(displayLockedUntilEpochMillis, remaining),
                         )
                     }
                 }
             }
+            lockScreenDeadlineElapsedMillis = 0L
             _uiState.update {
                 it.copy(
                     lockScreenLockedUntilEpochMillis = null,
@@ -1968,8 +2138,11 @@ class CheckoutViewModel(
         }
     }
 
-    private fun remainingLockSecondsUntil(lockedUntilEpochMillis: Long): Long {
-        val diffMillis = lockedUntilEpochMillis - clockMillis()
+    private fun remainingLockSecondsUntilElapsed(deadlineElapsedMillis: Long): Long {
+        return remainingLockSecondsFromMillis(deadlineElapsedMillis - elapsedRealtimeMillis())
+    }
+
+    private fun remainingLockSecondsFromMillis(diffMillis: Long): Long {
         if (diffMillis <= 0L) return 0L
         return (diffMillis + 999L) / 1000L
     }
@@ -2250,11 +2423,22 @@ class CheckoutViewModel(
                     }
                 }
                 is RepositoryResult.Exception -> {
-                    handlePreviewServerUnavailable(
-                        UiText.DynamicString(
-                            "Preview checkout gagal karena koneksi bermasalah. Coba lagi.",
+                    if (ServerUnavailabilityClassifier.isServerUnavailable(result)) {
+                        handlePreviewServerUnavailable(
+                            UiText.DynamicString(
+                                "Preview checkout gagal karena koneksi bermasalah. Coba lagi.",
+                            )
                         )
-                    )
+                    } else {
+                        invalidatePendingCheckout()
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isPreviewLoading = false,
+                                errorEvent = UiText.DynamicString(UserFacingErrorMapper.message()),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2436,12 +2620,22 @@ class CheckoutViewModel(
             managerApprovalId = managerApprovalId,
         )
 
-        ambiguousOnlineCheckout = command
-        pendingSubmissionPersistence?.saveInFlight(
+        val persistedInFlight = pendingSubmissionPersistence?.saveInFlight(
             command = command,
             fingerprint = pendingOnlineCheckout?.fingerprint.orEmpty(),
             state = _uiState.value,
-        )
+        ) ?: true
+        if (!persistedInFlight) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isPreviewLoading = false,
+                    errorEvent = UiText.DynamicString(UserFacingErrorMapper.message()),
+                )
+            }
+            return
+        }
+        ambiguousOnlineCheckout = command
         executeOnlineCheckout(command)
     }
 
@@ -2496,21 +2690,35 @@ class CheckoutViewModel(
                 }
             }
             is RepositoryResult.Exception -> {
-                markBackendUnreachableAndSyncState()
-                pendingSubmissionPersistence?.markAmbiguous(
-                    command = command,
-                    fingerprint = pendingOnlineCheckout?.fingerprint.orEmpty(),
-                    state = _uiState.value,
-                )
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        isPreviewLoading = false,
-                        hasAmbiguousCheckout = true,
-                        errorEvent = UiText.DynamicString(
-                            "Hasil checkout belum dapat dipastikan. Tekan checkout lagi untuk memeriksa transaksi yang sama.",
-                        ),
+                if (ServerUnavailabilityClassifier.isServerUnavailable(result)) {
+                    markBackendUnreachableAndSyncState()
+                    pendingSubmissionPersistence?.markAmbiguous(
+                        command = command,
+                        fingerprint = pendingOnlineCheckout?.fingerprint.orEmpty(),
+                        state = _uiState.value,
                     )
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isPreviewLoading = false,
+                            hasAmbiguousCheckout = true,
+                            errorEvent = UiText.DynamicString(
+                                "Hasil checkout belum dapat dipastikan. Tekan checkout lagi untuk memeriksa transaksi yang sama.",
+                            ),
+                        )
+                    }
+                } else {
+                    pendingOnlineCheckout = null
+                    ambiguousOnlineCheckout = null
+                    pendingSubmissionPersistence?.clear()
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isPreviewLoading = false,
+                            hasAmbiguousCheckout = false,
+                            errorEvent = UiText.DynamicString(UserFacingErrorMapper.message()),
+                        )
+                    }
                 }
             }
         }
@@ -2541,7 +2749,7 @@ class CheckoutViewModel(
 
                 when (val result = service.saveCheckout(buildResult.command)) {
                     is LocalCheckoutResult.Success -> {
-                        offlineSyncScheduler?.scheduleIfEnabled()
+                        triggerAutoSyncAfterLocalSave()
                         _uiState.update { state ->
                             state.resetAfterSuccessfulCheckout().copy(
                                 errorEvent = UiText.DynamicString(
@@ -2602,6 +2810,30 @@ class CheckoutViewModel(
                 refreshedStatus != BackendStatus.CONNECTED
             }
         }
+    }
+
+    /**
+     * Pre-flight check for cash mutations: trusts fresh UNREACHABLE without probing,
+     * otherwise runs a quick /api/readiness probe so dead local forwards (e.g. adb reverse)
+     * switch to the local path before sending the mutation request.
+     */
+    private suspend fun shouldUseLocalForMutation(forceProbe: Boolean = false): Boolean {
+        val repository = offlineStatusRepository ?: return false
+        if (!repository.isOnline()) return true
+        val status = latestOfflineStatus
+        if (status.appDataMode == AppDataMode.OFFLINE_ONLY) return true
+        if (!status.isOnline || !status.isInternetOnline || status.internetStatus == InternetStatus.OFFLINE) {
+            return true
+        }
+        if (!forceProbe && repository.currentBackendStatus() == BackendStatus.UNREACHABLE && !repository.isBackendHealthStale()) {
+            return true
+        }
+        val refreshedStatus = repository.refreshBackendHealth(force = true)
+        latestOfflineStatus = status.copy(
+            backendStatus = refreshedStatus,
+            isServerReachable = refreshedStatus == BackendStatus.CONNECTED
+        )
+        return refreshedStatus != BackendStatus.CONNECTED
     }
 
     private fun markBackendUnreachableAndSyncState() {
@@ -2792,11 +3024,7 @@ class CheckoutViewModel(
     }
 
     private suspend fun restoreLocalOpenCashSessionIfAvailable(): Boolean {
-        val dataSource = cashSessionLocalDataSource ?: return false
-        val currentCashierUserId = resolveCashierUserId()
-        val localSession = runCatching {
-            dataSource.getLatestOpenSession(currentCashierUserId)
-        }.getOrNull() ?: return false
+        val localSession = findExistingOpenSessionForCashier(resolveCashierUserId()) ?: return false
 
         val activeCashSession = localSession.toActiveCashSessionUi()
         _uiState.update { state ->
@@ -3023,6 +3251,7 @@ class CheckoutViewModel(
             customerLocalDataSource: CustomerLocalDataSource? = null,
             localCashSessionService: LocalCashSessionService? = null,
             cashierUserId: String? = null,
+            cashierNameFallback: String? = null,
             sessionManager: SessionManager? = null,
         ): ViewModelProvider.Factory {
             return viewModelFactory {
@@ -3042,18 +3271,21 @@ class CheckoutViewModel(
                     quotationRepository = quotationRepository,
                     actorRole = actorRole,
                     pinUnlockService = pinUnlockService,
+                    elapsedRealtimeMillis = { defaultElapsedRealtimeMillis() },
                     pendingSubmissionStore = pendingSubmissionStore,
                     checkoutDraftStore = checkoutDraftStore,
                     productLocalDataSource = productLocalDataSource,
                     customerLocalDataSource = customerLocalDataSource,
                     localCashSessionService = localCashSessionService,
                     cashierUserId = cashierUserId,
+                    cashierNameFallback = cashierNameFallback,
                     sessionManager = sessionManager,
                 )
             }
         }
 
         private const val MAX_CASH_INPUT_LENGTH = 12
+        private const val DEFAULT_LOCKOUT_FALLBACK_MILLIS = 30_000L
     }
 
     private fun CheckoutUiState.withCart(items: List<CartItem>): CheckoutUiState =

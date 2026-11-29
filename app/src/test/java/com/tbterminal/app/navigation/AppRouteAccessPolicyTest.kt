@@ -167,4 +167,16 @@ class AppRouteAccessPolicyTest {
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashReconciliation.route, "admin"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashReconciliation.route, "owner"))
     }
+
+    @Test
+    fun cashierSyncRouteIsAllowedForAllAuthenticatedRoles() {
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "kasir"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "KASIR"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "admin"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "ADMIN"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "owner"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "OWNER"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "guest"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, null))
+    }
 }

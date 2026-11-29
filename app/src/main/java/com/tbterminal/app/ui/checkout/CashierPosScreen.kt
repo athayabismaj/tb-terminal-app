@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.material.icons.outlined.PrintDisabled
 import androidx.compose.material.icons.outlined.QrCodeScanner
@@ -96,6 +97,7 @@ import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
+import com.tbterminal.app.navigation.LocalCashierSyncNavigator
 import com.tbterminal.app.ui.barcode.CameraBarcodeScannerDialog
 import com.tbterminal.app.ui.barcode.hardwareBarcodeScanner
 import com.tbterminal.app.ui.checkout.components.MaterialEstimatorDialog
@@ -157,6 +159,7 @@ fun CashierPosScreen(
     onStartingCashChanged: (String) -> Unit,
     onOpenCashSession: () -> Unit,
     onRefreshCashSession: () -> Unit,
+    onCashSessionClick: () -> Unit = {},
     onCheckout: () -> Unit,
     onNavigateToCart: () -> Unit,
     onScanBarcode: (String) -> Unit = {},
@@ -192,10 +195,12 @@ fun CashierPosScreen(
     }
 
     val isOnline = offlineStatus.isInternetOnline && offlineStatus.backendStatus == BackendStatus.CONNECTED
-    val hasPending = offlineStatus.pendingSyncCount > 0
+    val syncPendingCount = offlineStatus.totalSyncBadgeCount
+    val hasPending = syncPendingCount > 0
     val hasOtherUsersPending = offlineStatus.otherUsersPendingSyncCount > 0
     val isPrinterReady = devicePreferences.printerBluetoothAddress.isNotBlank()
     val hasSystemIssue = !isOnline || hasPending || hasOtherUsersPending || !isPrinterReady
+    val cashierSyncNavigator = LocalCashierSyncNavigator.current
 
     val allCategory = "Semua Kategori"
     val categories = remember(state.products) {
@@ -243,11 +248,21 @@ fun CashierPosScreen(
                     // ── 0. THIN ALERT BANNER (Kondisi Offline / Belum Sinkron / Printer Terputus) ──
                     // Sesuai Keputusan 6: Hanya tampil sebagai banner tipis saat ada masalah, agar POS tetap lega.
                     if (hasSystemIssue) {
+                        val canOpenSyncFromBanner = !isOnline || hasPending || hasOtherUsersPending
                         PosThinAlertBanner(
                             isOnline = isOnline,
-                            pendingSyncCount = offlineStatus.pendingSyncCount,
+                            pendingSyncCount = syncPendingCount,
                             otherUsersPendingSyncCount = offlineStatus.otherUsersPendingSyncCount,
-                            isPrinterReady = isPrinterReady
+                            isPrinterReady = isPrinterReady,
+                            onClick = if (canOpenSyncFromBanner) cashierSyncNavigator else null,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+
+                    if (!state.isCashSessionLoading && !state.hasActiveCashSession) {
+                        PosNoActiveSessionBanner(
+                            canOpenCashSession = state.canOpenCashSession,
+                            onNavigateToCashSession = onCashSessionClick,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                     }
@@ -446,6 +461,7 @@ private fun PosThinAlertBanner(
     pendingSyncCount: Int,
     otherUsersPendingSyncCount: Int = 0,
     isPrinterReady: Boolean,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val otherInfo = if (otherUsersPendingSyncCount > 0) {
@@ -494,6 +510,8 @@ private fun PosThinAlertBanner(
     }
 
     Surface(
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
         shape = RoundedCornerShape(8.dp),
         color = style.bg,
         border = BorderStroke(1.dp, style.border),
@@ -529,6 +547,64 @@ private data class AlertBannerStyle(
     val icon: ImageVector,
     val msg: String
 )
+
+@Composable
+internal fun PosNoActiveSessionBanner(
+    canOpenCashSession: Boolean,
+    onNavigateToCashSession: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = AmberBg,
+        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("pos-no-cash-session-banner")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.LockOpen,
+                contentDescription = null,
+                tint = Amber700,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = if (canOpenCashSession) {
+                    "Shift kasir belum dibuka"
+                } else {
+                    "Shift kasir belum dibuka. Hanya kasir yang dapat membuka sesi kas."
+                },
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Amber700,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (canOpenCashSession) {
+                Surface(
+                    onClick = onNavigateToCashSession,
+                    shape = RoundedCornerShape(6.dp),
+                    color = BrandForest,
+                    modifier = Modifier.testTag("pos-open-cash-session-nav-button")
+                ) {
+                    Text(
+                        text = "Buka Shift",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
 
 // ═════════════════════════════════════════════════════════════════════════════
 // SUB-KOMPONEN 1: UNIFIED SINGLE-ROW HEADER (SEARCH + BARCODE + PARKIR NOTA)

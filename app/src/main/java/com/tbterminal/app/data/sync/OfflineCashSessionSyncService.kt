@@ -9,6 +9,7 @@ import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.remote.OfflineCashSessionCloseSyncRequestDto
 import com.tbterminal.app.data.remote.OfflineCashSessionOpenSyncRequestDto
 import com.tbterminal.app.data.remote.SalesApi
+import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
 import com.tbterminal.app.navigation.AppAccessPolicy
 import java.io.IOException
 import java.math.BigDecimal
@@ -30,8 +31,11 @@ class OfflineCashSessionSyncService(
         }
     }
 
-    internal suspend fun recoverStaleSyncingUnlocked(nowMillis: Long = clockMillis()) {
-        val cutoff = nowMillis - SYNC_STALE_TIMEOUT_MS
+    internal suspend fun recoverStaleSyncingUnlocked(
+        nowMillis: Long = clockMillis(),
+        recoverAll: Boolean = false,
+    ) {
+        val cutoff = if (recoverAll) Long.MAX_VALUE else nowMillis - SYNC_STALE_TIMEOUT_MS
         database.withTransaction {
             database.syncQueueDao().recoverStaleSyncingCashSessions(
                 syncing = SyncStatus.SYNCING,
@@ -86,6 +90,16 @@ class OfflineCashSessionSyncService(
             }
             val lockedSession = database.cashSessionDao().getByLocalId(localSessionId)
                 ?: return@runSuspendCatching fail(localSessionId, "Sesi kas lokal tidak ditemukan.", 1)
+            val openQueue = database.syncQueueDao().getLatestForEntityAndOperation(
+                entityLocalId = localSessionId,
+                entityType = SyncEntityType.CASH_SESSION,
+                operation = SyncOperation.CREATE,
+            )
+            if (CashSessionAdoptionPolicy.parseAdoptRemoteIfActive(openQueue?.payloadJson)) {
+                tryAdoptActiveRemoteSessionUnlocked(lockedSession)?.let { adoptionResult ->
+                    return@runSuspendCatching adoptionResult
+                }
+            }
             val request = when (val buildResult = buildRequest(lockedSession)) {
                 is BuildOpenSessionRequestResult.Success -> buildResult.request
                 is BuildOpenSessionRequestResult.Error -> {
@@ -138,6 +152,7 @@ class OfflineCashSessionSyncService(
                         errorCode = errorCode
                     ).toFailureKind(),
                     retryAfterSeconds = parsedError.retryAfterSeconds,
+                    isServerUnavailable = ServerUnavailabilityClassifier.isServerUnavailableHttpStatus(response.code()),
                 )
             }
 
@@ -177,7 +192,8 @@ class OfflineCashSessionSyncService(
                 kind = SyncErrorClassifier.classify(
                     message = error.message,
                     throwable = error
-                ).toFailureKind()
+                ).toFailureKind(),
+                isServerUnavailable = ServerUnavailabilityClassifier.isServerUnavailableThrowable(error),
             )
         }
     }
@@ -212,6 +228,7 @@ class OfflineCashSessionSyncService(
         var failedCount = 0
         var authFailureCount = 0
         var transientFailureCount = 0
+        var serverUnavailableFailureCount = 0
         var validationFailureCount = 0
         var maxRetryAfterSeconds: Long? = null
         sessions.forEach { session ->
@@ -220,6 +237,9 @@ class OfflineCashSessionSyncService(
                 is OfflineCashSessionSyncResult.Failed -> {
                     failedCount += 1
                     maxRetryAfterSeconds = maxNullableSeconds(maxRetryAfterSeconds, result.retryAfterSeconds)
+                    if (result.isServerUnavailable) {
+                        serverUnavailableFailureCount += 1
+                    }
                     when (result.kind) {
                         OfflineCheckoutSyncFailureKind.AUTH -> authFailureCount += 1
                         OfflineCheckoutSyncFailureKind.TRANSIENT -> transientFailureCount += 1
@@ -234,6 +254,7 @@ class OfflineCashSessionSyncService(
                             failedCount = failedCount,
                             authFailureCount = authFailureCount,
                             transientFailureCount = transientFailureCount,
+                            serverUnavailableFailureCount = serverUnavailableFailureCount,
                             validationFailureCount = validationFailureCount,
                             maxRetryAfterSeconds = maxRetryAfterSeconds,
                         )
@@ -250,6 +271,7 @@ class OfflineCashSessionSyncService(
             failedCount = failedCount,
             authFailureCount = authFailureCount,
             transientFailureCount = transientFailureCount,
+            serverUnavailableFailureCount = serverUnavailableFailureCount,
             validationFailureCount = validationFailureCount,
             maxRetryAfterSeconds = maxRetryAfterSeconds,
         )
@@ -351,6 +373,7 @@ class OfflineCashSessionSyncService(
                         errorCode = errorCode
                     ).toFailureKind(),
                     retryAfterSeconds = parsedError.retryAfterSeconds,
+                    isServerUnavailable = ServerUnavailabilityClassifier.isServerUnavailableHttpStatus(response.code()),
                 )
             }
 
@@ -388,7 +411,8 @@ class OfflineCashSessionSyncService(
                 kind = SyncErrorClassifier.classify(
                     message = error.message,
                     throwable = error
-                ).toFailureKind()
+                ).toFailureKind(),
+                isServerUnavailable = ServerUnavailabilityClassifier.isServerUnavailableThrowable(error),
             )
         }
     }
@@ -425,6 +449,7 @@ class OfflineCashSessionSyncService(
         var skippedCount = 0
         var authFailureCount = 0
         var transientFailureCount = 0
+        var serverUnavailableFailureCount = 0
         var validationFailureCount = 0
         var maxRetryAfterSeconds: Long? = null
         sessions.forEach { session ->
@@ -435,6 +460,9 @@ class OfflineCashSessionSyncService(
                 is OfflineCashSessionSyncResult.Failed -> {
                     failedCount += 1
                     maxRetryAfterSeconds = maxNullableSeconds(maxRetryAfterSeconds, result.retryAfterSeconds)
+                    if (result.isServerUnavailable) {
+                        serverUnavailableFailureCount += 1
+                    }
                     when (result.kind) {
                         OfflineCheckoutSyncFailureKind.AUTH -> authFailureCount += 1
                         OfflineCheckoutSyncFailureKind.TRANSIENT -> transientFailureCount += 1
@@ -450,6 +478,7 @@ class OfflineCashSessionSyncService(
                             skippedCount = skippedCount,
                             authFailureCount = authFailureCount,
                             transientFailureCount = transientFailureCount,
+                            serverUnavailableFailureCount = serverUnavailableFailureCount,
                             validationFailureCount = validationFailureCount,
                             maxRetryAfterSeconds = maxRetryAfterSeconds,
                         )
@@ -465,9 +494,88 @@ class OfflineCashSessionSyncService(
             skippedCount = skippedCount,
             authFailureCount = authFailureCount,
             transientFailureCount = transientFailureCount,
+            serverUnavailableFailureCount = serverUnavailableFailureCount,
             validationFailureCount = validationFailureCount,
             maxRetryAfterSeconds = maxRetryAfterSeconds,
         )
+    }
+
+    private suspend fun tryAdoptActiveRemoteSessionUnlocked(
+        localSession: LocalCashSessionEntity,
+    ): OfflineCashSessionSyncResult? {
+        val activeResponse = salesApi.getActiveSession()
+        if (!activeResponse.isSuccessful) {
+            val parsedError = SyncErrorResponseParser.parseHttpError(
+                response = activeResponse,
+                defaultMessage = if (activeResponse.code() in 400..499) {
+                    "Server menolak pemeriksaan sesi kas (${activeResponse.code()})"
+                } else {
+                    "Gagal terhubung ke server (${activeResponse.code()})"
+                },
+                clockMillis = clockMillis,
+            )
+            val message = if (activeResponse.code() >= 500) {
+                "Gagal terhubung ke server (${activeResponse.code()})"
+            } else {
+                parsedError.message
+            }
+            val errorCode = if (activeResponse.code() >= 500) null else parsedError.code
+            return fail(
+                localSessionId = localSession.localId,
+                message = message,
+                errorCode = errorCode,
+                retryIncrement = 1,
+                kind = SyncErrorClassifier.classify(
+                    httpCode = activeResponse.code(),
+                    message = message,
+                    errorCode = errorCode,
+                ).toFailureKind(),
+                retryAfterSeconds = parsedError.retryAfterSeconds,
+                isServerUnavailable = ServerUnavailabilityClassifier.isServerUnavailableHttpStatus(activeResponse.code()),
+            )
+        }
+
+        val body = activeResponse.body()
+        if (body?.success != true) {
+            val errorCode = body?.code?.takeIf(String::isNotBlank)
+            val message = body?.message ?: body?.error ?: "Response cek sesi kas tidak valid"
+            return fail(
+                localSessionId = localSession.localId,
+                message = message,
+                errorCode = errorCode,
+                retryIncrement = 1,
+                kind = SyncErrorClassifier.classifyMessage(message, errorCode).toFailureKind(),
+            )
+        }
+
+        val remote = body.data ?: return null
+        val existingByServerId = database.cashSessionDao().getByServerId(remote.id)
+        val transactions = database.transactionDao().getByCashSession(localSession.localId)
+        val expenses = database.cashExpenseDao().getByCashSession(localSession.localId)
+        return when (
+            val decision = CashSessionAdoptionPolicy.evaluateAdoption(
+                localSession = localSession,
+                remoteServerId = remote.id,
+                remoteCashierUserId = remote.userId,
+                remoteStatus = remote.status,
+                remoteOpenedAtMillis = CashSessionAdoptionPolicy.parseIsoTimestampMillis(remote.openedAt),
+                existingByServerId = existingByServerId,
+                transactions = transactions,
+                expenses = expenses,
+            )
+        ) {
+            CashSessionAdoptionDecision.Eligible -> {
+                markOpenSynced(localSession.localId, remote.id)
+                OfflineCashSessionSyncResult.Success(remote.id, "ADOPTED")
+            }
+            is CashSessionAdoptionDecision.Rejected -> {
+                deferBlockingOpen(
+                    localSessionId = localSession.localId,
+                    message = decision.reason,
+                )
+            }
+            CashSessionAdoptionDecision.NotApplicable -> null
+        }
     }
 
     private suspend fun markOpenSyncingIfAllowed(localSessionId: Long): Boolean {
@@ -690,6 +798,7 @@ class OfflineCashSessionSyncService(
         kind: OfflineCheckoutSyncFailureKind = OfflineCheckoutSyncFailureKind.VALIDATION,
         errorCode: String? = null,
         retryAfterSeconds: Long? = null,
+        isServerUnavailable: Boolean = false,
     ): OfflineCashSessionSyncResult.Failed {
         val now = clockMillis()
         val effectiveRetryIncrement = if (kind == OfflineCheckoutSyncFailureKind.AUTH) 0 else retryIncrement
@@ -721,7 +830,7 @@ class OfflineCashSessionSyncService(
                 )
             }
         }
-        return OfflineCashSessionSyncResult.Failed(message, kind, retryAfterSeconds)
+        return OfflineCashSessionSyncResult.Failed(message, kind, retryAfterSeconds, isServerUnavailable)
     }
 
     private suspend fun failClose(
@@ -731,6 +840,7 @@ class OfflineCashSessionSyncService(
         kind: OfflineCheckoutSyncFailureKind = OfflineCheckoutSyncFailureKind.VALIDATION,
         errorCode: String? = null,
         retryAfterSeconds: Long? = null,
+        isServerUnavailable: Boolean = false,
     ): OfflineCashSessionSyncResult.Failed {
         val now = clockMillis()
         val effectiveRetryIncrement = if (kind == OfflineCheckoutSyncFailureKind.AUTH) 0 else retryIncrement
@@ -762,7 +872,7 @@ class OfflineCashSessionSyncService(
                 )
             }
         }
-        return OfflineCashSessionSyncResult.Failed(message, kind, retryAfterSeconds)
+        return OfflineCashSessionSyncResult.Failed(message, kind, retryAfterSeconds, isServerUnavailable)
     }
 
     private fun buildRequest(session: LocalCashSessionEntity): BuildOpenSessionRequestResult {
@@ -874,6 +984,7 @@ sealed interface OfflineCashSessionSyncResult {
         val message: String,
         val kind: OfflineCheckoutSyncFailureKind = OfflineCheckoutSyncFailureKind.UNKNOWN,
         val retryAfterSeconds: Long? = null,
+        val isServerUnavailable: Boolean = false,
     ) : OfflineCashSessionSyncResult
 
     data class Skipped(
@@ -892,9 +1003,11 @@ data class OfflineCashSessionBulkSyncResult(
     val skippedCount: Int = 0,
     val authFailureCount: Int = 0,
     val transientFailureCount: Int = 0,
+    val serverUnavailableFailureCount: Int = 0,
     val validationFailureCount: Int = 0,
     val maxRetryAfterSeconds: Long? = null,
 ) {
     val hasAuthFailure: Boolean get() = authFailureCount > 0
     val hasTransientFailure: Boolean get() = transientFailureCount > 0
+    val hasServerUnavailableFailure: Boolean get() = serverUnavailableFailureCount > 0
 }

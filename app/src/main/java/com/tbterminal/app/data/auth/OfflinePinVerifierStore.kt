@@ -24,6 +24,12 @@ data class OfflinePinVerifierRecord(
     val hashBase64: String,
     val iterations: Int,
     val lastOnlineVerifiedAtMillis: Long,
+    val verifiedAtElapsedMillis: Long? = null,
+    val verifiedAtBootCount: Long? = null,
+    val highWaterWallClockMillis: Long? = null,
+    val highWaterElapsedMillis: Long? = null,
+    val highWaterBootCount: Long? = null,
+    val accumulatedOfflineElapsedMillis: Long = 0L,
 )
 
 @Serializable
@@ -31,6 +37,9 @@ data class OfflinePinLockoutRecord(
     val userId: String,
     val failedAttempts: Int,
     val lockedUntilEpochMillis: Long? = null,
+    val lockedUntilElapsedMillis: Long? = null,
+    val lockDurationMillis: Long? = null,
+    val lockBootCount: Long? = null,
 )
 
 interface PinVerifierKeyValueStore {
@@ -46,12 +55,20 @@ interface PinVerifierCrypto {
 }
 
 interface OfflinePinVerifierStore {
-    fun saveVerifier(userId: String, pin: String, verifiedAtMillis: Long)
+    fun saveVerifier(
+        userId: String,
+        pin: String,
+        verifiedAtMillis: Long,
+        verifiedAtElapsedMillis: Long? = null,
+        verifiedAtBootCount: Long? = null,
+    )
+    fun updateVerifierRecord(record: OfflinePinVerifierRecord)
     fun readVerifier(userId: String): OfflinePinVerifierRecord?
     fun verifyPin(record: OfflinePinVerifierRecord, pin: String): Boolean
     fun readLockout(userId: String): OfflinePinLockoutRecord?
     fun saveLockout(record: OfflinePinLockoutRecord)
     fun clearLockout(userId: String)
+    fun clearVerifierOnly() = clearAll()
     fun clearAll()
 
     companion object {
@@ -73,11 +90,15 @@ class SharedPreferencesPinVerifierKeyValueStore(
     override fun putString(key: String, value: String): Boolean =
         preferences.edit().putString(key, value).commit()
 
-    override fun remove(key: String): Boolean =
-        preferences.edit().remove(key).commit()
+    override fun remove(key: String): Boolean {
+        preferences.edit().remove(key).apply()
+        return true
+    }
 
-    override fun clear(): Boolean =
-        preferences.edit().clear().commit()
+    override fun clear(): Boolean {
+        preferences.edit().clear().apply()
+        return true
+    }
 
     private companion object {
         const val PREFERENCES_NAME = "tb_terminal_pin_verifier_secure"
@@ -165,7 +186,13 @@ class EncryptedOfflinePinVerifierStore(
         require(pbkdf2Iterations > 0) { "pbkdf2Iterations must be positive" }
     }
 
-    override fun saveVerifier(userId: String, pin: String, verifiedAtMillis: Long) {
+    override fun saveVerifier(
+        userId: String,
+        pin: String,
+        verifiedAtMillis: Long,
+        verifiedAtElapsedMillis: Long?,
+        verifiedAtBootCount: Long?,
+    ) {
         if (userId.isBlank()) return
         val salt = ByteArray(OfflinePinVerifierStore.SALT_LENGTH_BYTES).also(secureRandom::nextBytes)
         val hash = derivePinHash(pin, salt, pbkdf2Iterations)
@@ -176,11 +203,22 @@ class EncryptedOfflinePinVerifierStore(
                 hashBase64 = Base64.getEncoder().encodeToString(hash),
                 iterations = pbkdf2Iterations,
                 lastOnlineVerifiedAtMillis = verifiedAtMillis,
+                verifiedAtElapsedMillis = verifiedAtElapsedMillis,
+                verifiedAtBootCount = verifiedAtBootCount,
+                highWaterWallClockMillis = if (verifiedAtElapsedMillis != null) verifiedAtMillis else null,
+                highWaterElapsedMillis = verifiedAtElapsedMillis,
+                highWaterBootCount = verifiedAtBootCount,
+                accumulatedOfflineElapsedMillis = 0L,
             )
         } finally {
             salt.fill(0)
             hash.fill(0)
         }
+        updateVerifierRecord(record)
+    }
+
+    override fun updateVerifierRecord(record: OfflinePinVerifierRecord) {
+        if (record.userId.isBlank()) return
         val encoded = json.encodeToString(record)
         val encrypted = crypto.encrypt(encoded)
         synchronized(lock) {
@@ -225,10 +263,14 @@ class EncryptedOfflinePinVerifierStore(
 
     override fun readLockout(userId: String): OfflinePinLockoutRecord? {
         if (userId.isBlank()) return null
-        val encrypted = synchronized(lock) { keyValueStore.getString(LOCKOUT_KEY) } ?: return null
+        return synchronized(lock) { readLockoutLocked(userId) }
+    }
+
+    private fun readLockoutLocked(userId: String): OfflinePinLockoutRecord? {
+        val encrypted = keyValueStore.getString(LOCKOUT_KEY) ?: return null
         val decrypted = crypto.decrypt(encrypted)
         if (decrypted.isNullOrBlank()) {
-            synchronized(lock) { keyValueStore.remove(LOCKOUT_KEY) }
+            keyValueStore.remove(LOCKOUT_KEY)
             return null
         }
         val record = runCatching { json.decodeFromString<OfflinePinLockoutRecord>(decrypted) }.getOrNull()
@@ -251,9 +293,17 @@ class EncryptedOfflinePinVerifierStore(
 
     override fun clearLockout(userId: String) {
         if (userId.isBlank()) return
-        val existing = readLockout(userId) ?: return
-        if (existing.userId == userId) {
-            synchronized(lock) { keyValueStore.remove(LOCKOUT_KEY) }
+        synchronized(lock) {
+            val existing = readLockoutLocked(userId) ?: return
+            if (existing.userId == userId) {
+                keyValueStore.remove(LOCKOUT_KEY)
+            }
+        }
+    }
+
+    override fun clearVerifierOnly() {
+        synchronized(lock) {
+            keyValueStore.remove(VERIFIER_KEY)
         }
     }
 
@@ -304,8 +354,17 @@ internal class InMemoryOfflinePinVerifierStore(
         pbkdf2Iterations = pbkdf2Iterations,
     )
 
-    override fun saveVerifier(userId: String, pin: String, verifiedAtMillis: Long) =
-        delegate.saveVerifier(userId, pin, verifiedAtMillis)
+    override fun saveVerifier(
+        userId: String,
+        pin: String,
+        verifiedAtMillis: Long,
+        verifiedAtElapsedMillis: Long?,
+        verifiedAtBootCount: Long?,
+    ) =
+        delegate.saveVerifier(userId, pin, verifiedAtMillis, verifiedAtElapsedMillis, verifiedAtBootCount)
+
+    override fun updateVerifierRecord(record: OfflinePinVerifierRecord) =
+        delegate.updateVerifierRecord(record)
 
     override fun readVerifier(userId: String): OfflinePinVerifierRecord? =
         delegate.readVerifier(userId)
@@ -321,6 +380,9 @@ internal class InMemoryOfflinePinVerifierStore(
 
     override fun clearLockout(userId: String) =
         delegate.clearLockout(userId)
+
+    override fun clearVerifierOnly() =
+        delegate.clearVerifierOnly()
 
     override fun clearAll() =
         delegate.clearAll()

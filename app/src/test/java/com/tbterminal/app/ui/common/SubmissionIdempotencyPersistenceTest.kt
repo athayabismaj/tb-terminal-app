@@ -20,6 +20,10 @@ import com.tbterminal.app.data.model.CreateReceivableAdjustmentCommand
 import com.tbterminal.app.data.model.CreateReceivablePaymentCommand
 import com.tbterminal.app.data.model.CreateSupplierPaymentCommand
 import com.tbterminal.app.data.model.CustomerReceivableSummaryPage
+import com.tbterminal.app.data.model.ManagerApprovalAction
+import com.tbterminal.app.data.model.ManagerApprovalGrant
+import com.tbterminal.app.data.model.ManagerApprovalResourceType
+import com.tbterminal.app.data.model.ManagerApprovalStatus
 import com.tbterminal.app.data.model.Product
 import com.tbterminal.app.data.model.ProductCategory
 import com.tbterminal.app.data.model.ProductCategoryPage
@@ -68,11 +72,13 @@ import com.tbterminal.app.ui.receivables.ReceivablePaymentMethod
 import java.io.IOException
 import java.math.BigDecimal
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.Serializable
@@ -182,7 +188,7 @@ class SubmissionIdempotencyPersistenceTest {
         vm1.submitPayment()
         advanceUntilIdle()
         val firstKey = repo.recordedPayments[0].idempotencyKey!!
-        assertNotNull(store.records[PendingSubmissionScopes.SUPPLIER_PAYMENT_LIST])
+        assertNotNull(store.records[PendingSubmissionScopes.supplierPayment("pay-1")])
 
         // Simulate restart -> new ViewModel with same store
         val vm2 = SupplierDebtViewModel(
@@ -199,7 +205,7 @@ class SubmissionIdempotencyPersistenceTest {
         vm2.submitPayment()
         advanceUntilIdle()
         assertEquals(firstKey, repo.recordedPayments[1].idempotencyKey)
-        assertNull(store.records[PendingSubmissionScopes.SUPPLIER_PAYMENT_LIST])
+        assertNull(store.records[PendingSubmissionScopes.supplierPayment("pay-1")])
 
         // 2. SupplierDebtDetailViewModel survives restart too
         val detail1 = SupplierDebtDetailViewModel(
@@ -228,7 +234,75 @@ class SubmissionIdempotencyPersistenceTest {
         detail2.submitPayment()
         advanceUntilIdle()
         assertEquals(detailKey, repo.recordedPayments[3].idempotencyKey)
-        assertNull(store.records[PendingSubmissionScopes.supplierPaymentDetail("sup-1")])
+        assertNull(store.records[PendingSubmissionScopes.supplierPayment("pay-1")])
+    }
+
+    @Test
+    fun supplierDebtListAndDetail_shareSameKeyPerPayable_andOpeningPayableBDoesNotErasePayableA() = runTest(dispatcher) {
+        val store = FakePendingSubmissionStore()
+        val payableA = SupplierPayable(
+            id = "pay-A",
+            supplierId = "sup-1",
+            supplierName = "PT Semen",
+            purchaseId = "pur-A",
+            amount = BigDecimal("200000"),
+            paidAmount = BigDecimal.ZERO,
+            remainingAmount = BigDecimal("200000"),
+            dueDate = "2026-12-31",
+            status = "belum_lunas",
+            createdAt = "2026-11-20T10:00:00Z"
+        )
+        val payableB = payableA.copy(id = "pay-B", purchaseId = "pur-B", amount = BigDecimal("150000"), remainingAmount = BigDecimal("150000"))
+        val repo = FakePurchasingRepo(listOf(payableA, payableB))
+        var seq = 0
+
+        // 1. Ambiguous payment for payable A on List screen
+        val listVm = SupplierDebtViewModel(
+            purchasingRepository = repo,
+            idempotencyKeyGenerator = { "list-${++seq}" },
+            pendingSubmissionStore = store
+        )
+        advanceUntilIdle()
+        listVm.openPayment(payableA)
+        listVm.onPaymentAmountChanged("80000")
+        listVm.onReferenceChanged("TRF-A")
+        repo.nextPaymentResult = RepositoryResult.Error("NETWORK_TIMEOUT", "Timeout")
+        listVm.submitPayment()
+        advanceUntilIdle()
+
+        val keyA = repo.recordedPayments[0].idempotencyKey!!
+        assertNotNull(store.records[PendingSubmissionScopes.supplierPayment("pay-A")])
+
+        // 2. Open and close dialog for payable B on List screen -> must NOT remove payable A's ambiguous key
+        listVm.closePayment()
+        listVm.openPayment(payableB)
+        listVm.closePayment()
+        assertNotNull(store.records[PendingSubmissionScopes.supplierPayment("pay-A")])
+
+        // 3. Pay payable B in full -> must NOT remove payable A's ambiguous key
+        listVm.openPayment(payableB)
+        listVm.submitPayment()
+        advanceUntilIdle()
+        assertNotEquals(keyA, repo.recordedPayments[1].idempotencyKey)
+        assertNotNull(store.records[PendingSubmissionScopes.supplierPayment("pay-A")])
+
+        // 4. Open payable A in Detail screen (even without restart) -> restores draft & reuses exact keyA
+        val detailVm = SupplierDebtDetailViewModel(
+            purchasingRepository = repo,
+            supplierId = "sup-1",
+            idempotencyKeyGenerator = { "det-${++seq}" },
+            pendingSubmissionStore = store
+        )
+        advanceUntilIdle()
+        detailVm.openPayment(payableA)
+        advanceUntilIdle()
+        assertEquals("80000", detailVm.uiState.value.paymentAmountInput)
+        assertEquals("TRF-A", detailVm.uiState.value.referenceInput)
+
+        detailVm.submitPayment()
+        advanceUntilIdle()
+        assertEquals(keyA, repo.recordedPayments[2].idempotencyKey)
+        assertNull(store.records[PendingSubmissionScopes.supplierPayment("pay-A")])
     }
 
     @Test
@@ -510,6 +584,382 @@ class SubmissionIdempotencyPersistenceTest {
         assertNull(store.records[PendingSubmissionScopes.CASHIER_REFUND])
     }
 
+    @Test
+    fun cashierTransactionHistoryViewModel_fastVoidAndRefundAfterRestart_awaitsRestoreAndReusesOldKey() = runTest(dispatcher) {
+        val backingStore = FakePendingSubmissionStore()
+        val cashRepo = FakeCashRepo(initialStatus = "LUNAS")
+        var seq = 0
+
+        // Seed ambiguous void & refund keys from previous session
+        val vm1 = CashierTransactionHistoryViewModel(
+            repository = cashRepo,
+            actorRole = "OWNER",
+            idempotencyKeyGenerator = { "seed-${++seq}" },
+            pendingSubmissionStore = backingStore,
+        )
+        vm1.loadReceipt("tx-debt-1")
+        advanceUntilIdle()
+        vm1.showVoidDialog()
+        vm1.onVoidReasonChanged("Salah input barang")
+        cashRepo.nextVoidResult = RepositoryResult.Exception(IOException("timeout"))
+        vm1.submitVoid()
+        advanceUntilIdle()
+        val oldVoidKey = cashRepo.recordedVoidKeys.single()
+
+        vm1.showRefundDialog()
+        vm1.onRefundDispositionChanged(RefundDisposition.DAMAGED)
+        vm1.onRefundReasonChanged("Barang rusak")
+        cashRepo.nextRefundResult = RepositoryResult.Error("HTTP_504", "Gateway timeout")
+        vm1.submitRefund()
+        advanceUntilIdle()
+        val oldRefundKey = cashRepo.recordedRefundKeys.single()
+
+        // Restart with a gated store so restore stays suspended while loadReceipt + dialog + submit are queued right away
+        val gate = CompletableDeferred<Unit>()
+        val gatedStore = object : PendingSubmissionStore {
+            override suspend fun load(scope: String): PendingSubmissionRecord? {
+                gate.await()
+                return backingStore.load(scope)
+            }
+            override suspend fun save(record: PendingSubmissionRecord): Boolean = backingStore.save(record)
+            override suspend fun clear(scope: String) = backingStore.clear(scope)
+            override suspend fun purgeExpired() = backingStore.purgeExpired()
+        }
+
+        val vm2 = CashierTransactionHistoryViewModel(
+            repository = cashRepo,
+            actorRole = "OWNER",
+            idempotencyKeyGenerator = { "fresh-${++seq}" },
+            pendingSubmissionStore = gatedStore,
+        )
+        vm2.loadReceipt("tx-debt-1")
+        runCurrent()
+        // While restore is still blocked, showVoidDialog / submitVoid must not mint or persist a fresh key
+        vm2.showVoidDialog()
+        vm2.submitVoid()
+        assertEquals(0, cashRepo.recordedVoidKeys.size - 1)
+
+        // Release store restore and let queued receipt/restore/submit complete
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(oldVoidKey, vm2.uiState.value.voidIdempotencyKey)
+        vm2.showVoidDialog()
+        vm2.submitVoid()
+        advanceUntilIdle()
+        assertEquals(2, cashRepo.recordedVoidKeys.size)
+        assertEquals(oldVoidKey, cashRepo.recordedVoidKeys[1])
+
+        // Reset transaction status to LUNAS and test gated restore for refund after restart
+        cashRepo.detail = cashRepo.detail.copy(status = "LUNAS")
+        val refundGate = CompletableDeferred<Unit>()
+        val gatedRefundStore = object : PendingSubmissionStore {
+            override suspend fun load(scope: String): PendingSubmissionRecord? {
+                refundGate.await()
+                return backingStore.load(scope)
+            }
+            override suspend fun save(record: PendingSubmissionRecord): Boolean = backingStore.save(record)
+            override suspend fun clear(scope: String) = backingStore.clear(scope)
+            override suspend fun purgeExpired() = backingStore.purgeExpired()
+        }
+        val vm3 = CashierTransactionHistoryViewModel(
+            repository = cashRepo,
+            actorRole = "OWNER",
+            idempotencyKeyGenerator = { "fresh-${++seq}" },
+            pendingSubmissionStore = gatedRefundStore,
+        )
+        vm3.loadReceipt("tx-debt-1")
+        runCurrent()
+        vm3.showRefundDialog()
+        vm3.submitRefund()
+        assertEquals(1, cashRepo.recordedRefundKeys.size)
+
+        refundGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(oldRefundKey, vm3.uiState.value.refundIdempotencyKey)
+        vm3.showRefundDialog()
+        vm3.submitRefund()
+        advanceUntilIdle()
+        assertEquals(2, cashRepo.recordedRefundKeys.size)
+        assertEquals(oldRefundKey, cashRepo.recordedRefundKeys[1])
+    }
+
+    @Test
+    fun cashierRefundAndVoid_reuseKeyWhenApprovalRenewedOrDetailsChanged_andRecoverOnConflict() = runTest(dispatcher) {
+        val store = FakePendingSubmissionStore()
+        val cashRepo = FakeCashRepo(initialStatus = "LUNAS")
+        var seq = 0
+
+        // 1. Cashier triggers refund with approval-1, gets MANAGER_APPROVAL_EXPIRED, then renews to approval-2 -> same key!
+        val vm1 = CashierTransactionHistoryViewModel(
+            repository = cashRepo,
+            actorRole = "KASIR",
+            idempotencyKeyGenerator = { "k-${++seq}" },
+            pendingSubmissionStore = store,
+        )
+        vm1.loadReceipt("tx-debt-1")
+        advanceUntilIdle()
+        vm1.showRefundDialog()
+        vm1.onRefundDispositionChanged(RefundDisposition.DAMAGED)
+        vm1.onRefundReasonChanged("Kemasan rusak")
+        vm1.submitRefund()
+        cashRepo.nextRefundResult = RepositoryResult.Error("MANAGER_APPROVAL_EXPIRED", "Kedaluwarsa")
+        vm1.onManagerApprovalGranted(
+            ManagerApprovalGrant(
+                approvalId = "approval-1",
+                action = ManagerApprovalAction.REFUND_TRANSACTION,
+                resourceType = ManagerApprovalResourceType.TRANSACTION,
+                resourceId = "tx-debt-1",
+                status = ManagerApprovalStatus.APPROVED,
+                createdAt = "2026-11-28T00:00:00Z",
+                expiresAt = "2026-11-28T00:05:00Z",
+            )
+        )
+        advanceUntilIdle()
+
+        val firstRefundKey = cashRepo.recordedRefundKeys.single()
+        assertTrue(vm1.uiState.value.isRefundOutcomeAmbiguous)
+        assertNull(vm1.uiState.value.refundManagerApprovalId)
+        assertEquals(firstRefundKey, vm1.uiState.value.refundIdempotencyKey)
+        assertEquals(PendingSubmissionStatus.AMBIGUOUS, store.records[PendingSubmissionScopes.CASHIER_REFUND]?.status)
+
+        // Force-close & restart -> new VM opens receipt -> obtains approval-2 -> reuses exact same key
+        val vm2 = CashierTransactionHistoryViewModel(
+            repository = cashRepo,
+            actorRole = "KASIR",
+            idempotencyKeyGenerator = { "k-${++seq}" },
+            pendingSubmissionStore = store,
+        )
+        vm2.loadReceipt("tx-debt-1")
+        advanceUntilIdle()
+        vm2.showRefundDialog()
+        vm2.submitRefund()
+        assertEquals(ManagerApprovalAction.REFUND_TRANSACTION, vm2.uiState.value.pendingManagerApprovalAction)
+
+        // Simulate backend answering 409 DUPLICATE_DATA (uq_transaction_refund_transaction) -> recovers cleanly
+        cashRepo.detail = cashRepo.detail.copy(status = "REFUNDED")
+        cashRepo.nextRefundResult = RepositoryResult.Error("DUPLICATE_DATA", "Data sudah ada")
+        vm2.onManagerApprovalGranted(
+            ManagerApprovalGrant(
+                approvalId = "approval-2",
+                action = ManagerApprovalAction.REFUND_TRANSACTION,
+                resourceType = ManagerApprovalResourceType.TRANSACTION,
+                resourceId = "tx-debt-1",
+                status = ManagerApprovalStatus.APPROVED,
+                createdAt = "2026-11-28T00:01:00Z",
+                expiresAt = "2026-11-28T00:06:00Z",
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(firstRefundKey, firstRefundKey), cashRepo.recordedRefundKeys)
+        assertNull(store.records[PendingSubmissionScopes.CASHIER_REFUND])
+        assertFalse(vm2.uiState.value.isRefundDialogOpen)
+        assertFalse(vm2.uiState.value.isRefundOutcomeAmbiguous)
+        assertEquals("Transaksi sudah pernah direfund.", vm2.uiState.value.receiptMessage)
+        assertEquals("REFUNDED", vm2.uiState.value.selectedTransaction?.status)
+
+        // 2. Void: expired approval preserves key across restart and recovers on TRANSACTION_ALREADY_VOIDED
+        cashRepo.detail = cashRepo.detail.copy(status = "LUNAS")
+        val vm3 = CashierTransactionHistoryViewModel(
+            repository = cashRepo,
+            actorRole = "KASIR",
+            idempotencyKeyGenerator = { "k-${++seq}" },
+            pendingSubmissionStore = store,
+        )
+        vm3.loadReceipt("tx-debt-1")
+        advanceUntilIdle()
+        vm3.showVoidDialog()
+        vm3.onVoidReasonChanged("Salah input barang")
+        vm3.submitVoid()
+        cashRepo.nextVoidResult = RepositoryResult.Error("MANAGER_APPROVAL_ALREADY_USED", "Sudah dipakai")
+        vm3.onManagerApprovalGranted(
+            ManagerApprovalGrant(
+                approvalId = "approval-v1",
+                action = ManagerApprovalAction.VOID_TRANSACTION,
+                resourceType = ManagerApprovalResourceType.TRANSACTION,
+                resourceId = "tx-debt-1",
+                status = ManagerApprovalStatus.APPROVED,
+                createdAt = "2026-11-28T00:02:00Z",
+                expiresAt = "2026-11-28T00:07:00Z",
+            )
+        )
+        advanceUntilIdle()
+
+        val firstVoidKey = cashRepo.recordedVoidKeys.single()
+        assertEquals(PendingSubmissionStatus.AMBIGUOUS, store.records[PendingSubmissionScopes.CASHIER_VOID]?.status)
+
+        val vm4 = CashierTransactionHistoryViewModel(
+            repository = cashRepo,
+            actorRole = "KASIR",
+            idempotencyKeyGenerator = { "k-${++seq}" },
+            pendingSubmissionStore = store,
+        )
+        vm4.loadReceipt("tx-debt-1")
+        advanceUntilIdle()
+        vm4.showVoidDialog()
+        vm4.submitVoid()
+        cashRepo.detail = cashRepo.detail.copy(status = "VOIDED")
+        cashRepo.nextVoidResult = RepositoryResult.Error("TRANSACTION_ALREADY_VOIDED", "Transaksi sudah pernah dibatalkan")
+        vm4.onManagerApprovalGranted(
+            ManagerApprovalGrant(
+                approvalId = "approval-v2",
+                action = ManagerApprovalAction.VOID_TRANSACTION,
+                resourceType = ManagerApprovalResourceType.TRANSACTION,
+                resourceId = "tx-debt-1",
+                status = ManagerApprovalStatus.APPROVED,
+                createdAt = "2026-11-28T00:03:00Z",
+                expiresAt = "2026-11-28T00:08:00Z",
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(firstVoidKey, firstVoidKey), cashRepo.recordedVoidKeys)
+        assertNull(store.records[PendingSubmissionScopes.CASHIER_VOID])
+        assertFalse(vm4.uiState.value.isVoidDialogOpen)
+        assertFalse(vm4.uiState.value.isVoidOutcomeAmbiguous)
+        assertEquals("Transaksi sudah pernah dibatalkan.", vm4.uiState.value.receiptMessage)
+        assertEquals("VOIDED", vm4.uiState.value.selectedTransaction?.status)
+    }
+
+    @Test
+    fun diskFull_whenSavingInFlight_abortsRequestsAcrossAllPendingStoreCallers() = runTest(dispatcher) {
+        val failingStore = object : PendingSubmissionStore {
+            override suspend fun load(scope: String): PendingSubmissionRecord? = null
+            override suspend fun save(record: PendingSubmissionRecord): Boolean = false
+            override suspend fun clear(scope: String) = Unit
+            override suspend fun purgeExpired() = Unit
+        }
+
+        // 1. SupplierDebtViewModel
+        val payable = SupplierPayable(
+            id = "pay-disk-1",
+            supplierId = "sup-1",
+            supplierName = "PT Semen",
+            purchaseId = "pur-1",
+            amount = BigDecimal("200000"),
+            paidAmount = BigDecimal.ZERO,
+            remainingAmount = BigDecimal("200000"),
+            dueDate = "2026-12-31",
+            status = "belum_lunas",
+            createdAt = "2026-11-20T10:00:00Z"
+        )
+        val purRepo = FakePurchasingRepo(listOf(payable))
+        val supplierListVm = SupplierDebtViewModel(purRepo, pendingSubmissionStore = failingStore)
+        advanceUntilIdle()
+        supplierListVm.openPayment(payable)
+        supplierListVm.onPaymentAmountChanged("50000")
+        supplierListVm.submitPayment()
+        advanceUntilIdle()
+        assertTrue(purRepo.recordedPayments.isEmpty())
+        assertNotNull(supplierListVm.uiState.value.errorMessage)
+        assertFalse(supplierListVm.uiState.value.isSubmittingPayment)
+
+        // 2. SupplierDebtDetailViewModel
+        val supplierDetailVm = SupplierDebtDetailViewModel(purRepo, "sup-1", pendingSubmissionStore = failingStore)
+        advanceUntilIdle()
+        supplierDetailVm.openPayment(payable)
+        supplierDetailVm.onPaymentAmountChanged("50000")
+        supplierDetailVm.submitPayment()
+        advanceUntilIdle()
+        assertTrue(purRepo.recordedPayments.isEmpty())
+        assertNotNull(supplierDetailVm.uiState.value.errorMessage)
+        assertFalse(supplierDetailVm.uiState.value.isSubmittingPayment)
+
+        // 3. IncomingGoodsViewModel
+        val incomingVm = IncomingGoodsViewModel(
+            inventoryRepository = FakeInventoryRepo(),
+            purchasingRepository = purRepo,
+            documentNumberGenerator = FakeDocNumGen(),
+            pendingSubmissionStore = failingStore,
+        )
+        advanceUntilIdle()
+        incomingVm.onQuantityChanged("5")
+        incomingVm.onBuyPriceChanged("45000")
+        incomingVm.onInvoiceChanged("BM-DISK")
+        incomingVm.submitIncomingGoods()
+        advanceUntilIdle()
+        assertTrue(purRepo.recordedPurchases.isEmpty())
+        assertNotNull(incomingVm.uiState.value.errorMessage)
+        assertFalse(incomingVm.uiState.value.isSubmitting)
+
+        // 4. ReceivableCustomerDetailViewModel (single + payAll)
+        val rcv = Receivable(
+            id = "rcv-1", customerId = "cust-1", customerName = "Budi", transactionId = "tx-1",
+            source = "POS", amount = BigDecimal("100000"), paidAmount = BigDecimal.ZERO,
+            remainingAmount = BigDecimal("100000"), debtDate = "2026-11-01", dueDate = "2026-11-30",
+            status = "UNPAID", legacyInvoiceNumber = null, notes = null, createdBy = "k1",
+            isActive = true, createdAt = "2026-11-01T00:00:00Z"
+        )
+        val rcvRepo = FakeReceivableRepo(listOf(rcv))
+        val rcvVm = ReceivableCustomerDetailViewModel(
+            receivableRepository = rcvRepo,
+            customerId = "cust-1",
+            pendingSubmissionStore = failingStore,
+        )
+        advanceUntilIdle()
+        rcvVm.openPayment(rcv)
+        rcvVm.onPaymentAmountChanged("50000")
+        rcvVm.submitPayment()
+        advanceUntilIdle()
+        assertTrue(rcvRepo.recordedCommands.isEmpty())
+        assertNotNull(rcvVm.uiState.value.paymentErrorMessage)
+        assertFalse(rcvVm.uiState.value.isSubmittingPayment)
+
+        rcvVm.closePayment()
+        rcvVm.openPayAll()
+        rcvVm.onPaymentAmountChanged("50000")
+        rcvVm.submitPayment()
+        advanceUntilIdle()
+        assertTrue(rcvRepo.recordedCommands.isEmpty())
+        assertNotNull(rcvVm.uiState.value.paymentErrorMessage)
+        assertFalse(rcvVm.uiState.value.isSubmittingPayment)
+
+        // 5. CashierTransactionHistoryViewModel (payDebt, void, refund)
+        val cashRepoDebt = FakeCashRepo(initialStatus = "HUTANG")
+        val debtVm = CashierTransactionHistoryViewModel(
+            repository = cashRepoDebt,
+            actorRole = "KASIR",
+            pendingSubmissionStore = failingStore,
+        )
+        debtVm.loadReceipt("tx-debt-1")
+        advanceUntilIdle()
+        debtVm.showPayDebtDialog()
+        debtVm.onPayDebtAmountChanged("30000")
+        debtVm.payDebt()
+        advanceUntilIdle()
+        assertTrue(cashRepoDebt.recordedPayDebtKeys.isEmpty())
+        assertNotNull(debtVm.uiState.value.payDebtError)
+        assertFalse(debtVm.uiState.value.isSubmittingDebt)
+
+        val cashRepoPaid = FakeCashRepo(initialStatus = "LUNAS")
+        val actionVm = CashierTransactionHistoryViewModel(
+            repository = cashRepoPaid,
+            actorRole = "OWNER",
+            pendingSubmissionStore = failingStore,
+        )
+        actionVm.loadReceipt("tx-debt-1")
+        advanceUntilIdle()
+
+        actionVm.showVoidDialog()
+        actionVm.onVoidReasonChanged("Salah barang")
+        actionVm.submitVoid()
+        advanceUntilIdle()
+        assertTrue(cashRepoPaid.recordedVoidKeys.isEmpty())
+        assertNotNull(actionVm.uiState.value.voidErrorMessage)
+        assertFalse(actionVm.uiState.value.isSubmittingVoid)
+
+        actionVm.hideVoidDialog()
+        actionVm.showRefundDialog()
+        actionVm.onRefundReasonChanged("Barang rusak")
+        actionVm.submitRefund()
+        advanceUntilIdle()
+        assertTrue(cashRepoPaid.recordedRefundKeys.isEmpty())
+        assertNotNull(actionVm.uiState.value.refundErrorMessage)
+        assertFalse(actionVm.uiState.value.isSubmittingRefund)
+    }
+
     private class FakePendingSubmissionStore(
         private val clockMillis: () -> Long = { System.currentTimeMillis() }
     ) : PendingSubmissionStore {
@@ -522,8 +972,15 @@ class SubmissionIdempotencyPersistenceTest {
             }
             return existing
         }
-        override suspend fun save(record: PendingSubmissionRecord) {
+        override suspend fun loadByScopePrefix(scopePrefix: String): List<PendingSubmissionRecord> {
+            return records.keys
+                .filter { it.startsWith(scopePrefix) }
+                .toList()
+                .mapNotNull { load(it) }
+        }
+        override suspend fun save(record: PendingSubmissionRecord): Boolean {
             records[record.scope] = record
+            return true
         }
         override suspend fun clear(scope: String) {
             records.remove(scope)

@@ -10,8 +10,10 @@ import com.tbterminal.app.data.local.checkout.LocalCheckoutService
 import com.tbterminal.app.data.local.database.CashSessionLocalDataSource
 import com.tbterminal.app.data.local.database.CustomerLocalDataSource
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
+import com.tbterminal.app.data.local.database.PendingSubmissionRecord
 import com.tbterminal.app.data.local.database.PendingSubmissionScopes
 import com.tbterminal.app.data.local.database.PendingSubmissionStatus
+import com.tbterminal.app.data.local.database.PendingSubmissionStore
 import com.tbterminal.app.data.local.database.ProductLocalDataSource
 import com.tbterminal.app.data.local.database.RoomCheckoutDraftStore
 import com.tbterminal.app.data.local.database.RoomPendingSubmissionStore
@@ -19,6 +21,8 @@ import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
 import com.tbterminal.app.data.local.entity.LocalProductEntity
 import com.tbterminal.app.data.local.model.ScaledDecimal2
+import com.tbterminal.app.data.local.model.SyncEntityType
+import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.model.CashExpense
 import com.tbterminal.app.data.model.CashExpensePage
@@ -55,6 +59,7 @@ import com.tbterminal.app.data.model.TransactionVoidResult
 import com.tbterminal.app.data.model.UpdateProductCommand
 import com.tbterminal.app.data.remote.HealthApi
 import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.PreDispatchIOException
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.CheckoutRepository
 import com.tbterminal.app.data.repository.CustomerRepository
@@ -62,11 +67,15 @@ import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import com.tbterminal.app.data.sync.BackendStatus
+import com.tbterminal.app.data.sync.CashSessionAdoptionPolicy
 import com.tbterminal.app.data.sync.NetworkConnectivity
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.ui.common.UiText
+import java.io.EOFException
 import java.io.IOException
 import java.math.BigDecimal
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -119,7 +128,12 @@ class CheckoutViewModelOfflineFallbackTest {
             .build()
         productLocalDataSource = ProductLocalDataSource(database.productDao())
         customerLocalDataSource = CustomerLocalDataSource(database.customerDao())
-        cashSessionLocalDataSource = CashSessionLocalDataSource(database.cashSessionDao())
+        cashSessionLocalDataSource = CashSessionLocalDataSource(
+            cashSessionDao = database.cashSessionDao(),
+            transactionDao = database.transactionDao(),
+            cashExpenseDao = database.cashExpenseDao(),
+            syncQueueDao = database.syncQueueDao(),
+        )
         localCashSessionService = LocalCashSessionService(database, "device-test", roleProvider = { "KASIR" })
         pendingSubmissionStore = RoomPendingSubmissionStore(
             dao = database.pendingSubmissionDao(),
@@ -376,6 +390,175 @@ class CheckoutViewModelOfflineFallbackTest {
     }
 
     @Test
+    fun openCashSession_ambiguousErrorsDoNotFallbackLocally_while502AndRefusedDo() = runTest(dispatcher) {
+        // Ambiguous errors (NETWORK_TIMEOUT, CONNECTION_INTERRUPTED, HTTP_504, SocketTimeoutException):
+        // 1) first attempt shows error without opening locally
+        // 2) retry while readiness still returns 200 stays online
+        // 3) retry without changing amount when readiness fails opens locally with adoptRemoteIfActive=true
+        listOf(
+            RepositoryResult.Error("NETWORK_TIMEOUT", "Timeout"),
+            RepositoryResult.Error("CONNECTION_INTERRUPTED", "Interrupted"),
+            RepositoryResult.Error("HTTP_504", "Gateway timeout"),
+            RepositoryResult.Exception(SocketTimeoutException("read timeout")),
+        ).forEach { ambiguous ->
+            database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
+            database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
+            healthApi.nextResponse = Response.success(HealthResponseDto(status = "ready", database = "up"))
+            backendHealthMonitor.refresh(force = true)
+            val cashRepo = FakeOfflineFallbackCashRepo().apply {
+                activeSessionResult = RepositoryResult.Success(null)
+                openSessionResult = ambiguous
+            }
+            val vm = buildVm(cashRepo = cashRepo, actorRole = "KASIR")
+            advanceUntilIdle()
+
+            vm.onStartingCashChanged("150000")
+            vm.openCashSession()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.hasActiveCashSession)
+            assertNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
+            assertNotNull(vm.uiState.value.cashSessionError)
+
+            // Retry while server readiness is STILL 200 stays online
+            vm.openCashSession()
+            advanceUntilIdle()
+            assertNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
+
+            // Server now unreachable on readiness probe -> immediate retry WITHOUT changing amount opens locally
+            healthApi.nextResponse = Response.error(503, "down".toResponseBody())
+            val callsBeforeOfflineRetry = cashRepo.openSessionCalls
+            vm.openCashSession()
+            advanceUntilIdle()
+
+            assertEquals(callsBeforeOfflineRetry, cashRepo.openSessionCalls)
+            assertTrue(vm.uiState.value.hasActiveCashSession)
+            val local = cashSessionLocalDataSource.getLatestOpenSession("kasir-1")
+            assertNotNull(local)
+            val openQueue = database.syncQueueDao().getLatestForEntityAndOperation(
+                entityLocalId = local!!.localId,
+                entityType = SyncEntityType.CASH_SESSION,
+                operation = SyncOperation.CREATE,
+            )!!
+            assertTrue(CashSessionAdoptionPolicy.parseAdoptRemoteIfActive(openQueue.payloadJson))
+        }
+
+        // Ambiguous openSession when server ALREADY opened -> immediate retry adopts remote without re-calling openSession()
+        database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
+        database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
+        healthApi.nextResponse = Response.success(HealthResponseDto(status = "ready", database = "up"))
+        backendHealthMonitor.refresh(force = true)
+        val serverOpenedRepo = FakeOfflineFallbackCashRepo().apply {
+            activeSessionResult = RepositoryResult.Success(null)
+            openSessionResult = RepositoryResult.Error("HTTP_504", "Gateway timeout")
+        }
+        val serverOpenedVm = buildVm(cashRepo = serverOpenedRepo, actorRole = "KASIR")
+        advanceUntilIdle()
+
+        serverOpenedVm.onStartingCashChanged("150000")
+        serverOpenedVm.openCashSession()
+        advanceUntilIdle()
+        assertFalse(serverOpenedVm.uiState.value.hasActiveCashSession)
+
+        serverOpenedRepo.activeSessionResult = RepositoryResult.Success(
+            CashSession(
+                id = "srv-checkout-timeout-created",
+                userId = "kasir-1",
+                userName = "Kasir Satu",
+                openedAt = "2026-11-27T08:00:00+07:00",
+                closedAt = null,
+                openingCash = BigDecimal("150000"),
+                closingCash = null,
+                systemCash = BigDecimal("150000"),
+                difference = null,
+                totalExpenses = BigDecimal.ZERO,
+                notes = null,
+                status = "OPEN",
+            )
+        )
+        serverOpenedVm.openCashSession()
+        advanceUntilIdle()
+        assertEquals(1, serverOpenedRepo.openSessionCalls)
+        assertTrue(serverOpenedVm.uiState.value.hasActiveCashSession)
+        assertEquals(
+            "srv-checkout-timeout-created",
+            cashSessionLocalDataSource.getLatestOpenSession("kasir-1")?.serverId,
+        )
+
+        // Definitely unprocessed errors (HTTP_502, NETWORK_UNAVAILABLE, ConnectException, CONNECT_TIMEOUT, PreDispatchIOException) -> DO fallback locally
+        database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
+        database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
+        val fallbackRepo = FakeOfflineFallbackCashRepo().apply {
+            activeSessionResult = RepositoryResult.Success(null)
+            openSessionResult = RepositoryResult.Exception(ConnectException("Connection refused"))
+        }
+        val fallbackVm = buildVm(cashRepo = fallbackRepo, actorRole = "KASIR")
+        advanceUntilIdle()
+        backendHealthMonitor.markConnected()
+        fallbackVm.onStartingCashChanged("150000")
+        fallbackVm.openCashSession()
+        advanceUntilIdle()
+
+        assertTrue(fallbackVm.uiState.value.hasActiveCashSession)
+        assertNotNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
+    }
+
+    @Test
+    fun openCashSession_preflightReadinessFailureSkipsOnlineMutation_andConnectTimeoutFallsBackLocally() = runTest(dispatcher) {
+        // 1. Fresh CONNECTED cache, then readiness probe fails (e.g. adb reverse down -> 503/EOF) -> opens locally with 0 online openSession calls
+        backendHealthMonitor.refresh(force = true)
+        val cashRepo = FakeOfflineFallbackCashRepo().apply {
+            activeSessionResult = RepositoryResult.Success(null)
+        }
+        val vm = buildVm(cashRepo = cashRepo, actorRole = "KASIR")
+        advanceUntilIdle()
+
+        healthApi.nextResponse = Response.error(503, "down".toResponseBody())
+        val readinessBefore = healthApi.calls
+        vm.onStartingCashChanged("150000")
+        vm.openCashSession()
+        advanceUntilIdle()
+
+        assertEquals(readinessBefore + 1, healthApi.calls)
+        assertEquals(0, cashRepo.openSessionCalls)
+        assertTrue(vm.uiState.value.hasActiveCashSession)
+        assertNotNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
+
+        // 2. Clean local DB + fresh CONNECTED, server connect timeout (CONNECT_TIMEOUT) -> falls back locally
+        database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
+        healthApi.nextResponse = Response.success(HealthResponseDto(status = "ready", database = "up"))
+        backendHealthMonitor.refresh(force = true)
+        cashRepo.openSessionCalls = 0
+        cashRepo.openSessionResult = RepositoryResult.Error("CONNECT_TIMEOUT", "Koneksi bermasalah")
+        val vm2 = buildVm(cashRepo = cashRepo, actorRole = "KASIR")
+        advanceUntilIdle()
+
+        vm2.onStartingCashChanged("150000")
+        vm2.openCashSession()
+        advanceUntilIdle()
+
+        assertEquals(1, cashRepo.openSessionCalls)
+        assertTrue(vm2.uiState.value.hasActiveCashSession)
+        assertNotNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
+
+        // 3. Clean local DB + PreDispatchIOException(EOFException) -> falls back locally
+        database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
+        backendHealthMonitor.markConnected()
+        cashRepo.openSessionCalls = 0
+        cashRepo.openSessionResult = RepositoryResult.Exception(PreDispatchIOException(EOFException("dropped before headers")))
+        val vm3 = buildVm(cashRepo = cashRepo, actorRole = "KASIR")
+        advanceUntilIdle()
+
+        vm3.onStartingCashChanged("150000")
+        vm3.openCashSession()
+        advanceUntilIdle()
+
+        assertEquals(1, cashRepo.openSessionCalls)
+        assertTrue(vm3.uiState.value.hasActiveCashSession)
+        assertNotNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
+    }
+
+    @Test
     fun loadCashSession_reconcilesClosedRemoteAndProtectsUnsyncedClosedMirror() = runTest(dispatcher) {
         val cashRepo = FakeOfflineFallbackCashRepo().apply {
             activeSessionResult = RepositoryResult.Success(null)
@@ -478,6 +661,160 @@ class CheckoutViewModelOfflineFallbackTest {
         assertFalse(vm.uiState.value.hasActiveCashSession)
     }
 
+    @Test
+    fun diskFull_whenSavingInFlightCheckout_abortsSubmitRequestAndShowsError() = runTest(dispatcher) {
+        seedProductAndOpenSession(serverSessionId = "srv-sess-1")
+        backendHealthMonitor.refresh(force = true)
+
+        val failingStore = object : PendingSubmissionStore {
+            override suspend fun load(scope: String): PendingSubmissionRecord? = null
+            override suspend fun save(record: PendingSubmissionRecord): Boolean = false
+            override suspend fun clear(scope: String) = Unit
+            override suspend fun purgeExpired() = Unit
+        }
+        val checkoutRepo = FakeOfflineFallbackCheckoutRepo()
+        val lookup = LocalCheckoutLookupService(
+            productLocalDataSource = productLocalDataSource,
+            customerLocalDataSource = customerLocalDataSource,
+            cashSessionDao = database.cashSessionDao(),
+        )
+        val vm = CheckoutViewModel(
+            checkoutRepository = checkoutRepo,
+            inventoryRepository = FakeEmptyInventoryRepo(),
+            customerRepository = FakeEmptyCustomerRepo(),
+            cashReconciliationRepository = FakeOfflineFallbackCashRepo(),
+            cashSessionLocalDataSource = cashSessionLocalDataSource,
+            localCheckoutLookupService = lookup,
+            localCheckoutService = LocalCheckoutService(database, "device-test"),
+            offlineStatusRepository = offlineStatusRepository,
+            actorRole = "KASIR",
+            clockMillis = { nowMillis },
+            pendingSubmissionStore = failingStore,
+            checkoutDraftStore = checkoutDraftStore,
+            productLocalDataSource = productLocalDataSource,
+            customerLocalDataSource = customerLocalDataSource,
+            cartDraftSaveDebounceMs = 0L,
+            localCashSessionService = localCashSessionService,
+            cashierUserId = "kasir-1",
+        )
+        advanceUntilIdle()
+
+        vm.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+
+        assertEquals(1, checkoutRepo.previewCalls)
+        assertEquals(0, checkoutRepo.submittedCommands.size)
+        assertFalse(vm.uiState.value.hasAmbiguousCheckout)
+        assertFalse(vm.uiState.value.isLoading)
+        assertNotNull(vm.uiState.value.errorEvent)
+    }
+
+    @Test
+    fun nonIoExceptionsOnPreviewAndSubmit_neverMarkBackendUnreachableOrFallbackLocally() = runTest(dispatcher) {
+        seedProductAndOpenSession(serverSessionId = "srv-sess-1")
+        backendHealthMonitor.refresh(force = true)
+        assertEquals(BackendStatus.CONNECTED, backendHealthMonitor.status.value)
+
+        val checkoutRepo = FakeOfflineFallbackCheckoutRepo().apply {
+            previewResult = RepositoryResult.Exception(IllegalStateException("local serialization/state bug"))
+        }
+        val vm = buildVm(checkoutRepo = checkoutRepo)
+        advanceUntilIdle()
+
+        vm.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+
+        assertEquals(BackendStatus.CONNECTED, backendHealthMonitor.status.value)
+        assertEquals(0, database.transactionDao().getPendingLocalIdsForAutoSync(SyncStatus.PENDING, 100).size)
+        assertNotNull(vm.uiState.value.errorEvent)
+
+        // Non-IO exception on submitCheckout also keeps backend CONNECTED and does not mark ambiguous
+        checkoutRepo.previewResult = null
+        checkoutRepo.submitResult = RepositoryResult.Exception(SecurityException("local security exception"))
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+
+        assertEquals(BackendStatus.CONNECTED, backendHealthMonitor.status.value)
+        assertFalse(vm.uiState.value.hasAmbiguousCheckout)
+        assertNull(pendingSubmissionStore.load(PendingSubmissionScopes.CHECKOUT))
+    }
+
+    @Test
+    fun openCashSession_phoneStepsWithDeadServerOverUsbOrWifi_succeedsEvenWithStaleMirrorOrOtherCashierOpen() = runTest(dispatcher) {
+        // Seed stale OPEN/SYNCED mirror + open local session belonging to kasir-2
+        database.cashSessionDao().upsert(
+            LocalCashSessionEntity(
+                serverId = "srv-pos-stale",
+                clientGeneratedId = "srv-pos-stale",
+                cashierUserId = "kasir-1",
+                status = "OPEN",
+                startingCash = ScaledDecimal2.ofWhole(100_000L),
+                expectedCash = ScaledDecimal2.ofWhole(100_000L),
+                openedAt = nowMillis - 86_400_000L,
+                syncStatus = SyncStatus.SYNCED,
+                createdAt = nowMillis - 86_400_000L,
+                updatedAt = nowMillis - 86_400_000L,
+            )
+        )
+        database.cashSessionDao().upsert(
+            LocalCashSessionEntity(
+                serverId = null,
+                clientGeneratedId = "srv-pos-other-kasir",
+                cashierUserId = "kasir-2",
+                status = "OPEN",
+                startingCash = ScaledDecimal2.ofWhole(50_000L),
+                expectedCash = ScaledDecimal2.ofWhole(50_000L),
+                openedAt = nowMillis - 30_000L,
+                syncStatus = SyncStatus.PENDING,
+                createdAt = nowMillis - 30_000L,
+                updatedAt = nowMillis - 30_000L,
+            )
+        )
+
+        // Scenario A: Online load sees Success(null) (reconciling stale mirror), then USB adb reverse down -> openCashSession succeeds locally
+        val usbRepo = FakeOfflineFallbackCashRepo().apply {
+            activeSessionResult = RepositoryResult.Success(null)
+        }
+        val usbVm = buildVm(cashRepo = usbRepo, actorRole = "KASIR")
+        advanceUntilIdle()
+
+        assertFalse(usbVm.uiState.value.hasActiveCashSession)
+        assertEquals("CLOSED", database.cashSessionDao().getByServerId("srv-pos-stale")?.status)
+
+        healthApi.nextResponse = Response.error(503, "adb reverse closed".toResponseBody())
+        usbVm.onStartingCashChanged("125000")
+        usbVm.openCashSession()
+        advanceUntilIdle()
+
+        assertTrue(usbVm.uiState.value.hasActiveCashSession)
+        assertEquals(0, usbRepo.openSessionCalls)
+        assertNotNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
+        assertNotNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-2"))
+
+        // Scenario B: WiFi server unreachable (ConnectException) even while readiness wasn't updated
+        database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
+        database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions WHERE cashierUserId = 'kasir-1'")
+        healthApi.nextResponse = Response.success(HealthResponseDto(status = "ready", database = "up"))
+        backendHealthMonitor.refresh(force = true)
+        val wifiRepo = FakeOfflineFallbackCashRepo().apply {
+            activeSessionResult = RepositoryResult.Exception(ConnectException("Connection refused"))
+            openSessionResult = RepositoryResult.Exception(ConnectException("Failed to connect"))
+        }
+        val wifiVm = buildVm(cashRepo = wifiRepo, actorRole = "KASIR")
+        advanceUntilIdle()
+
+        wifiVm.onStartingCashChanged("160000")
+        wifiVm.openCashSession()
+        advanceUntilIdle()
+
+        assertTrue(wifiVm.uiState.value.hasActiveCashSession)
+        assertNotNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
+    }
+
     private suspend fun seedProductAndOpenSession(serverSessionId: String) {
         database.productDao().upsert(
             LocalProductEntity(
@@ -564,7 +901,11 @@ private class FakeCheckoutConnectivity(initial: Boolean) : NetworkConnectivity {
 private class FakeCheckoutHealthApi(
     var nextResponse: Response<HealthResponseDto>,
 ) : HealthApi {
-    override suspend fun getReadiness(): Response<HealthResponseDto> = nextResponse
+    var calls = 0
+    override suspend fun getReadiness(): Response<HealthResponseDto> {
+        calls++
+        return nextResponse
+    }
 }
 
 private class FakeOfflineFallbackCheckoutRepo : CheckoutRepository {
@@ -623,6 +964,7 @@ private class FakeOfflineFallbackCheckoutRepo : CheckoutRepository {
 }
 
 private class FakeOfflineFallbackCashRepo : CashReconciliationRepository {
+    var openSessionCalls = 0
     var activeSessionResult: RepositoryResult<CashSession?> = RepositoryResult.Success(
         CashSession(
             id = "srv-sess-1",
@@ -642,7 +984,10 @@ private class FakeOfflineFallbackCashRepo : CashReconciliationRepository {
     var openSessionResult: RepositoryResult<CashSession> = RepositoryResult.Error("CONNECTION_FAILED", "Koneksi bermasalah")
 
     override suspend fun getActiveSession(): RepositoryResult<CashSession?> = activeSessionResult
-    override suspend fun openSession(startingCash: BigDecimal): RepositoryResult<CashSession> = openSessionResult
+    override suspend fun openSession(startingCash: BigDecimal): RepositoryResult<CashSession> {
+        openSessionCalls++
+        return openSessionResult
+    }
     override suspend fun getSessions(page: Int, limit: Int, status: String?, startDate: String?, endDate: String?): RepositoryResult<CashSessionPage> = error("unused")
     override suspend fun getSessionById(id: String): RepositoryResult<CashSession> = error("unused")
     override suspend fun closeSession(endingCashPhysical: BigDecimal, notes: String?): RepositoryResult<CashSession> = error("unused")

@@ -1,6 +1,7 @@
 package com.tbterminal.app.data.di
 
 import android.content.Context
+import android.os.SystemClock
 import com.tbterminal.app.data.auth.DefaultPinUnlockService
 import com.tbterminal.app.data.auth.EncryptedOfflinePinVerifierStore
 import com.tbterminal.app.data.auth.OfflinePinVerifierStore
@@ -50,6 +51,7 @@ import com.tbterminal.app.data.repository.PurchasingRepository
 import com.tbterminal.app.data.repository.ReceivableRepository
 import com.tbterminal.app.data.repository.UserRepository
 import com.tbterminal.app.data.repository.AnalyticsRepository
+import com.tbterminal.app.data.repository.CashierSyncRepository
 import com.tbterminal.app.data.repository.RemoteAnalyticsRepository
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.sync.BackendHealthMonitor
@@ -60,6 +62,9 @@ import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.SyncManager
+import com.tbterminal.app.data.sync.TrustedOfflineClock
+import com.tbterminal.app.data.sync.readDeviceBootCount
+import kotlinx.coroutines.Dispatchers
 
 interface AppContainer {
     val sessionManager: SessionManager
@@ -81,7 +86,9 @@ interface AppContainer {
     val offlineCheckoutSyncService: OfflineCheckoutSyncService
     val networkMonitor: NetworkMonitor
     val backendHealthMonitor: BackendHealthMonitor
+    val trustedOfflineClock: TrustedOfflineClock
     val offlineStatusRepository: OfflineStatusRepository
+    val cashierSyncRepository: CashierSyncRepository
     val syncMonitoringRepository: SyncMonitoringRepository
     val offlineDashboardRepository: OfflineDashboardRepository
     val offlineReportRepository: OfflineReportRepository
@@ -136,6 +143,9 @@ class DefaultAppContainer(
             dao = localDatabase.pendingSubmissionDao(),
             ownerUserIdProvider = { sessionManager.resolveOwnerUserId().orEmpty() },
             skipWhenOwnerBlank = true,
+            monotonicClockMillis = { SystemClock.elapsedRealtime() },
+            bootCountProvider = { readDeviceBootCount(appContext) },
+            ioDispatcher = Dispatchers.IO,
         )
     }
 
@@ -176,13 +186,27 @@ class DefaultAppContainer(
     }
 
     override val cashSessionLocalDataSource: CashSessionLocalDataSource by lazy {
-        CashSessionLocalDataSource(localDatabase.cashSessionDao())
+        CashSessionLocalDataSource(
+            cashSessionDao = localDatabase.cashSessionDao(),
+            transactionDao = localDatabase.transactionDao(),
+            cashExpenseDao = localDatabase.cashExpenseDao(),
+            syncQueueDao = localDatabase.syncQueueDao(),
+        )
+    }
+
+    override val trustedOfflineClock: TrustedOfflineClock by lazy {
+        TrustedOfflineClock(
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
+            bootCountProvider = { readDeviceBootCount(appContext) },
+        )
     }
 
     override val localCashExpenseService: LocalCashExpenseService by lazy {
         LocalCashExpenseService(
             database = localDatabase,
-            deviceId = deviceIdProvider.deviceId
+            deviceId = deviceIdProvider.deviceId,
+            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
@@ -191,6 +215,7 @@ class DefaultAppContainer(
             database = localDatabase,
             deviceId = deviceIdProvider.deviceId,
             roleProvider = { sessionManager.readSessionUser()?.role },
+            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
@@ -209,7 +234,8 @@ class DefaultAppContainer(
     override val localCheckoutService: LocalCheckoutService by lazy {
         LocalCheckoutService(
             database = localDatabase,
-            deviceId = deviceIdProvider.deviceId
+            deviceId = deviceIdProvider.deviceId,
+            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
@@ -230,6 +256,7 @@ class DefaultAppContainer(
             deviceId = deviceIdProvider.deviceId,
             cashSessionSyncService = offlineCashSessionSyncService,
             activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
@@ -241,6 +268,7 @@ class DefaultAppContainer(
             cashSessionSyncService = offlineCashSessionSyncService,
             cashExpenseSyncService = offlineCashExpenseSyncService,
             activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
@@ -251,7 +279,10 @@ class DefaultAppContainer(
     override val backendHealthMonitor: BackendHealthMonitor by lazy {
         BackendHealthMonitor(
             healthApi = networkModule.healthApi,
-            networkMonitor = networkMonitor
+            networkMonitor = networkMonitor,
+            clockMillis = { SystemClock.elapsedRealtime() },
+            ioDispatcher = Dispatchers.IO,
+            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
@@ -265,6 +296,26 @@ class DefaultAppContainer(
             transactionDao = localDatabase.transactionDao(),
             cashExpenseDao = localDatabase.cashExpenseDao(),
             activeUserIdFlow = sessionManager.activeUserIdFlow,
+            pendingSubmissionDao = localDatabase.pendingSubmissionDao(),
+            monotonicClockMillis = { SystemClock.elapsedRealtime() },
+            bootCountProvider = { readDeviceBootCount(appContext) },
+        )
+    }
+
+    override val cashierSyncRepository: CashierSyncRepository by lazy {
+        CashierSyncRepository(
+            offlineStatusRepository = offlineStatusRepository,
+            syncQueueDao = localDatabase.syncQueueDao(),
+            cashSessionDao = localDatabase.cashSessionDao(),
+            transactionDao = localDatabase.transactionDao(),
+            cashExpenseDao = localDatabase.cashExpenseDao(),
+            pendingSubmissionDao = localDatabase.pendingSubmissionDao(),
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            activeUserIdFlow = sessionManager.activeUserIdFlow,
+            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+            monotonicClockMillis = { SystemClock.elapsedRealtime() },
+            bootCountProvider = { readDeviceBootCount(appContext) },
+            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
@@ -318,7 +369,9 @@ class DefaultAppContainer(
             sessionManager = sessionManager,
             offlineCashSessionSyncService = offlineCashSessionSyncService,
             offlineCheckoutSyncService = offlineCheckoutSyncService,
-            offlineCashExpenseSyncService = offlineCashExpenseSyncService
+            offlineCashExpenseSyncService = offlineCashExpenseSyncService,
+            trustedOfflineClock = trustedOfflineClock,
+            deviceId = deviceIdProvider.deviceId,
         )
     }
 
@@ -326,7 +379,8 @@ class DefaultAppContainer(
         OfflineSyncScheduler(
             context = appContext,
             localAppSettingsDataSource = localAppSettingsDataSource,
-            networkMonitor = networkMonitor
+            networkMonitor = networkMonitor,
+            backendHealthMonitor = backendHealthMonitor,
         )
     }
 
@@ -340,6 +394,9 @@ class DefaultAppContainer(
             sessionManager = networkModule.sessionManager,
             deviceIdProvider = { deviceIdProvider.deviceId },
             verifierStore = offlinePinVerifierStore,
+            elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
+            bootCountProvider = { readDeviceBootCount(appContext) },
+            trustedOfflineClock = trustedOfflineClock,
         )
     }
 

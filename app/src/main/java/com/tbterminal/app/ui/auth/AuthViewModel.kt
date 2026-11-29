@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.tbterminal.app.data.repository.AuthRepository
 import com.tbterminal.app.data.repository.PinUnlockResult
 import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.data.sync.defaultElapsedRealtimeMillis
 import com.tbterminal.app.data.validation.CredentialValidator
 import com.tbterminal.app.ui.common.viewModelFactory
 import kotlinx.coroutines.Job
@@ -52,7 +53,8 @@ sealed interface ResetPinState {
 class AuthViewModel(
     private val authRepository: AuthRepository,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
-    private val tickIntervalMillis: Long = 1_000L
+    private val tickIntervalMillis: Long = 1_000L,
+    private val elapsedRealtimeMillis: () -> Long = { defaultElapsedRealtimeMillis() },
 ) : ViewModel() {
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
@@ -72,6 +74,11 @@ class AuthViewModel(
 
     private var verifiedPasswordForPinReset: String? = null
     private var lockoutCountdownJob: Job? = null
+    private var unlockJob: Job? = null
+    private var restoreLockoutJob: Job? = null
+    private var lockoutDeadlineElapsedMillis: Long = 0L
+    private var lockoutMessage: String = ""
+    private var lockoutDisplayUntilEpochMillis: Long = 0L
 
     val hasVerifiedPasswordForPinReset: Boolean
         get() = !verifiedPasswordForPinReset.isNullOrBlank()
@@ -226,7 +233,10 @@ class AuthViewModel(
 
     fun unlock(pin: String) {
         val currentUnlock = _unlockState.value
-        if (currentUnlock is UnlockState.LockedOut && currentUnlock.remainingSeconds > 0L) {
+        if ((currentUnlock is UnlockState.LockedOut && currentUnlock.remainingSeconds > 0L) ||
+            lockoutDeadlineElapsedMillis > elapsedRealtimeMillis()
+        ) {
+            refreshPersistedLockout()
             return
         }
         if (!CredentialValidator.isValidPin(pin)) {
@@ -237,17 +247,24 @@ class AuthViewModel(
         }
 
         lockoutCountdownJob?.cancel()
+        unlockJob?.cancel()
         _unlockState.value = UnlockState.Loading
-        viewModelScope.launch {
-            when (val result = authRepository.unlock(pin)) {
-                is RepositoryResult.Success -> handleUnlockResult(result.data)
+        unlockJob = viewModelScope.launch {
+            try {
+                when (val result = authRepository.unlock(pin)) {
+                    is RepositoryResult.Success -> handleUnlockResult(result.data)
 
-                is RepositoryResult.Error -> {
-                    _unlockState.value = UnlockState.Error(result.message)
+                    is RepositoryResult.Error -> {
+                        _unlockState.value = UnlockState.Error(result.message)
+                    }
+
+                    is RepositoryResult.Exception -> {
+                        _unlockState.value = UnlockState.Error("Terjadi kesalahan tak terduga. Silakan coba lagi.")
+                    }
                 }
-
-                is RepositoryResult.Exception -> {
-                    _unlockState.value = UnlockState.Error("Terjadi kesalahan tak terduga. Silakan coba lagi.")
+            } finally {
+                if (_unlockState.value is UnlockState.Loading) {
+                    _unlockState.value = UnlockState.Idle
                 }
             }
         }
@@ -256,11 +273,15 @@ class AuthViewModel(
     private fun handleUnlockResult(result: PinUnlockResult) {
         when (result) {
             PinUnlockResult.Unlocked -> {
+                lockoutDeadlineElapsedMillis = 0L
+                restoreLockoutJob?.cancel()
                 lockoutCountdownJob?.cancel()
                 _unlockState.value = UnlockState.Success
             }
 
             is PinUnlockResult.ForceLogout -> {
+                lockoutDeadlineElapsedMillis = 0L
+                restoreLockoutJob?.cancel()
                 lockoutCountdownJob?.cancel()
                 verifiedPasswordForPinReset = null
                 _pendingForgotPinReset.value = false
@@ -269,61 +290,115 @@ class AuthViewModel(
             }
 
             is PinUnlockResult.Failed -> {
-                val lockedUntil = result.lockedUntilEpochMillis
-                if (result.isLocked && lockedUntil != null) {
-                    val remaining = remainingSecondsUntil(lockedUntil)
-                    if (remaining > 0L) {
-                        startLockoutCountdown(result.message, lockedUntil, remaining)
-                        return
-                    }
-                }
-                _unlockState.value = if (result.isLocked) {
-                    UnlockState.Error(result.message)
-                } else {
-                    UnlockState.WrongPin(
+                if (result.isLocked) {
+                    val nowWall = clockMillis()
+                    val initialRemainingMillis = result.remainingLockMillis?.takeIf { it > 0L }
+                        ?: result.lockedUntilEpochMillis?.let { (it - nowWall).takeIf { diff -> diff > 0L } }
+                        ?: DEFAULT_LOCKOUT_FALLBACK_MILLIS
+                    val deadlineElapsedMillis = elapsedRealtimeMillis() + initialRemainingMillis
+                    val initialRemainingSeconds = remainingSecondsFromMillis(initialRemainingMillis)
+                    val displayLockedUntil = result.lockedUntilEpochMillis?.takeIf { it > nowWall } ?: 0L
+                    startLockoutCountdown(
                         message = result.message,
-                        attemptsLeft = result.attemptsLeft
+                        displayLockedUntilEpochMillis = displayLockedUntil,
+                        deadlineElapsedMillis = deadlineElapsedMillis,
+                        initialRemainingSeconds = initialRemainingSeconds,
+                    )
+                    return
+                }
+                _unlockState.value = UnlockState.WrongPin(
+                    message = result.message,
+                    attemptsLeft = result.attemptsLeft
+                )
+            }
+        }
+    }
+
+    fun refreshPersistedLockout() {
+        val nowElapsed = elapsedRealtimeMillis()
+        if (lockoutDeadlineElapsedMillis > nowElapsed) {
+            val remaining = remainingSecondsUntilElapsed(lockoutDeadlineElapsedMillis)
+            if (remaining > 0L) {
+                if (_unlockState.value !is UnlockState.LockedOut) {
+                    startLockoutCountdown(
+                        message = lockoutMessage,
+                        displayLockedUntilEpochMillis = lockoutDisplayUntilEpochMillis,
+                        deadlineElapsedMillis = lockoutDeadlineElapsedMillis,
+                        initialRemainingSeconds = remaining,
                     )
                 }
+                return
+            }
+        }
+
+        restoreLockoutJob?.cancel()
+        restoreLockoutJob = viewModelScope.launch {
+            val persisted = runCatching { authRepository.readActiveLockout() }.getOrNull() ?: return@launch
+            if (!persisted.isLocked) return@launch
+            val current = _unlockState.value
+            if (current is UnlockState.Success || current is UnlockState.ForceLogout || current is UnlockState.Loading) {
+                return@launch
+            }
+            val nowWall = clockMillis()
+            val remainingMillis = persisted.remainingLockMillis?.takeIf { it > 0L }
+                ?: DEFAULT_LOCKOUT_FALLBACK_MILLIS
+            val candidateDeadline = elapsedRealtimeMillis() + remainingMillis
+            if (current !is UnlockState.LockedOut || candidateDeadline > lockoutDeadlineElapsedMillis + 1_000L) {
+                startLockoutCountdown(
+                    message = persisted.message,
+                    displayLockedUntilEpochMillis = persisted.lockedUntilEpochMillis?.takeIf { it > nowWall } ?: 0L,
+                    deadlineElapsedMillis = candidateDeadline,
+                    initialRemainingSeconds = remainingSecondsFromMillis(remainingMillis),
+                )
             }
         }
     }
 
     private fun startLockoutCountdown(
         message: String,
-        lockedUntilEpochMillis: Long,
+        displayLockedUntilEpochMillis: Long,
+        deadlineElapsedMillis: Long,
         initialRemainingSeconds: Long
     ) {
         lockoutCountdownJob?.cancel()
+        lockoutDeadlineElapsedMillis = deadlineElapsedMillis
+        lockoutMessage = message
+        lockoutDisplayUntilEpochMillis = displayLockedUntilEpochMillis
         _unlockState.value = UnlockState.LockedOut(
             message = message,
-            lockedUntilEpochMillis = lockedUntilEpochMillis,
+            lockedUntilEpochMillis = displayLockedUntilEpochMillis,
             remainingSeconds = initialRemainingSeconds
         )
         lockoutCountdownJob = viewModelScope.launch {
             var remaining = initialRemainingSeconds
             while (remaining > 0L) {
                 delay(tickIntervalMillis)
-                remaining = remainingSecondsUntil(lockedUntilEpochMillis)
+                remaining = remainingSecondsUntilElapsed(deadlineElapsedMillis)
                 if (remaining > 0L) {
                     _unlockState.value = UnlockState.LockedOut(
                         message = message,
-                        lockedUntilEpochMillis = lockedUntilEpochMillis,
+                        lockedUntilEpochMillis = displayLockedUntilEpochMillis,
                         remainingSeconds = remaining
                     )
                 }
             }
+            lockoutDeadlineElapsedMillis = 0L
             _unlockState.value = UnlockState.Idle
         }
     }
 
-    private fun remainingSecondsUntil(lockedUntilEpochMillis: Long): Long {
-        val diffMillis = lockedUntilEpochMillis - clockMillis()
+    private fun remainingSecondsUntilElapsed(deadlineElapsedMillis: Long): Long {
+        return remainingSecondsFromMillis(deadlineElapsedMillis - elapsedRealtimeMillis())
+    }
+
+    private fun remainingSecondsFromMillis(diffMillis: Long): Long {
         if (diffMillis <= 0L) return 0L
         return (diffMillis + 999L) / 1000L
     }
 
     fun startForgotPinFlow() {
+        restoreLockoutJob?.cancel()
+        lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()
         _unlockState.value = UnlockState.Idle
         _resetPinState.value = ResetPinState.Idle
@@ -392,6 +467,10 @@ class AuthViewModel(
     }
 
     fun forceClearUnlockState() {
+        unlockJob?.cancel()
+        unlockJob = null
+        restoreLockoutJob?.cancel()
+        lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()
         _unlockState.value = UnlockState.Idle
     }
@@ -401,6 +480,8 @@ class AuthViewModel(
     }
 
     fun notifyPasswordChanged() {
+        restoreLockoutJob?.cancel()
+        lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()
         verifiedPasswordForPinReset = null
         _pendingForgotPinReset.value = false
@@ -410,6 +491,8 @@ class AuthViewModel(
     }
 
     fun notifySessionExpired(reason: String? = null) {
+        restoreLockoutJob?.cancel()
+        lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()
         verifiedPasswordForPinReset = null
         _pendingForgotPinReset.value = false
@@ -421,6 +504,9 @@ class AuthViewModel(
     }
 
     override fun onCleared() {
+        unlockJob?.cancel()
+        restoreLockoutJob?.cancel()
+        lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()
         verifiedPasswordForPinReset = null
         super.onCleared()
@@ -428,10 +514,14 @@ class AuthViewModel(
 
     companion object {
         const val PASSWORD_CHANGED_LOGIN_MESSAGE = "Password diubah, silakan login kembali"
+        private const val DEFAULT_LOCKOUT_FALLBACK_MILLIS = 30_000L
 
         fun factory(authRepository: AuthRepository): ViewModelProvider.Factory {
             return viewModelFactory {
-                AuthViewModel(authRepository = authRepository)
+                AuthViewModel(
+                    authRepository = authRepository,
+                    elapsedRealtimeMillis = { defaultElapsedRealtimeMillis() },
+                )
             }
         }
     }

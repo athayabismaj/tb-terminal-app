@@ -88,7 +88,7 @@ class PinUnlockServiceTest {
         var nowMillis = 1_800_000_000_000L
         val kvStore = InMemoryKvStore()
         val verifierStore = EncryptedOfflinePinVerifierStore(kvStore, AesGcmJvmTestCrypto(), pbkdf2Iterations = 1_000)
-        verifierStore.saveVerifier("usr-1", "123456", nowMillis)
+        verifierStore.saveVerifier("usr-1", "123456", nowMillis, verifiedAtElapsedMillis = nowMillis, verifiedAtBootCount = 1L)
 
         // 1. Server returns INVALID_PIN (422) even if entered PIN matches stale offline verifier
         val session1 = seededSessionManager(userId = "usr-1", role = "KASIR")
@@ -130,6 +130,7 @@ class PinUnlockServiceTest {
         val lockedRes = (service3.unlock("123456") as RepositoryResult.Success).data as PinUnlockResult.Failed
         assertTrue(lockedRes.isLocked)
         assertEquals(nowMillis + 60_000L, lockedRes.lockedUntilEpochMillis)
+        assertEquals(60_000L, lockedRes.remainingLockMillis)
         assertTrue(session3.requiresPinUnlock())
 
         // 4. Server returns 401 max attempts -> revokes session AND deletes verifier
@@ -172,7 +173,7 @@ class PinUnlockServiceTest {
         }
 
         // Seed verifier at t=0
-        verifierStore.saveVerifier("usr-1", "123456", nowMillis)
+        verifierStore.saveVerifier("usr-1", "123456", nowMillis, verifiedAtElapsedMillis = nowMillis, verifiedAtBootCount = 1L)
 
         // Wrong user cannot use usr-1's verifier
         val otherSession = seededSessionManager(userId = "usr-other", role = "KASIR")
@@ -204,7 +205,7 @@ class PinUnlockServiceTest {
         val crypto = AesGcmJvmTestCrypto()
         val verifiedAt = nowMillis
         EncryptedOfflinePinVerifierStore(kvStore, crypto, pbkdf2Iterations = 1_000)
-            .saveVerifier("kasir-1", "654321", verifiedAt)
+            .saveVerifier("kasir-1", "654321", verifiedAt, verifiedAtElapsedMillis = verifiedAt, verifiedAtBootCount = 1L)
 
         fun newServiceAfterRestart(session: SessionManager): DefaultPinUnlockService {
             val freshStore = EncryptedOfflinePinVerifierStore(kvStore, crypto, pbkdf2Iterations = 1_000)
@@ -262,7 +263,7 @@ class PinUnlockServiceTest {
             val crypto = AesGcmJvmTestCrypto()
             val userId = "user-${role.lowercase()}"
             EncryptedOfflinePinVerifierStore(kvStore, crypto, pbkdf2Iterations = 1_000)
-                .saveVerifier(userId, "112233", nowMillis)
+                .saveVerifier(userId, "112233", nowMillis, verifiedAtElapsedMillis = nowMillis, verifiedAtBootCount = 1L)
 
             fun newService(): DefaultPinUnlockService {
                 val store = EncryptedOfflinePinVerifierStore(kvStore, crypto, pbkdf2Iterations = 1_000)
@@ -409,7 +410,7 @@ class PinUnlockServiceTest {
         }
 
         // Valid verifier unlocks on 502/503/504
-        verifierStore.saveVerifier("usr-gw", "123456", nowMillis)
+        verifierStore.saveVerifier("usr-gw", "123456", nowMillis, verifiedAtElapsedMillis = nowMillis, verifiedAtBootCount = 1L)
         listOf(502, 503, 504).forEach { httpCode ->
             val session = seededSessionManager(userId = "usr-gw", role = "KASIR")
             val api = StubUnlockAuthApi {
@@ -477,6 +478,387 @@ class PinUnlockServiceTest {
         kvStore.putString("offline_pin_verifier", "v1:tampered:ciphertext")
         assertNull(store.readVerifier("u1"))
         assertNull(kvStore.getString("offline_pin_verifier"))
+    }
+
+    @Test
+    fun offlineLockout_ignoresForwardWallClockJump_andRearmsFullDurationOnRebootOrLegacyLockout() = runTest(testDispatcher) {
+        var wallMillis = 1_800_000_000_000L
+        var elapsedMillis = 100_000L
+        var bootCount = 10L
+        val kvStore = InMemoryKvStore()
+        val crypto = AesGcmJvmTestCrypto()
+        val store = EncryptedOfflinePinVerifierStore(kvStore, crypto, pbkdf2Iterations = 1_000)
+        val offlineApi = StubUnlockAuthApi { throw ConnectException("offline") }
+        val service = DefaultPinUnlockService(
+            authApiProvider = { offlineApi },
+            sessionManager = seededSessionManager("kasir-clk", "KASIR"),
+            deviceIdProvider = { "android-dev" },
+            verifierStore = store,
+            ioDispatcher = testDispatcher,
+            clockMillis = { wallMillis },
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { bootCount },
+        )
+        store.saveVerifier("kasir-clk", "123456", wallMillis, verifiedAtElapsedMillis = elapsedMillis, verifiedAtBootCount = bootCount)
+
+        // Trigger 30s offline lockout on 5th wrong attempt
+        repeat(4) {
+            service.unlock("000000")
+        }
+        val triggeredLock = (service.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(triggeredLock.isLocked)
+        assertEquals(30_000L, triggeredLock.remainingLockMillis)
+
+        val lockedBeforeJump = (service.unlock("123456") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(lockedBeforeJump.isLocked)
+        assertEquals(30_000L, lockedBeforeJump.remainingLockMillis)
+
+        // User advances wall-clock by +5 hours without monotonic time passing -> MUST remain locked with 30s remaining!
+        wallMillis += 5L * 60L * 60L * 1000L
+        val stillLockedAfterForwardJump = (service.unlock("123456") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(stillLockedAfterForwardJump.isLocked)
+        assertEquals(30_000L, stillLockedAfterForwardJump.remainingLockMillis)
+
+        // Device reboots during active lockout (bootCount increments, elapsed resets to 5_000L) -> Opsi B re-arms FULL 30s, verifier preserved
+        bootCount = 11L
+        elapsedMillis = 5_000L
+        val lockedAfterReboot = (service.unlock("123456") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(lockedAfterReboot.isLocked)
+        assertEquals(30_000L, lockedAfterReboot.remainingLockMillis)
+        assertNotNull(store.readVerifier("kasir-clk"))
+
+        // Still locked at +29s on new boot, unlocked at +30s + 1ms
+        elapsedMillis += 29_000L
+        val stillLockedAt29s = (service.unlock("123456") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(stillLockedAt29s.isLocked)
+
+        elapsedMillis += 1_001L
+        assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), service.unlock("123456"))
+
+        // Legacy lockout record without monotonic anchor also re-arms full duration instead of bypassing
+        store.saveLockout(
+            OfflinePinLockoutRecord(
+                userId = "kasir-clk",
+                failedAttempts = 5,
+                lockedUntilEpochMillis = wallMillis - 10_000L,
+            )
+        )
+        val rearmedLegacy = (service.unlock("123456") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(rearmedLegacy.isLocked)
+        assertNotNull(store.readVerifier("kasir-clk"))
+    }
+
+    @Test
+    fun offlineVerifier_rejectsBackwardClockOver5Minutes_toleratesWithin5Minutes_andEnforces72hMonotonic() = runTest(testDispatcher) {
+        val offlineApi = StubUnlockAuthApi { throw UnknownHostException("offline") }
+        val crypto = AesGcmJvmTestCrypto()
+
+        // 1. Legacy verifier without monotonic anchor fails closed
+        run {
+            val store = EncryptedOfflinePinVerifierStore(InMemoryKvStore(), crypto, 1_000)
+            val wall = 1_800_000_000_000L
+            store.saveVerifier("kasir-leg", "123456", wall)
+            val svc = DefaultPinUnlockService(
+                { offlineApi },
+                seededSessionManager("kasir-leg", "KASIR"),
+                { "dev" },
+                store,
+                testDispatcher,
+                clockMillis = { wall },
+                elapsedRealtimeMillis = { 10_000L },
+                bootCountProvider = { 1L },
+            )
+            val res = svc.unlock("123456") as RepositoryResult.Error
+            assertEquals(DefaultPinUnlockService.OFFLINE_VERIFIER_REQUIRED_MESSAGE, res.message)
+        }
+
+        // 2. Backward jump <= 5 min is tolerated; > 5 min wipes verifier and cannot be bypassed by moving clock forward again
+        run {
+            var wall = 1_800_000_000_000L
+            var elapsed = 10_000L
+            val store = EncryptedOfflinePinVerifierStore(InMemoryKvStore(), crypto, 1_000)
+            store.saveVerifier("kasir-bw", "123456", wall, verifiedAtElapsedMillis = elapsed, verifiedAtBootCount = 1L)
+            val svc = DefaultPinUnlockService(
+                { offlineApi },
+                seededSessionManager("kasir-bw", "KASIR"),
+                { "dev" },
+                store,
+                testDispatcher,
+                clockMillis = { wall },
+                elapsedRealtimeMillis = { elapsed },
+                bootCountProvider = { 1L },
+            )
+
+            // Minor 4-minute NTP backward adjustment -> still unlocks
+            wall -= 4L * 60L * 1000L
+            assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), svc.unlock("123456"))
+
+            // Roll clock backward by 6 minutes (> 5-min tolerance) -> wipes verifier & requires online
+            wall -= 6L * 60L * 1000L
+            val tampered = svc.unlock("123456") as RepositoryResult.Error
+            assertEquals(DefaultPinUnlockService.OFFLINE_VERIFIER_REQUIRED_MESSAGE, tampered.message)
+            assertNull(store.readVerifier("kasir-bw"))
+
+            // Restoring wall-clock forward does NOT revive wiped verifier
+            wall += 10L * 60L * 1000L
+            val afterRestore = svc.unlock("123456") as RepositoryResult.Error
+            assertEquals(DefaultPinUnlockService.OFFLINE_VERIFIER_REQUIRED_MESSAGE, afterRestore.message)
+        }
+
+        // 3. Backward clock before first offline attempt relative to monotonic elapsed time (> 5 min skew) -> wipes verifier
+        run {
+            var wall = 1_800_000_000_000L
+            var elapsed = 10_000L
+            val store = EncryptedOfflinePinVerifierStore(InMemoryKvStore(), crypto, 1_000)
+            store.saveVerifier("kasir-pre", "123456", wall, verifiedAtElapsedMillis = elapsed, verifiedAtBootCount = 1L)
+            val svc = DefaultPinUnlockService(
+                { offlineApi },
+                seededSessionManager("kasir-pre", "KASIR"),
+                { "dev" },
+                store,
+                testDispatcher,
+                clockMillis = { wall },
+                elapsedRealtimeMillis = { elapsed },
+                bootCountProvider = { 1L },
+            )
+
+            // Real time passes 1 hour, user rolls wall clock back so wallAge is only 10s -> delta > 5 min -> fail closed
+            elapsed += 60L * 60L * 1000L
+            wall += 10_000L
+            val res = svc.unlock("123456") as RepositoryResult.Error
+            assertEquals(DefaultPinUnlockService.OFFLINE_VERIFIER_REQUIRED_MESSAGE, res.message)
+            assertNull(store.readVerifier("kasir-pre"))
+        }
+
+        // 4. Monotonic TTL > 72h expires even if wall clock stays within 72h (within 5m skew or across reboot)
+        run {
+            var wall = 1_800_000_000_000L
+            var elapsed = 10_000L
+            var boot = 1L
+            val store = EncryptedOfflinePinVerifierStore(InMemoryKvStore(), crypto, 1_000)
+            store.saveVerifier("kasir-ttl", "123456", wall, verifiedAtElapsedMillis = elapsed, verifiedAtBootCount = boot)
+            val svc = DefaultPinUnlockService(
+                { offlineApi },
+                seededSessionManager("kasir-ttl", "KASIR"),
+                { "dev" },
+                store,
+                testDispatcher,
+                clockMillis = { wall },
+                elapsedRealtimeMillis = { elapsed },
+                bootCountProvider = { boot },
+            )
+            // Advance 50h on boot 1
+            wall += 50L * 60L * 60L * 1000L
+            elapsed += 50L * 60L * 60L * 1000L
+            assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), svc.unlock("123456"))
+
+            // Reboot to boot 2, run 22h + 1ms offline (total accumulated = 72h + 1ms) while wall clock only moved 20h (< 72h total wall)
+            boot = 2L
+            elapsed = 22L * 60L * 60L * 1000L + 1L
+            wall += 20L * 60L * 60L * 1000L
+            val expired = svc.unlock("123456") as RepositoryResult.Error
+            assertEquals(DefaultPinUnlockService.OFFLINE_VERIFIER_REQUIRED_MESSAGE, expired.message)
+        }
+    }
+
+    @Test
+    fun allLockedPathsAlwaysPopulatePositiveRemainingLockMillis() = runTest(testDispatcher) {
+        var wallMillis = 1_800_000_000_000L
+        var elapsedMillis = 100_000L
+        var bootCount = 1L
+        val store = InMemoryOfflinePinVerifierStore(pbkdf2Iterations = 100)
+
+        // 1. Offline KASIR (5th failure -> 30s), mid-window, and reboot re-arm
+        val offlineApi = StubUnlockAuthApi { throw ConnectException("offline") }
+        val kasirSession = seededSessionManager(userId = "kasir-rem", role = "KASIR")
+        val offlineKasir = DefaultPinUnlockService(
+            authApiProvider = { offlineApi },
+            sessionManager = kasirSession,
+            deviceIdProvider = { "android-dev" },
+            verifierStore = store,
+            ioDispatcher = testDispatcher,
+            clockMillis = { wallMillis },
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { bootCount },
+        )
+        store.saveVerifier("kasir-rem", "123456", wallMillis, verifiedAtElapsedMillis = elapsedMillis, verifiedAtBootCount = bootCount)
+        repeat(4) { offlineKasir.unlock("000000") }
+        val kasirNewLock = (offlineKasir.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(kasirNewLock.isLocked)
+        assertEquals(30_000L, kasirNewLock.remainingLockMillis)
+
+        elapsedMillis += 12_000L
+        wallMillis += 12_000L
+        val kasirActiveLock = (offlineKasir.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(kasirActiveLock.isLocked)
+        assertEquals(18_000L, kasirActiveLock.remainingLockMillis)
+
+        bootCount = 2L
+        elapsedMillis = 1_000L
+        val kasirRearm = (offlineKasir.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(kasirRearm.isLocked)
+        assertEquals(30_000L, kasirRearm.remainingLockMillis)
+
+        // Legacy lockout without monotonic anchor -> re-arms > 0
+        store.saveLockout(OfflinePinLockoutRecord(userId = "kasir-rem", failedAttempts = 5, lockedUntilEpochMillis = wallMillis - 5_000L))
+        val legacyRearm = (offlineKasir.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(legacyRearm.isLocked)
+        assertEquals(30_000L, legacyRearm.remainingLockMillis)
+
+        // 2. Offline OWNER (3rd failure -> 60s)
+        val ownerSession = seededSessionManager(userId = "owner-rem", role = "OWNER")
+        val offlineOwner = DefaultPinUnlockService(
+            authApiProvider = { offlineApi },
+            sessionManager = ownerSession,
+            deviceIdProvider = { "android-dev" },
+            verifierStore = store,
+            ioDispatcher = testDispatcher,
+            clockMillis = { wallMillis },
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { bootCount },
+        )
+        store.saveVerifier("owner-rem", "654321", wallMillis, verifiedAtElapsedMillis = elapsedMillis, verifiedAtBootCount = bootCount)
+        repeat(2) { offlineOwner.unlock("000000") }
+        val ownerNewLock = (offlineOwner.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(ownerNewLock.isLocked)
+        assertEquals(60_000L, ownerNewLock.remainingLockMillis)
+
+        // 3. Online 423 with Retry-After, skewed past locked_until, and missing both timestamp and Retry-After
+        val retryAfterApi = StubUnlockAuthApi {
+            val raw = Response.error<ApiResponse<PinUnlockResponse>>(
+                423,
+                """{"success":false,"code":"PIN_LOCKED","message":"Locked"}""".toResponseBody("application/json".toMediaType()),
+            ).raw().newBuilder().header("Retry-After", "45").build()
+            Response.error("""{"success":false,"code":"PIN_LOCKED","message":"Locked"}""".toResponseBody("application/json".toMediaType()), raw)
+        }
+        val onlineRetryService = DefaultPinUnlockService({ retryAfterApi }, kasirSession, { "dev" }, store, testDispatcher, clockMillis = { wallMillis })
+        val onlineRetryLock = (onlineRetryService.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(onlineRetryLock.isLocked)
+        assertEquals(45_000L, onlineRetryLock.remainingLockMillis)
+
+        val skewedPastIso = Instant.ofEpochMilli(wallMillis - 10_000L).toString()
+        val skewedLockedApi = StubUnlockAuthApi {
+            Response.error(
+                423,
+                """{"success":false,"code":"PIN_LOCKED","error":"Terkunci","data":{"valid":false,"attempts_left":0,"locked_until":"$skewedPastIso"}}"""
+                    .toResponseBody("application/json".toMediaType()),
+            )
+        }
+        val skewedService = DefaultPinUnlockService({ skewedLockedApi }, kasirSession, { "dev" }, store, testDispatcher, clockMillis = { wallMillis })
+        val skewedLock = (skewedService.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(skewedLock.isLocked)
+        assertTrue((skewedLock.remainingLockMillis ?: 0L) > 0L)
+
+        val bareLockedApi = StubUnlockAuthApi {
+            Response.error(
+                423,
+                """{"success":false,"code":"PIN_LOCKED","message":"PIN terkunci"}""".toResponseBody("application/json".toMediaType()),
+            )
+        }
+        val bareLockedService = DefaultPinUnlockService({ bareLockedApi }, kasirSession, { "dev" }, store, testDispatcher, clockMillis = { wallMillis })
+        val bareLock = (bareLockedService.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(bareLock.isLocked)
+        assertTrue((bareLock.remainingLockMillis ?: 0L) > 0L)
+    }
+
+    @Test
+    fun offlineLockoutRejectsCorrectPinBeforeVerification_unlocksAfterExpiry_andOnlineUnlockClearsOfflineLockout() = runTest(testDispatcher) {
+        var wallMillis = 1_800_000_000_000L
+        var elapsedMillis = 50_000L
+        var isOnline = false
+        val store = InMemoryOfflinePinVerifierStore(pbkdf2Iterations = 100)
+        val sessionManager = seededSessionManager(userId = "kasir-phone", role = "KASIR")
+        val api = StubUnlockAuthApi {
+            if (!isOnline) {
+                throw ConnectException("server offline")
+            }
+            Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+        }
+        val service = DefaultPinUnlockService(
+            authApiProvider = { api },
+            sessionManager = sessionManager,
+            deviceIdProvider = { "android-phone" },
+            verifierStore = store,
+            ioDispatcher = testDispatcher,
+            clockMillis = { wallMillis },
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { 1L },
+        )
+        store.saveVerifier("kasir-phone", "123456", wallMillis, verifiedAtElapsedMillis = elapsedMillis, verifiedAtBootCount = 1L)
+
+        // 1. Offline: wrong PIN 5x triggers lockout
+        repeat(4) { idx ->
+            val wrong = (service.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+            assertFalse(wrong.isLocked)
+            assertEquals(4 - idx, wrong.attemptsLeft)
+        }
+        val locked = (service.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(locked.isLocked)
+        assertEquals(30_000L, locked.remainingLockMillis)
+
+        // 2. Security check: correct PIN offline MUST be rejected BEFORE verification while locked
+        val correctWhileLocked = (service.unlock("123456") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(correctWhileLocked.isLocked)
+        assertEquals(30_000L, correctWhileLocked.remainingLockMillis)
+        assertTrue(sessionManager.requiresPinUnlock())
+
+        elapsedMillis += 29_000L
+        wallMillis += 29_000L
+        val stillLocked = (service.unlock("123456") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertTrue(stillLocked.isLocked)
+        assertEquals(1_000L, stillLocked.remainingLockMillis)
+
+        // 3. After duration expires -> correct PIN unlocks offline
+        elapsedMillis += 1_001L
+        wallMillis += 1_001L
+        assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), service.unlock("123456"))
+        assertFalse(sessionManager.requiresPinUnlock())
+        assertNull(store.readLockout("kasir-phone"))
+
+        // 4. Trigger offline lockout again, then unlock ONLINE -> offline lockout state must be cleared
+        sessionManager.lockForResume()
+        repeat(5) { service.unlock("000000") }
+        assertNotNull(store.readLockout("kasir-phone"))
+
+        isOnline = true
+        assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), service.unlock("123456"))
+        assertNull(store.readLockout("kasir-phone"))
+
+        // Going offline again starts fresh with 0 prior failed attempts
+        sessionManager.lockForResume()
+        isOnline = false
+        val freshWrong = (service.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
+        assertFalse(freshWrong.isLocked)
+        assertEquals(4, freshWrong.attemptsLeft)
+        assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), service.unlock("123456"))
+
+        // 5. Online response mapped with valid = true & validPin = null also clears offline lockout
+        sessionManager.lockForResume()
+        store.saveLockout(
+            OfflinePinLockoutRecord(
+                userId = "kasir-phone",
+                failedAttempts = 5,
+                lockedUntilEpochMillis = wallMillis + 30_000L,
+                lockedUntilElapsedMillis = elapsedMillis + 30_000L,
+                lockDurationMillis = 30_000L,
+                lockBootCount = 1L,
+            )
+        )
+        val validWithoutSuccessFlagApi = StubUnlockAuthApi {
+            Response.success(ApiResponse(success = false, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+        }
+        val mappedValidService = DefaultPinUnlockService(
+            authApiProvider = { validWithoutSuccessFlagApi },
+            sessionManager = sessionManager,
+            deviceIdProvider = { "android-phone" },
+            verifierStore = store,
+            ioDispatcher = testDispatcher,
+            clockMillis = { wallMillis },
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { 1L },
+        )
+        assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), mappedValidService.unlock("123456"))
+        assertNull(store.readLockout("kasir-phone"))
     }
 
     private fun seededSessionManager(userId: String, role: String): SessionManager {
