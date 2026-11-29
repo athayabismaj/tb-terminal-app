@@ -30,4 +30,7 @@ interface ReceiptCounterDao {
         expectedSequence: Int,
         updatedAt: Long,
     ): Int
+
+    @Query("DELETE FROM local_receipt_counters WHERE dateWib < :cutoffDateWib")
+    suspend fun deleteBeforeDateWib(cutoffDateWib: String): Int
 }

@@ -85,4 +85,23 @@ interface TransactionItemDao {
         syncedAt: Long,
         updatedAt: Long
     ): Unit
+
+    @Query("DELETE FROM local_transaction_items WHERE transactionLocalId IN (:transactionLocalIds)")
+    suspend fun deleteByTransactionLocalIds(transactionLocalIds: List<Long>): Int
+
+    @Query(
+        """
+        DELETE FROM local_transaction_items
+        WHERE syncStatus = :syncedStatus
+          AND COALESCE(syncedAt, updatedAt) < :cutoffMillis
+          AND NOT EXISTS (
+              SELECT 1 FROM local_transactions t
+              WHERE t.localId = local_transaction_items.transactionLocalId
+          )
+        """
+    )
+    suspend fun deleteOrphanedSyncedOlderThan(
+        cutoffMillis: Long,
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+    ): Int
 }

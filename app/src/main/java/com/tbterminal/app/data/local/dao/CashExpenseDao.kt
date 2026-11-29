@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.tbterminal.app.data.local.entity.LocalCashExpenseEntity
 import com.tbterminal.app.data.local.model.ScaledDecimal2
+import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncStatus
 import kotlinx.coroutines.flow.Flow
 
@@ -253,4 +254,39 @@ interface CashExpenseDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertExpenses(expenses: List<LocalCashExpenseEntity>): Unit
+
+    @Query(
+        """
+        SELECT e.localId, e.cashSessionLocalId
+        FROM local_cash_expenses e
+        WHERE e.syncStatus = :syncedStatus
+          AND e.occurredAt < :cutoffMillis
+          AND COALESCE(e.syncedAt, e.updatedAt) < :cutoffMillis
+          AND NOT EXISTS (
+              SELECT 1 FROM sync_queue q
+              WHERE q.entityType = :expenseEntityType
+                AND q.entityLocalId = e.localId
+                AND q.status != :syncedStatus
+          )
+        """
+    )
+    suspend fun getSyncedRetentionCandidatesOlderThan(
+        cutoffMillis: Long,
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+        expenseEntityType: SyncEntityType = SyncEntityType.CASH_EXPENSE,
+    ): List<RetentionCashExpenseCandidate>
+
+    @Query("SELECT localId FROM local_cash_expenses WHERE cashSessionLocalId IN (:sessionIds)")
+    suspend fun getLocalIdsInSessions(sessionIds: List<Long>): List<Long>
+
+    @Query("SELECT localId FROM local_cash_expenses WHERE syncStatus != :syncedStatus")
+    suspend fun getUnsyncedLocalIds(syncedStatus: SyncStatus = SyncStatus.SYNCED): List<Long>
+
+    @Query("DELETE FROM local_cash_expenses WHERE localId IN (:localIds)")
+    suspend fun deleteByLocalIds(localIds: List<Long>): Int
 }
+
+data class RetentionCashExpenseCandidate(
+    val localId: Long,
+    val cashSessionLocalId: Long?,
+)

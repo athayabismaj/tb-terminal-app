@@ -99,6 +99,7 @@ Temuan berikut diidentifikasi saat pengerjaan Fase B2c-min namun tidak diubah pa
 
 - **[WAJIB OPERASIONAL]** Setelah update APK B2e-2, verifier PIN offline lama yang belum memiliki anchor jam monotonik (`verifiedAtElapsedMillis` & `highWaterWallClockMillis`) ditolak secara *fail closed* (`"Butuh koneksi untuk membuka kunci"`). Setiap kasir/user wajib login atau verifikasi PIN secara **online sekali** setelah update sebelum fitur unlock PIN offline kembali aktif di perangkat tersebut.
 - **[WAJIB GO-LIVE — TERMINAL & NOMOR NOTA]** Device ID (`ANDROID_ID`) berubah bila kunci tanda tangan APK berganti (debug → release) atau HP di-reset pabrik. Daftarkan terminal SETELAH APK release terpasang; pastikan antrean offline kosong sebelum berganti versi/kunci.
+- **[GO-LIVE]** VACUUM berkala via WorkManager (`requiresDeviceIdle` + `requiresCharging`) bila ruang kosong DB (`freelist_count × page_size`) > 20 MB atau > 25%.
 
 ## Temuan Pengujian (Fase B2e-2 / B2g)
 

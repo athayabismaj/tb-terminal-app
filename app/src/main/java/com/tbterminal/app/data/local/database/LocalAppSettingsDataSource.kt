@@ -301,6 +301,20 @@ class LocalAppSettingsDataSource(
         )
     }
 
+    suspend fun getLocalDataLastRetentionAt(): Long? {
+        return appSettingDao.getValue(AppSettingKeys.LOCAL_DATA_LAST_RETENTION_MILLIS)?.toLongOrNull()
+    }
+
+    suspend fun setLocalDataLastRetentionAt(timestampMillis: Long) {
+        appSettingDao.upsert(
+            AppSettingEntity(
+                key = AppSettingKeys.LOCAL_DATA_LAST_RETENTION_MILLIS,
+                value = timestampMillis.toString(),
+                updatedAt = timestampMillis,
+            )
+        )
+    }
+
     suspend fun getTerminalConfig(): CachedTerminalConfig {
         val code = appSettingDao.getValue(AppSettingKeys.TERMINAL_CODE)?.trim()?.takeIf(String::isNotBlank)
         val label = appSettingDao.getValue(AppSettingKeys.TERMINAL_LABEL)?.trim()?.takeIf(String::isNotBlank)

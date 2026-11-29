@@ -21,4 +21,36 @@ interface LocalAuditLogDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLogs(logs: List<LocalAuditLogEntity>): Unit
+
+    @Query(
+        """
+        DELETE FROM local_audit_logs
+        WHERE occurredAt < :cutoffMillis
+          AND createdAt < :cutoffMillis
+          AND (
+              recordId IS NULL
+              OR (
+                  NOT EXISTS (
+                      SELECT 1 FROM local_transactions t
+                      WHERE t.clientGeneratedId = local_audit_logs.recordId
+                        AND t.syncStatus != :syncedStatus
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM local_cash_sessions s
+                      WHERE s.clientGeneratedId = local_audit_logs.recordId
+                        AND s.syncStatus != :syncedStatus
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM local_cash_expenses e
+                      WHERE e.clientGeneratedId = local_audit_logs.recordId
+                        AND e.syncStatus != :syncedStatus
+                  )
+              )
+          )
+        """
+    )
+    suspend fun deleteOlderThanExcludingUnsyncedRecords(
+        cutoffMillis: Long,
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+    ): Int
 }

@@ -21,4 +21,14 @@ object OfflineSyncCoordinator {
             }
         }
     }
+
+    /**
+     * Acquires the shared sync mutex for background local maintenance (e.g. retention)
+     * without toggling [isSyncing], so UI sync indicators do not flicker.
+     */
+    suspend fun <T> withMaintenanceLock(block: suspend () -> T): T {
+        return mutex.withLock {
+            block()
+        }
+    }
 }

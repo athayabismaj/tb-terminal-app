@@ -205,4 +205,13 @@ interface SyncQueueDao {
 
     @Query("DELETE FROM sync_queue WHERE status = :status")
     suspend fun deleteByStatus(status: SyncStatus): Unit
+
+    @Query("SELECT * FROM sync_queue WHERE status = :syncedStatus AND updatedAt < :cutoffMillis")
+    suspend fun getSyncedOlderThan(
+        cutoffMillis: Long,
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+    ): List<SyncQueueEntity>
+
+    @Query("DELETE FROM sync_queue WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>): Int
 }

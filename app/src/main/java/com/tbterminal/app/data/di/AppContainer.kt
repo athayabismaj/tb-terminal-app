@@ -27,6 +27,8 @@ import com.tbterminal.app.data.local.database.UnitLocalDataSource
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.id.DeviceIdProvider
 import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
+import com.tbterminal.app.data.local.retention.LocalDataRetentionManager
+import com.tbterminal.app.data.local.retention.LocalTempFileCleaner
 import com.tbterminal.app.data.numbering.DailyDocumentNumberGenerator
 import com.tbterminal.app.data.numbering.DocumentNumberGenerator
 import com.tbterminal.app.data.remote.NetworkModule
@@ -79,6 +81,7 @@ interface AppContainer {
     val pendingSubmissionStore: PendingSubmissionStore
     val checkoutDraftStore: CheckoutDraftStore
     val transactionHistoryCacheStore: TransactionHistoryCacheStore
+    val localDataRetentionManager: LocalDataRetentionManager
     val offlineTransactionHistoryLoader: OfflineTransactionHistoryLoader
     val transactionHistoryDetailPrefetcher: TransactionHistoryDetailPrefetcher
     val localAppSettingsDataSource: LocalAppSettingsDataSource
@@ -174,6 +177,18 @@ class DefaultAppContainer(
             localAppSettingsDataSource = localAppSettingsDataSource,
             ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
             skipWhenOwnerBlank = true,
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
+    override val localDataRetentionManager: LocalDataRetentionManager by lazy {
+        LocalDataRetentionManager(
+            database = localDatabase,
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            tempFileCleaner = LocalTempFileCleaner(appContext),
+            trustedOfflineClock = trustedOfflineClock,
+            monotonicClockMillis = { SystemClock.elapsedRealtime() },
+            bootCountProvider = { readDeviceBootCount(appContext) },
             ioDispatcher = Dispatchers.IO,
         )
     }

@@ -8,6 +8,7 @@ import com.tbterminal.app.data.local.dao.OfflineExpenseReportRow
 import com.tbterminal.app.data.local.dao.OfflineReceivableReportRow
 import com.tbterminal.app.data.local.dao.OfflineSalesReportRow
 import com.tbterminal.app.data.local.dao.OfflineSalesReportSummary
+import com.tbterminal.app.data.local.retention.LocalRetentionPolicy
 import com.tbterminal.app.data.repository.OfflineReportRepository
 import com.tbterminal.app.ui.common.viewModelFactory
 import java.time.LocalDate
@@ -20,9 +21,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class OfflineReportViewModel(
-    private val repository: OfflineReportRepository
+    private val repository: OfflineReportRepository,
+    private val todayProvider: () -> LocalDate = { LocalDate.now() },
 ) : ViewModel() {
-    private val today: LocalDate = LocalDate.now()
+    private val today: LocalDate = todayProvider()
     private var reportJob: Job? = null
 
     private val _uiState = MutableStateFlow(
@@ -40,11 +42,12 @@ class OfflineReportViewModel(
     }
 
     fun selectPreset(preset: OfflineReportPreset) {
-        val now = LocalDate.now()
+        val now = todayProvider()
+        val earliestAllowed = now.minusDays(LocalRetentionPolicy.OFFLINE_REPORT_MAX_LOOKBACK_DAYS)
         val range = when (preset) {
             OfflineReportPreset.Today -> now to now
             OfflineReportPreset.Last7Days -> now.minusDays(6) to now
-            OfflineReportPreset.ThisMonth -> now.withDayOfMonth(1) to now
+            OfflineReportPreset.ThisMonth -> maxOf(now.withDayOfMonth(1), earliestAllowed) to now
             OfflineReportPreset.Custom -> _uiState.value.startDate to _uiState.value.endDate
         }
         _uiState.update {
@@ -78,6 +81,16 @@ class OfflineReportViewModel(
         }
         if (end.isBefore(start)) {
             _uiState.update { it.copy(errorMessage = "Tanggal akhir tidak boleh sebelum tanggal awal.") }
+            return
+        }
+        val earliestAllowed = todayProvider().minusDays(LocalRetentionPolicy.OFFLINE_REPORT_MAX_LOOKBACK_DAYS)
+        if (start.isBefore(earliestAllowed)) {
+            val earliestText = earliestAllowed.format(DateTimeFormatter.ISO_LOCAL_DATE)
+            _uiState.update {
+                it.copy(
+                    errorMessage = "Data laporan offline hanya menyimpan 30 hari terakhir (mulai $earliestText)."
+                )
+            }
             return
         }
         _uiState.update {
