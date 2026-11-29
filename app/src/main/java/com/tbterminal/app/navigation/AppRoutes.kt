@@ -1,11 +1,19 @@
 package com.tbterminal.app.navigation
 
 import com.tbterminal.app.data.session.SessionManager
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+internal fun encodeRoutePathSegment(value: String): String =
+    URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
+
+internal fun decodeRoutePathSegment(value: String): String =
+    runCatching { URLDecoder.decode(value, Charsets.UTF_8.name()) }.getOrDefault(value)
 
 sealed interface AppRoute {
     data object AdminReceiptDetail : AppRoute {
         override val route = "admin/sales/receipt/{transactionId}"
-        fun createRoute(transactionId: String) = "admin/sales/receipt/$transactionId"
+        fun createRoute(transactionId: String) = "admin/sales/receipt/${encodeRoutePathSegment(transactionId)}"
     }
     val route: String
 
@@ -132,7 +140,7 @@ sealed interface AppRoute {
         override val route = "cashier/transactions/{$TRANSACTION_ID_ARG}"
 
         fun createRoute(transactionId: String): String {
-            return "cashier/transactions/$transactionId"
+            return "cashier/transactions/${encodeRoutePathSegment(transactionId)}"
         }
     }
 

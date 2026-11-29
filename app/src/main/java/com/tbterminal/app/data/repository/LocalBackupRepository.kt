@@ -1,6 +1,8 @@
 package com.tbterminal.app.data.repository
 
 import android.content.Context
+import android.database.DatabaseErrorHandler
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
@@ -54,26 +56,41 @@ class LocalBackupRepository(
             conflictCount = summary.conflictCount
         )
 
-        runCatching {
-            context.contentResolver.openOutputStream(uri)?.use { output ->
-                ZipOutputStream(output.buffered()).use { zip ->
-                    zip.putNextEntry(ZipEntry(METADATA_ENTRY))
-                    zip.write(metadata.toJson().toByteArray(Charsets.UTF_8))
-                    zip.closeEntry()
+        val stagedBackupDb = File(context.cacheDir, "backup-staging-${System.nanoTime()}.db")
+        try {
+            runCatching {
+                dbFile.copyTo(stagedBackupDb, overwrite = true)
+                // Cache riwayat transaksi server tidak perlu ikut backup lokal; setelah restore boleh kosong.
+                stripCachedServerTransactionsFromStagedCopy(stagedBackupDb)
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    ZipOutputStream(output.buffered()).use { zip ->
+                        zip.putNextEntry(ZipEntry(METADATA_ENTRY))
+                        zip.write(metadata.toJson().toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
 
-                    zip.putNextEntry(ZipEntry(DATABASE_ENTRY))
-                    FileInputStream(dbFile).use { input -> input.copyTo(zip) }
-                    zip.closeEntry()
+                        zip.putNextEntry(ZipEntry(DATABASE_ENTRY))
+                        FileInputStream(stagedBackupDb).use { input -> input.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                } ?: return@withContext LocalBackupResult.Failed("Lokasi backup tidak bisa dibuka.")
+            }.fold(
+                onSuccess = {
+                    LocalBackupResult.Success("Backup lokal berhasil dibuat.")
+                },
+                onFailure = { error ->
+                    LocalBackupResult.Failed(error.message ?: "Backup lokal gagal dibuat.")
                 }
-            } ?: return@withContext LocalBackupResult.Failed("Lokasi backup tidak bisa dibuka.")
-        }.fold(
-            onSuccess = {
-                LocalBackupResult.Success("Backup lokal berhasil dibuat.")
-            },
-            onFailure = { error ->
-                LocalBackupResult.Failed(error.message ?: "Backup lokal gagal dibuat.")
+            )
+        } finally {
+            listOf(
+                stagedBackupDb,
+                File(stagedBackupDb.path + "-wal"),
+                File(stagedBackupDb.path + "-shm"),
+                File(stagedBackupDb.path + "-journal")
+            ).forEach { tempFile ->
+                if (tempFile.exists()) tempFile.delete()
             }
-        )
+        }
     }
 
     suspend fun inspectBackup(uri: Uri): LocalRestorePreviewResult = withContext(Dispatchers.IO) {
@@ -192,6 +209,30 @@ class LocalBackupRepository(
         error("Database backup tidak ditemukan.")
     }
 
+    private fun stripCachedServerTransactionsFromStagedCopy(stagedBackupDb: File) {
+        if (!stagedBackupDb.exists() || stagedBackupDb.length() < SQLITE_HEADER_BYTES.size) return
+        val header = ByteArray(SQLITE_HEADER_BYTES.size)
+        val readCount = runCatching {
+            FileInputStream(stagedBackupDb).use { input -> input.read(header) }
+        }.getOrDefault(0)
+        if (readCount != SQLITE_HEADER_BYTES.size || !header.contentEquals(SQLITE_HEADER_BYTES)) {
+            return
+        }
+        runCatching {
+            SQLiteDatabase.openDatabase(
+                stagedBackupDb.path,
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                DatabaseErrorHandler { /* jangan hapus staged copy jika korup/non-standar */ }
+            ).use { sqlite ->
+                sqlite.execSQL("DELETE FROM cached_server_transactions")
+                sqlite.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                    cursor.moveToFirst()
+                }
+            }
+        }
+    }
+
     private fun createBackupFileName(): String {
         val timestamp = Instant.now()
             .atZone(ZoneId.systemDefault())
@@ -211,6 +252,7 @@ class LocalBackupRepository(
         private const val DATABASE_ENTRY = "database/${TbTerminalDatabase.DATABASE_NAME}"
         private const val METADATA_FILE_NAME = "metadata.json"
         private const val CASH_SESSION_OPEN = "OPEN"
+        private val SQLITE_HEADER_BYTES = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
 
         fun applyPendingRestoreIfAny(context: Context) {
             val pendingDir = pendingRestoreDir(context)

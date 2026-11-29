@@ -46,7 +46,7 @@ data class OfflineStatus(
 class OfflineStatusRepository(
     private val networkMonitor: NetworkConnectivity,
     private val backendHealthMonitor: BackendHealthMonitor,
-    localAppSettingsDataSource: LocalAppSettingsDataSource,
+    private val localAppSettingsDataSource: LocalAppSettingsDataSource,
     syncQueueDao: SyncQueueDao,
     private val cashSessionDao: CashSessionDao? = null,
     private val transactionDao: TransactionDao? = null,
@@ -176,6 +176,15 @@ class OfflineStatusRepository(
     fun isOnline(): Boolean = networkMonitor.isOnline()
 
     fun currentBackendStatus(): BackendStatus = backendHealthMonitor.status.value
+
+    fun isKnownOfflineOrUnreachable(): Boolean {
+        return !isOnline() || currentBackendStatus() == BackendStatus.UNREACHABLE
+    }
+
+    suspend fun isEffectivelyOffline(): Boolean {
+        return isKnownOfflineOrUnreachable() ||
+            localAppSettingsDataSource.getDataMode() == AppDataMode.OFFLINE_ONLY
+    }
 
     suspend fun refreshBackendHealth(force: Boolean = false): BackendStatus {
         return backendHealthMonitor.refresh(force = force)

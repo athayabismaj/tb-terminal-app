@@ -107,7 +107,9 @@ fun CashierTransactionHistoryScreen(
             hasMorePages = uiState.page < uiState.totalPages,
             localSyncMessage = uiState.localSyncMessage,
             isBulkSyncing = uiState.isBulkSyncing,
-            bulkSyncProgressMessage = uiState.bulkSyncProgressMessage
+            bulkSyncProgressMessage = uiState.bulkSyncProgressMessage,
+            isOfflineData = uiState.isOfflineData,
+            offlineDataLabel = uiState.offlineDataLabel,
         )
     }
 

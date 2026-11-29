@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -233,6 +234,15 @@ private fun ReceiptDetailContent(
                     state.errorMessage != null -> ReceiptMessageCard(state.errorMessage)
                     state.selectedTransaction == null -> ReceiptMessageCard("Struk $transactionId belum dapat dimuat.")
                     else -> {
+                        if (!state.offlineDataLabel.isNullOrBlank()) {
+                            Text(
+                                text = state.offlineDataLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF64748B),
+                                modifier = Modifier.testTag("receipt-offline-label"),
+                            )
+                        }
                         ReceiptSummaryCard(
                             transaction = state.selectedTransaction,
                             refundResult = state.refundResult
@@ -249,6 +259,8 @@ private fun ReceiptDetailContent(
                             onShowVoid = onShowVoid,
                             onShowRefund = onShowRefund,
                             onReorderClick = { onReorderClick(state.selectedTransaction) },
+                            isServerActionsDisabled = state.isServerActionsDisabled,
+                            serverActionsDisabledMessage = state.serverActionsDisabledMessage,
                         )
                     }
                 }

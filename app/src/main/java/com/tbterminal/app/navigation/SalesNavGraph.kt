@@ -47,6 +47,7 @@ import com.tbterminal.app.ui.reports.AdminReportsScreen
 import com.tbterminal.app.ui.reports.AdminReportsViewModel
 import com.tbterminal.app.ui.salestransactions.AdminReceiptDetailScreen
 import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryScreen
+import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryViewModel
 import com.tbterminal.app.ui.security.OwnerSecurityLogScreen
 import com.tbterminal.app.ui.settings.CashierProfileScreen
 import com.tbterminal.app.ui.settings.CashierSettingsScreen
@@ -152,6 +153,10 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         transactionDao = appContainer.localDatabase.transactionDao(),
                         offlineCheckoutSyncService = appContainer.offlineCheckoutSyncService,
                         pendingSubmissionStore = appContainer.pendingSubmissionStore,
+                        offlineHistoryLoader = appContainer.offlineTransactionHistoryLoader,
+                        transactionHistoryCacheStore = appContainer.transactionHistoryCacheStore,
+                        offlineStatusRepository = appContainer.offlineStatusRepository,
+                        ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
                     )
                 )
                 CashierTransactionHistoryScreen(
@@ -217,9 +222,11 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
             )
         ) { backStackEntry ->
             val sessionUser = sessionManager.readSessionUser()
-            val transactionId = backStackEntry.arguments
-                ?.getString(AppRoute.CashierReceiptDetail.TRANSACTION_ID_ARG)
-                .orEmpty()
+            val transactionId = decodeRoutePathSegment(
+                backStackEntry.arguments
+                    ?.getString(AppRoute.CashierReceiptDetail.TRANSACTION_ID_ARG)
+                    .orEmpty()
+            )
 
             if (sessionUser == null) {
                 LaunchedEffect(Unit) {
@@ -244,6 +251,10 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         transactionDao = appContainer.localDatabase.transactionDao(),
                         actorRole = sessionUser.role,
                         pendingSubmissionStore = appContainer.pendingSubmissionStore,
+                        offlineHistoryLoader = appContainer.offlineTransactionHistoryLoader,
+                        transactionHistoryCacheStore = appContainer.transactionHistoryCacheStore,
+                        offlineStatusRepository = appContainer.offlineStatusRepository,
+                        ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
                     )
                 )
                 CashierReceiptDetailScreen(
@@ -502,12 +513,23 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     }
                 }
             } else {
+                val adminHistoryViewModel: AdminTransactionHistoryViewModel = viewModel(
+                    factory = AdminTransactionHistoryViewModel.factory(
+                        repository = appContainer.cashReconciliationRepository,
+                        transactionDao = appContainer.localDatabase.transactionDao(),
+                        offlineCheckoutSyncService = appContainer.offlineCheckoutSyncService,
+                        offlineHistoryLoader = appContainer.offlineTransactionHistoryLoader,
+                        offlineStatusRepository = appContainer.offlineStatusRepository,
+                        ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
+                    )
+                )
                 AdminTransactionHistoryScreen(
                     name = sessionUser.name,
                     role = sessionUser.role,
                     cashReconciliationRepository = appContainer.cashReconciliationRepository,
                     transactionDao = appContainer.localDatabase.transactionDao(),
                     offlineCheckoutSyncService = appContainer.offlineCheckoutSyncService,
+                    viewModel = adminHistoryViewModel,
                     onReceiptClick = { transactionId ->
                         navController.navigate(AppRoute.AdminReceiptDetail.createRoute(transactionId)) { launchSingleTop = true }
                     },
@@ -628,7 +650,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
             route = AppRoute.AdminReceiptDetail.route,
             arguments = listOf(navArgument("transactionId") { type = NavType.StringType })
         ) { backStackEntry ->
-            val transactionId = backStackEntry.arguments?.getString("transactionId") ?: ""
+            val transactionId = decodeRoutePathSegment(backStackEntry.arguments?.getString("transactionId") ?: "")
             val sessionUser = sessionManager.readSessionUser()
 
             if (sessionUser == null) {
@@ -646,6 +668,10 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         transactionDao = appContainer.localDatabase.transactionDao(),
                         actorRole = sessionUser.role,
                         pendingSubmissionStore = appContainer.pendingSubmissionStore,
+                        offlineHistoryLoader = appContainer.offlineTransactionHistoryLoader,
+                        transactionHistoryCacheStore = appContainer.transactionHistoryCacheStore,
+                        offlineStatusRepository = appContainer.offlineStatusRepository,
+                        ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
                     )
                 )
                 AdminReceiptDetailScreen(

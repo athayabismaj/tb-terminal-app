@@ -280,4 +280,18 @@ class LocalAppSettingsDataSource(
     private fun timeConflictRecoveredKey(entityType: String, clientGeneratedId: String): String {
         return "${AppSettingKeys.SYNC_TIME_CONFLICT_RECOVERED_PREFIX}${entityType.trim().uppercase()}_${clientGeneratedId.trim()}"
     }
+
+    suspend fun getHistoryCacheLastRetentionAt(): Long? {
+        return appSettingDao.getValue(AppSettingKeys.HISTORY_CACHE_LAST_RETENTION_MILLIS)?.toLongOrNull()
+    }
+
+    suspend fun setHistoryCacheLastRetentionAt(timestampMillis: Long) {
+        appSettingDao.upsert(
+            AppSettingEntity(
+                key = AppSettingKeys.HISTORY_CACHE_LAST_RETENTION_MILLIS,
+                value = timestampMillis.toString(),
+                updatedAt = timestampMillis,
+            )
+        )
+    }
 }
