@@ -13,6 +13,8 @@ import com.tbterminal.app.data.local.model.ScaledDecimal2
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
+import com.tbterminal.app.data.local.receipt.ReceiptAllocationResult
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 import com.tbterminal.app.data.remote.BigDecimalStringSerializer
 import com.tbterminal.app.data.sync.OfflineSessionAgePolicy
 import com.tbterminal.app.data.sync.TrustedOfflineClock
@@ -33,6 +35,7 @@ class LocalCheckoutService(
     private val deviceId: String? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val trustedOfflineClock: TrustedOfflineClock? = null,
+    private val receiptSequenceManager: TerminalReceiptSequenceManager? = null,
 ) {
     suspend fun saveCheckout(command: LocalCheckoutCommand): LocalCheckoutResult {
         val validationError = validate(command)
@@ -73,8 +76,26 @@ class LocalCheckoutService(
                 val remainingScaled = ScaledDecimal2.ofExact(remainingAmount)
                 val totalScaled = ScaledDecimal2.ofExact(command.total)
                 val paidScaled = ScaledDecimal2.ofExact(command.paidAmount)
-                val transactionClientId = LocalIdGenerator.clientGeneratedId("TRX")
-                val transactionCode = localTransactionCode(effectiveOccurredAt)
+                val transactionClientId = command.preAllocatedClientGeneratedId
+                    ?.trim()
+                    ?.takeIf(String::isNotBlank)
+                    ?: LocalIdGenerator.clientGeneratedId("TRX")
+                val transactionCode = when {
+                    !command.preAllocatedReceiptNumber.isNullOrBlank() ->
+                        command.preAllocatedReceiptNumber.trim()
+                    receiptSequenceManager != null -> {
+                        when (val alloc = receiptSequenceManager.allocateInsideCurrentTransaction(effectiveOccurredAt)) {
+                            is ReceiptAllocationResult.Success -> alloc.allocation.receiptNumber
+                            is ReceiptAllocationResult.TerminalNotRegistered ->
+                                return@withTransaction LocalCheckoutResult.Failed(alloc.message)
+                            is ReceiptAllocationResult.RecoveryRequiredAfterRestore ->
+                                return@withTransaction LocalCheckoutResult.Failed(alloc.message)
+                            is ReceiptAllocationResult.Failed ->
+                                return@withTransaction LocalCheckoutResult.Failed(alloc.message)
+                        }
+                    }
+                    else -> localTransactionCode(effectiveOccurredAt)
+                }
 
                 val transactionLocalId = database.transactionDao().upsert(
                     LocalTransactionEntity(
@@ -385,7 +406,7 @@ class LocalCheckoutService(
 
     private fun localTransactionCode(occurredAt: Long): String {
         val dateKey = Instant.ofEpochMilli(occurredAt)
-            .atZone(ZoneId.systemDefault())
+            .atZone(ZoneId.of("Asia/Jakarta"))
             .toLocalDate()
             .format(DATE_FORMATTER)
         val suffix = LocalIdGenerator.clientGeneratedId("LCL")

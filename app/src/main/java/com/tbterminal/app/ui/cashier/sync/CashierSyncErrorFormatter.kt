@@ -96,6 +96,18 @@ object CashierSyncErrorFormatter {
         "FORBIDDEN_CASH_SESSION_ROLE" to "Akun ini tidak memiliki izin untuk membuka sesi kas.",
         "RATE_LIMITED" to "Server sedang sibuk. Coba sinkronkan lagi beberapa saat lagi.",
         "TOO_MANY_REQUESTS" to "Server sedang sibuk. Coba sinkronkan lagi beberapa saat lagi.",
+        "INVALID_RECEIPT_NUMBER_FORMAT" to "Format nomor nota tidak valid. Hubungi admin untuk memeriksa versi aplikasi.",
+        "INVALID_TERMINAL_CODE" to "Kode terminal tidak valid. Periksa pengaturan terminal pada perangkat ini.",
+        "DEVICE_ID_REQUIRED" to "ID perangkat tidak terbaca saat mengirim transaksi.",
+        "RECEIPT_ISSUED_AT_REQUIRED" to "Waktu penerbitan nomor nota tidak lengkap.",
+        "INVALID_RECEIPT_ISSUED_AT" to "Format waktu penerbitan nomor nota tidak valid.",
+        "TERMINAL_NOT_FOUND" to "Kode terminal tidak ditemukan di server. Hubungi admin untuk mendaftarkan ulang.",
+        "TERMINAL_CODE_TAKEN" to "Kode terminal sudah dipakai oleh perangkat lain.",
+        "TERMINAL_DEVICE_ALREADY_REGISTERED" to "Perangkat ini sudah terdaftar pada kode terminal lain.",
+        "TERMINAL_NOT_REGISTERED" to "Perangkat belum terdaftar atau sudah dipindahkan ke HP lain. Buka Pengaturan Perangkat untuk cek status terminal.",
+        "TERMINAL_DEVICE_MISMATCH" to "Kode terminal pada nota tidak cocok dengan perangkat ini di server. Sinkronkan status terminal.",
+        "RECEIPT_DATE_MISMATCH" to "Tanggal nomor nota tidak cocok dengan waktu transaksi di server. Periksa jam perangkat.",
+        "RECEIPT_NUMBER_CONFLICT" to "Nomor nota sudah dipakai transaksi lain di server. Minta admin meninjau atau sinkronkan urutan terminal.",
     )
 
     private val TIME_FORMATTER: DateTimeFormatter =

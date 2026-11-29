@@ -2468,7 +2468,18 @@ private class TransactionReceiptPrintAdapter(
         // Kolom Kiri: Info Nota
         val leftPad = left + 8f
         canvas.drawText("No. Faktur", leftPad, y + 12f, metaLabelPaint)
-        canvas.drawText(": ${transaction.receiptNumber()}", leftPad + 52f, y + 12f, metaValPaint)
+        val invoiceText = ": ${transaction.receiptNumber()}"
+        val invoiceMaxWidth = (splitX - 6f) - (leftPad + 52f)
+        val invoicePaint = if (invoiceMaxWidth > 0f && metaValPaint.measureText(invoiceText) > invoiceMaxWidth) {
+            Paint(metaValPaint).apply {
+                while (textSize > 5.5f && measureText(invoiceText) > invoiceMaxWidth) {
+                    textSize -= 0.5f
+                }
+            }
+        } else {
+            metaValPaint
+        }
+        canvas.drawText(invoiceText, leftPad + 52f, y + 12f, invoicePaint)
         canvas.drawText("Tanggal", leftPad, y + 24f, metaLabelPaint)
         canvas.drawText(": ${transaction.createdAt.formatReceiptDateTime()}", leftPad + 52f, y + 24f, metaValPaint)
         canvas.drawText("Kasir", leftPad, y + 36f, metaLabelPaint)

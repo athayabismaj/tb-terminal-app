@@ -345,6 +345,7 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                             localCashExpenseService = appContainer.localCashExpenseService,
                             offlineStatusRepository = appContainer.offlineStatusRepository,
                             offlineSyncScheduler = appContainer.offlineSyncScheduler,
+                            terminalReceiptSequenceManager = appContainer.terminalReceiptSequenceManager,
                             cashierUserId = sessionUser.userId ?: sessionUser.name,
                             cashierNameFallback = sessionUser.name,
                             onDashboardClick = {},
@@ -802,6 +803,7 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     role = sessionUser.role,
                     systemRepository = appContainer.systemRepository,
                     localAppSettingsDataSource = appContainer.localAppSettingsDataSource,
+                    terminalReceiptSequenceManager = appContainer.terminalReceiptSequenceManager,
                     onBack = {
                         if (!navController.popBackStack()) {
                             navController.navigate(AppRoute.Dashboard.route) {
@@ -958,6 +960,7 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     role = sessionUser.role,
                     systemRepository = appContainer.systemRepository,
                     localAppSettingsDataSource = appContainer.localAppSettingsDataSource,
+                    terminalReceiptSequenceManager = appContainer.terminalReceiptSequenceManager,
                     initialPage = initialPage,
                     onBackToPrevious = { navController.popBackStack() },
                     onDashboardClick = { navigate(AppRoute.Dashboard.route) },

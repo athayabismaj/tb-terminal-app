@@ -156,13 +156,13 @@ class CheckoutRepositoryTest {
                 previewCalls += 1
                 return previewResponder()
             }
-            override suspend fun submitCheckout(request: CheckoutRequest): Response<ApiResponse<CheckoutResponse>> =
+            override suspend fun submitCheckout(request: CheckoutRequest, deviceId: String?): Response<ApiResponse<CheckoutResponse>> =
                 error("previewApi must not handle submitCheckout")
         }
         val submitApi = object : CheckoutApi {
             override suspend fun previewCheckout(request: CheckoutPreviewRequest): Response<ApiResponse<CheckoutPreviewResponse>> =
                 error("submitApi must not handle previewCheckout")
-            override suspend fun submitCheckout(request: CheckoutRequest): Response<ApiResponse<CheckoutResponse>> {
+            override suspend fun submitCheckout(request: CheckoutRequest, deviceId: String?): Response<ApiResponse<CheckoutResponse>> {
                 submitCalls += 1
                 return submitResponder()
             }
@@ -264,6 +264,7 @@ private class FakeCheckoutApi(
 
     override suspend fun submitCheckout(
         request: CheckoutRequest,
+        deviceId: String?,
     ): Response<ApiResponse<CheckoutResponse>> {
         checkoutRequest = request
         return Response.success(

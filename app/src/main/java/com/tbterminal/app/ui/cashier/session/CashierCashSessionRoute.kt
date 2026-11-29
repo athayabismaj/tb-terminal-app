@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.local.cashexpense.LocalCashExpenseService
 import com.tbterminal.app.data.local.cashsession.LocalCashSessionService
 import com.tbterminal.app.data.local.database.CashSessionLocalDataSource
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 import com.tbterminal.app.data.printer.CashSessionSummaryFormatter
 import com.tbterminal.app.data.printer.PrinterResult
 import com.tbterminal.app.data.printer.ThermalPrinterManager
@@ -43,6 +44,7 @@ fun CashierCashSessionRoute(
     localCashExpenseService: LocalCashExpenseService? = null,
     offlineStatusRepository: OfflineStatusRepository? = null,
     offlineSyncScheduler: OfflineSyncScheduler? = null,
+    terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
     thermalPrinterManager: ThermalPrinterManager? = null,
     cashierUserId: String? = null,
     cashierNameFallback: String? = null,
@@ -64,6 +66,7 @@ fun CashierCashSessionRoute(
             cashierNameFallback = cashierNameFallback,
             actorRole = role,
             offlineSyncScheduler = offlineSyncScheduler,
+            terminalReceiptSequenceManager = terminalReceiptSequenceManager,
         )
     )
 ) {

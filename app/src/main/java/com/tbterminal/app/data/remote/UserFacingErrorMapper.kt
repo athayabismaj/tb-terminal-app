@@ -46,6 +46,19 @@ internal object UserFacingErrorMapper {
                     "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
                 }
             }
+            normalizedCode == "TERMINAL_CODE_TAKEN" -> "Kode terminal sudah digunakan oleh perangkat lain. Pilih kode lain."
+            normalizedCode == "TERMINAL_DEVICE_ALREADY_REGISTERED" -> "Perangkat ini sudah terdaftar aktif pada kode terminal lain."
+            normalizedCode == "TERMINAL_NOT_FOUND" -> "Kode terminal tidak ditemukan di server."
+            normalizedCode == "TERMINAL_NOT_REGISTERED" -> "Perangkat belum terdaftar ke kode terminal. Daftarkan di Pengaturan Perangkat."
+            normalizedCode == "TERMINAL_DEVICE_MISMATCH" -> "Kode terminal tidak cocok dengan perangkat ini di server."
+            normalizedCode == "RECEIPT_DATE_MISMATCH" -> "Tanggal nomor nota tidak sesuai dengan waktu server."
+            normalizedCode == "RECEIPT_NUMBER_CONFLICT" -> "Nomor nota sudah terpakai di server."
+            normalizedCode == "INVALID_TERMINAL_CODE" -> "Kode terminal harus 2 digit angka antara 01 dan 99."
+            normalizedCode == "INVALID_RECEIPT_NUMBER_FORMAT" -> "Format nomor nota tidak valid."
+            normalizedCode == "DEVICE_ID_REQUIRED" -> "ID perangkat wajib diisi."
+            normalizedCode == "RECEIPT_ISSUED_AT_REQUIRED" || normalizedCode == "INVALID_RECEIPT_ISSUED_AT" -> {
+                "Waktu penerbitan nomor nota tidak valid."
+            }
             resolvedStatus == 400 -> {
                 if (!backendMessage.isNullOrBlank() &&
                     !backendMessage.startsWith("Format error") &&

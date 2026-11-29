@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -115,6 +116,14 @@ interface SalesApi {
     suspend fun syncOfflineCheckout(
         @Body request: OfflineCheckoutSyncRequestDto
     ): Response<ApiResponse<OfflineCheckoutSyncResponseDto>>
+
+    @GET("/api/sales/receipt-sequence/max")
+    suspend fun getReceiptSequenceMax(
+        @Query("deviceId") deviceId: String? = null,
+        @Query("terminalCode") terminalCode: String? = null,
+        @Query("date") date: String? = null,
+        @Header("X-Device-Id") headerDeviceId: String? = deviceId,
+    ): Response<ApiResponse<ReceiptSequenceMaxDto>>
 
     @POST("/api/sales/cash-expenses/sync")
     suspend fun syncCashExpense(
@@ -400,6 +409,7 @@ data class OfflineCheckoutSyncRequestDto(
     val clientGeneratedId: String,
     val deviceId: String,
     val localTransactionCode: String,
+    val receiptNumber: String? = null,
     val cashierUserId: String,
     val cashSessionId: String,
     val customerId: String? = null,
@@ -431,6 +441,18 @@ data class OfflineCheckoutSyncResponseDto(
     val serverPaymentIds: List<String> = emptyList(),
     val serverReceivableId: String? = null,
     val syncedAt: String
+)
+
+@Serializable
+data class ReceiptSequenceMaxDto(
+    val terminalCode: String,
+    val deviceId: String? = null,
+    val date: String,
+    val maxSequence: Int = 0,
+    val nextSequence: Int = 1,
+    val lastReceiptNumber: String? = null,
+    val nextReceiptNumber: String? = null,
+    val serverTime: String? = null,
 )
 
 @Serializable

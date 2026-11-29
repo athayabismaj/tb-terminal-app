@@ -30,6 +30,10 @@ data class CheckoutSubmitCommand(
     val transactionDiscount: CheckoutDiscount? = null,
     val checkoutAttemptId: String? = null,
     val managerApprovalId: String? = null,
+    val receiptNumber: String? = null,
+    val receiptIssuedAt: String? = null,
+    val deviceId: String? = null,
+    val clientGeneratedId: String? = null,
 )
 
 data class CheckoutSubmitItem(

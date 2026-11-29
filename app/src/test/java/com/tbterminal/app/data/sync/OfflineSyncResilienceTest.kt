@@ -1502,4 +1502,5 @@ private class CancellingSalesApi : SalesApi {
     override suspend fun createQuotation(request: com.tbterminal.app.data.remote.CreateQuotationRequestDto) = error("unused")
     override suspend fun getQuotationById(id: String) = error("unused")
     override suspend fun updateQuotationStatus(id: String, request: com.tbterminal.app.data.remote.UpdateQuotationStatusRequestDto) = error("unused")
+    override suspend fun getReceiptSequenceMax(deviceId: String?, terminalCode: String?, date: String?, headerDeviceId: String?) = error("unused")
 }

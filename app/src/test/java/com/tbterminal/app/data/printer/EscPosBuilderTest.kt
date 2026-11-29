@@ -2,6 +2,7 @@ package com.tbterminal.app.data.printer
 
 import com.tbterminal.app.data.model.CashTransactionDetail
 import com.tbterminal.app.data.model.CashTransactionItem
+import com.tbterminal.app.ui.salestransactions.WhatsAppReceiptHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -192,6 +193,53 @@ class EscPosBuilderTest {
         doItemLines58.forEach { line ->
             assertTrue("58mm DO item line exceeded 32 chars: '$line' (${line.length})", line.length <= 32)
         }
+    }
+
+    @Test
+    fun longTwentyOneCharReceiptNumberPrintsUntruncatedOnReceiptsDeliveryOrdersAndWhatsApp() {
+        val longReceiptNo = "TRX-29112026-01-10000" // 21 chars (> 9999 / 5-digit seq)
+        val twentyCharNo = "TRX-29112026-01-1000"   // 20 chars (4-digit seq)
+        val tx21 = sampleReceiptTransaction(
+            quantity = BigDecimal("2"),
+            unitName = "Sak",
+            price = BigDecimal("50000"),
+            subtotal = BigDecimal("100000"),
+        ).copy(receiptId = longReceiptNo)
+        val tx20 = tx21.copy(receiptId = twentyCharNo)
+
+        val receiptLines58 = extractPrintableTextLines(ReceiptEscPosFormatter.buildReceiptBytes(tx21, paperSize = "58mm"))
+        val receiptNoLines58 = receiptLines58.filter { it.contains(longReceiptNo) }
+        assertTrue(receiptNoLines58.isNotEmpty())
+        assertTrue(receiptNoLines58.all { it.length <= 32 })
+
+        val receiptLines80 = extractPrintableTextLines(ReceiptEscPosFormatter.buildReceiptBytes(tx21, paperSize = "80mm"))
+        val receiptNoLines80 = receiptLines80.filter { it.contains(longReceiptNo) }
+        assertTrue(receiptNoLines80.isNotEmpty())
+        assertTrue(receiptNoLines80.all { it.length <= 48 })
+
+        val doLines58 = extractPrintableTextLines(DeliveryOrderFormatter.buildDeliveryOrderBytes(tx21, paperSize = "58mm"))
+        val doSjLines58 = doLines58.filter { it.contains("SJ-$longReceiptNo") }
+        val doRefLines58 = doLines58.filter { it.contains(longReceiptNo) }
+        assertTrue("Expected SJ-$longReceiptNo untruncated in 58mm DO", doSjLines58.isNotEmpty())
+        assertTrue("Expected $longReceiptNo untruncated in 58mm DO", doRefLines58.isNotEmpty())
+        assertTrue((doSjLines58 + doRefLines58).all { it.length <= 32 })
+
+        val doLines58Twenty = extractPrintableTextLines(DeliveryOrderFormatter.buildDeliveryOrderBytes(tx20, paperSize = "58mm"))
+        val doSjLines58Twenty = doLines58Twenty.filter { it.contains("SJ-$twentyCharNo") }
+        assertTrue("Expected SJ-$twentyCharNo untruncated in 58mm DO", doSjLines58Twenty.isNotEmpty())
+        assertTrue(doSjLines58Twenty.all { it.length <= 32 })
+
+        val doLines80 = extractPrintableTextLines(DeliveryOrderFormatter.buildDeliveryOrderBytes(tx21, paperSize = "80mm"))
+        val doSjLines80 = doLines80.filter { it.contains("SJ-$longReceiptNo") }
+        assertTrue(doSjLines80.isNotEmpty())
+        assertTrue(doSjLines80.all { it.length <= 48 })
+
+        val waReceipt = WhatsAppReceiptHelper.buildWhatsAppReceiptText(tx21)
+        assertTrue(waReceipt.contains(longReceiptNo))
+
+        val waDo = DeliveryOrderFormatter.buildDeliveryOrderWhatsAppText(tx21)
+        assertTrue(waDo.contains("SJ-$longReceiptNo"))
+        assertTrue(waDo.contains(longReceiptNo))
     }
 
     private fun extractItemSectionLines(lines: List<String>, maxChars: Int): List<String> {

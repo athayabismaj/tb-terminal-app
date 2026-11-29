@@ -131,9 +131,13 @@ class RemoteCheckoutRepository(
             transactionDiscount = command.transactionDiscount.toDto(),
             checkoutAttemptId = command.checkoutAttemptId,
             managerApprovalId = command.managerApprovalId,
+            receiptNumber = command.receiptNumber,
+            receiptIssuedAt = command.receiptIssuedAt,
+            deviceId = command.deviceId,
+            clientGeneratedId = command.clientGeneratedId,
         )
 
-        return safeApiCall { checkoutApi.submitCheckout(request) }
+        return safeApiCall { checkoutApi.submitCheckout(request, deviceId = command.deviceId) }
             .toRepositoryResult { response ->
                 val checkout = response.data
                 if (!response.success || checkout == null) {

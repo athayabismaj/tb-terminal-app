@@ -31,7 +31,9 @@ data class LocalCheckoutCommand(
     val remainingAmount: BigDecimal? = null,
     val items: List<LocalCheckoutItemCommand>,
     val occurredAt: Long? = null,
-    val note: String? = null
+    val note: String? = null,
+    val preAllocatedClientGeneratedId: String? = null,
+    val preAllocatedReceiptNumber: String? = null,
 )
 
 data class LocalCheckoutItemCommand(

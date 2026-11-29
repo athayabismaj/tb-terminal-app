@@ -13,6 +13,7 @@ import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
 import com.tbterminal.app.data.local.mapper.hasUnsyncedLocalChanges
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.model.SyncStatus
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
@@ -53,6 +54,7 @@ class CashReconciliationViewModel(
     private val actorRole: String = "KASIR",
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val offlineSyncScheduler: OfflineSyncScheduler? = null,
+    private val terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         CashReconciliationUiState(
@@ -261,6 +263,9 @@ class CashReconciliationViewModel(
                         if (existingRemote != null && existingRemote.status.equals("OPEN", ignoreCase = true)) {
                             hasAmbiguousOpenSessionSubmit = false
                             val mirroredLocalId = mirrorRemoteSessionSafely(existingRemote)
+                            viewModelScope.launch {
+                                runSuspendCatching { terminalReceiptSequenceManager?.syncFromServer() }
+                            }
                             _uiState.update {
                                 it.copy(
                                     activeSession = existingRemote,
@@ -305,6 +310,9 @@ class CashReconciliationViewModel(
                 is RepositoryResult.Success -> {
                     hasAmbiguousOpenSessionSubmit = false
                     val mirroredLocalId = mirrorRemoteSessionSafely(result.data)
+                    viewModelScope.launch {
+                        runSuspendCatching { terminalReceiptSequenceManager?.syncFromServer() }
+                    }
                     _uiState.update {
                         it.copy(
                             activeSession = result.data,
@@ -967,6 +975,7 @@ class CashReconciliationViewModel(
             actorRole: String = "KASIR",
             clockMillis: () -> Long = { System.currentTimeMillis() },
             offlineSyncScheduler: OfflineSyncScheduler? = null,
+            terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
         ): ViewModelProvider.Factory {
             return viewModelFactory {
                 CashReconciliationViewModel(
@@ -980,6 +989,7 @@ class CashReconciliationViewModel(
                     actorRole = actorRole,
                     clockMillis = clockMillis,
                     offlineSyncScheduler = offlineSyncScheduler,
+                    terminalReceiptSequenceManager = terminalReceiptSequenceManager,
                 )
             }
         }

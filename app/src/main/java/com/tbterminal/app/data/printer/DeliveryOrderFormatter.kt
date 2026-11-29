@@ -216,8 +216,24 @@ object DeliveryOrderFormatter {
 
         // 2. Metadata Pengiriman
         builder.align(EscPosBuilder.Alignment.LEFT)
-        builder.twoColumn("No. Surat Jalan", "SJ-${transaction.receiptNumber()}")
-        builder.twoColumn("No. Referensi", transaction.receiptNumber())
+        val receiptNo = transaction.receiptNumber()
+        val sjValue = "SJ-$receiptNo"
+        if ("No. Surat Jalan".length + sjValue.length + 1 <= builder.maxCharsPerLine) {
+            builder.twoColumn("No. Surat Jalan", sjValue)
+        } else if ("No. SJ".length + sjValue.length + 1 <= builder.maxCharsPerLine) {
+            builder.twoColumn("No. SJ", sjValue)
+        } else {
+            builder.textLine("No. SJ:")
+            builder.textLine("  $sjValue")
+        }
+        if ("No. Referensi".length + receiptNo.length + 1 <= builder.maxCharsPerLine) {
+            builder.twoColumn("No. Referensi", receiptNo)
+        } else if ("Ref Nota".length + receiptNo.length + 1 <= builder.maxCharsPerLine) {
+            builder.twoColumn("Ref Nota", receiptNo)
+        } else {
+            builder.textLine("Ref Nota:")
+            builder.textLine("  $receiptNo")
+        }
         builder.twoColumn("Tanggal", formatTimestamp(transaction.createdAt))
         val recipientDisplay = delivery.recipientName.ifBlank { transaction.customerName ?: "Pelanggan Umum" }
         builder.twoColumn("Penerima", recipientDisplay)
@@ -579,7 +595,14 @@ class DeliveryOrderPrintAdapter(
         canvas.drawText("LOGISTIK & EKSPEDISI TOKO:", rightPad, yMeta, tableHeaderPaint.apply { textSize = 7.5f })
         yMeta += 11f
         canvas.drawText("No. Faktur Ref", rightPad, yMeta, metaLabelPaint)
-        canvas.drawText(": ${transaction.receiptNumber()}", rightPad + 60f, yMeta, metaValPaint)
+        drawFittedSingleLineText(
+            canvas = canvas,
+            text = ": ${transaction.receiptNumber()}",
+            x = rightPad + 60f,
+            y = yMeta,
+            maxWidth = (right - 6f) - (rightPad + 60f),
+            basePaint = metaValPaint,
+        )
         yMeta += 11f
         canvas.drawText("Armada / Supir", rightPad, yMeta, metaLabelPaint)
         val courierName = deliveryData.courier.ifBlank { "Supir Armada Toko" }
@@ -758,5 +781,24 @@ class DeliveryOrderPrintAdapter(
             isAntiAlias = true
         }
         canvas.drawText("Lembar 1: Kasir / Arsip Toko (Putih)   |   Lembar 2: Penerima / Pelanggan (Merah)   |   Lembar 3: Sopir / Pengantar (Kuning)", pageWidth / 2f, y, footerPaint)
+    }
+
+    private fun drawFittedSingleLineText(
+        canvas: android.graphics.Canvas,
+        text: String,
+        x: Float,
+        y: Float,
+        maxWidth: Float,
+        basePaint: Paint,
+    ) {
+        if (maxWidth <= 0f || basePaint.measureText(text) <= maxWidth) {
+            canvas.drawText(text, x, y, basePaint)
+            return
+        }
+        val fittedPaint = Paint(basePaint)
+        while (fittedPaint.textSize > 5.5f && fittedPaint.measureText(text) > maxWidth) {
+            fittedPaint.textSize -= 0.5f
+        }
+        canvas.drawText(text, x, y, fittedPaint)
     }
 }

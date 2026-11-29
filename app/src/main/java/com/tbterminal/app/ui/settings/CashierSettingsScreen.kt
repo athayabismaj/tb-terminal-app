@@ -7,6 +7,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.SystemRepository
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 
 @Composable
 fun CashierSettingsScreen(
@@ -23,11 +24,13 @@ fun CashierSettingsScreen(
     onSettingsClick: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
+    terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
     viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
-            systemRepository,
-            localAppSettingsDataSource,
+            systemRepository = systemRepository,
+            localAppSettingsDataSource = localAppSettingsDataSource,
             loadRemoteSettings = false,
+            terminalReceiptSequenceManager = terminalReceiptSequenceManager,
         )
     )
 ) {
@@ -79,5 +82,13 @@ fun CashierSettingsScreen(
         onTestPrint = { viewModel.testPrint(context) },
         onTestCashDrawer = { viewModel.testCashDrawer(context) },
         onDismissMessage = viewModel::clearMessage,
+        terminalActions = TerminalCardActions(
+            onSyncTerminalStatus = viewModel::syncTerminalStatus,
+            onTerminalCodeInputChanged = viewModel::onTerminalCodeInputChanged,
+            onTerminalLabelInputChanged = viewModel::onTerminalLabelInputChanged,
+            onRegisterTerminal = viewModel::registerTerminal,
+            onReassignTerminal = viewModel::reassignTerminal,
+            onDismissReassignWarning = viewModel::dismissReassignWarning,
+        ),
     )
 }

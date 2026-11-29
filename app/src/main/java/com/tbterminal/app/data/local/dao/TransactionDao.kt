@@ -295,6 +295,7 @@ interface TransactionDao {
         """
         UPDATE local_transactions
         SET serverId = :serverId,
+            transactionCode = COALESCE(NULLIF(TRIM(:receiptNumber), ''), transactionCode),
             syncStatus = :status,
             syncedAt = :syncedAt,
             updatedAt = :updatedAt
@@ -306,8 +307,12 @@ interface TransactionDao {
         serverId: String,
         status: SyncStatus,
         syncedAt: Long,
-        updatedAt: Long
+        updatedAt: Long,
+        receiptNumber: String? = null,
     ): Unit
+
+    @Query("SELECT transactionCode FROM local_transactions WHERE deletedAt IS NULL AND transactionCode LIKE :prefix")
+    suspend fun getTransactionCodesForDatePrefix(prefix: String): List<String>
 
     @Query("SELECT COUNT(*) FROM local_transactions WHERE deletedAt IS NULL AND syncStatus != :syncedStatus AND (:cashierUserId IS NULL OR cashierUserId = :cashierUserId)")
     suspend fun countAllUnsyncedForUser(

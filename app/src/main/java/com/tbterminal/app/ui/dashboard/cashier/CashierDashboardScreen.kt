@@ -74,6 +74,7 @@ import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 import com.tbterminal.app.ui.cash.CashReconciliationViewModel
 import com.tbterminal.app.ui.cashier.session.components.CashierBukaShiftView
 import com.tbterminal.app.ui.checkout.components.MaterialEstimatorDialog
@@ -125,6 +126,7 @@ fun CashierDashboardScreen(
     localCashExpenseService: LocalCashExpenseService? = null,
     offlineStatusRepository: OfflineStatusRepository? = null,
     offlineSyncScheduler: OfflineSyncScheduler? = null,
+    terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
     cashierUserId: String? = null,
     cashierNameFallback: String? = null,
     onDashboardClick: () -> Unit = {},
@@ -160,6 +162,7 @@ fun CashierDashboardScreen(
             cashierNameFallback = cashierNameFallback ?: name,
             actorRole = role,
             offlineSyncScheduler = offlineSyncScheduler,
+            terminalReceiptSequenceManager = terminalReceiptSequenceManager,
         )
     )
     val cashUiState by cashViewModel.uiState.collectAsStateWithLifecycle()

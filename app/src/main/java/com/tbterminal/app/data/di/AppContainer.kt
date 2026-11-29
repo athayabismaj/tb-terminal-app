@@ -26,6 +26,7 @@ import com.tbterminal.app.data.local.database.TransactionHistoryCacheStore
 import com.tbterminal.app.data.local.database.UnitLocalDataSource
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.id.DeviceIdProvider
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 import com.tbterminal.app.data.numbering.DailyDocumentNumberGenerator
 import com.tbterminal.app.data.numbering.DocumentNumberGenerator
 import com.tbterminal.app.data.remote.NetworkModule
@@ -90,6 +91,7 @@ interface AppContainer {
     val localCashSessionService: LocalCashSessionService
     val localCheckoutLookupService: LocalCheckoutLookupService
     val localCheckoutService: LocalCheckoutService
+    val terminalReceiptSequenceManager: TerminalReceiptSequenceManager
     val offlineCashSessionSyncService: OfflineCashSessionSyncService
     val offlineCashExpenseSyncService: OfflineCashExpenseSyncService
     val offlineCheckoutSyncService: OfflineCheckoutSyncService
@@ -273,11 +275,24 @@ class DefaultAppContainer(
         DeviceIdProvider(appContext)
     }
 
+    override val terminalReceiptSequenceManager: TerminalReceiptSequenceManager by lazy {
+        TerminalReceiptSequenceManager(
+            database = localDatabase,
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            deviceIdProvider = { deviceIdProvider.deviceId },
+            trustedOfflineClock = trustedOfflineClock,
+            elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
+            systemApiProvider = { networkModule.systemApi },
+            salesApiProvider = { networkModule.salesApi },
+        )
+    }
+
     override val localCheckoutService: LocalCheckoutService by lazy {
         LocalCheckoutService(
             database = localDatabase,
             deviceId = deviceIdProvider.deviceId,
             trustedOfflineClock = trustedOfflineClock,
+            receiptSequenceManager = terminalReceiptSequenceManager,
         )
     }
 
@@ -449,6 +464,7 @@ class DefaultAppContainer(
             deviceIdProvider = { deviceIdProvider.deviceId },
             userApiProvider = { networkModule.userApi },
             pinUnlockService = pinUnlockService,
+            onLoginSuccess = { terminalReceiptSequenceManager.syncFromServer() },
         )
     }
 

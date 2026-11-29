@@ -159,7 +159,11 @@ object SyncErrorClassifier {
         "OFFLINE_OCCURRED_AT_INVALID",
         "OFFLINE_OPENED_AT_INVALID",
         "OFFLINE_CLOSED_AT_INVALID",
-        "FORBIDDEN_CASH_SESSION_ROLE"
+        "FORBIDDEN_CASH_SESSION_ROLE",
+        "TERMINAL_NOT_REGISTERED",
+        "TERMINAL_DEVICE_MISMATCH",
+        "RECEIPT_DATE_MISMATCH",
+        "RECEIPT_NUMBER_CONFLICT",
     )
 
     private val CONFLICT_GUIDANCE_BY_CODE = mapOf(
@@ -194,6 +198,22 @@ object SyncErrorClassifier {
         "FORBIDDEN_CASH_SESSION_ROLE" to SyncConflictGuidance(
             title = "Akses buka sesi kas ditolak",
             recommendation = "Hanya peran KASIR yang boleh membuka sesi kas. Masuk dengan akun kasir atau tandai item ini sudah ditinjau."
-        )
+        ),
+        "TERMINAL_NOT_REGISTERED" to SyncConflictGuidance(
+            title = "Terminal perangkat belum terdaftar",
+            recommendation = "Perangkat ini belum terdaftar aktif atau kode terminal sudah dipindahkan ke HP lain. Buka Pengaturan Perangkat dan minta owner/admin memeriksa terminal."
+        ),
+        "TERMINAL_DEVICE_MISMATCH" to SyncConflictGuidance(
+            title = "Kode terminal tidak cocok",
+            recommendation = "Kode terminal pada nomor nota berbeda dengan registrasi perangkat di server. Sinkronkan status terminal di Pengaturan Perangkat."
+        ),
+        "RECEIPT_DATE_MISMATCH" to SyncConflictGuidance(
+            title = "Tanggal nomor nota tidak cocok",
+            recommendation = "Tanggal pada nomor nota berbeda dengan waktu transaksi di zona WIB atau melewati batas waktu server. Periksa jam perangkat dan tinjau item ini."
+        ),
+        "RECEIPT_NUMBER_CONFLICT" to SyncConflictGuidance(
+            title = "Nomor nota bentrok di server",
+            recommendation = "Nomor nota ini sudah digunakan oleh transaksi lain di server. Sinkronkan status terminal di Pengaturan Perangkat dan minta admin meninjau."
+        ),
     )
 }

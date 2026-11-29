@@ -1,0 +1,1155 @@
+package com.tbterminal.app.data.local.receipt
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.tbterminal.app.data.local.checkout.LocalCheckoutCommand
+import com.tbterminal.app.data.local.checkout.LocalCheckoutItemCommand
+import com.tbterminal.app.data.local.checkout.LocalCheckoutLookupService
+import com.tbterminal.app.data.local.checkout.LocalCheckoutResult
+import com.tbterminal.app.data.local.checkout.LocalCheckoutService
+import com.tbterminal.app.data.local.database.CashSessionLocalDataSource
+import com.tbterminal.app.data.local.database.CustomerLocalDataSource
+import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
+import com.tbterminal.app.data.local.database.PendingSubmissionScopes
+import com.tbterminal.app.data.local.database.PendingSubmissionStatus
+import com.tbterminal.app.data.local.database.ProductLocalDataSource
+import com.tbterminal.app.data.local.database.RoomCheckoutDraftStore
+import com.tbterminal.app.data.local.database.RoomPendingSubmissionStore
+import com.tbterminal.app.data.local.database.TbTerminalDatabase
+import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
+import com.tbterminal.app.data.local.entity.LocalProductEntity
+import com.tbterminal.app.data.local.entity.LocalReceiptCounterEntity
+import com.tbterminal.app.data.local.entity.LocalTransactionEntity
+import com.tbterminal.app.data.local.entity.LocalTransactionItemEntity
+import com.tbterminal.app.data.local.entity.SyncQueueEntity
+import com.tbterminal.app.data.local.model.ScaledDecimal2
+import com.tbterminal.app.data.local.model.SyncEntityType
+import com.tbterminal.app.data.local.model.SyncOperation
+import com.tbterminal.app.data.local.model.SyncStatus
+import com.tbterminal.app.data.model.CashExpense
+import com.tbterminal.app.data.model.CashExpensePage
+import com.tbterminal.app.data.model.CashSession
+import com.tbterminal.app.data.model.CashSessionPage
+import com.tbterminal.app.data.model.CashTransaction
+import com.tbterminal.app.data.model.CashTransactionDetail
+import com.tbterminal.app.data.model.CashTransactionPage
+import com.tbterminal.app.data.model.CheckoutPreview
+import com.tbterminal.app.data.model.CheckoutPreviewCommand
+import com.tbterminal.app.data.model.CheckoutPreviewItem
+import com.tbterminal.app.data.model.CheckoutReceipt
+import com.tbterminal.app.data.model.CheckoutSubmitCommand
+import com.tbterminal.app.data.model.CreateProductCommand
+import com.tbterminal.app.data.model.Customer
+import com.tbterminal.app.data.model.CustomerCommand
+import com.tbterminal.app.data.model.CustomerPage
+import com.tbterminal.app.data.model.PosTerminalDto
+import com.tbterminal.app.data.model.ProductCategory
+import com.tbterminal.app.data.model.ProductCategoryPage
+import com.tbterminal.app.data.model.ProductCsvImportResult
+import com.tbterminal.app.data.model.ProductCsvPreview
+import com.tbterminal.app.data.model.ProductDetail
+import com.tbterminal.app.data.model.ProductPage
+import com.tbterminal.app.data.model.ProductStock
+import com.tbterminal.app.data.model.ProductStockPage
+import com.tbterminal.app.data.model.ProductUnit
+import com.tbterminal.app.data.model.ProductUnitPage
+import com.tbterminal.app.data.model.ReassignTerminalRequestDto
+import com.tbterminal.app.data.model.ReassignTerminalResponseDto
+import com.tbterminal.app.data.model.RefundDisposition
+import com.tbterminal.app.data.model.RegisterTerminalRequestDto
+import com.tbterminal.app.data.model.StockAdjustmentPage
+import com.tbterminal.app.data.model.StockCard
+import com.tbterminal.app.data.model.StoreSettings
+import com.tbterminal.app.data.model.TransactionRefundResult
+import com.tbterminal.app.data.model.TransactionVoidResult
+import com.tbterminal.app.data.model.UpdateProductCommand
+import com.tbterminal.app.data.model.UpdateStoreSettingsCommand
+import com.tbterminal.app.data.model.UpdateTerminalRequestDto
+import com.tbterminal.app.data.network.SystemApi
+import com.tbterminal.app.data.remote.ApiResponse
+import com.tbterminal.app.data.remote.CashExpenseRequestDto
+import com.tbterminal.app.data.remote.CloseSessionRequestDto
+import com.tbterminal.app.data.remote.CreateQuotationRequestDto
+import com.tbterminal.app.data.remote.HealthApi
+import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.OfflineCashExpenseSyncRequestDto
+import com.tbterminal.app.data.remote.OfflineCashSessionCloseSyncRequestDto
+import com.tbterminal.app.data.remote.OfflineCashSessionOpenSyncRequestDto
+import com.tbterminal.app.data.remote.OfflineCheckoutSyncRequestDto
+import com.tbterminal.app.data.remote.OpenSessionRequestDto
+import com.tbterminal.app.data.remote.PayDebtRequestDto
+import com.tbterminal.app.data.remote.PreDispatchIOException
+import com.tbterminal.app.data.remote.ReceiptSequenceMaxDto
+import com.tbterminal.app.data.remote.RefundTransactionRequestDto
+import com.tbterminal.app.data.remote.SalesApi
+import com.tbterminal.app.data.remote.UpdateQuotationStatusRequestDto
+import com.tbterminal.app.data.remote.VoidTransactionRequestDto
+import com.tbterminal.app.data.repository.CashReconciliationRepository
+import com.tbterminal.app.data.repository.CheckoutRepository
+import com.tbterminal.app.data.repository.CustomerRepository
+import com.tbterminal.app.data.repository.InventoryRepository
+import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.data.repository.SystemRepository
+import com.tbterminal.app.data.sync.BackendHealthMonitor
+import com.tbterminal.app.data.sync.NetworkConnectivity
+import com.tbterminal.app.data.sync.OfflineCheckoutSyncResult
+import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.OfflineStatusRepository
+import com.tbterminal.app.data.sync.TrustedOfflineClock
+import com.tbterminal.app.ui.checkout.CheckoutViewModel
+import com.tbterminal.app.ui.checkout.PaymentMethod
+import com.tbterminal.app.ui.checkout.Product
+import com.tbterminal.app.ui.common.UiText
+import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryViewModel
+import com.tbterminal.app.ui.settings.SettingsViewModel
+import java.io.IOException
+import java.math.BigDecimal
+import java.net.ConnectException
+import java.time.Instant
+import java.util.TimeZone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import retrofit2.Response
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ReceiptTerminalSequenceTest {
+    private val dispatcher = StandardTestDispatcher()
+    private lateinit var database: TbTerminalDatabase
+    private lateinit var settingsDataSource: LocalAppSettingsDataSource
+    private lateinit var server: MockWebServer
+    private lateinit var systemApi: SystemApi
+    private lateinit var salesApi: SalesApi
+    private lateinit var fakeSystemApi: FakeSeqSystemApi
+    private lateinit var fakeSalesApi: FakeSeqSalesApi
+    private lateinit var trustedClock: TrustedOfflineClock
+    private lateinit var connectivity: FakeSeqConnectivity
+    private lateinit var healthApi: FakeSeqHealthApi
+    private lateinit var backendHealthMonitor: BackendHealthMonitor
+    private lateinit var offlineStatusRepository: OfflineStatusRepository
+
+    private var rawWallMillis = Instant.parse("2026-12-05T10:00:00Z").toEpochMilli() // Intentionally wrong device clock
+    private var elapsedMillis = 10_000L
+    private var activeUserId = "kasir-A"
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, TbTerminalDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
+            .build()
+        settingsDataSource = LocalAppSettingsDataSource(database.appSettingDao())
+        server = MockWebServer()
+        server.start()
+        val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+        val retrofit = Retrofit.Builder()
+            .baseUrl(server.url("/"))
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+        systemApi = retrofit.create(SystemApi::class.java)
+        salesApi = retrofit.create(SalesApi::class.java)
+        fakeSystemApi = FakeSeqSystemApi()
+        fakeSalesApi = FakeSeqSalesApi()
+        trustedClock = TrustedOfflineClock(
+            localAppSettingsDataSource = settingsDataSource,
+            wallClockMillis = { rawWallMillis },
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { 1L },
+        )
+        connectivity = FakeSeqConnectivity(true)
+        healthApi = FakeSeqHealthApi(Response.success(HealthResponseDto(status = "ready", database = "up")))
+        backendHealthMonitor = BackendHealthMonitor(
+            healthApi = healthApi,
+            networkMonitor = connectivity,
+            throttleMillis = 30_000L,
+            timeoutMillis = 1_000L,
+            clockMillis = { elapsedMillis },
+        )
+        offlineStatusRepository = OfflineStatusRepository(
+            networkMonitor = connectivity,
+            backendHealthMonitor = backendHealthMonitor,
+            localAppSettingsDataSource = settingsDataSource,
+            syncQueueDao = database.syncQueueDao(),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+        database.close()
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun dailyResetAtWibMidnight_usesTrustedOfflineClockAndIgnoresWrongDeviceClockAndNonWibTimezone() = runTest(dispatcher) {
+        val originalTz = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        try {
+            // Wrong device wall clock is 2026-12-05, timezone is UTC, but TrustedOfflineClock is 2026-11-29T23:59:50+07:00
+            trustedClock.recordServerSample("2026-11-29T23:59:50+07:00", elapsedMillis, elapsedMillis)
+            settingsDataSource.setTerminalConfig("01", "HP Kasir", elapsedMillis)
+            val manager = buildSequenceManager()
+
+            val first = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
+            assertEquals("TRX-29112026-01-001", first.allocation.receiptNumber)
+            assertEquals("2026-11-29", first.allocation.dateWib)
+
+            // Cross WIB midnight -> 2026-11-30T00:00:05+07:00
+            elapsedMillis += 15_000L
+            val second = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
+            assertEquals("TRX-30112026-01-001", second.allocation.receiptNumber)
+            assertEquals("2026-11-30", second.allocation.dateWib)
+
+            // Next on 30 Nov increments to 002
+            val third = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
+            assertEquals("TRX-30112026-01-002", third.allocation.receiptNumber)
+        } finally {
+            TimeZone.setDefault(originalTz)
+        }
+    }
+
+    @Test
+    fun onlineAndOfflineShareSingleTightSequence_001Online_002Offline_003Online() = runTest(dispatcher) {
+        trustedClock.recordServerSample("2026-11-29T10:00:00+07:00", elapsedMillis, elapsedMillis)
+        settingsDataSource.setTerminalConfig("01", "HP Kasir 1", elapsedMillis)
+        fakeSystemApi.myTerminal = PosTerminalDto("t1", "01", "android-test-device", "HP Kasir 1", isActive = true)
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 0
+        fakeSalesApi.serverTimeIso = "2026-11-29T10:00:00+07:00"
+        val manager = buildSequenceManager()
+        val sessionLocalId = seedProductAndOpenSession(cashierId = "kasir-A", serverSessionId = "sess-1")
+        val checkoutRepo = FakeSeqCheckoutRepository()
+        val vm = buildCheckoutViewModel(checkoutRepo, manager, cashierId = "kasir-A")
+        backendHealthMonitor.refresh(force = true)
+        advanceUntilIdle()
+
+        // 001 Online
+        vm.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+        assertEquals(1, checkoutRepo.submittedCommands.size)
+        assertEquals("TRX-29112026-01-001", checkoutRepo.submittedCommands[0].receiptNumber)
+        assertEquals(checkoutRepo.submittedCommands[0].idempotencyKey, checkoutRepo.submittedCommands[0].clientGeneratedId)
+
+        // 002 Offline
+        connectivity.online = false
+        vm.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+        val localTxs = database.transactionDao().getNonDeletedForCashier("kasir-A")
+        assertEquals(1, localTxs.size)
+        assertEquals("TRX-29112026-01-002", localTxs.single().transactionCode)
+        assertEquals(sessionLocalId, localTxs.single().cashSessionLocalId)
+
+        // 003 Online
+        connectivity.online = true
+        backendHealthMonitor.refresh(force = true)
+        vm.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+        assertEquals(2, checkoutRepo.submittedCommands.size)
+        assertEquals("TRX-29112026-01-003", checkoutRepo.submittedCommands[1].receiptNumber)
+    }
+
+    @Test
+    fun retryAfterAmbiguousTimeout_reusesExactSameReceiptNumberIssuedAtAndKeys() = runTest(dispatcher) {
+        trustedClock.recordServerSample("2026-11-29T14:00:00+07:00", elapsedMillis, elapsedMillis)
+        settingsDataSource.setTerminalConfig("02", "HP Kasir 2", elapsedMillis)
+        fakeSystemApi.myTerminal = PosTerminalDto("t2", "02", "android-test-device", "HP Kasir 2", isActive = true)
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 0
+        fakeSalesApi.serverTimeIso = "2026-11-29T14:00:00+07:00"
+        val manager = buildSequenceManager()
+        seedProductAndOpenSession(cashierId = "kasir-A", serverSessionId = "sess-1")
+        val checkoutRepo = FakeSeqCheckoutRepository().apply {
+            nextSubmitResult = RepositoryResult.Error("NETWORK_TIMEOUT", "Timeout")
+        }
+        backendHealthMonitor.refresh(force = true)
+
+        val vm1 = buildCheckoutViewModel(checkoutRepo, manager, cashierId = "kasir-A")
+        advanceUntilIdle()
+        vm1.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vm1.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+
+        val firstCmd = checkoutRepo.submittedCommands.single()
+        assertEquals("TRX-29112026-02-001", firstCmd.receiptNumber)
+        assertNotNull(firstCmd.receiptIssuedAt)
+        assertEquals(firstCmd.idempotencyKey, firstCmd.clientGeneratedId)
+        assertTrue(vm1.uiState.value.hasAmbiguousCheckout)
+
+        // Advance time & simulate restart
+        elapsedMillis += 60_000L
+        val vm2 = buildCheckoutViewModel(checkoutRepo, manager, cashierId = "kasir-A")
+        advanceUntilIdle()
+        assertTrue(vm2.uiState.value.hasAmbiguousCheckout)
+        vm2.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+
+        assertEquals(2, checkoutRepo.submittedCommands.size)
+        val retryCmd = checkoutRepo.submittedCommands[1]
+        assertEquals(firstCmd.idempotencyKey, retryCmd.idempotencyKey)
+        assertEquals(firstCmd.clientGeneratedId, retryCmd.clientGeneratedId)
+        assertEquals(firstCmd.receiptNumber, retryCmd.receiptNumber)
+        assertEquals(firstCmd.receiptIssuedAt, retryCmd.receiptIssuedAt)
+        assertEquals(1, database.receiptCounterDao().get("02", "2026-11-29")?.lastSequence)
+    }
+
+    @Test
+    fun preDispatchFallbackAcrossMidnight_allocatedAt2359SavedAt0001_keepsOccurredAtEqualToReceiptIssuedAt() = runTest(dispatcher) {
+        // Calibrate at 2026-11-29T23:59:30+07:00
+        trustedClock.recordServerSample("2026-11-29T23:59:30+07:00", elapsedMillis, elapsedMillis)
+        settingsDataSource.setTerminalConfig("01", "HP Kasir 1", elapsedMillis)
+        fakeSystemApi.myTerminal = PosTerminalDto("t1", "01", "android-test-device", "HP Kasir 1", isActive = true)
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 0
+        fakeSalesApi.serverTimeIso = "2026-11-29T23:59:30+07:00"
+        val manager = buildSequenceManager()
+        seedProductAndOpenSession(cashierId = "kasir-A", serverSessionId = "sess-1")
+        backendHealthMonitor.refresh(force = true)
+
+        val checkoutRepo = object : FakeSeqCheckoutRepository() {
+            override suspend fun submitCheckout(command: CheckoutSubmitCommand): RepositoryResult<CheckoutReceipt> {
+                submittedCommands += command
+                // Simulate clock crossing midnight to 2026-11-30T00:01:00+07:00 before pre-dispatch failure lands
+                elapsedMillis += 90_000L
+                return RepositoryResult.Exception(PreDispatchIOException(ConnectException("refused")))
+            }
+        }
+
+        val vm = buildCheckoutViewModel(checkoutRepo, manager, cashierId = "kasir-A")
+        advanceUntilIdle()
+        vm.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+
+        val onlineCmd = checkoutRepo.submittedCommands.single()
+        assertEquals("TRX-29112026-01-001", onlineCmd.receiptNumber)
+        val issuedMillis = ReceiptNumberFormatter.parseWibIsoToMillis(onlineCmd.receiptIssuedAt)!!
+
+        val savedLocal = database.transactionDao().getNonDeletedForCashier("kasir-A").single()
+        assertEquals("TRX-29112026-01-001", savedLocal.transactionCode)
+        assertEquals(onlineCmd.clientGeneratedId, savedLocal.clientGeneratedId)
+        assertEquals(issuedMillis, savedLocal.occurredAt)
+        assertEquals("2026-11-29", ReceiptNumberFormatter.isoDateWib(ReceiptNumberFormatter.dateWibFromMillis(savedLocal.occurredAt)))
+        assertNull(database.pendingSubmissionDao().get("kasir-A", PendingSubmissionScopes.CHECKOUT))
+
+        // Verify offline sync sends canonical receiptNumber and occurredAt in 2026-11-29
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"success":true,"data":{"syncStatus":"CREATED","serverTransactionId":"srv-tx-mid","receiptId":"TRX-29112026-01-001","serverPaymentIds":["srv-pay-1"],"syncedAt":"2026-11-30T00:02:00+07:00"}}"""
+            )
+        )
+        val syncService = OfflineCheckoutSyncService(database, salesApi, "android-test-device", trustedOfflineClock = trustedClock)
+        val syncRes = syncService.syncOne(savedLocal.localId)
+        assertTrue(syncRes is OfflineCheckoutSyncResult.Success)
+        val reqBody = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("TRX-29112026-01-001", reqBody["receiptNumber"]?.jsonPrimitive?.content)
+        assertTrue(reqBody["occurredAt"]!!.jsonPrimitive.content.startsWith("2026-11-29T23:59"))
+    }
+
+    @Test
+    fun definite4xxNonConflictRollsBackCounterOnlyIfLatest_andDoesNotRollbackIfNewerAllocated() = runTest(dispatcher) {
+        trustedClock.recordServerSample("2026-11-29T11:00:00+07:00", elapsedMillis, elapsedMillis)
+        settingsDataSource.setTerminalConfig("01", "HP Kasir 1", elapsedMillis)
+        fakeSystemApi.myTerminal = PosTerminalDto("t1", "01", "android-test-device", "HP Kasir 1", isActive = true)
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 0
+        fakeSalesApi.serverTimeIso = "2026-11-29T11:00:00+07:00"
+        val manager = buildSequenceManager()
+        seedProductAndOpenSession(cashierId = "kasir-A", serverSessionId = "sess-1")
+        backendHealthMonitor.refresh(force = true)
+
+        val checkoutRepo = FakeSeqCheckoutRepository().apply {
+            nextSubmitResult = RepositoryResult.Error("STOCK_INSUFFICIENT", "Stok tidak cukup")
+        }
+        val vm = buildCheckoutViewModel(checkoutRepo, manager, cashierId = "kasir-A")
+        advanceUntilIdle()
+
+        vm.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+
+        assertEquals("TRX-29112026-01-001", checkoutRepo.submittedCommands[0].receiptNumber)
+        // Counter rolled back to 0 so next checkout reuses 001!
+        assertEquals(0, database.receiptCounterDao().get("01", "2026-11-29")?.lastSequence)
+        assertFalse(vm.uiState.value.hasAmbiguousCheckout)
+
+        // Retry succeeds and gets 001 again
+        checkoutRepo.nextSubmitResult = null
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+        assertEquals("TRX-29112026-01-001", checkoutRepo.submittedCommands[1].receiptNumber)
+        assertEquals(1, database.receiptCounterDao().get("01", "2026-11-29")?.lastSequence)
+
+        // Allocate 002 separately, then rollback 001 -> counter must stay at 2!
+        val seq2 = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
+        assertEquals("TRX-29112026-01-002", seq2.allocation.receiptNumber)
+        assertFalse(manager.rollbackIfLatest("TRX-29112026-01-001"))
+        assertEquals(2, database.receiptCounterDao().get("01", "2026-11-29")?.lastSequence)
+    }
+
+    @Test
+    fun receiptNumberConflict409_keepsCartAndDraftIntact_createsNoLocalTx_syncsServerAndNextTapGetsNewNumber() = runTest(dispatcher) {
+        trustedClock.recordServerSample("2026-11-29T12:00:00+07:00", elapsedMillis, elapsedMillis)
+        settingsDataSource.setTerminalConfig("01", "HP Kasir 1", elapsedMillis)
+        fakeSystemApi.myTerminal = PosTerminalDto("t1", "01", "android-test-device", "HP Kasir 1", isActive = true)
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 0
+        fakeSalesApi.serverTimeIso = "2026-11-29T12:00:00+07:00"
+        val manager = buildSequenceManager()
+        seedProductAndOpenSession(cashierId = "kasir-A", serverSessionId = "sess-1")
+        backendHealthMonitor.refresh(force = true)
+
+        val checkoutRepo = FakeSeqCheckoutRepository().apply {
+            nextSubmitResult = RepositoryResult.Error("RECEIPT_NUMBER_CONFLICT", "Nomor nota sudah terpakai")
+        }
+        val draftStore = RoomCheckoutDraftStore(database.checkoutDraftDao(), { "kasir-A" }, clockMillis = { elapsedMillis })
+        val vm = buildCheckoutViewModel(checkoutRepo, manager, cashierId = "kasir-A", draftStore = draftStore)
+        advanceUntilIdle()
+
+        vm.addProduct(sampleProduct())
+        advanceUntilIdle()
+        assertNotNull(draftStore.load()?.activeCartJson)
+
+        // Server already advanced to maxSequence = 5 when 409 syncFromServer() runs
+        fakeSalesApi.maxSequence = 5
+        fakeSalesApi.serverTimeIso = "2026-11-29T12:00:05+07:00"
+
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+
+        // First attempt tried 001, hit 409
+        assertEquals("TRX-29112026-01-001", checkoutRepo.submittedCommands[0].receiptNumber)
+        // Cart & draft MUST stay intact; NO local transaction created; NOT ambiguous
+        assertEquals(1, vm.uiState.value.cartItems.size)
+        assertNotNull(draftStore.load()?.activeCartJson)
+        assertEquals(0, database.transactionDao().getNonDeletedForCashier("kasir-A").size)
+        assertFalse(vm.uiState.value.hasAmbiguousCheckout)
+        assertEquals(5, database.receiptCounterDao().get("01", "2026-11-29")?.lastSequence)
+
+        // Cashier simply taps Pay again -> gets 006 and succeeds!
+        checkoutRepo.nextSubmitResult = null
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+        assertEquals(2, checkoutRepo.submittedCommands.size)
+        assertEquals("TRX-29112026-01-006", checkoutRepo.submittedCommands[1].receiptNumber)
+        assertTrue(vm.uiState.value.cartItems.isEmpty())
+    }
+
+    @Test
+    fun twoUsersOnSameDeviceShareOneSequence() = runTest(dispatcher) {
+        trustedClock.recordServerSample("2026-11-29T09:00:00+07:00", elapsedMillis, elapsedMillis)
+        settingsDataSource.setTerminalConfig("03", "HP Bersama", elapsedMillis)
+        fakeSystemApi.myTerminal = PosTerminalDto("t3", "03", "android-test-device", "HP Bersama", isActive = true)
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 0
+        fakeSalesApi.serverTimeIso = "2026-11-29T09:00:00+07:00"
+        val manager = buildSequenceManager()
+        seedProductAndOpenSession(cashierId = "kasir-A", serverSessionId = "sess-A")
+        seedProductAndOpenSession(cashierId = "kasir-B", serverSessionId = "sess-B")
+        backendHealthMonitor.refresh(force = true)
+
+        val repoA = FakeSeqCheckoutRepository()
+        val vmA = buildCheckoutViewModel(repoA, manager, cashierId = "kasir-A")
+        advanceUntilIdle()
+        vmA.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vmA.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+        assertEquals("TRX-29112026-03-001", repoA.submittedCommands.single().receiptNumber)
+
+        // Kasir B logs in on same device -> gets 002 (offline)
+        connectivity.online = false
+        val vmB = buildCheckoutViewModel(FakeSeqCheckoutRepository(), manager, cashierId = "kasir-B")
+        advanceUntilIdle()
+        vmB.addProduct(sampleProduct())
+        advanceUntilIdle()
+        vmB.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+        val txB = database.transactionDao().getNonDeletedForCashier("kasir-B").single()
+        assertEquals("TRX-29112026-03-002", txB.transactionCode)
+    }
+
+    @Test
+    fun reinstallAndPostRestoreRecovery_handles4DigitsAndNeverLowersCounterWithLocalQueue() = runTest(dispatcher) {
+        trustedClock.recordServerSample("2026-11-29T15:00:00+07:00", elapsedMillis, elapsedMillis)
+        val manager = buildSequenceManager()
+        val prodId = database.productDao().upsert(
+            LocalProductEntity(
+                serverId = "prod-1",
+                clientGeneratedId = "srv-prod-1",
+                name = "Semen",
+                priceSell = ScaledDecimal2.ofWhole(70_000),
+                priceBuy = ScaledDecimal2.ofWhole(55_000),
+                stock = ScaledDecimal2.ofWhole(50),
+                syncStatus = SyncStatus.SYNCED,
+            )
+        )
+        val sessId = database.cashSessionDao().upsert(
+            LocalCashSessionEntity(
+                serverId = "sess-1",
+                clientGeneratedId = "sess-1",
+                cashierUserId = "kasir-A",
+                status = "OPEN",
+                openedAt = trustedClock.nowMillis() - 60_000L,
+                startingCash = ScaledDecimal2.ofWhole(100_000),
+                syncStatus = SyncStatus.SYNCED,
+            )
+        )
+
+        // Part A: Reinstall recovery with maxSequence = 999 -> next is 1000 (4 digits)
+        fakeSystemApi.myTerminal = PosTerminalDto("t1", "01", "android-test-device", "HP 1", isActive = true)
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 999
+        fakeSalesApi.serverTimeIso = "2026-11-29T15:00:00+07:00"
+        val syncRes = manager.syncFromServer() as TerminalSyncResult.Synced
+        assertEquals(999, syncRes.effectiveLocalSequence)
+        val alloc1000 = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
+        assertEquals("TRX-29112026-01-1000", alloc1000.allocation.receiptNumber)
+
+        // Part B: Post-restore flag blocks offline checkout without creating receipt number
+        settingsDataSource.setReceiptCounterRecoveryRequired(true, trustedClock.nowMillis())
+        val localCheckoutService = LocalCheckoutService(database, "android-test-device", trustedOfflineClock = trustedClock, receiptSequenceManager = manager)
+        val blockedOffline = localCheckoutService.saveCheckout(
+            LocalCheckoutCommand(
+                cashierUserId = "kasir-A",
+                cashSessionLocalId = sessId,
+                cashSessionServerId = "sess-1",
+                paymentMethod = "tunai",
+                subtotal = BigDecimal("70000"),
+                total = BigDecimal("70000"),
+                paidAmount = BigDecimal("70000"),
+                items = listOf(
+                    LocalCheckoutItemCommand(
+                        productLocalId = prodId,
+                        productServerId = "prod-1",
+                        productNameSnapshot = "Semen",
+                        quantity = BigDecimal.ONE,
+                        priceAtTransaction = BigDecimal("70000"),
+                        subtotal = BigDecimal("70000"),
+                    )
+                ),
+            )
+        )
+        assertTrue(blockedOffline is LocalCheckoutResult.Failed)
+        assertTrue((blockedOffline as LocalCheckoutResult.Failed).reason.contains("dipulihkan", ignoreCase = true))
+        assertEquals(1000, database.receiptCounterDao().get("01", "2026-11-29")?.lastSequence)
+
+        // Seed a higher pending local tx (1005) while server only knows 1002 -> recovery must keep 1005!
+        database.transactionDao().upsert(
+            LocalTransactionEntity(
+                clientGeneratedId = "cli-1005",
+                deviceId = "android-test-device",
+                transactionCode = "TRX-29112026-01-1005",
+                cashSessionLocalId = sessId,
+                cashierUserId = "kasir-A",
+                status = "PAID",
+                subtotal = ScaledDecimal2.ofWhole(70_000),
+                total = ScaledDecimal2.ofWhole(70_000),
+                paidAmount = ScaledDecimal2.ofWhole(70_000),
+                remainingAmount = ScaledDecimal2.ZERO,
+                syncStatus = SyncStatus.PENDING,
+                occurredAt = trustedClock.nowMillis(),
+            )
+        )
+        fakeSalesApi.maxSequence = 1002
+        fakeSalesApi.serverTimeIso = "2026-11-29T15:05:00+07:00"
+        val recovered = manager.syncFromServer() as TerminalSyncResult.Synced
+        assertEquals(1005, recovered.effectiveLocalSequence)
+        assertFalse(settingsDataSource.isReceiptCounterRecoveryRequired())
+    }
+
+    @Test
+    fun unregisteredDeviceBlocksBothOnlineAndOfflineCheckoutWithSettingsMessage() = runTest(dispatcher) {
+        trustedClock.recordServerSample("2026-11-29T10:00:00+07:00", elapsedMillis, elapsedMillis)
+        fakeSystemApi.myTerminal = null
+        val manager = buildSequenceManager()
+        seedProductAndOpenSession(cashierId = "kasir-A", serverSessionId = "sess-1")
+        backendHealthMonitor.refresh(force = true)
+
+        val checkoutRepo = FakeSeqCheckoutRepository()
+        val vm = buildCheckoutViewModel(checkoutRepo, manager, cashierId = "kasir-A")
+        advanceUntilIdle()
+
+        vm.addProduct(sampleProduct())
+        advanceUntilIdle()
+
+        // Online blocked before preview/submit
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+        assertEquals(0, checkoutRepo.previewCalls)
+        assertEquals(0, checkoutRepo.submittedCommands.size)
+        val onlineErr = (vm.uiState.value.errorEvent as UiText.DynamicString).value
+        assertTrue(onlineErr.contains("Pengaturan Perangkat"))
+
+        // Offline blocked without creating local tx
+        connectivity.online = false
+        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
+        advanceUntilIdle()
+        assertEquals(0, database.transactionDao().getNonDeletedForCashier("kasir-A").size)
+        val offlineErr = (vm.uiState.value.errorEvent as UiText.DynamicString).value
+        assertTrue(offlineErr.contains("Pengaturan Perangkat"))
+    }
+
+    @Test
+    fun legacyOfflineTransactionSyncsWithNullReceiptNumberAndUpdatesCodeFromServerReceiptId() = runTest(dispatcher) {
+        val sessId = database.cashSessionDao().upsert(
+            LocalCashSessionEntity(
+                serverId = "srv-sess-legacy",
+                clientGeneratedId = "cli-sess-legacy",
+                cashierUserId = "kasir-A",
+                status = "OPEN",
+                openedAt = 1_795_900_000_000L,
+                startingCash = ScaledDecimal2.ofWhole(100_000),
+                syncStatus = SyncStatus.SYNCED,
+            )
+        )
+        val txId = database.transactionDao().upsert(
+            LocalTransactionEntity(
+                clientGeneratedId = "TRX-LEGACY-CLIENT-1",
+                deviceId = "android-test-device",
+                transactionCode = "TRX-20261128-AB12CD34", // legacy pre-upgrade format
+                cashSessionLocalId = sessId,
+                cashSessionServerId = "srv-sess-legacy",
+                cashierUserId = "kasir-A",
+                status = "PAID",
+                subtotal = ScaledDecimal2.ofWhole(50_000),
+                total = ScaledDecimal2.ofWhole(50_000),
+                paidAmount = ScaledDecimal2.ofWhole(50_000),
+                remainingAmount = ScaledDecimal2.ZERO,
+                syncStatus = SyncStatus.PENDING,
+                occurredAt = 1_795_910_000_000L,
+            )
+        )
+        database.transactionItemDao().upsert(
+            LocalTransactionItemEntity(
+                transactionLocalId = txId,
+                productServerId = "prod-1",
+                productNameSnapshot = "Semen",
+                quantity = ScaledDecimal2.ofWhole(1),
+                priceAtTransaction = ScaledDecimal2.ofWhole(50_000),
+                cogsAtTransaction = ScaledDecimal2.ofWhole(40_000),
+                subtotal = ScaledDecimal2.ofWhole(50_000),
+            )
+        )
+        database.syncQueueDao().enqueue(
+            SyncQueueEntity(
+                entityType = SyncEntityType.TRANSACTION,
+                entityLocalId = txId,
+                operation = SyncOperation.CREATE,
+                payloadJson = "{}",
+            )
+        )
+
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"success":true,"data":{"syncStatus":"CREATED","serverTransactionId":"srv-tx-legacy","receiptId":"TRX-29112026-099","serverPaymentIds":[],"syncedAt":"2026-11-29T10:00:00+07:00"}}"""
+            )
+        )
+        val syncService = OfflineCheckoutSyncService(database, salesApi, "android-test-device")
+        val res = syncService.syncOne(txId)
+        assertTrue(res is OfflineCheckoutSyncResult.Success)
+
+        val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertFalse(body.containsKey("receiptNumber") && body["receiptNumber"]?.jsonPrimitive?.isString == true)
+        val updated = database.transactionDao().getByLocalId(txId)!!
+        assertEquals(SyncStatus.SYNCED, updated.syncStatus)
+        assertEquals("TRX-29112026-099", updated.transactionCode)
+    }
+
+    @Test
+    fun settingsViewModel_autoFillsNextAvailableCodeAndSurfacesReassignWarning() = runTest(dispatcher) {
+        fakeSystemApi.myTerminal = null
+        fakeSystemApi.allTerminals = listOf(
+            PosTerminalDto("t1", "01", "dev-1", "Kasir 1", isActive = true),
+            PosTerminalDto("t2", "02", "dev-2", "Kasir 2", isActive = true),
+        )
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 12
+        fakeSalesApi.serverTimeIso = "2026-11-29T13:00:00+07:00"
+        val manager = buildSequenceManager()
+
+        val vm = SettingsViewModel(
+            systemRepository = SystemRepository(fakeSystemApi),
+            localAppSettingsDataSource = settingsDataSource,
+            loadRemoteSettings = false,
+            terminalReceiptSequenceManager = manager,
+        )
+        advanceUntilIdle()
+        assertEquals("03", vm.uiState.value.terminalCodeInput)
+        assertNull(vm.uiState.value.terminalCode)
+
+        // Reassign terminal 01 -> saves code 01 and surfaces server warning
+        vm.reassignTerminal("01", "HP Pengganti")
+        advanceUntilIdle()
+        assertEquals("01", vm.uiState.value.terminalCode)
+        assertTrue(vm.uiState.value.reassignWarningMessage?.contains("dev-1") == true)
+    }
+
+    @Test
+    fun onlineHistoryViewModel_searchesNewCanonicalAnd4DigitReceiptNumbers() = runTest(dispatcher) {
+        val capturedSearches = mutableListOf<String?>()
+        val historyRepo = object : FakeSeqCashRepo() {
+            override suspend fun getTransactions(
+                page: Int,
+                limit: Int,
+                sessionId: String?,
+                search: String?,
+                receiptNumber: String?,
+                cashierId: String?,
+                customerId: String?,
+                paymentMethod: String?,
+                status: String?,
+                startDate: String?,
+                endDate: String?,
+            ): RepositoryResult<CashTransactionPage> {
+                if (sessionId == null) {
+                    capturedSearches += search
+                }
+                val items = listOf(
+                    CashTransaction(
+                        id = "tx-1",
+                        receiptId = "TRX-29112026-01-001",
+                        sessionId = "s1",
+                        customerId = null,
+                        customerName = null,
+                        type = "PENJUALAN",
+                        status = "LUNAS",
+                        total = BigDecimal("50000"),
+                        paidAmount = BigDecimal("50000"),
+                        remainingAmount = BigDecimal.ZERO,
+                        createdAt = "2026-11-29T10:00:00+07:00",
+                    ),
+                    CashTransaction(
+                        id = "tx-1000",
+                        receiptId = "TRX-29112026-01-1000",
+                        sessionId = "s1",
+                        customerId = null,
+                        customerName = null,
+                        type = "PENJUALAN",
+                        status = "LUNAS",
+                        total = BigDecimal("90000"),
+                        paidAmount = BigDecimal("90000"),
+                        remainingAmount = BigDecimal.ZERO,
+                        createdAt = "2026-11-29T18:00:00+07:00",
+                    ),
+                ).filter { search.isNullOrBlank() || it.receiptId.contains(search, ignoreCase = true) }
+                return RepositoryResult.Success(CashTransactionPage(items, items.size.toLong(), page, limit, 1))
+            }
+        }
+
+        val vm = AdminTransactionHistoryViewModel(repository = historyRepo)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.transactions.size)
+
+        vm.updateSearchQuery("TRX-29112026-01-1000")
+        advanceUntilIdle()
+        assertEquals("TRX-29112026-01-1000", capturedSearches.last())
+        assertEquals(listOf("TRX-29112026-01-1000"), vm.uiState.value.transactions.map { it.receiptId })
+    }
+
+    private fun buildSequenceManager(): TerminalReceiptSequenceManager {
+        return TerminalReceiptSequenceManager(
+            database = database,
+            localAppSettingsDataSource = settingsDataSource,
+            deviceIdProvider = { "android-test-device" },
+            trustedOfflineClock = trustedClock,
+            clockMillis = { trustedClock.readNowCached().millis },
+            elapsedRealtimeMillis = { elapsedMillis },
+            systemApiProvider = { fakeSystemApi },
+            salesApiProvider = { fakeSalesApi },
+        )
+    }
+
+    private fun buildCheckoutViewModel(
+        checkoutRepo: CheckoutRepository,
+        manager: TerminalReceiptSequenceManager,
+        cashierId: String,
+        draftStore: RoomCheckoutDraftStore? = null,
+    ): CheckoutViewModel {
+        val lookup = LocalCheckoutLookupService(
+            productLocalDataSource = ProductLocalDataSource(database.productDao()),
+            customerLocalDataSource = CustomerLocalDataSource(database.customerDao()),
+            cashSessionDao = database.cashSessionDao(),
+        )
+        val localCheckoutService = LocalCheckoutService(
+            database = database,
+            deviceId = "android-test-device",
+            trustedOfflineClock = trustedClock,
+            receiptSequenceManager = manager,
+        )
+        return CheckoutViewModel(
+            checkoutRepository = checkoutRepo,
+            inventoryRepository = FakeSeqInventoryRepo(),
+            customerRepository = FakeSeqCustomerRepo(),
+            cashReconciliationRepository = FakeSeqCashRepo(cashierId),
+            cashSessionLocalDataSource = CashSessionLocalDataSource(
+                database.cashSessionDao(),
+                database.transactionDao(),
+                database.cashExpenseDao(),
+                database.syncQueueDao(),
+            ),
+            localCheckoutLookupService = lookup,
+            localCheckoutService = localCheckoutService,
+            offlineStatusRepository = offlineStatusRepository,
+            actorRole = "KASIR",
+            clockMillis = { elapsedMillis },
+            pendingSubmissionStore = RoomPendingSubmissionStore(
+                dao = database.pendingSubmissionDao(),
+                ownerUserIdProvider = { cashierId },
+                clockMillis = { elapsedMillis },
+            ),
+            checkoutDraftStore = draftStore ?: RoomCheckoutDraftStore(
+                dao = database.checkoutDraftDao(),
+                ownerUserIdProvider = { cashierId },
+                clockMillis = { elapsedMillis },
+            ),
+            productLocalDataSource = ProductLocalDataSource(database.productDao()),
+            customerLocalDataSource = CustomerLocalDataSource(database.customerDao()),
+            cartDraftSaveDebounceMs = 0L,
+            cashierUserId = cashierId,
+            terminalReceiptSequenceManager = manager,
+        )
+    }
+
+    private suspend fun seedProductAndOpenSession(cashierId: String, serverSessionId: String): Long {
+        if (database.productDao().getByServerId("prod-1") == null) {
+            database.productDao().upsert(
+                LocalProductEntity(
+                    serverId = "prod-1",
+                    clientGeneratedId = "server-product-prod-1",
+                    name = "Semen Tiga Roda",
+                    sku = "SMN-1",
+                    unitServerId = "unit-sak",
+                    unitName = "Sak",
+                    priceSell = ScaledDecimal2.ofWhole(70_000L),
+                    priceBuy = ScaledDecimal2.ofWhole(55_000L),
+                    priceRetail = ScaledDecimal2.ofWhole(70_000L),
+                    stock = ScaledDecimal2.ofWhole(100L),
+                    syncStatus = SyncStatus.SYNCED,
+                )
+            )
+        }
+        return database.cashSessionDao().upsert(
+            LocalCashSessionEntity(
+                serverId = serverSessionId,
+                clientGeneratedId = serverSessionId,
+                deviceId = "android-test-device",
+                cashierUserId = cashierId,
+                status = "OPEN",
+                openedAt = 1_700_000_000_000L,
+                startingCash = ScaledDecimal2.ofWhole(100_000L),
+                syncStatus = SyncStatus.SYNCED,
+            )
+        )
+    }
+
+    private fun sampleProduct() = Product(
+        productId = "prod-1",
+        name = "Semen Tiga Roda",
+        unitPrice = BigDecimal("70000"),
+        sku = "SMN-1",
+        unitName = "Sak",
+        stockQty = BigDecimal("100"),
+        baseUnitId = "unit-sak",
+    )
+
+    private class FakeSeqConnectivity(var online: Boolean) : NetworkConnectivity {
+        override fun isOnline(): Boolean = online
+        override fun observeOnline(): Flow<Boolean> = MutableStateFlow(online)
+    }
+
+    private class FakeSeqHealthApi(var nextResponse: Response<HealthResponseDto>) : HealthApi {
+        override suspend fun getReadiness(): Response<HealthResponseDto> = nextResponse
+    }
+
+    private open class FakeSeqCheckoutRepository : CheckoutRepository {
+        var previewCalls = 0
+        val submittedCommands = mutableListOf<CheckoutSubmitCommand>()
+        var nextSubmitResult: RepositoryResult<CheckoutReceipt>? = null
+
+        override suspend fun previewCheckout(command: CheckoutPreviewCommand): RepositoryResult<CheckoutPreview> {
+            previewCalls += 1
+            val total = command.items.fold(BigDecimal.ZERO) { acc, item ->
+                acc.add(BigDecimal("70000").multiply(item.quantity))
+            }
+            return RepositoryResult.Success(
+                CheckoutPreview(
+                    checkoutAttemptId = "attempt-1",
+                    discountFingerprint = "fp-1",
+                    items = command.items.map { item ->
+                        CheckoutPreviewItem(
+                            productId = item.productId,
+                            quantity = item.quantity,
+                            unitPrice = BigDecimal("70000"),
+                            grossLineTotal = BigDecimal("70000").multiply(item.quantity),
+                            discountType = null,
+                            discountValue = BigDecimal.ZERO,
+                            discountAmount = BigDecimal.ZERO,
+                            netLineTotal = BigDecimal("70000").multiply(item.quantity),
+                        )
+                    },
+                    grossSubtotal = total,
+                    itemDiscountTotal = BigDecimal.ZERO,
+                    transactionDiscountAmount = BigDecimal.ZERO,
+                    totalDiscountAmount = BigDecimal.ZERO,
+                    effectiveDiscountPercent = BigDecimal.ZERO,
+                    netTotal = total,
+                    cashierDiscountLimitPercent = BigDecimal("10"),
+                    approvalRequired = false,
+                    expiresAt = "2099-01-01T00:00:00Z",
+                )
+            )
+        }
+
+        override suspend fun submitCheckout(command: CheckoutSubmitCommand): RepositoryResult<CheckoutReceipt> {
+            submittedCommands += command
+            nextSubmitResult?.let { nextSubmitResult = null; return it }
+            return RepositoryResult.Success(
+                CheckoutReceipt(
+                    receiptId = command.receiptNumber ?: "TRX-FALLBACK",
+                    transactionId = "srv-tx-${submittedCommands.size}",
+                    amountTendered = command.amountPaid,
+                    changeAmount = "0",
+                    idempotentReplay = false,
+                )
+            )
+        }
+    }
+
+    private open class FakeSeqCashRepo(private val cashierId: String = "kasir-A") : CashReconciliationRepository {
+        override suspend fun getActiveSession(): RepositoryResult<CashSession?> = RepositoryResult.Success(
+            CashSession(
+                id = "sess-1",
+                userId = cashierId,
+                openedAt = "2026-11-29T08:00:00+07:00",
+                closedAt = null,
+                openingCash = BigDecimal("100000"),
+                closingCash = null,
+                systemCash = BigDecimal("100000"),
+                difference = null,
+                totalExpenses = BigDecimal.ZERO,
+                notes = null,
+                status = "OPEN",
+            )
+        )
+        override suspend fun openSession(startingCash: BigDecimal): RepositoryResult<CashSession> = error("unused")
+        override suspend fun getSessions(page: Int, limit: Int, status: String?, startDate: String?, endDate: String?): RepositoryResult<CashSessionPage> = error("unused")
+        override suspend fun getSessionById(id: String): RepositoryResult<CashSession> = error("unused")
+        override suspend fun closeSession(endingCashPhysical: BigDecimal, notes: String?): RepositoryResult<CashSession> = error("unused")
+        override suspend fun forceCloseSession(sessionId: String, endingCashPhysical: BigDecimal, notes: String?): RepositoryResult<CashSession> = error("unused")
+        override suspend fun getTransactions(page: Int, limit: Int, sessionId: String?, search: String?, receiptNumber: String?, cashierId: String?, customerId: String?, paymentMethod: String?, status: String?, startDate: String?, endDate: String?): RepositoryResult<CashTransactionPage> = RepositoryResult.Success(CashTransactionPage(emptyList(), 0, 1, limit, 1))
+        override suspend fun getTransactionById(id: String): RepositoryResult<CashTransactionDetail> = error("unused")
+        override suspend fun voidTransaction(id: String, reason: String, idempotencyKey: String, managerApprovalId: String?): RepositoryResult<TransactionVoidResult> = error("unused")
+        override suspend fun refundTransaction(id: String, reason: String, disposition: RefundDisposition, idempotencyKey: String, managerApprovalId: String?): RepositoryResult<TransactionRefundResult> = error("unused")
+        override suspend fun addExpense(amount: BigDecimal, description: String): RepositoryResult<CashExpense> = error("unused")
+        override suspend fun getExpenses(sessionId: String): RepositoryResult<List<CashExpense>> = error("unused")
+        override suspend fun getExpenseHistory(page: Int, limit: Int, sessionId: String?, startDate: String?, endDate: String?): RepositoryResult<CashExpensePage> = error("unused")
+        override suspend fun payTransactionDebt(transactionId: String, amount: BigDecimal, method: String, idempotencyKey: String?): RepositoryResult<CashTransactionDetail> = error("unused")
+    }
+
+    private class FakeSeqInventoryRepo : InventoryRepository {
+        override suspend fun getProductStocks(page: Int, limit: Int, search: String?): RepositoryResult<ProductStockPage> =
+            RepositoryResult.Success(ProductStockPage(emptyList(), 0L, page, limit, 1))
+        override suspend fun getStockAdjustments(page: Int, limit: Int, search: String?, type: String?): RepositoryResult<StockAdjustmentPage> = error("unused")
+        override suspend fun getStockCard(page: Int, limit: Int, productId: String?, search: String?, type: String?, startDate: String?, endDate: String?): RepositoryResult<StockCard> = error("unused")
+        override suspend fun getProduct(id: String) = error("unused")
+        override suspend fun getProductDetail(id: String): RepositoryResult<ProductDetail> = error("unused")
+        override suspend fun getProductsPage(page: Int, limit: Int, search: String?): RepositoryResult<ProductPage> = error("unused")
+        override suspend fun createProduct(command: CreateProductCommand) = error("unused")
+        override suspend fun updateProduct(id: String, command: UpdateProductCommand) = error("unused")
+        override suspend fun deleteProduct(id: String) = error("unused")
+        override suspend fun activateProduct(id: String) = error("unused")
+        override suspend fun executeStockOpname(productId: String, adjustmentType: String, actualQty: BigDecimal, notes: String?) = error("unused")
+        override suspend fun previewProductCsv(csv: String): RepositoryResult<ProductCsvPreview> = error("unused")
+        override suspend fun commitProductCsv(csv: String): RepositoryResult<ProductCsvImportResult> = error("unused")
+        override suspend fun createOpeningStock(productId: String, date: String, quantity: BigDecimal, note: String) = error("unused")
+        override suspend fun getCategories(): RepositoryResult<List<ProductCategory>> = error("unused")
+        override suspend fun getCategoryPage(page: Int, limit: Int, search: String?): RepositoryResult<ProductCategoryPage> = error("unused")
+        override suspend fun createCategory(name: String) = error("unused")
+        override suspend fun updateCategory(id: String, name: String) = error("unused")
+        override suspend fun deleteCategory(id: String) = error("unused")
+        override suspend fun getUnits(): RepositoryResult<List<ProductUnit>> = error("unused")
+        override suspend fun getUnitPage(page: Int, limit: Int, search: String?): RepositoryResult<ProductUnitPage> = error("unused")
+        override suspend fun createUnit(name: String, symbol: String) = error("unused")
+        override suspend fun updateUnit(id: String, name: String, symbol: String) = error("unused")
+        override suspend fun deleteUnit(id: String) = error("unused")
+    }
+
+    private class FakeSeqCustomerRepo : CustomerRepository {
+        override suspend fun getCustomers(page: Int, limit: Int, search: String?, status: String?): RepositoryResult<CustomerPage> =
+            RepositoryResult.Success(CustomerPage(emptyList(), 0L, page, limit, 1))
+        override suspend fun getCustomerById(id: String): RepositoryResult<Customer> = error("unused")
+        override suspend fun createCustomer(command: CustomerCommand) = error("unused")
+        override suspend fun updateCustomer(id: String, command: CustomerCommand) = error("unused")
+        override suspend fun deactivateCustomer(id: String) = error("unused")
+        override suspend fun activateCustomer(id: String) = error("unused")
+    }
+
+    private class FakeSeqSystemApi : SystemApi {
+        var myTerminal: PosTerminalDto? = null
+        var allTerminals: List<PosTerminalDto> = emptyList()
+
+        override suspend fun getAuditLogs(page: Int, limit: Int, action: String?, range: String?) = error("unused")
+        override suspend fun getStoreSettings(): Response<ApiResponse<StoreSettings>> = error("unused")
+        override suspend fun updateStoreSettings(command: UpdateStoreSettingsCommand): Response<ApiResponse<StoreSettings>> = error("unused")
+
+        override suspend fun getTerminals(): Response<ApiResponse<List<PosTerminalDto>>> {
+            return Response.success(ApiResponse(success = true, data = allTerminals))
+        }
+
+        override suspend fun getMyTerminal(deviceId: String, headerDeviceId: String): Response<ApiResponse<PosTerminalDto?>> {
+            val active = myTerminal?.takeIf { it.deviceId == deviceId && it.isActive }
+            return Response.success(
+                ApiResponse(
+                    success = true,
+                    data = active,
+                    message = if (active == null) "Perangkat belum terdaftar ke kode terminal" else null,
+                )
+            )
+        }
+
+        override suspend fun registerTerminal(request: RegisterTerminalRequestDto): Response<ApiResponse<PosTerminalDto>> {
+            val created = PosTerminalDto(
+                id = "t-${request.terminalCode}",
+                terminalCode = request.terminalCode,
+                deviceId = request.deviceId,
+                label = request.label,
+                isActive = true,
+            )
+            myTerminal = created
+            allTerminals = (allTerminals.filterNot { it.terminalCode == request.terminalCode } + created)
+                .sortedBy { it.terminalCode }
+            return Response.success(ApiResponse(success = true, data = created))
+        }
+
+        override suspend fun updateTerminal(terminalCode: String, request: UpdateTerminalRequestDto): Response<ApiResponse<PosTerminalDto>> {
+            val existing = allTerminals.firstOrNull { it.terminalCode == terminalCode } ?: myTerminal ?: error("unused")
+            val updated = existing.copy(
+                label = request.label ?: existing.label,
+                isActive = request.isActive ?: existing.isActive,
+            )
+            if (myTerminal?.terminalCode == terminalCode) myTerminal = updated
+            return Response.success(ApiResponse(success = true, data = updated))
+        }
+
+        override suspend fun reassignTerminal(
+            terminalCode: String,
+            request: ReassignTerminalRequestDto,
+        ): Response<ApiResponse<ReassignTerminalResponseDto>> {
+            val existing = allTerminals.firstOrNull { it.terminalCode == terminalCode }
+            val prevDevice = existing?.deviceId ?: "dev-old"
+            val updated = PosTerminalDto(
+                id = existing?.id ?: "t-$terminalCode",
+                terminalCode = terminalCode,
+                deviceId = request.deviceId,
+                label = request.label ?: existing?.label,
+                isActive = true,
+            )
+            myTerminal = updated
+            allTerminals = (allTerminals.filterNot { it.terminalCode == terminalCode } + updated)
+                .sortedBy { it.terminalCode }
+            return Response.success(
+                ApiResponse(
+                    success = true,
+                    message = "Terminal berhasil dipindahkan",
+                    data = ReassignTerminalResponseDto(
+                        terminal = updated,
+                        previousDeviceId = prevDevice,
+                        warning = "Kode terminal $terminalCode telah dipindahkan ke perangkat baru. Transaksi offline dari perangkat lama ($prevDevice) akan ditolak.",
+                    ),
+                )
+            )
+        }
+    }
+
+    private class FakeSeqSalesApi : SalesApi {
+        var maxSequence: Int = 0
+        var maxDate: String = "2026-11-29"
+        var serverTimeIso: String = "2026-11-29T12:00:00+07:00"
+
+        override suspend fun getReceiptSequenceMax(
+            deviceId: String?,
+            terminalCode: String?,
+            date: String?,
+            headerDeviceId: String?,
+        ): Response<ApiResponse<ReceiptSequenceMaxDto>> {
+            val code = terminalCode ?: "01"
+            return Response.success(
+                ApiResponse(
+                    success = true,
+                    data = ReceiptSequenceMaxDto(
+                        terminalCode = code,
+                        deviceId = deviceId,
+                        date = date ?: maxDate,
+                        maxSequence = maxSequence,
+                        nextSequence = maxSequence + 1,
+                        serverTime = serverTimeIso,
+                    ),
+                )
+            )
+        }
+
+        override suspend fun syncOfflineCheckout(request: OfflineCheckoutSyncRequestDto) = error("unused")
+        override suspend fun syncOpenCashSession(request: OfflineCashSessionOpenSyncRequestDto) = error("unused")
+        override suspend fun syncCloseCashSession(request: OfflineCashSessionCloseSyncRequestDto) = error("unused")
+        override suspend fun syncCashExpense(request: OfflineCashExpenseSyncRequestDto) = error("unused")
+        override suspend fun getSessions(page: Int, limit: Int, status: String?, startDate: String?, endDate: String?) = error("unused")
+        override suspend fun getActiveSession() = error("unused")
+        override suspend fun getSessionById(sessionId: String) = error("unused")
+        override suspend fun openSession(request: OpenSessionRequestDto) = error("unused")
+        override suspend fun closeSession(request: CloseSessionRequestDto) = error("unused")
+        override suspend fun forceCloseSession(sessionId: String, request: CloseSessionRequestDto) = error("unused")
+        override suspend fun addExpense(request: CashExpenseRequestDto) = error("unused")
+        override suspend fun getExpenseHistory(page: Int, limit: Int, sessionId: String?, startDate: String?, endDate: String?) = error("unused")
+        override suspend fun getExpenses(sessionId: String) = error("unused")
+        override suspend fun payTransactionDebt(id: String, request: PayDebtRequestDto) = error("unused")
+        override suspend fun getTransactions(page: Int, limit: Int, sessionId: String?, search: String?, receiptNumber: String?, cashierId: String?, customerId: String?, paymentMethod: String?, status: String?, startDate: String?, endDate: String?) = error("unused")
+        override suspend fun getTransactionById(id: String) = error("unused")
+        override suspend fun voidTransaction(id: String, request: VoidTransactionRequestDto) = error("unused")
+        override suspend fun refundTransaction(id: String, request: RefundTransactionRequestDto) = error("unused")
+        override suspend fun getQuotations(page: Int, limit: Int, status: String?, search: String?, startDate: String?, endDate: String?) = error("unused")
+        override suspend fun createQuotation(request: CreateQuotationRequestDto) = error("unused")
+        override suspend fun getQuotationById(id: String) = error("unused")
+        override suspend fun updateQuotationStatus(id: String, request: UpdateQuotationStatusRequestDto) = error("unused")
+    }
+}
