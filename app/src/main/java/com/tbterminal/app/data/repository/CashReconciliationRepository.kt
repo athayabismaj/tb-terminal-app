@@ -1,5 +1,6 @@
 package com.tbterminal.app.data.repository
 
+import com.tbterminal.app.data.local.database.TransactionHistoryCacheStore
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.CashSessionPage
 import com.tbterminal.app.data.model.CashExpense
@@ -83,7 +84,8 @@ interface CashReconciliationRepository {
 
 class RemoteCashReconciliationRepository(
     private val salesApi: SalesApi,
-    private val backendHealthMonitor: BackendHealthMonitor? = null
+    private val backendHealthMonitor: BackendHealthMonitor? = null,
+    private val transactionHistoryCacheStore: TransactionHistoryCacheStore? = null,
 ) : CashReconciliationRepository {
     override suspend fun getSessions(
         page: Int,
@@ -230,7 +232,9 @@ class RemoteCashReconciliationRepository(
                     message = response.message ?: response.error ?: "Transaksi kas gagal dimuat."
                 )
             } else {
-                RepositoryResult.Success(transactionPage.toCashTransactionPage())
+                val pageData = transactionPage.toCashTransactionPage()
+                transactionHistoryCacheStore?.upsertSummaries(pageData.data)
+                RepositoryResult.Success(pageData)
             }
         }.updateBackendHealth()
     }
@@ -249,12 +253,24 @@ class RemoteCashReconciliationRepository(
                     response.code ?: "VOID_TRANSACTION_FAILED",
                     response.message ?: response.error ?: "Transaksi gagal dibatalkan."
                 )
-            } else RepositoryResult.Success(
-                TransactionVoidResult(
-                    result.voidId, result.transactionId, result.receiptId,
-                    result.reason, result.voidedAt, result.idempotentReplay
+            } else {
+                val voidResult = TransactionVoidResult(
+                    voidId = result.voidId,
+                    transactionId = result.transactionId,
+                    receiptId = result.receiptId,
+                    reason = result.reason,
+                    voidedAt = result.voidedAt,
+                    idempotentReplay = result.idempotentReplay,
+                    voidedByName = result.voidedByName,
                 )
-            )
+                transactionHistoryCacheStore?.markVoided(
+                    serverId = id,
+                    voidedAt = result.voidedAt,
+                    voidReason = result.reason,
+                    voidedByName = result.voidedByName,
+                )
+                RepositoryResult.Success(voidResult)
+            }
         }
     }
 
@@ -288,20 +304,23 @@ class RemoteCashReconciliationRepository(
                         message = "Disposisi refund dari server tidak valid.",
                     )
                 } else {
-                    RepositoryResult.Success(
-                        TransactionRefundResult(
-                            refundId = result.refundId,
-                            refundNumber = result.refundNumber,
-                            transactionId = result.transactionId,
-                            status = result.status,
-                            transactionAmount = result.transactionAmount,
-                            refundedAmount = result.refundedAmount,
-                            returnDisposition = parsedDisposition,
-                            reason = result.reason,
-                            createdAt = result.createdAt,
-                            idempotentReplay = result.idempotentReplay,
-                        ),
+                    val refundResult = TransactionRefundResult(
+                        refundId = result.refundId,
+                        refundNumber = result.refundNumber,
+                        transactionId = result.transactionId,
+                        status = result.status,
+                        transactionAmount = result.transactionAmount,
+                        refundedAmount = result.refundedAmount,
+                        returnDisposition = parsedDisposition,
+                        reason = result.reason,
+                        createdAt = result.createdAt,
+                        idempotentReplay = result.idempotentReplay,
                     )
+                    transactionHistoryCacheStore?.markRefunded(
+                        serverId = id,
+                        refundResult = refundResult,
+                    )
+                    RepositoryResult.Success(refundResult)
                 }
             }
         }
@@ -317,9 +336,11 @@ class RemoteCashReconciliationRepository(
                         message = response.message ?: response.error ?: "Detail transaksi gagal dimuat."
                     )
                 } else {
-                    RepositoryResult.Success(transaction.toCashTransactionDetail())
+                    val detail = transaction.toCashTransactionDetail()
+                    transactionHistoryCacheStore?.upsertDetail(detail)
+                    RepositoryResult.Success(detail)
                 }
-            }
+            }.updateBackendHealth()
     }
 
     override suspend fun addExpense(amount: BigDecimal, description: String): RepositoryResult<CashExpense> {
@@ -405,7 +426,9 @@ class RemoteCashReconciliationRepository(
                         message = response.message ?: response.error ?: "Gagal mencatat pelunasan."
                     )
                 } else {
-                    RepositoryResult.Success(transaction.toCashTransactionDetail())
+                    val detail = transaction.toCashTransactionDetail()
+                    transactionHistoryCacheStore?.upsertDetail(detail)
+                    RepositoryResult.Success(detail)
                 }
             }
     }

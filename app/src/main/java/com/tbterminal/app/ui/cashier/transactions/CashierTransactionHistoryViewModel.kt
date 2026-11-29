@@ -4,10 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.tbterminal.app.data.local.dao.TransactionDao
+import com.tbterminal.app.data.local.database.LocalTransactionRouteId
+import com.tbterminal.app.data.local.database.OfflineHistoryFilter
+import com.tbterminal.app.data.local.database.OfflineHistoryListResult
+import com.tbterminal.app.data.local.database.OfflineHistorySortOrder
+import com.tbterminal.app.data.local.database.OfflineReceiptDetailResult
+import com.tbterminal.app.data.local.database.OfflineTransactionHistoryLoader
 import com.tbterminal.app.data.local.database.PendingSubmissionRecord
 import com.tbterminal.app.data.local.database.PendingSubmissionScopes
 import com.tbterminal.app.data.local.database.PendingSubmissionStatus
 import com.tbterminal.app.data.local.database.PendingSubmissionStore
+import com.tbterminal.app.data.local.database.TransactionHistoryCacheStore
+import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.model.CashTransaction
@@ -15,11 +23,14 @@ import com.tbterminal.app.data.model.remainingAmount
 import com.tbterminal.app.data.model.ManagerApprovalAction
 import com.tbterminal.app.data.model.ManagerApprovalGrant
 import com.tbterminal.app.data.model.RefundDisposition
+import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
 import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineCheckoutSyncResult
 import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.runSuspendCatching
 import com.tbterminal.app.ui.common.parseWholeRupiahOrExactRemainingInput
 import com.tbterminal.app.ui.common.sanitizeWholeRupiahInput
@@ -86,8 +97,17 @@ class CashierTransactionHistoryViewModel(
     private val idempotencyKeyGenerator: () -> String = { UUID.randomUUID().toString() },
     private val pendingSubmissionStore: PendingSubmissionStore? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val offlineHistoryLoader: OfflineTransactionHistoryLoader? = null,
+    private val transactionHistoryCacheStore: TransactionHistoryCacheStore? = null,
+    private val offlineStatusRepository: OfflineStatusRepository? = null,
+    private val ownerUserIdProvider: (() -> String?)? = null,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(CashierTransactionHistoryUiState(isLoading = true))
+    private val _uiState = MutableStateFlow(
+        CashierTransactionHistoryUiState(
+            isLoading = true,
+            isNetworkOffline = offlineStatusRepository?.isKnownOfflineOrUnreachable() == true,
+        )
+    )
     val uiState: StateFlow<CashierTransactionHistoryUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
@@ -112,8 +132,26 @@ class CashierTransactionHistoryViewModel(
             restorePendingVoid()
             restorePendingRefund()
         }
+        observeOfflineStatus()
         observeLocalPendingTransactions()
         loadTransactions()
+    }
+
+    private fun observeOfflineStatus() {
+        val statusRepo = offlineStatusRepository ?: return
+        viewModelScope.launch {
+            statusRepo.status.collect { status ->
+                val offline = !status.isOnline ||
+                    status.backendStatus == BackendStatus.UNREACHABLE ||
+                    status.appDataMode == AppDataMode.OFFLINE_ONLY
+                _uiState.update { it.copy(isNetworkOffline = offline) }
+            }
+        }
+    }
+
+    private suspend fun isKnownOffline(): Boolean {
+        return offlineStatusRepository?.isEffectivelyOffline() == true ||
+            _uiState.value.isNetworkOffline
     }
 
     private suspend fun restorePendingPayDebt() {
@@ -218,14 +256,28 @@ class CashierTransactionHistoryViewModel(
         val dao = transactionDao ?: return
         viewModelScope.launch {
             offlineCheckoutSyncService?.recoverStaleSyncing()
-            dao.observeUnsyncedTransactionsWithError(
-                pending = SyncStatus.PENDING,
-                syncing = SyncStatus.SYNCING,
-                failed = SyncStatus.FAILED,
-                conflict = SyncStatus.CONFLICT,
-                entityType = SyncEntityType.TRANSACTION,
-                limit = 10
-            ).collect { localTransactions ->
+            val ownerUserId = ownerUserIdProvider?.invoke()?.trim()?.takeIf(String::isNotBlank)
+            val flow = if (ownerUserId != null) {
+                dao.observeUnsyncedTransactionsWithErrorForUser(
+                    pending = SyncStatus.PENDING,
+                    syncing = SyncStatus.SYNCING,
+                    failed = SyncStatus.FAILED,
+                    conflict = SyncStatus.CONFLICT,
+                    entityType = SyncEntityType.TRANSACTION,
+                    cashierUserId = ownerUserId,
+                    limit = 10,
+                )
+            } else {
+                dao.observeUnsyncedTransactionsWithError(
+                    pending = SyncStatus.PENDING,
+                    syncing = SyncStatus.SYNCING,
+                    failed = SyncStatus.FAILED,
+                    conflict = SyncStatus.CONFLICT,
+                    entityType = SyncEntityType.TRANSACTION,
+                    limit = 10,
+                )
+            }
+            flow.collect { localTransactions ->
                 _uiState.update { state ->
                     state.copy(
                         localPendingTransactions = localTransactions.map { it.toLocalPendingTransactionUi() }
@@ -249,6 +301,12 @@ class CashierTransactionHistoryViewModel(
     fun loadTransactions(page: Int = _uiState.value.page) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+
+            val loader = offlineHistoryLoader
+            if (isKnownOffline() && loader != null) {
+                loadTransactionsFromOfflineCache(loader, page)
+                return@launch
+            }
 
             val statusParam = when (_uiState.value.statusFilter.lowercase()) {
                 "semua" -> null
@@ -289,38 +347,135 @@ class CashierTransactionHistoryViewModel(
                     }
                     val sortedData = sortTransactions(mergedData, _uiState.value.sortOrder)
                     syncLocalTransactionStatuses(sortedData)
-                    _uiState.update {
-                        val totalSales = sortedData.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.total }
-                        val totalPaid = sortedData.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.paidAmount }
-                        val totalRemaining = sortedData.fold(java.math.BigDecimal.ZERO) { acc, tx ->
-                            val rem = tx.remainingAmount ?: (tx.total.subtract(tx.paidAmount)).max(java.math.BigDecimal.ZERO)
-                            acc + rem
-                        }
-                        val paidCount = sortedData.count { tx -> tx.status.lowercase() in listOf("lunas", "paid", "success", "completed") }
-                        val debtCount = sortedData.count { tx -> tx.status.lowercase() in listOf("hutang", "tempo", "unpaid", "dp", "partial") }
-
-                        it.copy(
-                            transactions = sortedData,
-                            page = result.data.page,
-                            totalPages = result.data.totalPages,
-                            total = maxOf(result.data.total, sortedData.size.toLong()),
-                            summaryTotalSales = totalSales,
-                            summaryTotalPaid = totalPaid,
-                            summaryTotalRemaining = totalRemaining,
-                            summaryTransactionCount = sortedData.size,
-                            summaryPaidCount = paidCount,
-                            summaryDebtCount = debtCount,
-                            isLoading = false
-                        )
-                    }
+                    applyLoadedTransactions(
+                        sortedData = sortedData,
+                        page = result.data.page,
+                        totalPages = result.data.totalPages,
+                        total = maxOf(result.data.total, sortedData.size.toLong()),
+                        isOfflineData = false,
+                        offlineDataLabel = null,
+                    )
                 }
                 is RepositoryResult.Error -> {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+                    if (ServerUnavailabilityClassifier.isServerUnavailable(result) && loader != null) {
+                        loadTransactionsFromOfflineCache(loader, page)
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isOfflineData = false,
+                                offlineDataLabel = null,
+                                errorMessage = result.message,
+                            )
+                        }
+                    }
                 }
                 is RepositoryResult.Exception -> {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = "Koneksi ke server gagal") }
+                    if (ServerUnavailabilityClassifier.isServerUnavailable(result) && loader != null) {
+                        loadTransactionsFromOfflineCache(loader, page)
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isOfflineData = false,
+                                offlineDataLabel = null,
+                                errorMessage = "Koneksi ke server gagal",
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    private suspend fun loadTransactionsFromOfflineCache(
+        loader: OfflineTransactionHistoryLoader,
+        page: Int,
+    ) {
+        val state = _uiState.value
+        val offlineResult = loader.loadList(
+            OfflineHistoryFilter(
+                query = state.query,
+                statusFilter = state.statusFilter,
+                paymentMethodFilter = state.paymentMethodFilter,
+                startDate = state.startDate ?: state.selectedDate,
+                endDate = state.endDate ?: state.selectedDate,
+                selectedPreset = state.selectedPreset,
+                sortOrder = state.sortOrder.toOfflineSortOrder(),
+                page = page,
+                limit = CASHIER_TRANSACTION_PAGE_SIZE,
+            )
+        )
+        applyOfflineListResult(offlineResult)
+    }
+
+    private fun applyOfflineListResult(offlineResult: OfflineHistoryListResult) {
+        if (!offlineResult.hasAnyLocalOrCachedData) {
+            _uiState.update {
+                it.copy(
+                    transactions = emptyList(),
+                    page = 1,
+                    totalPages = 1,
+                    total = 0L,
+                    summaryTotalSales = java.math.BigDecimal.ZERO,
+                    summaryTotalPaid = java.math.BigDecimal.ZERO,
+                    summaryTotalRemaining = java.math.BigDecimal.ZERO,
+                    summaryTransactionCount = 0,
+                    summaryPaidCount = 0,
+                    summaryDebtCount = 0,
+                    isOfflineData = true,
+                    offlineDataLabel = null,
+                    isLoading = false,
+                    errorMessage = "Tidak ada koneksi dan belum ada data riwayat offline tersimpan.",
+                )
+            }
+            return
+        }
+
+        applyLoadedTransactions(
+            sortedData = offlineResult.page.data,
+            page = offlineResult.page.page,
+            totalPages = offlineResult.page.totalPages,
+            total = offlineResult.page.total,
+            isOfflineData = true,
+            offlineDataLabel = offlineResult.offlineDataLabel,
+        )
+    }
+
+    private fun applyLoadedTransactions(
+        sortedData: List<CashTransaction>,
+        page: Int,
+        totalPages: Int,
+        total: Long,
+        isOfflineData: Boolean,
+        offlineDataLabel: String?,
+    ) {
+        _uiState.update {
+            val totalSales = sortedData.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.total }
+            val totalPaid = sortedData.fold(java.math.BigDecimal.ZERO) { acc, tx -> acc + tx.paidAmount }
+            val totalRemaining = sortedData.fold(java.math.BigDecimal.ZERO) { acc, tx ->
+                val rem = tx.remainingAmount ?: (tx.total.subtract(tx.paidAmount)).max(java.math.BigDecimal.ZERO)
+                acc + rem
+            }
+            val paidCount = sortedData.count { tx -> tx.status.lowercase() in listOf("lunas", "paid", "success", "completed") }
+            val debtCount = sortedData.count { tx -> tx.status.lowercase() in listOf("hutang", "tempo", "unpaid", "dp", "partial") }
+
+            it.copy(
+                transactions = sortedData,
+                page = page,
+                totalPages = totalPages,
+                total = total,
+                summaryTotalSales = totalSales,
+                summaryTotalPaid = totalPaid,
+                summaryTotalRemaining = totalRemaining,
+                summaryTransactionCount = sortedData.size,
+                summaryPaidCount = paidCount,
+                summaryDebtCount = debtCount,
+                isOfflineData = isOfflineData,
+                offlineDataLabel = offlineDataLabel,
+                errorMessage = null,
+                isLoading = false,
+            )
         }
     }
 
@@ -662,6 +817,13 @@ class CashierTransactionHistoryViewModel(
                 )
             }
 
+            val isLocalUnsynced = LocalTransactionRouteId.isLocalUnsyncedId(transactionId)
+            val loader = offlineHistoryLoader
+            if ((isLocalUnsynced || isKnownOffline()) && loader != null) {
+                loadReceiptFromOfflineCache(loader, transactionId, preserveMessage)
+                return@launch
+            }
+
             when (val result = repository.getTransactionById(transactionId)) {
                 is RepositoryResult.Success -> {
                     pendingActionsRestoreJob.join()
@@ -699,6 +861,9 @@ class CashierTransactionHistoryViewModel(
                         state.copy(
                             selectedTransaction = result.data,
                             isReceiptLoading = false,
+                            isOfflineData = false,
+                            offlineDataLabel = null,
+                            isLocalUnsyncedReceipt = false,
                             receiptMessage = if (preserveMessage) state.receiptMessage else null,
                             payDebtAmountInput = pendingForReceipt?.amountInput ?: state.payDebtAmountInput,
                             payDebtMethodInput = pendingForReceipt?.method ?: state.payDebtMethodInput,
@@ -718,14 +883,79 @@ class CashierTransactionHistoryViewModel(
                         )
                     }
                 }
-                is RepositoryResult.Error -> setReceiptError(result.message)
-                is RepositoryResult.Exception -> setReceiptError("Koneksi bermasalah. Struk gagal dimuat.")
+                is RepositoryResult.Error -> {
+                    if (ServerUnavailabilityClassifier.isServerUnavailable(result) && loader != null) {
+                        loadReceiptFromOfflineCache(loader, transactionId, preserveMessage)
+                    } else {
+                        setReceiptError(result.message)
+                    }
+                }
+                is RepositoryResult.Exception -> {
+                    if (ServerUnavailabilityClassifier.isServerUnavailable(result) && loader != null) {
+                        loadReceiptFromOfflineCache(loader, transactionId, preserveMessage)
+                    } else {
+                        setReceiptError("Koneksi bermasalah. Struk gagal dimuat.")
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun loadReceiptFromOfflineCache(
+        loader: OfflineTransactionHistoryLoader,
+        transactionId: String,
+        preserveMessage: Boolean,
+    ) {
+        when (val offlineDetail = loader.loadDetail(transactionId)) {
+            is OfflineReceiptDetailResult.Found -> {
+                pendingActionsRestoreJob.join()
+                _uiState.update { state ->
+                    state.copy(
+                        selectedTransaction = offlineDetail.detail,
+                        refundResult = offlineDetail.refundResult ?: state.refundResult,
+                        isReceiptLoading = false,
+                        isOfflineData = !offlineDetail.isLocalUnsynced,
+                        offlineDataLabel = offlineDetail.offlineDataLabel,
+                        isLocalUnsyncedReceipt = offlineDetail.isLocalUnsynced,
+                        errorMessage = null,
+                        receiptMessage = if (preserveMessage) state.receiptMessage else null,
+                    )
+                }
+            }
+            is OfflineReceiptDetailResult.DetailNotCached -> {
+                _uiState.update {
+                    it.copy(
+                        selectedTransaction = null,
+                        isReceiptLoading = false,
+                        isOfflineData = true,
+                        offlineDataLabel = offlineDetail.offlineDataLabel,
+                        isLocalUnsyncedReceipt = false,
+                        errorMessage = offlineDetail.message,
+                    )
+                }
+            }
+            is OfflineReceiptDetailResult.NotFound -> {
+                _uiState.update {
+                    it.copy(
+                        selectedTransaction = null,
+                        isReceiptLoading = false,
+                        isOfflineData = true,
+                        offlineDataLabel = null,
+                        isLocalUnsyncedReceipt = LocalTransactionRouteId.isLocalUnsyncedId(transactionId),
+                        errorMessage = offlineDetail.message,
+                    )
+                }
             }
         }
     }
 
     fun showVoidDialog() {
-        val transaction = _uiState.value.selectedTransaction ?: return
+        val currentState = _uiState.value
+        if (currentState.isServerActionsDisabled) {
+            _uiState.update { it.copy(errorMessage = it.serverActionsDisabledMessage) }
+            return
+        }
+        val transaction = currentState.selectedTransaction ?: return
         if (!transactionActionAccess(actorRole, transaction.status, transaction.type).canVoid) return
         _uiState.update {
             val pendingForSelected = restoredVoid?.takeIf { dto ->
@@ -800,6 +1030,16 @@ class CashierTransactionHistoryViewModel(
     fun submitVoid() {
         val state = _uiState.value
         if (state.isSubmittingVoid) return
+        if (state.isServerActionsDisabled) {
+            _uiState.update {
+                it.copy(
+                    isVoidDialogOpen = false,
+                    voidErrorMessage = it.serverActionsDisabledMessage,
+                    errorMessage = it.serverActionsDisabledMessage,
+                )
+            }
+            return
+        }
         val transaction = state.selectedTransaction ?: return
         if (!transactionActionAccess(actorRole, transaction.status, transaction.type).canVoid) {
             _uiState.update { it.copy(voidErrorMessage = "Status transaksi ini tidak dapat dibatalkan.") }
@@ -913,6 +1153,7 @@ class CashierTransactionHistoryViewModel(
                     if (isTransactionAlreadyVoidedError(result.code, result.message)) {
                         clearPersistedVoidState()
                         syncLocalTransactionStatus(transactionId, "VOIDED")
+                        transactionHistoryCacheStore?.updateStatus(transactionId, "VOIDED")
                         _uiState.update { state ->
                             val updated = state.withTerminalStatusLocally(transactionId, "VOIDED")
                             updated.copy(
@@ -1003,7 +1244,12 @@ class CashierTransactionHistoryViewModel(
     }
 
     fun showRefundDialog() {
-        val transaction = _uiState.value.selectedTransaction ?: return
+        val currentState = _uiState.value
+        if (currentState.isServerActionsDisabled) {
+            _uiState.update { it.copy(errorMessage = it.serverActionsDisabledMessage) }
+            return
+        }
+        val transaction = currentState.selectedTransaction ?: return
         if (!transactionActionAccess(actorRole, transaction.status, transaction.type).canRefund) return
         _uiState.update {
             val pendingForSelected = restoredRefund?.takeIf { dto ->
@@ -1107,6 +1353,16 @@ class CashierTransactionHistoryViewModel(
     fun submitRefund() {
         val state = _uiState.value
         if (state.isSubmittingRefund) return
+        if (state.isServerActionsDisabled) {
+            _uiState.update {
+                it.copy(
+                    isRefundDialogOpen = false,
+                    refundErrorMessage = it.serverActionsDisabledMessage,
+                    errorMessage = it.serverActionsDisabledMessage,
+                )
+            }
+            return
+        }
         val transaction = state.selectedTransaction ?: return
         if (!transactionActionAccess(actorRole, transaction.status, transaction.type).canRefund) {
             _uiState.update { it.copy(refundErrorMessage = "Status transaksi ini tidak dapat direfund.") }
@@ -1233,6 +1489,7 @@ class CashierTransactionHistoryViewModel(
                     if (isTransactionAlreadyRefundedError(result.code, result.message)) {
                         clearPersistedRefundState()
                         syncLocalTransactionStatus(transactionId, "REFUNDED")
+                        transactionHistoryCacheStore?.updateStatus(transactionId, "REFUNDED")
                         _uiState.update { state ->
                             val updated = state.withTerminalStatusLocally(transactionId, "REFUNDED")
                             updated.copy(
@@ -1462,7 +1719,12 @@ class CashierTransactionHistoryViewModel(
 
     private fun setReceiptError(message: String) {
         _uiState.update { state ->
-            state.copy(isReceiptLoading = false, errorMessage = message)
+            state.copy(
+                isReceiptLoading = false,
+                isOfflineData = false,
+                offlineDataLabel = null,
+                errorMessage = message,
+            )
         }
     }
 
@@ -1482,6 +1744,11 @@ class CashierTransactionHistoryViewModel(
     }
 
     fun showPayDebtDialog() {
+        val currentState = _uiState.value
+        if (currentState.isServerActionsDisabled) {
+            _uiState.update { it.copy(errorMessage = it.serverActionsDisabledMessage) }
+            return
+        }
         _uiState.update { state ->
             val selectedId = state.selectedTransaction?.id
             val pendingForSelected = restoredPayDebt?.takeIf {
@@ -1565,6 +1832,16 @@ class CashierTransactionHistoryViewModel(
     fun payDebt() {
         val state = _uiState.value
         if (state.isSubmittingDebt) return
+        if (state.isServerActionsDisabled) {
+            _uiState.update {
+                it.copy(
+                    isPayDebtDialogOpen = false,
+                    payDebtError = it.serverActionsDisabledMessage,
+                    errorMessage = it.serverActionsDisabledMessage,
+                )
+            }
+            return
+        }
         val selected = state.selectedTransaction ?: return
         val transactionId = selected.id
         val amount = parseWholeRupiahOrExactRemainingInput(
@@ -1787,6 +2064,12 @@ class CashierTransactionHistoryViewModel(
         }
     }
 
+    private fun SalesSortOrder.toOfflineSortOrder(): OfflineHistorySortOrder = when (this) {
+        SalesSortOrder.Newest -> OfflineHistorySortOrder.NEWEST
+        SalesSortOrder.HighestAmount -> OfflineHistorySortOrder.HIGHEST_AMOUNT
+        SalesSortOrder.ReceiptAsc -> OfflineHistorySortOrder.RECEIPT_ASC
+    }
+
     private fun CashierTransactionHistoryUiState.withTerminalStatusLocally(
         transactionId: String,
         terminalStatus: String,
@@ -1814,6 +2097,10 @@ class CashierTransactionHistoryViewModel(
             offlineCheckoutSyncService: OfflineCheckoutSyncService? = null,
             actorRole: String = "KASIR",
             pendingSubmissionStore: PendingSubmissionStore? = null,
+            offlineHistoryLoader: OfflineTransactionHistoryLoader? = null,
+            transactionHistoryCacheStore: TransactionHistoryCacheStore? = null,
+            offlineStatusRepository: OfflineStatusRepository? = null,
+            ownerUserIdProvider: (() -> String?)? = null,
         ): ViewModelProvider.Factory {
             return viewModelFactory {
                 CashierTransactionHistoryViewModel(
@@ -1822,6 +2109,10 @@ class CashierTransactionHistoryViewModel(
                     offlineCheckoutSyncService = offlineCheckoutSyncService,
                     actorRole = actorRole,
                     pendingSubmissionStore = pendingSubmissionStore,
+                    offlineHistoryLoader = offlineHistoryLoader,
+                    transactionHistoryCacheStore = transactionHistoryCacheStore,
+                    offlineStatusRepository = offlineStatusRepository,
+                    ownerUserIdProvider = ownerUserIdProvider,
                 )
             }
         }

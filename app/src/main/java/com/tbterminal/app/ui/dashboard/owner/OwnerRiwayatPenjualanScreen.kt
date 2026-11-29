@@ -171,7 +171,8 @@ internal fun OwnerRiwayatPenjualanRoute(
                         onNextPage = onNextPage
                     )
                 },
-                onRetry = onRefresh
+                onRetry = onRefresh,
+                offlineDataLabel = uiState.offlineDataLabel,
             )
         }
 
@@ -227,7 +228,8 @@ internal fun OwnerRiwayatPenjualanScreen(
     modifier: Modifier = Modifier,
     autoFocusSearch: Boolean = true,
     onRetry: () -> Unit = {},
-    dataContent: @Composable (isTablet: Boolean) -> Unit = {}
+    dataContent: @Composable (isTablet: Boolean) -> Unit = {},
+    offlineDataLabel: String? = null,
 ) {
     OwnerHistoryResponsiveLayout(
         title = "Riwayat Penjualan",
@@ -264,7 +266,8 @@ internal fun OwnerRiwayatPenjualanScreen(
         errorContent = { message -> SalesHistoryError(message = message, onRetry = onRetry) },
         dataContent = dataContent,
         modifier = modifier,
-        autoFocusSearch = autoFocusSearch
+        autoFocusSearch = autoFocusSearch,
+        offlineDataLabel = offlineDataLabel,
     )
 }
 

@@ -21,6 +21,12 @@ interface TransactionDao {
     @Query("SELECT * FROM local_transactions WHERE serverId = :serverId LIMIT 1")
     suspend fun getByServerId(serverId: String): LocalTransactionEntity?
 
+    @Query("SELECT * FROM local_transactions WHERE serverId = :serverId AND cashierUserId = :cashierUserId AND deletedAt IS NULL LIMIT 1")
+    suspend fun getByServerIdForCashier(serverId: String, cashierUserId: String): LocalTransactionEntity?
+
+    @Query("SELECT * FROM local_transactions WHERE deletedAt IS NULL AND cashierUserId = :cashierUserId ORDER BY occurredAt DESC")
+    suspend fun getNonDeletedForCashier(cashierUserId: String): List<LocalTransactionEntity>
+
     @Query(
         """
         SELECT * FROM local_transactions
@@ -166,6 +172,42 @@ interface TransactionDao {
         failed: SyncStatus,
         conflict: SyncStatus,
         entityType: SyncEntityType,
+        limit: Int
+    ): Flow<List<LocalPendingTransactionWithError>>
+
+    @Query(
+        """
+        SELECT
+            localId,
+            transactionCode,
+            occurredAt,
+            total,
+            paidAmount,
+            remainingAmount,
+            syncStatus,
+            (
+                SELECT q.lastError
+                FROM sync_queue q
+                WHERE q.entityLocalId = local_transactions.localId
+                    AND q.entityType = :entityType
+                ORDER BY q.createdAt DESC
+                LIMIT 1
+            ) AS lastError
+        FROM local_transactions
+        WHERE deletedAt IS NULL
+            AND (syncStatus = :pending OR syncStatus = :syncing OR syncStatus = :failed OR syncStatus = :conflict)
+            AND (:cashierUserId IS NULL OR cashierUserId = :cashierUserId)
+        ORDER BY occurredAt DESC
+        LIMIT :limit
+        """
+    )
+    fun observeUnsyncedTransactionsWithErrorForUser(
+        pending: SyncStatus,
+        syncing: SyncStatus,
+        failed: SyncStatus,
+        conflict: SyncStatus,
+        entityType: SyncEntityType,
+        cashierUserId: String?,
         limit: Int
     ): Flow<List<LocalPendingTransactionWithError>>
 

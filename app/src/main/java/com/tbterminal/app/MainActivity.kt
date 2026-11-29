@@ -28,6 +28,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
+import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.session.SessionEvent
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.observeAutoSyncTriggers
@@ -175,6 +176,30 @@ class MainActivity : ComponentActivity() {
                                             appContainer.backendHealthMonitor.refresh(force = true)
                                         },
                                     )
+                                }
+                                launch {
+                                    appContainer.transactionHistoryCacheStore.runThrottledRetentionIfDue()
+                                }
+                                launch {
+                                    combine(
+                                        onlineState,
+                                        appContainer.backendHealthMonitor.status,
+                                        sessionManager.pinUnlockRequiredFlow,
+                                        sessionManager.activeUserIdFlow,
+                                        appContainer.localAppSettingsDataSource.observeDataMode(),
+                                    ) { isOnline, backendStatus, requiresPin, activeUserId, dataMode ->
+                                        isOnline &&
+                                            backendStatus == BackendStatus.CONNECTED &&
+                                            !requiresPin &&
+                                            !activeUserId.isNullOrBlank() &&
+                                            dataMode != AppDataMode.OFFLINE_ONLY
+                                    }
+                                        .distinctUntilChanged()
+                                        .collectLatest { shouldPrefetch ->
+                                            if (shouldPrefetch) {
+                                                appContainer.transactionHistoryDetailPrefetcher.prefetchRecentMissingDetails()
+                                            }
+                                        }
                                 }
                             }
                         }

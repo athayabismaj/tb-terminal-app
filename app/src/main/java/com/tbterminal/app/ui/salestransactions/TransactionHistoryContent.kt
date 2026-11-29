@@ -484,6 +484,7 @@ internal fun TransactionHistoryContent(
             SalesHistorySectionHeader(
                 compact = compact,
                 isLoading = state.isLoading && state.transactions.isEmpty(),
+                offlineDataLabel = state.offlineDataLabel,
             )
 
             val isFiltered = state.query.isNotBlank() ||
@@ -1500,6 +1501,7 @@ private fun formatSalesSummaryCurrency(amount: BigDecimal): String {
 private fun SalesHistorySectionHeader(
     compact: Boolean = false,
     isLoading: Boolean = false,
+    offlineDataLabel: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -1518,6 +1520,15 @@ private fun SalesHistorySectionHeader(
                 color = Color(0xFF0F172A),
                 letterSpacing = (-0.2).sp
             )
+            if (!offlineDataLabel.isNullOrBlank()) {
+                Text(
+                    text = offlineDataLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF64748B),
+                    modifier = Modifier.testTag("sales-history-offline-label"),
+                )
+            }
         }
     }
 }

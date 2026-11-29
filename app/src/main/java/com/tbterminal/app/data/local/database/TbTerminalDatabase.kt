@@ -8,6 +8,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.tbterminal.app.data.local.dao.AppSettingDao
+import com.tbterminal.app.data.local.dao.CachedServerTransactionDao
 import com.tbterminal.app.data.local.dao.CashExpenseDao
 import com.tbterminal.app.data.local.dao.CashSessionDao
 import com.tbterminal.app.data.local.dao.CategoryDao
@@ -28,6 +29,7 @@ import com.tbterminal.app.data.local.dao.TransactionDao
 import com.tbterminal.app.data.local.dao.TransactionItemDao
 import com.tbterminal.app.data.local.dao.UnitDao
 import com.tbterminal.app.data.local.entity.AppSettingEntity
+import com.tbterminal.app.data.local.entity.CachedServerTransactionEntity
 import com.tbterminal.app.data.local.entity.CheckoutDraftEntity
 import com.tbterminal.app.data.local.entity.LocalAuditLogEntity
 import com.tbterminal.app.data.local.entity.LocalCashExpenseEntity
@@ -59,7 +61,8 @@ import com.tbterminal.app.data.local.entity.SyncQueueEntity
         SyncQueueEntity::class,
         AppSettingEntity::class,
         PendingSubmissionEntity::class,
-        CheckoutDraftEntity::class
+        CheckoutDraftEntity::class,
+        CachedServerTransactionEntity::class
     ],
     version = TbTerminalDatabase.DATABASE_VERSION,
     exportSchema = true
@@ -81,6 +84,7 @@ abstract class TbTerminalDatabase : RoomDatabase() {
     abstract fun appSettingDao(): AppSettingDao
     abstract fun pendingSubmissionDao(): PendingSubmissionDao
     abstract fun checkoutDraftDao(): CheckoutDraftDao
+    abstract fun cachedServerTransactionDao(): CachedServerTransactionDao
     abstract fun offlineDashboardDao(): OfflineDashboardDao
     abstract fun offlineSalesReportDao(): OfflineSalesReportDao
     abstract fun offlineCashReportDao(): OfflineCashReportDao
@@ -88,7 +92,7 @@ abstract class TbTerminalDatabase : RoomDatabase() {
     abstract fun offlineExpenseReportDao(): OfflineExpenseReportDao
 
     companion object {
-        const val DATABASE_VERSION = 9
+        const val DATABASE_VERSION = 10
         const val DATABASE_NAME = "tb_terminal_local.db"
 
         @Volatile
@@ -109,7 +113,8 @@ abstract class TbTerminalDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .build()
                     .also { instance = it }
@@ -221,6 +226,61 @@ abstract class TbTerminalDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE pending_submissions ADD COLUMN createdAtElapsedMillis INTEGER")
                 db.execSQL("ALTER TABLE pending_submissions ADD COLUMN bootCount INTEGER")
+            }
+        }
+
+        internal val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS cached_server_transactions (
+                        ownerUserId TEXT NOT NULL,
+                        serverId TEXT NOT NULL,
+                        clientGeneratedId TEXT,
+                        receiptId TEXT NOT NULL,
+                        sessionId TEXT NOT NULL,
+                        customerId TEXT,
+                        customerName TEXT,
+                        cashierId TEXT NOT NULL,
+                        cashierName TEXT,
+                        paymentMethodsJson TEXT NOT NULL,
+                        type TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        total INTEGER NOT NULL,
+                        paidAmount INTEGER NOT NULL,
+                        remainingAmount INTEGER NOT NULL,
+                        createdAtIso TEXT NOT NULL,
+                        transactionEpochMillis INTEGER NOT NULL,
+                        voidedAt TEXT,
+                        voidReason TEXT,
+                        voidedByName TEXT,
+                        refundInfoJson TEXT,
+                        detailJson TEXT,
+                        hasDetail INTEGER NOT NULL,
+                        detailStatus TEXT,
+                        detailCachedAt INTEGER,
+                        cachedAt INTEGER NOT NULL,
+                        PRIMARY KEY(ownerUserId, serverId)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cached_server_transactions_ownerUserId_transactionEpochMillis " +
+                        "ON cached_server_transactions (ownerUserId, transactionEpochMillis)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cached_server_transactions_ownerUserId_cachedAt " +
+                        "ON cached_server_transactions (ownerUserId, cachedAt)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cached_server_transactions_ownerUserId_receiptId " +
+                        "ON cached_server_transactions (ownerUserId, receiptId)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cached_server_transactions_ownerUserId_status " +
+                        "ON cached_server_transactions (ownerUserId, status)"
+                )
+                createIndex(db, "cached_server_transactions", "clientGeneratedId")
             }
         }
 

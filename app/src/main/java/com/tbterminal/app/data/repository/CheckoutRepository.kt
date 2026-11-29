@@ -27,6 +27,7 @@ class RemoteCheckoutRepository(
     private val checkoutApi: CheckoutApi,
     private val previewApi: CheckoutApi = checkoutApi,
     private val backendHealthMonitor: BackendHealthMonitor? = null,
+    private val onOnlineCheckoutSuccess: ((transactionId: String) -> Unit)? = null,
 ) : CheckoutRepository {
     override suspend fun previewCheckout(
         command: CheckoutPreviewCommand,
@@ -141,6 +142,7 @@ class RemoteCheckoutRepository(
                         message = response.message ?: response.error ?: "Checkout gagal."
                     )
                 } else {
+                    onOnlineCheckoutSuccess?.invoke(checkout.id)
                     RepositoryResult.Success(
                         CheckoutReceipt(
                             receiptId = checkout.receiptId?.takeIf(String::isNotBlank)

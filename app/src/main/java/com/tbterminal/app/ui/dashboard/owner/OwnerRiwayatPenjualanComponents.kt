@@ -692,7 +692,8 @@ internal fun OwnerHistoryResponsiveLayout(
     errorContent: @Composable (message: String) -> Unit,
     dataContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    offlineDataLabel: String? = null,
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -735,7 +736,8 @@ internal fun OwnerHistoryResponsiveLayout(
                 heroSummary = { heroSummary(true) },
                 loadingContent = { loadingContent(true) },
                 errorContent = errorContent,
-                dataContent = { dataContent(true) }
+                dataContent = { dataContent(true) },
+                offlineDataLabel = offlineDataLabel,
             )
         } else {
             PhoneOwnerHistoryLayout(
@@ -771,7 +773,8 @@ internal fun OwnerHistoryResponsiveLayout(
                 heroSummary = { heroSummary(false) },
                 loadingContent = { loadingContent(false) },
                 errorContent = errorContent,
-                dataContent = { dataContent(false) }
+                dataContent = { dataContent(false) },
+                offlineDataLabel = offlineDataLabel,
             )
         }
     }
@@ -811,7 +814,8 @@ private fun PhoneOwnerHistoryLayout(
     heroSummary: @Composable () -> Unit,
     loadingContent: @Composable () -> Unit,
     errorContent: @Composable (message: String) -> Unit,
-    dataContent: @Composable () -> Unit
+    dataContent: @Composable () -> Unit,
+    offlineDataLabel: String? = null,
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -865,6 +869,17 @@ private fun PhoneOwnerHistoryLayout(
                             sortLabel = sortLabel,
                             sortLabelTestTag = sortLabelTestTag
                         )
+
+                        if (!offlineDataLabel.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = offlineDataLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF64748B),
+                                modifier = Modifier.testTag("sales-history-offline-label"),
+                            )
+                        }
 
                         when {
                             isLoading -> {
@@ -945,7 +960,8 @@ private fun TabletOwnerHistoryLayout(
     heroSummary: @Composable () -> Unit,
     loadingContent: @Composable () -> Unit,
     errorContent: @Composable (message: String) -> Unit,
-    dataContent: @Composable () -> Unit
+    dataContent: @Composable () -> Unit,
+    offlineDataLabel: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -1006,6 +1022,17 @@ private fun TabletOwnerHistoryLayout(
                         sortLabel = sortLabel,
                         sortLabelTestTag = sortLabelTestTag
                     )
+
+                    if (!offlineDataLabel.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = offlineDataLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF64748B),
+                            modifier = Modifier.testTag("sales-history-offline-label"),
+                        )
+                    }
 
                     when {
                         isLoading -> {

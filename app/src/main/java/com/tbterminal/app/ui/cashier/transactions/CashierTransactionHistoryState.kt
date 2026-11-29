@@ -1,5 +1,6 @@
 package com.tbterminal.app.ui.cashier.transactions
 
+import com.tbterminal.app.data.local.database.LocalTransactionRouteId
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.model.CashTransactionDetail
@@ -63,7 +64,27 @@ data class CashierTransactionHistoryUiState(
     val isRefundOutcomeAmbiguous: Boolean = false,
     val refundResult: TransactionRefundResult? = null,
     val pendingManagerApprovalAction: ManagerApprovalAction? = null,
+    val isOfflineData: Boolean = false,
+    val offlineDataLabel: String? = null,
+    val isNetworkOffline: Boolean = false,
+    val isLocalUnsyncedReceipt: Boolean = false,
 ) {
+    val isServerActionsDisabled: Boolean
+        get() = isNetworkOffline ||
+            isOfflineData ||
+            isLocalUnsyncedReceipt ||
+            (selectedTransaction?.id?.let(LocalTransactionRouteId::isLocalUnsyncedId) == true)
+
+    val serverActionsDisabledMessage: String?
+        get() = when {
+            isLocalUnsyncedReceipt ||
+                (selectedTransaction?.id?.let(LocalTransactionRouteId::isLocalUnsyncedId) == true) ->
+                "Transaksi lokal belum tersinkron ke server. Pelunasan, void, dan refund tidak tersedia."
+            isNetworkOffline || isOfflineData ->
+                "Pelunasan, void, dan refund tidak tersedia saat offline."
+            else -> null
+        }
+
     val hasActiveSession: Boolean
         get() = activeSession?.status.equals("OPEN", ignoreCase = true)
 

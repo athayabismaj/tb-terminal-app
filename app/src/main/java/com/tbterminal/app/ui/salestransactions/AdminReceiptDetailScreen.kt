@@ -91,6 +91,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -570,6 +571,15 @@ private fun ReceiptDetailContent(
                     state.selectedTransaction == null -> ReceiptMessageCard("Struk $transactionId belum dapat dimuat.")
                     else -> {
                         val context = LocalContext.current
+                        if (!state.offlineDataLabel.isNullOrBlank()) {
+                            Text(
+                                text = state.offlineDataLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = TextSecondary,
+                                modifier = Modifier.testTag("receipt-offline-label"),
+                            )
+                        }
                         ReceiptSummaryCard(
                             transaction = state.selectedTransaction,
                             refundResult = state.refundResult
@@ -584,7 +594,9 @@ private fun ReceiptDetailContent(
                             onDeliveryOrderClick = { showDeliveryOrderDialog = true },
                             onShowPayDebt = onShowPayDebt,
                             onShowVoid = onShowVoid,
-                            onShowRefund = onShowRefund
+                            onShowRefund = onShowRefund,
+                            isServerActionsDisabled = state.isServerActionsDisabled,
+                            serverActionsDisabledMessage = state.serverActionsDisabledMessage,
                         )
                     }
                 }
@@ -1456,6 +1468,8 @@ internal fun ReceiptActions(
     onShowVoid: () -> Unit,
     onShowRefund: () -> Unit,
     onReorderClick: (() -> Unit)? = null,
+    isServerActionsDisabled: Boolean = false,
+    serverActionsDisabledMessage: String? = null,
 ) {
     val remaining = transaction.remainingAmount()
     val canAcceptPayment = role.equals("KASIR", ignoreCase = true) || role.equals("OWNER", ignoreCase = true)
@@ -1472,7 +1486,8 @@ internal fun ReceiptActions(
             onClick = onPrintClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
+                .height(48.dp)
+                .testTag("receipt-action-print"),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10533C)),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
@@ -1519,16 +1534,18 @@ internal fun ReceiptActions(
         }
 
         // Contextual: Pay Debt Button if remaining amount exists
-        if (!transaction.status.equals("voided", true) &&
+        val hasPayDebtAction = !transaction.status.equals("voided", true) &&
             !transaction.status.equals("refunded", true) &&
             remaining > BigDecimal.ZERO &&
             canAcceptPayment
-        ) {
+        if (hasPayDebtAction) {
             Button(
                 onClick = onShowPayDebt,
+                enabled = !isServerActionsDisabled,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(48.dp)
+                    .testTag("receipt-action-pay-debt"),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
@@ -1559,7 +1576,8 @@ internal fun ReceiptActions(
                 onClick = onWhatsAppClick,
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp),
+                    .height(46.dp)
+                    .testTag("receipt-action-whatsapp"),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, Color(0xFFBFC9C2).copy(alpha = 0.4f)),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
@@ -1584,7 +1602,8 @@ internal fun ReceiptActions(
                 onClick = onPrintPdfClick,
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp),
+                    .height(46.dp)
+                    .testTag("receipt-action-pdf"),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, Color(0xFFBFC9C2).copy(alpha = 0.4f)),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
@@ -1639,7 +1658,8 @@ internal fun ReceiptActions(
                 onClick = onShareClick,
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp),
+                    .height(46.dp)
+                    .testTag("receipt-action-share"),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, Color(0xFFBFC9C2).copy(alpha = 0.4f)),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
@@ -1672,9 +1692,11 @@ internal fun ReceiptActions(
                 if (access.canVoid) {
                     OutlinedButton(
                         onClick = onShowVoid,
+                        enabled = !isServerActionsDisabled,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp),
+                            .height(44.dp)
+                            .testTag("receipt-action-void"),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, Color(0xFFFFDAD6)),
                         colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
@@ -1697,9 +1719,11 @@ internal fun ReceiptActions(
                 if (access.canRefund) {
                     OutlinedButton(
                         onClick = onShowRefund,
+                        enabled = !isServerActionsDisabled,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp),
+                            .height(44.dp)
+                            .testTag("receipt-action-refund"),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, Color(0xFFFFDAD6)),
                         colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
@@ -1720,6 +1744,17 @@ internal fun ReceiptActions(
                     }
                 }
             }
+        }
+        if (isServerActionsDisabled &&
+            !serverActionsDisabledMessage.isNullOrBlank() &&
+            (hasPayDebtAction || access.canVoid || access.canRefund)
+        ) {
+            Text(
+                text = serverActionsDisabledMessage,
+                fontSize = 12.sp,
+                color = TextSecondary,
+                modifier = Modifier.testTag("receipt-server-actions-disabled-note"),
+            )
         }
     }
 }

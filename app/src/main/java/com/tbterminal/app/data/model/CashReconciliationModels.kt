@@ -122,7 +122,8 @@ data class TransactionVoidResult(
     val receiptId: String,
     val reason: String,
     val voidedAt: String,
-    val idempotentReplay: Boolean
+    val idempotentReplay: Boolean,
+    val voidedByName: String? = null,
 )
 
 enum class RefundDisposition(val apiValue: String, val displayName: String) {

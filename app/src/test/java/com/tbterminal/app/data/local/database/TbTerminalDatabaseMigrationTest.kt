@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.tbterminal.app.data.local.entity.CachedServerTransactionEntity
 import com.tbterminal.app.data.local.entity.CheckoutDraftEntity
 import com.tbterminal.app.data.local.entity.PendingSubmissionEntity
 import com.tbterminal.app.data.local.model.ScaledDecimal2
@@ -367,6 +368,22 @@ class TbTerminalDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration9To10_createsCachedServerTransactionsTableAndIndicesAndPreservesV9Data() = runBlocking {
+        val dbName = newDbName("mig_9_to_10.db")
+        createLegacyV9Database(dbName)
+
+        val migratedDb = openRoomDatabaseV8(dbName)
+        try {
+            assertMigratedDataAndSchemaIntegrity(migratedDb, hasUnitColumns = true)
+            assertV8TablesAndIndicesReady(migratedDb)
+            assertV10CacheTableAndIndicesReady(migratedDb)
+            assertPendingRowsSyncCleanly(migratedDb, expectSecondaryUnitPair = true)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
     private fun newDbName(name: String): String {
         context.deleteDatabase(name)
         createdDbNames += name
@@ -380,10 +397,81 @@ class TbTerminalDatabaseMigrationTest {
                 TbTerminalDatabase.MIGRATION_5_6,
                 TbTerminalDatabase.MIGRATION_6_7,
                 TbTerminalDatabase.MIGRATION_7_8,
-                TbTerminalDatabase.MIGRATION_8_9
+                TbTerminalDatabase.MIGRATION_8_9,
+                TbTerminalDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()
+    }
+
+    private suspend fun assertV10CacheTableAndIndicesReady(db: TbTerminalDatabase) {
+        val sqlite = db.openHelper.writableDatabase
+        assertIndicesExist(
+            sqlite,
+            "cached_server_transactions",
+            listOf(
+                "index_cached_server_transactions_ownerUserId_transactionEpochMillis",
+                "index_cached_server_transactions_ownerUserId_cachedAt",
+                "index_cached_server_transactions_ownerUserId_receiptId",
+                "index_cached_server_transactions_ownerUserId_status",
+                "index_cached_server_transactions_clientGeneratedId"
+            )
+        )
+        db.cachedServerTransactionDao().upsert(
+            CachedServerTransactionEntity(
+                ownerUserId = "kasir-1",
+                serverId = "srv-mig-1",
+                clientGeneratedId = "cli-mig-1",
+                receiptId = "TRX-MIG-10",
+                sessionId = "sess-1",
+                customerName = "Pak Joko",
+                cashierId = "kasir-1",
+                cashierName = "Kasir Satu",
+                paymentMethodsJson = """["tunai"]""",
+                type = "PENJUALAN",
+                status = "LUNAS",
+                total = ScaledDecimal2.ofExact(BigDecimal("150000")),
+                paidAmount = ScaledDecimal2.ofExact(BigDecimal("150000")),
+                remainingAmount = ScaledDecimal2.ZERO,
+                createdAtIso = "2026-11-29T10:00:00+07:00",
+                transactionEpochMillis = 1795921200000L,
+                cachedAt = 1795921205000L,
+            )
+        )
+        val loaded = db.cachedServerTransactionDao().getByOwnerAndServerId("kasir-1", "srv-mig-1")
+        assertEquals("TRX-MIG-10", loaded?.receiptId)
+        assertEquals(ScaledDecimal2.ofExact(BigDecimal("150000")), loaded?.total)
+    }
+
+    private fun createLegacyV9Database(dbName: String) {
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(
+                    object : SupportSQLiteOpenHelper.Callback(9) {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            createAllLegacyTables(db, version = 6)
+                            seedLegacyBusinessData(db, version = 6)
+                            RoomMigration6To7.migrate(db)
+                            TbTerminalDatabase.MIGRATION_7_8.migrate(db)
+                            TbTerminalDatabase.MIGRATION_8_9.migrate(db)
+                            db.execSQL(
+                                """
+                                INSERT INTO pending_submissions (
+                                    ownerUserId, scope, idempotencyKey, intentJson, payloadJson,
+                                    status, schemaVersion, createdAt, updatedAt, createdAtElapsedMillis, bootCount
+                                )
+                                VALUES ('kasir-1', 'checkout-v9', 'k-v9', '{"fp":"9"}', NULL, 'AMBIGUOUS', 1, 1000, 2000, 500, 1)
+                                """.trimIndent()
+                            )
+                        }
+
+                        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    }
+                )
+                .build()
+        )
+        helper.use { it.writableDatabase }
     }
 
     private suspend fun assertV8TablesAndIndicesReady(db: TbTerminalDatabase) {

@@ -8,7 +8,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.tbterminal.app.data.local.database.RoomMigration6To7
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
+import com.tbterminal.app.data.local.entity.CachedServerTransactionEntity
 import com.tbterminal.app.data.local.id.DeviceIdProvider
 import com.tbterminal.app.data.local.model.ScaledDecimal2
 import com.tbterminal.app.data.local.model.SyncStatus
@@ -52,18 +54,20 @@ class LocalBackupRepositoryTest {
         database.close()
         context.getDatabasePath(TbTerminalDatabase.DATABASE_NAME).delete()
         context.deleteDatabase("backup_source_v6.db")
+        context.deleteDatabase("backup_source_v9.db")
+        context.deleteDatabase("backup_live_v10.db")
     }
 
     @Test
-    fun createBackup_usesRoomDatabaseVersionEightInMetadata() = runTest {
-        assertEquals(9, TbTerminalDatabase.DATABASE_VERSION)
+    fun createBackup_usesRoomDatabaseVersionTenInMetadata() = runTest {
+        assertEquals(10, TbTerminalDatabase.DATABASE_VERSION)
         val dbFile = context.getDatabasePath(TbTerminalDatabase.DATABASE_NAME).apply {
             parentFile?.mkdirs()
             writeText("sqlite-placeholder")
         }
         assertTrue(dbFile.exists())
 
-        val outFile = File(context.cacheDir, "backup-v9.zip").apply { delete() }
+        val outFile = File(context.cacheDir, "backup-v10.zip").apply { delete() }
         val result = repository.createBackup(Uri.fromFile(outFile))
         assertTrue(result is LocalBackupResult.Success)
 
@@ -84,17 +88,19 @@ class LocalBackupRepositoryTest {
             }
         }
         val parsed = LocalBackupMetadata.fromJson(requireNotNull(metadataJson))
-        assertEquals(9, parsed.databaseVersion)
+        assertEquals(10, parsed.databaseVersion)
     }
 
     @Test
     fun inspectBackup_and_stageRestore_rejectNewerAndNonPositiveDatabaseVersions() = runTest {
-        val currentFile = createSyntheticBackup(File(context.cacheDir, "backup-current.zip"), version = 9)
+        val currentFile = createSyntheticBackup(File(context.cacheDir, "backup-current.zip"), version = 10)
+        val olderV9File = createSyntheticBackup(File(context.cacheDir, "backup-old-v9.zip"), version = 9)
         val olderV6File = createSyntheticBackup(File(context.cacheDir, "backup-old-v6.zip"), version = 6)
-        val newerFile = createSyntheticBackup(File(context.cacheDir, "backup-newer.zip"), version = 10)
+        val newerFile = createSyntheticBackup(File(context.cacheDir, "backup-newer.zip"), version = 11)
         val zeroFile = createSyntheticBackup(File(context.cacheDir, "backup-zero.zip"), version = 0)
 
         assertTrue(repository.inspectBackup(Uri.fromFile(currentFile)) is LocalRestorePreviewResult.Valid)
+        assertTrue(repository.inspectBackup(Uri.fromFile(olderV9File)) is LocalRestorePreviewResult.Valid)
         assertTrue(repository.inspectBackup(Uri.fromFile(olderV6File)) is LocalRestorePreviewResult.Valid)
 
         val newerPreview = repository.inspectBackup(Uri.fromFile(newerFile))
@@ -149,7 +155,8 @@ class LocalBackupRepositoryTest {
                 TbTerminalDatabase.MIGRATION_5_6,
                 TbTerminalDatabase.MIGRATION_6_7,
                 TbTerminalDatabase.MIGRATION_7_8,
-                TbTerminalDatabase.MIGRATION_8_9
+                TbTerminalDatabase.MIGRATION_8_9,
+                TbTerminalDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()
@@ -161,6 +168,131 @@ class LocalBackupRepositoryTest {
         } finally {
             restoredDb.close()
         }
+    }
+
+    @Test
+    fun restoreV9Backup_migratesCleanlyToV10AndLeavesCacheEmpty() = runTest {
+        val v9SourceFile = createRealV9SqliteFile("backup_source_v9.db")
+        val backupZip = File(context.cacheDir, "real-v9-backup.zip").apply { delete() }
+        val metadata = LocalBackupMetadata(
+            appVersion = "1.0.8",
+            databaseVersion = 9,
+            createdAt = "2026-11-29T10:00:00Z",
+            deviceId = "device-v9",
+            pendingSyncCount = 1,
+            failedSyncCount = 0,
+            conflictCount = 0
+        )
+        ZipOutputStream(FileOutputStream(backupZip).buffered()).use { zip ->
+            zip.putNextEntry(ZipEntry("metadata.json"))
+            zip.write(metadata.toJson().toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("database/${TbTerminalDatabase.DATABASE_NAME}"))
+            zip.write(v9SourceFile.readBytes())
+            zip.closeEntry()
+        }
+
+        val preview = repository.inspectBackup(Uri.fromFile(backupZip))
+        assertTrue(preview is LocalRestorePreviewResult.Valid)
+        assertEquals(9, (preview as LocalRestorePreviewResult.Valid).preview.metadata.databaseVersion)
+
+        val staged = repository.stageRestore(Uri.fromFile(backupZip))
+        assertTrue(staged is LocalBackupResult.Success)
+
+        LocalBackupRepository.applyPendingRestoreIfAny(context)
+
+        val restoredDb = Room.databaseBuilder(context, TbTerminalDatabase::class.java, TbTerminalDatabase.DATABASE_NAME)
+            .addMigrations(
+                TbTerminalDatabase.MIGRATION_4_5,
+                TbTerminalDatabase.MIGRATION_5_6,
+                TbTerminalDatabase.MIGRATION_6_7,
+                TbTerminalDatabase.MIGRATION_7_8,
+                TbTerminalDatabase.MIGRATION_8_9,
+                TbTerminalDatabase.MIGRATION_9_10
+            )
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val restoredTx = restoredDb.transactionDao().getByLocalId(77L)!!
+            assertEquals(ScaledDecimal2.ofMinorUnits(2000000L), restoredTx.total)
+            assertEquals(SyncStatus.PENDING, restoredTx.syncStatus)
+            assertEquals(0, restoredDb.cachedServerTransactionDao().countForOwner("kasir-1"))
+        } finally {
+            restoredDb.close()
+        }
+    }
+
+    @Test
+    fun createBackup_excludesCachedServerTransactionsAndKeepsLiveCacheIntact() = kotlinx.coroutines.runBlocking {
+        context.deleteDatabase(TbTerminalDatabase.DATABASE_NAME)
+        val liveDb = Room.databaseBuilder(context, TbTerminalDatabase::class.java, TbTerminalDatabase.DATABASE_NAME)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            liveDb.cachedServerTransactionDao().upsert(
+                CachedServerTransactionEntity(
+                    ownerUserId = "kasir-1",
+                    serverId = "srv-bk-1",
+                    receiptId = "TRX-BK-CACHE",
+                    sessionId = "sess-1",
+                    type = "PENJUALAN",
+                    status = "LUNAS",
+                    total = ScaledDecimal2.ofWhole(50000),
+                    paidAmount = ScaledDecimal2.ofWhole(50000),
+                    remainingAmount = ScaledDecimal2.ZERO,
+                    createdAtIso = "2026-11-29T10:00:00+07:00",
+                    transactionEpochMillis = 1795921200000L,
+                    cachedAt = 1795921205000L,
+                )
+            )
+            val liveRepo = LocalBackupRepository(context, liveDb, DeviceIdProvider(context))
+            val outFile = File(context.cacheDir, "backup-without-cache.zip").apply { delete() }
+            val backupResult = liveRepo.createBackup(Uri.fromFile(outFile))
+            assertTrue(backupResult is LocalBackupResult.Success)
+            // Live DB cache must still be intact
+            assertEquals(1, liveDb.cachedServerTransactionDao().countForOwner("kasir-1"))
+
+            // Restored DB must have empty cached_server_transactions
+            assertTrue(liveRepo.stageRestore(Uri.fromFile(outFile)) is LocalBackupResult.Success)
+            liveDb.close()
+            LocalBackupRepository.applyPendingRestoreIfAny(context)
+
+            val restoredDb = Room.databaseBuilder(context, TbTerminalDatabase::class.java, TbTerminalDatabase.DATABASE_NAME)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                assertEquals(0, restoredDb.cachedServerTransactionDao().countForOwner("kasir-1"))
+            } finally {
+                restoredDb.close()
+            }
+        } finally {
+            if (liveDb.isOpen) liveDb.close()
+        }
+    }
+
+    private fun createRealV9SqliteFile(name: String): File {
+        val v6 = createRealV6SqliteFile(name)
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(
+                    object : SupportSQLiteOpenHelper.Callback(9) {
+                        override fun onCreate(db: SupportSQLiteDatabase) = Unit
+                        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    }
+                )
+                .build()
+        )
+        helper.use {
+            val db = it.writableDatabase
+            RoomMigration6To7.migrate(db)
+            TbTerminalDatabase.MIGRATION_7_8.migrate(db)
+            TbTerminalDatabase.MIGRATION_8_9.migrate(db)
+            db.execSQL("PRAGMA user_version = 9")
+            db.query("PRAGMA wal_checkpoint(FULL)").close()
+        }
+        return v6
     }
 
     private fun createRealV6SqliteFile(name: String): File {

@@ -4,13 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.tbterminal.app.data.local.dao.TransactionDao
+import com.tbterminal.app.data.local.database.OfflineHistoryFilter
+import com.tbterminal.app.data.local.database.OfflineHistoryListResult
+import com.tbterminal.app.data.local.database.OfflineHistorySortOrder
+import com.tbterminal.app.data.local.database.OfflineTransactionHistoryLoader
+import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.model.CashTransaction
+import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.repository.CashReconciliationRepository
+import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineCheckoutSyncResult
 import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.runSuspendCatching
 import com.tbterminal.app.ui.offline.LocalPendingTransactionUi
 import com.tbterminal.app.ui.offline.toLocalPendingTransactionUi
@@ -58,37 +66,74 @@ data class AdminTransactionHistoryUiState(
     val hasMorePages: Boolean = false,
     val localSyncMessage: String? = null,
     val isBulkSyncing: Boolean = false,
-    val bulkSyncProgressMessage: String? = null
+    val bulkSyncProgressMessage: String? = null,
+    val isOfflineData: Boolean = false,
+    val offlineDataLabel: String? = null,
 )
 
 class AdminTransactionHistoryViewModel(
     private val repository: CashReconciliationRepository,
     private val transactionDao: TransactionDao? = null,
-    private val offlineCheckoutSyncService: OfflineCheckoutSyncService? = null
+    private val offlineCheckoutSyncService: OfflineCheckoutSyncService? = null,
+    private val offlineHistoryLoader: OfflineTransactionHistoryLoader? = null,
+    private val offlineStatusRepository: OfflineStatusRepository? = null,
+    private val ownerUserIdProvider: (() -> String?)? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AdminTransactionHistoryUiState())
     val uiState: StateFlow<AdminTransactionHistoryUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
+    @Volatile
+    private var isNetworkOffline: Boolean = offlineStatusRepository?.isKnownOfflineOrUnreachable() == true
 
     init {
+        observeOfflineStatus()
         observeLocalPendingTransactions()
         loadTransactions()
+    }
+
+    private fun observeOfflineStatus() {
+        val statusRepo = offlineStatusRepository ?: return
+        viewModelScope.launch {
+            statusRepo.status.collect { status ->
+                isNetworkOffline = !status.isOnline ||
+                    status.backendStatus == BackendStatus.UNREACHABLE ||
+                    status.appDataMode == AppDataMode.OFFLINE_ONLY
+            }
+        }
+    }
+
+    private suspend fun isKnownOffline(): Boolean {
+        return offlineStatusRepository?.isEffectivelyOffline() == true || isNetworkOffline
     }
 
     private fun observeLocalPendingTransactions() {
         val dao = transactionDao ?: return
         viewModelScope.launch {
             offlineCheckoutSyncService?.recoverStaleSyncing()
-            dao.observeUnsyncedTransactionsWithError(
-                pending = SyncStatus.PENDING,
-                syncing = SyncStatus.SYNCING,
-                failed = SyncStatus.FAILED,
-                conflict = SyncStatus.CONFLICT,
-                entityType = SyncEntityType.TRANSACTION,
-                limit = 10
-            ).collect { localTransactions ->
+            val ownerUserId = ownerUserIdProvider?.invoke()?.trim()?.takeIf(String::isNotBlank)
+            val flow = if (ownerUserId != null) {
+                dao.observeUnsyncedTransactionsWithErrorForUser(
+                    pending = SyncStatus.PENDING,
+                    syncing = SyncStatus.SYNCING,
+                    failed = SyncStatus.FAILED,
+                    conflict = SyncStatus.CONFLICT,
+                    entityType = SyncEntityType.TRANSACTION,
+                    cashierUserId = ownerUserId,
+                    limit = 10,
+                )
+            } else {
+                dao.observeUnsyncedTransactionsWithError(
+                    pending = SyncStatus.PENDING,
+                    syncing = SyncStatus.SYNCING,
+                    failed = SyncStatus.FAILED,
+                    conflict = SyncStatus.CONFLICT,
+                    entityType = SyncEntityType.TRANSACTION,
+                    limit = 10,
+                )
+            }
+            flow.collect { localTransactions ->
                 _uiState.update { state ->
                     state.copy(
                         localPendingTransactions = localTransactions.map { it.toLocalPendingTransactionUi() }
@@ -109,6 +154,12 @@ class AdminTransactionHistoryViewModel(
     fun loadTransactions(page: Int = 1) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
+
+            val loader = offlineHistoryLoader
+            if (isKnownOffline() && loader != null) {
+                loadTransactionsFromOfflineCache(loader, page)
+                return@launch
+            }
             
             val statusParam = when (_uiState.value.statusFilter.lowercase()) {
                 "semua" -> null
@@ -160,17 +211,103 @@ class AdminTransactionHistoryViewModel(
                             currentStart = currentStart,
                             currentEnd = currentEnd,
                             hasMorePages = result.data.page < result.data.totalPages,
+                            isOfflineData = false,
+                            offlineDataLabel = null,
+                            error = null,
                             isLoading = false
                         )
                     }
                 }
                 is RepositoryResult.Error -> {
-                    _uiState.update { it.copy(isLoading = false, error = result.message) }
+                    if (ServerUnavailabilityClassifier.isServerUnavailable(result) && loader != null) {
+                        loadTransactionsFromOfflineCache(loader, page)
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isOfflineData = false,
+                                offlineDataLabel = null,
+                                error = result.message,
+                            )
+                        }
+                    }
                 }
                 is RepositoryResult.Exception -> {
-                    _uiState.update { it.copy(isLoading = false, error = "Koneksi ke server gagal") }
+                    if (ServerUnavailabilityClassifier.isServerUnavailable(result) && loader != null) {
+                        loadTransactionsFromOfflineCache(loader, page)
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isOfflineData = false,
+                                offlineDataLabel = null,
+                                error = "Koneksi ke server gagal",
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    private suspend fun loadTransactionsFromOfflineCache(
+        loader: OfflineTransactionHistoryLoader,
+        page: Int,
+    ) {
+        val state = _uiState.value
+        val offlineResult = loader.loadList(
+            OfflineHistoryFilter(
+                query = state.query,
+                statusFilter = state.statusFilter,
+                paymentMethodFilter = state.paymentMethodFilter,
+                startDate = state.startDate ?: state.selectedDate,
+                endDate = state.endDate ?: state.selectedDate,
+                selectedPreset = state.selectedPreset,
+                sortOrder = state.sortOrder.toOfflineSortOrder(),
+                page = page,
+                limit = 50,
+            )
+        )
+        applyOfflineListResult(offlineResult)
+    }
+
+    private fun applyOfflineListResult(offlineResult: OfflineHistoryListResult) {
+        if (!offlineResult.hasAnyLocalOrCachedData) {
+            _uiState.update {
+                it.copy(
+                    transactions = emptyList(),
+                    page = 1,
+                    totalPages = 1,
+                    total = 0L,
+                    currentStart = 0,
+                    currentEnd = 0,
+                    hasMorePages = false,
+                    isOfflineData = true,
+                    offlineDataLabel = null,
+                    error = "Tidak ada koneksi dan belum ada data riwayat offline tersimpan.",
+                    isLoading = false,
+                )
+            }
+            return
+        }
+
+        val list = offlineResult.page.data
+        val currentStart = if (list.isEmpty()) 0 else (offlineResult.page.page - 1) * 50 + 1
+        val currentEnd = currentStart + list.size - 1
+        _uiState.update {
+            it.copy(
+                transactions = list,
+                page = offlineResult.page.page,
+                totalPages = offlineResult.page.totalPages,
+                total = offlineResult.page.total,
+                currentStart = currentStart,
+                currentEnd = currentEnd,
+                hasMorePages = offlineResult.page.page < offlineResult.page.totalPages,
+                isOfflineData = true,
+                offlineDataLabel = offlineResult.offlineDataLabel,
+                error = null,
+                isLoading = false,
+            )
         }
     }
 
@@ -505,18 +642,34 @@ class AdminTransactionHistoryViewModel(
         }
     }
 
+    private fun SalesSortOrder.toOfflineSortOrder(): OfflineHistorySortOrder = when (this) {
+        SalesSortOrder.Newest -> OfflineHistorySortOrder.NEWEST
+        SalesSortOrder.HighestAmount -> OfflineHistorySortOrder.HIGHEST_AMOUNT
+        SalesSortOrder.ReceiptAsc -> OfflineHistorySortOrder.RECEIPT_ASC
+    }
+
     private fun LocalDate.endOfMonth(): LocalDate = withDayOfMonth(lengthOfMonth())
 
     companion object {
         fun factory(
             repository: CashReconciliationRepository,
             transactionDao: TransactionDao? = null,
-            offlineCheckoutSyncService: OfflineCheckoutSyncService? = null
+            offlineCheckoutSyncService: OfflineCheckoutSyncService? = null,
+            offlineHistoryLoader: OfflineTransactionHistoryLoader? = null,
+            offlineStatusRepository: OfflineStatusRepository? = null,
+            ownerUserIdProvider: (() -> String?)? = null,
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return AdminTransactionHistoryViewModel(repository, transactionDao, offlineCheckoutSyncService) as T
+                    return AdminTransactionHistoryViewModel(
+                        repository = repository,
+                        transactionDao = transactionDao,
+                        offlineCheckoutSyncService = offlineCheckoutSyncService,
+                        offlineHistoryLoader = offlineHistoryLoader,
+                        offlineStatusRepository = offlineStatusRepository,
+                        ownerUserIdProvider = ownerUserIdProvider,
+                    ) as T
                 }
             }
         }

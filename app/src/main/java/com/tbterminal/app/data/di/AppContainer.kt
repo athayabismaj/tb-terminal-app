@@ -15,12 +15,16 @@ import com.tbterminal.app.data.local.database.CategoryLocalDataSource
 import com.tbterminal.app.data.local.database.CheckoutDraftStore
 import com.tbterminal.app.data.local.database.CustomerLocalDataSource
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
+import com.tbterminal.app.data.local.database.OfflineTransactionHistoryLoader
 import com.tbterminal.app.data.local.database.PendingSubmissionStore
 import com.tbterminal.app.data.local.database.ProductLocalDataSource
 import com.tbterminal.app.data.local.database.RoomCheckoutDraftStore
 import com.tbterminal.app.data.local.database.RoomPendingSubmissionStore
+import com.tbterminal.app.data.local.database.RoomTransactionHistoryCacheStore
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
+import com.tbterminal.app.data.local.database.TransactionHistoryCacheStore
 import com.tbterminal.app.data.local.database.UnitLocalDataSource
+import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.id.DeviceIdProvider
 import com.tbterminal.app.data.numbering.DailyDocumentNumberGenerator
 import com.tbterminal.app.data.numbering.DocumentNumberGenerator
@@ -55,6 +59,7 @@ import com.tbterminal.app.data.repository.CashierSyncRepository
 import com.tbterminal.app.data.repository.RemoteAnalyticsRepository
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.sync.BackendHealthMonitor
+import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.NetworkMonitor
 import com.tbterminal.app.data.sync.OfflineCashSessionSyncService
 import com.tbterminal.app.data.sync.OfflineCashExpenseSyncService
@@ -62,6 +67,7 @@ import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.SyncManager
+import com.tbterminal.app.data.sync.TransactionHistoryDetailPrefetcher
 import com.tbterminal.app.data.sync.TrustedOfflineClock
 import com.tbterminal.app.data.sync.readDeviceBootCount
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +77,9 @@ interface AppContainer {
     val localDatabase: TbTerminalDatabase
     val pendingSubmissionStore: PendingSubmissionStore
     val checkoutDraftStore: CheckoutDraftStore
+    val transactionHistoryCacheStore: TransactionHistoryCacheStore
+    val offlineTransactionHistoryLoader: OfflineTransactionHistoryLoader
+    val transactionHistoryDetailPrefetcher: TransactionHistoryDetailPrefetcher
     val localAppSettingsDataSource: LocalAppSettingsDataSource
     val productLocalDataSource: ProductLocalDataSource
     val categoryLocalDataSource: CategoryLocalDataSource
@@ -154,6 +163,39 @@ class DefaultAppContainer(
             dao = localDatabase.checkoutDraftDao(),
             ownerUserIdProvider = { sessionManager.resolveOwnerUserId().orEmpty() },
             skipWhenOwnerBlank = true,
+        )
+    }
+
+    override val transactionHistoryCacheStore: TransactionHistoryCacheStore by lazy {
+        RoomTransactionHistoryCacheStore(
+            database = localDatabase,
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
+            skipWhenOwnerBlank = true,
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
+    override val offlineTransactionHistoryLoader: OfflineTransactionHistoryLoader by lazy {
+        OfflineTransactionHistoryLoader(
+            database = localDatabase,
+            ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
+            ownerNameProvider = { sessionManager.readSessionUser()?.name },
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
+    override val transactionHistoryDetailPrefetcher: TransactionHistoryDetailPrefetcher by lazy {
+        TransactionHistoryDetailPrefetcher(
+            cashReconciliationRepository = cashReconciliationRepository,
+            cacheStore = transactionHistoryCacheStore,
+            ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
+            isConnectedProvider = {
+                networkMonitor.isOnline() &&
+                    backendHealthMonitor.status.value == BackendStatus.CONNECTED &&
+                    localAppSettingsDataSource.getDataMode() != AppDataMode.OFFLINE_ONLY
+            },
+            ioDispatcher = Dispatchers.IO,
         )
     }
 
@@ -415,13 +457,17 @@ class DefaultAppContainer(
             checkoutApi = networkModule.checkoutApi,
             previewApi = networkModule.checkoutPreviewApi,
             backendHealthMonitor = backendHealthMonitor,
+            onOnlineCheckoutSuccess = { transactionId ->
+                transactionHistoryDetailPrefetcher.prefetchSingleAsync(transactionId)
+            },
         )
     }
 
     override val cashReconciliationRepository: CashReconciliationRepository by lazy {
         RemoteCashReconciliationRepository(
             salesApi = networkModule.salesApi,
-            backendHealthMonitor = backendHealthMonitor
+            backendHealthMonitor = backendHealthMonitor,
+            transactionHistoryCacheStore = transactionHistoryCacheStore,
         )
     }
 
