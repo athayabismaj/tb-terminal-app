@@ -6,6 +6,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
+import com.tbterminal.app.data.local.receipt.ReceiptNumberFormatter
+import com.tbterminal.app.data.local.receipt.TerminalActionResult
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
+import com.tbterminal.app.data.local.receipt.TerminalSyncResult
+import com.tbterminal.app.data.model.PosTerminalDto
 import com.tbterminal.app.data.model.StoreSettings
 import com.tbterminal.app.data.model.UpdateStoreSettingsCommand
 import com.tbterminal.app.data.printer.PrinterConnectionType
@@ -58,25 +63,44 @@ data class SettingsUiState(
     val scannerVibrateFeedback: Boolean = true,
     val availablePrinters: List<PrinterDeviceItem> = emptyList(),
     val isScanningPrinters: Boolean = false,
-    val isPrintingTest: Boolean = false
+    val isPrintingTest: Boolean = false,
+    val deviceId: String = "",
+    val terminalCode: String? = null,
+    val terminalLabel: String? = null,
+    val terminalSyncedAtMillis: Long? = null,
+    val requiresPostRestoreRecovery: Boolean = false,
+    val isTerminalSyncing: Boolean = false,
+    val isTerminalSubmitting: Boolean = false,
+    val terminalCodeInput: String = "",
+    val terminalLabelInput: String = "",
+    val registeredTerminals: List<PosTerminalDto> = emptyList(),
+    val reassignWarningMessage: String? = null,
 )
 
 class SettingsViewModel(
     private val systemRepository: SystemRepository,
     private val localAppSettingsDataSource: LocalAppSettingsDataSource,
     private val loadRemoteSettings: Boolean = true,
+    private val terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
 ) : ViewModel() {
     private val thermalPrinterManager = ThermalPrinterManager(localAppSettingsDataSource)
-    private val _uiState = MutableStateFlow(SettingsUiState(isLoading = loadRemoteSettings))
+    private val _uiState = MutableStateFlow(
+        SettingsUiState(
+            isLoading = loadRemoteSettings,
+            deviceId = terminalReceiptSequenceManager?.getDeviceId().orEmpty(),
+        )
+    )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     init {
         if (loadRemoteSettings) loadSettings()
         loadLocalPreferences()
+        loadTerminalStatus(syncRemote = true)
     }
 
     fun reload() {
         if (loadRemoteSettings) loadSettings() else loadLocalPreferences()
+        loadTerminalStatus(syncRemote = true)
     }
 
     fun loadSettings() {
@@ -277,6 +301,191 @@ class SettingsViewModel(
         _uiState.update { it.copy(message = null, error = null) }
     }
 
+    fun dismissReassignWarning() {
+        _uiState.update { it.copy(reassignWarningMessage = null) }
+    }
+
+    fun onTerminalCodeInputChanged(value: String) {
+        val digits = value.filter(Char::isDigit).take(2)
+        _uiState.update { it.copy(terminalCodeInput = digits, error = null) }
+    }
+
+    fun onTerminalLabelInputChanged(value: String) {
+        _uiState.update { it.copy(terminalLabelInput = value.take(60), error = null) }
+    }
+
+    fun syncTerminalStatus() {
+        loadTerminalStatus(syncRemote = true, showSuccessMessage = true)
+    }
+
+    private fun loadTerminalStatus(
+        syncRemote: Boolean,
+        showSuccessMessage: Boolean = false,
+    ) {
+        val manager = terminalReceiptSequenceManager ?: return
+        viewModelScope.launch {
+            val cached = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
+            val recoveryRequired = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
+            _uiState.update {
+                it.copy(
+                    deviceId = manager.getDeviceId(),
+                    terminalCode = cached?.terminalCode,
+                    terminalLabel = cached?.label,
+                    terminalSyncedAtMillis = cached?.syncedAtMillis,
+                    requiresPostRestoreRecovery = recoveryRequired,
+                    isTerminalSyncing = syncRemote,
+                )
+            }
+            if (!syncRemote) return@launch
+
+            val syncResult = manager.syncFromServer()
+            val refreshed = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
+            val refreshedRecovery = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
+            val allTerminals = when (val listRes = manager.listAllTerminals()) {
+                is TerminalActionResult.Success -> listRes.data
+                is TerminalActionResult.Error -> _uiState.value.registeredTerminals
+            }
+            val nextFreeCode = ReceiptNumberFormatter.nextAvailableTerminalCode(
+                allTerminals.map { it.terminalCode }.toSet()
+            )
+            _uiState.update { state ->
+                val resolvedCodeInput = if (refreshed?.terminalCode == null && state.terminalCodeInput.isBlank()) {
+                    nextFreeCode.orEmpty()
+                } else {
+                    state.terminalCodeInput
+                }
+                when (syncResult) {
+                    is TerminalSyncResult.Synced -> state.copy(
+                        deviceId = manager.getDeviceId(),
+                        terminalCode = syncResult.terminal.terminalCode,
+                        terminalLabel = syncResult.terminal.label,
+                        terminalSyncedAtMillis = refreshed?.syncedAtMillis,
+                        requiresPostRestoreRecovery = refreshedRecovery,
+                        isTerminalSyncing = false,
+                        registeredTerminals = allTerminals,
+                        terminalCodeInput = resolvedCodeInput,
+                        message = if (showSuccessMessage) {
+                            "Status terminal disinkronkan: Kode ${syncResult.terminal.terminalCode} (urutan terakhir: ${syncResult.effectiveLocalSequence})."
+                        } else {
+                            state.message
+                        },
+                        error = if (showSuccessMessage) null else state.error,
+                    )
+                    is TerminalSyncResult.Unregistered -> state.copy(
+                        deviceId = manager.getDeviceId(),
+                        terminalCode = null,
+                        terminalLabel = null,
+                        terminalSyncedAtMillis = refreshed?.syncedAtMillis,
+                        requiresPostRestoreRecovery = refreshedRecovery,
+                        isTerminalSyncing = false,
+                        registeredTerminals = allTerminals,
+                        terminalCodeInput = resolvedCodeInput,
+                        message = if (showSuccessMessage) syncResult.message else state.message,
+                        error = if (showSuccessMessage) null else state.error,
+                    )
+                    is TerminalSyncResult.Failed -> state.copy(
+                        deviceId = manager.getDeviceId(),
+                        terminalCode = refreshed?.terminalCode,
+                        terminalLabel = refreshed?.label,
+                        terminalSyncedAtMillis = refreshed?.syncedAtMillis,
+                        requiresPostRestoreRecovery = refreshedRecovery,
+                        isTerminalSyncing = false,
+                        registeredTerminals = allTerminals,
+                        terminalCodeInput = resolvedCodeInput,
+                        error = if (showSuccessMessage) syncResult.message else state.error,
+                    )
+                }
+            }
+        }
+    }
+
+    fun registerTerminal() {
+        val manager = terminalReceiptSequenceManager ?: return
+        val rawCode = _uiState.value.terminalCodeInput.trim()
+        val paddedCode = if (rawCode.length == 1 && rawCode[0].isDigit()) "0$rawCode" else rawCode
+        if (!ReceiptNumberFormatter.isValidTerminalCode(paddedCode)) {
+            _uiState.update {
+                it.copy(error = "Kode terminal harus 2 digit angka antara 01 dan 99.", message = null)
+            }
+            return
+        }
+        val label = _uiState.value.terminalLabelInput.trim().takeIf(String::isNotBlank)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTerminalSubmitting = true, error = null, message = null) }
+            when (val result = manager.registerTerminal(paddedCode, label)) {
+                is TerminalActionResult.Success -> {
+                    val refreshed = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
+                    val recovery = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
+                    val list = (manager.listAllTerminals() as? TerminalActionResult.Success)?.data
+                        ?: _uiState.value.registeredTerminals
+                    _uiState.update {
+                        it.copy(
+                            isTerminalSubmitting = false,
+                            terminalCode = result.data.terminalCode,
+                            terminalLabel = result.data.label,
+                            terminalSyncedAtMillis = refreshed?.syncedAtMillis,
+                            requiresPostRestoreRecovery = recovery,
+                            terminalCodeInput = result.data.terminalCode,
+                            terminalLabelInput = result.data.label.orEmpty(),
+                            registeredTerminals = list,
+                            message = "Perangkat berhasil didaftarkan ke kode terminal ${result.data.terminalCode}.",
+                        )
+                    }
+                }
+                is TerminalActionResult.Error -> {
+                    _uiState.update {
+                        it.copy(isTerminalSubmitting = false, error = result.message)
+                    }
+                }
+            }
+        }
+    }
+
+    fun reassignTerminal(targetCode: String, label: String?) {
+        val manager = terminalReceiptSequenceManager ?: return
+        val trimmed = targetCode.trim()
+        val paddedCode = if (trimmed.length == 1 && trimmed[0].isDigit()) "0$trimmed" else trimmed
+        if (!ReceiptNumberFormatter.isValidTerminalCode(paddedCode)) {
+            _uiState.update {
+                it.copy(error = "Kode terminal harus 2 digit angka antara 01 dan 99.", message = null)
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTerminalSubmitting = true, error = null, message = null) }
+            when (val result = manager.reassignTerminal(paddedCode, label)) {
+                is TerminalActionResult.Success -> {
+                    val refreshed = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
+                    val recovery = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
+                    val list = (manager.listAllTerminals() as? TerminalActionResult.Success)?.data
+                        ?: _uiState.value.registeredTerminals
+                    val serverWarning = result.data.warning.trim().ifBlank {
+                        "Kode terminal ${result.data.terminal.terminalCode} telah dipindahkan ke perangkat ini. Antrean offline pada perangkat lama akan ditolak server."
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isTerminalSubmitting = false,
+                            terminalCode = result.data.terminal.terminalCode,
+                            terminalLabel = result.data.terminal.label,
+                            terminalSyncedAtMillis = refreshed?.syncedAtMillis,
+                            requiresPostRestoreRecovery = recovery,
+                            terminalCodeInput = result.data.terminal.terminalCode,
+                            terminalLabelInput = result.data.terminal.label.orEmpty(),
+                            registeredTerminals = list,
+                            reassignWarningMessage = serverWarning,
+                            message = "Kode terminal ${result.data.terminal.terminalCode} berhasil dipindahkan ke perangkat ini.",
+                        )
+                    }
+                }
+                is TerminalActionResult.Error -> {
+                    _uiState.update {
+                        it.copy(isTerminalSubmitting = false, error = result.message)
+                    }
+                }
+            }
+        }
+    }
+
     fun onStoreNameChanged(value: String) = _uiState.update { it.copy(storeName = value, error = null) }
     fun onAddressChanged(value: String) = _uiState.update { it.copy(address = value, error = null) }
     fun onPhoneChanged(value: String) = _uiState.update { it.copy(phone = value, error = null) }
@@ -441,9 +650,15 @@ class SettingsViewModel(
             systemRepository: SystemRepository,
             localAppSettingsDataSource: LocalAppSettingsDataSource,
             loadRemoteSettings: Boolean = true,
+            terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
         ): ViewModelProvider.Factory {
             return viewModelFactory {
-                SettingsViewModel(systemRepository, localAppSettingsDataSource, loadRemoteSettings)
+                SettingsViewModel(
+                    systemRepository = systemRepository,
+                    localAppSettingsDataSource = localAppSettingsDataSource,
+                    loadRemoteSettings = loadRemoteSettings,
+                    terminalReceiptSequenceManager = terminalReceiptSequenceManager,
+                )
             }
         }
     }

@@ -26,6 +26,10 @@ import com.tbterminal.app.data.local.database.ProductLocalDataSource
 import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
 import com.tbterminal.app.data.local.mapper.hasUnsyncedLocalChanges
 import com.tbterminal.app.data.local.model.AppDataMode
+import com.tbterminal.app.data.local.receipt.ReceiptAllocationResult
+import com.tbterminal.app.data.local.receipt.ReceiptNumberFormatter
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
+import com.tbterminal.app.data.local.receipt.TerminalSyncResult
 import com.tbterminal.app.data.model.CheckoutPaymentLine
 import com.tbterminal.app.data.model.CheckoutSubmitCommand
 import com.tbterminal.app.data.model.CheckoutSubmitItem
@@ -35,6 +39,7 @@ import com.tbterminal.app.data.model.CheckoutPreviewCommand
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.data.remote.NetworkResult
+import com.tbterminal.app.data.remote.PreDispatchIOException
 import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
 import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.data.repository.CheckoutRepository
@@ -61,6 +66,9 @@ import com.tbterminal.app.ui.common.sanitizeWholeRupiahInput
 import com.tbterminal.app.ui.common.toWholeRupiahInputText
 import com.tbterminal.app.ui.common.viewModelFactory
 import java.math.BigDecimal
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -116,6 +124,7 @@ class CheckoutViewModel(
     private val cashierNameFallback: String? = null,
     private val sessionManager: SessionManager? = null,
     private val logoutFlushDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         CheckoutUiState(canOpenCashSession = AppAccessPolicy.canOpenCashSession(actorRole))
@@ -191,6 +200,7 @@ class CheckoutViewModel(
         observeOfflineStatus()
         loadStoreConfig()
         loadCashSession()
+        syncTerminalStateBestEffort()
         loadProducts()
         loadCustomers()
     }
@@ -345,9 +355,19 @@ class CheckoutViewModel(
     }
 
     fun refreshCashSessionOnResume() {
+        syncTerminalStateBestEffort()
         if (!hasCompletedInitialCashSessionLoad) return
         if (cashSessionLoadJob?.isActive == true) return
         loadCashSession()
+    }
+
+    private fun syncTerminalStateBestEffort() {
+        val manager = terminalReceiptSequenceManager ?: return
+        viewModelScope.launch {
+            if (!shouldUseLocalCheckout()) {
+                runSuspendCatching { manager.syncFromServer() }
+            }
+        }
     }
 
     fun loadCashSession() {
@@ -471,6 +491,7 @@ class CheckoutViewModel(
                         val existingRemote = activeCheck.data
                         if (existingRemote != null && existingRemote.status.equals("OPEN", ignoreCase = true)) {
                             hasAmbiguousOpenCashSession = false
+                            syncTerminalStateBestEffort()
                             val activeCashSession = existingRemote.toMirroredActiveCashSessionUi()
                             _uiState.update { state ->
                                 state.copy(
@@ -513,6 +534,7 @@ class CheckoutViewModel(
             when (val result = cashReconciliationRepository.openSession(startingCash)) {
                 is RepositoryResult.Success -> {
                     hasAmbiguousOpenCashSession = false
+                    syncTerminalStateBestEffort()
                     val activeCashSession = result.data.toMirroredActiveCashSessionUi()
                     _uiState.update { state ->
                         state.copy(
@@ -2357,6 +2379,17 @@ class CheckoutViewModel(
                 return@launch
             }
             if (shouldUseLocalCheckout()) {
+                val terminalError = ensureTerminalReadyForCheckout(isOffline = true)
+                if (terminalError != null) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isPreviewLoading = false,
+                            errorEvent = UiText.DynamicString(terminalError),
+                        )
+                    }
+                    return@launch
+                }
                 if (_uiState.value.hasDiscountRequest()) {
                     _uiState.update {
                         it.copy(
@@ -2370,6 +2403,18 @@ class CheckoutViewModel(
                 } else {
                     _uiState.update { it.copy(isPreviewLoading = false) }
                     submitLocalCheckout()
+                }
+                return@launch
+            }
+
+            val onlineTerminalError = ensureTerminalReadyForCheckout(isOffline = false)
+            if (onlineTerminalError != null) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isPreviewLoading = false,
+                        errorEvent = UiText.DynamicString(onlineTerminalError),
+                    )
                 }
                 return@launch
             }
@@ -2596,19 +2641,55 @@ class CheckoutViewModel(
         }
         val notes = checkoutCustomerNote(typedCustomerName)
         val approvalAttemptId = preview.checkoutAttemptId.takeIf { preview.approvalRequired }
+        val idempotencyKey = resolveIdempotencyKey(
+            items = cartSnapshot,
+            paymentMethod = paymentMethod,
+            amountPaid = effectiveAmountPaid,
+            paymentLines = paymentLinesForSubmit,
+            isSplitDpMode = state.isSplitDpMode,
+            customerId = customerId,
+            notes = notes,
+            transactionDiscount = state.transactionDiscount,
+            checkoutAttemptId = approvalAttemptId,
+            managerApprovalId = managerApprovalId,
+        )
+        val allocation = terminalReceiptSequenceManager?.let { manager ->
+            when (val res = manager.allocateForOnlineCheckout()) {
+                is ReceiptAllocationResult.Success -> res.allocation
+                is ReceiptAllocationResult.TerminalNotRegistered -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isPreviewLoading = false,
+                            errorEvent = UiText.DynamicString(res.message),
+                        )
+                    }
+                    return
+                }
+                is ReceiptAllocationResult.RecoveryRequiredAfterRestore -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isPreviewLoading = false,
+                            errorEvent = UiText.DynamicString(res.message),
+                        )
+                    }
+                    return
+                }
+                is ReceiptAllocationResult.Failed -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isPreviewLoading = false,
+                            errorEvent = UiText.DynamicString(res.message),
+                        )
+                    }
+                    return
+                }
+            }
+        }
         val command = CheckoutSubmitCommand(
-            idempotencyKey = resolveIdempotencyKey(
-                items = cartSnapshot,
-                paymentMethod = paymentMethod,
-                amountPaid = effectiveAmountPaid,
-                paymentLines = paymentLinesForSubmit,
-                isSplitDpMode = state.isSplitDpMode,
-                customerId = customerId,
-                notes = notes,
-                transactionDiscount = state.transactionDiscount,
-                checkoutAttemptId = approvalAttemptId,
-                managerApprovalId = managerApprovalId,
-            ),
+            idempotencyKey = idempotencyKey,
             items = resolvedItems,
             paymentMethod = paymentMethodForSubmit,
             amountPaid = effectiveAmountPaid.toPlainString(),
@@ -2618,6 +2699,10 @@ class CheckoutViewModel(
             transactionDiscount = state.transactionDiscount,
             checkoutAttemptId = approvalAttemptId,
             managerApprovalId = managerApprovalId,
+            receiptNumber = allocation?.receiptNumber,
+            receiptIssuedAt = allocation?.issuedAtIso,
+            deviceId = allocation?.let { terminalReceiptSequenceManager.getDeviceId() },
+            clientGeneratedId = if (allocation != null) idempotencyKey else null,
         )
 
         val persistedInFlight = pendingSubmissionPersistence?.saveInFlight(
@@ -2626,6 +2711,7 @@ class CheckoutViewModel(
             state = _uiState.value,
         ) ?: true
         if (!persistedInFlight) {
+            allocation?.receiptNumber?.let { terminalReceiptSequenceManager.rollbackIfLatest(it) }
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -2636,10 +2722,13 @@ class CheckoutViewModel(
             return
         }
         ambiguousOnlineCheckout = command
-        executeOnlineCheckout(command)
+        executeOnlineCheckout(command, allowPreDispatchOfflineFallback = true)
     }
 
-    private suspend fun executeOnlineCheckout(command: CheckoutSubmitCommand) {
+    private suspend fun executeOnlineCheckout(
+        command: CheckoutSubmitCommand,
+        allowPreDispatchOfflineFallback: Boolean = false,
+    ) {
         when (val result = checkoutRepository.submitCheckout(command)) {
             is RepositoryResult.Success -> {
                 pendingOnlineCheckout = null
@@ -2662,11 +2751,44 @@ class CheckoutViewModel(
                 cartDraftCoordinator?.flushNow(_uiState.value)
             }
             is RepositoryResult.Error -> {
+                if (result.code.equals("RECEIPT_NUMBER_CONFLICT", ignoreCase = true)) {
+                    pendingOnlineCheckout = null
+                    ambiguousOnlineCheckout = null
+                    pendingSubmissionPersistence?.clear()
+                    runSuspendCatching { terminalReceiptSequenceManager?.syncFromServer() }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isPreviewLoading = false,
+                            hasAmbiguousCheckout = false,
+                            errorEvent = UiText.DynamicString(
+                                "Nomor nota sudah terpakai di server. Urutan nota telah disinkronkan; silakan tekan bayar lagi.",
+                            ),
+                        )
+                    }
+                    return
+                }
                 if (ServerUnavailabilityClassifier.isServerUnavailable(result)) {
                     markBackendUnreachableAndSyncState()
                 }
+                if (allowPreDispatchOfflineFallback &&
+                    isPreDispatchOfflineFallbackError(result) &&
+                    !_uiState.value.hasDiscountRequest() &&
+                    localCheckoutService != null &&
+                    !command.receiptNumber.isNullOrBlank()
+                ) {
+                    if (tryPreDispatchFallbackToLocal(command)) {
+                        pendingOnlineCheckout = null
+                        ambiguousOnlineCheckout = null
+                        pendingSubmissionPersistence?.clear()
+                        return
+                    }
+                }
                 val ambiguous = result.isAmbiguousCheckoutFailure()
                 if (!ambiguous) {
+                    command.receiptNumber?.let { receiptNo ->
+                        runSuspendCatching { terminalReceiptSequenceManager?.rollbackIfLatest(receiptNo) }
+                    }
                     pendingOnlineCheckout = null
                     ambiguousOnlineCheckout = null
                     pendingSubmissionPersistence?.clear()
@@ -2690,6 +2812,20 @@ class CheckoutViewModel(
                 }
             }
             is RepositoryResult.Exception -> {
+                if (allowPreDispatchOfflineFallback &&
+                    isPreDispatchOfflineFallbackThrowable(result.throwable) &&
+                    !_uiState.value.hasDiscountRequest() &&
+                    localCheckoutService != null &&
+                    !command.receiptNumber.isNullOrBlank()
+                ) {
+                    markBackendUnreachableAndSyncState()
+                    if (tryPreDispatchFallbackToLocal(command)) {
+                        pendingOnlineCheckout = null
+                        ambiguousOnlineCheckout = null
+                        pendingSubmissionPersistence?.clear()
+                        return
+                    }
+                }
                 if (ServerUnavailabilityClassifier.isServerUnavailable(result)) {
                     markBackendUnreachableAndSyncState()
                     pendingSubmissionPersistence?.markAmbiguous(
@@ -2708,6 +2844,9 @@ class CheckoutViewModel(
                         )
                     }
                 } else {
+                    command.receiptNumber?.let { receiptNo ->
+                        runSuspendCatching { terminalReceiptSequenceManager?.rollbackIfLatest(receiptNo) }
+                    }
                     pendingOnlineCheckout = null
                     ambiguousOnlineCheckout = null
                     pendingSubmissionPersistence?.clear()
@@ -2725,8 +2864,50 @@ class CheckoutViewModel(
         _uiState.update { it.copy(isLoading = false, isPreviewLoading = false) }
     }
 
-    private suspend fun submitLocalCheckout() {
-        when (val buildResult = buildLocalCheckoutCommand()) {
+    private suspend fun tryPreDispatchFallbackToLocal(command: CheckoutSubmitCommand): Boolean {
+        val receiptNo = command.receiptNumber?.takeIf(String::isNotBlank) ?: return false
+        val service = localCheckoutService ?: return false
+        val preAllocated = PreAllocatedLocalReceipt(
+            clientGeneratedId = command.clientGeneratedId ?: command.idempotencyKey,
+            receiptNumber = receiptNo,
+            occurredAtMillis = ReceiptNumberFormatter.parseWibIsoToMillis(command.receiptIssuedAt),
+        )
+        return when (val buildResult = buildLocalCheckoutCommand(preAllocated)) {
+            is LocalCheckoutCommandBuildResult.Failed -> false
+            is LocalCheckoutCommandBuildResult.Success -> {
+                when (service.saveCheckout(buildResult.command)) {
+                    is LocalCheckoutResult.Success -> {
+                        triggerAutoSyncAfterLocalSave()
+                        _uiState.update { state ->
+                            state.resetAfterSuccessfulCheckout().copy(
+                                errorEvent = UiText.DynamicString(
+                                    "Transaksi disimpan lokal. Data akan disinkronkan saat server tersedia."
+                                )
+                            )
+                        }
+                        cartDraftCoordinator?.flushNow(_uiState.value)
+                        true
+                    }
+                    is LocalCheckoutResult.Failed -> false
+                }
+            }
+        }
+    }
+
+    private suspend fun submitLocalCheckout(preAllocated: PreAllocatedLocalReceipt? = null) {
+        if (preAllocated == null) {
+            val terminalError = ensureTerminalReadyForCheckout(isOffline = true)
+            if (terminalError != null) {
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        errorEvent = UiText.DynamicString(terminalError)
+                    )
+                }
+                return
+            }
+        }
+        when (val buildResult = buildLocalCheckoutCommand(preAllocated)) {
             is LocalCheckoutCommandBuildResult.Failed -> {
                 _uiState.update { state ->
                     state.copy(
@@ -2997,6 +3178,24 @@ class CheckoutViewModel(
             "FINANCIAL_CONSTRAINT_VIOLATION" -> {
                 "Checkout ditolak karena melanggar aturan finansial."
             }
+            "TERMINAL_NOT_REGISTERED" -> {
+                "Perangkat belum terdaftar ke kode terminal. Buka Pengaturan Perangkat untuk mendaftarkan terminal terlebih dahulu."
+            }
+            "TERMINAL_DEVICE_MISMATCH" -> {
+                "Kode terminal pada perangkat tidak cocok dengan data server. Buka Pengaturan Perangkat lalu sinkronkan status terminal."
+            }
+            "RECEIPT_DATE_MISMATCH" -> {
+                "Tanggal nomor nota tidak cocok dengan jam server. Periksa sinkronisasi waktu perangkat lalu coba lagi."
+            }
+            "RECEIPT_NUMBER_CONFLICT" -> {
+                "Nomor nota sudah terpakai di server. Urutan nota telah disinkronkan; silakan tekan bayar lagi."
+            }
+            "INVALID_RECEIPT_NUMBER_FORMAT" -> "Format nomor nota tidak valid."
+            "INVALID_TERMINAL_CODE" -> "Kode terminal tidak valid. Gunakan angka 01 sampai 99."
+            "DEVICE_ID_REQUIRED" -> "ID perangkat tidak terbaca. Muat ulang aplikasi lalu coba lagi."
+            "RECEIPT_ISSUED_AT_REQUIRED", "INVALID_RECEIPT_ISSUED_AT" -> {
+                "Waktu penerbitan nomor nota tidak valid. Silakan coba bayar ulang."
+            }
             else -> message
         }
 
@@ -3019,8 +3218,64 @@ class CheckoutViewModel(
         val normalized = code.uppercase()
         return normalized.startsWith("HTTP_5") || normalized in setOf(
             "NETWORK_TIMEOUT", "NETWORK_UNAVAILABLE", "CONNECTION_FAILED",
-            "CONNECTION_INTERRUPTED", "INVALID_RESPONSE", "EMPTY_BODY"
+            "CONNECT_TIMEOUT", "CONNECTION_INTERRUPTED", "INVALID_RESPONSE", "EMPTY_BODY"
         )
+    }
+
+    private fun isPreDispatchOfflineFallbackError(error: RepositoryResult.Error): Boolean {
+        return error.code.uppercase() in setOf(
+            "CONNECTION_FAILED",
+            "CONNECT_TIMEOUT",
+            "NETWORK_UNAVAILABLE",
+        )
+    }
+
+    private fun isPreDispatchOfflineFallbackThrowable(throwable: Throwable?): Boolean {
+        var current = throwable
+        var depth = 0
+        while (current != null && depth < 16) {
+            if (current is PreDispatchIOException ||
+                current is ConnectException ||
+                current is UnknownHostException ||
+                current is NoRouteToHostException
+            ) {
+                return true
+            }
+            current = current.cause
+            depth++
+        }
+        return false
+    }
+
+    private suspend fun ensureTerminalReadyForCheckout(isOffline: Boolean): String? {
+        val manager = terminalReceiptSequenceManager ?: return null
+        val needsRecovery = manager.isRecoveryRequiredAfterRestore()
+        val hasValidTerminal = ReceiptNumberFormatter.isValidTerminalCode(
+            manager.getCachedTerminalConfig().terminalCode
+        )
+        if (!needsRecovery && hasValidTerminal) {
+            return null
+        }
+        if (isOffline) {
+            return if (needsRecovery) {
+                TerminalReceiptSequenceManager.RECOVERY_REQUIRED_MESSAGE
+            } else {
+                TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
+            }
+        }
+        return when (manager.syncFromServer()) {
+            is TerminalSyncResult.Synced -> null
+            is TerminalSyncResult.Unregistered -> TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
+            is TerminalSyncResult.Failed -> {
+                if (manager.isRecoveryRequiredAfterRestore()) {
+                    TerminalReceiptSequenceManager.RECOVERY_REQUIRED_MESSAGE
+                } else if (!ReceiptNumberFormatter.isValidTerminalCode(manager.getCachedTerminalConfig().terminalCode)) {
+                    TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
+                } else {
+                    null
+                }
+            }
+        }
     }
 
     private suspend fun restoreLocalOpenCashSessionIfAvailable(): Boolean {
@@ -3041,7 +3296,9 @@ class CheckoutViewModel(
         return true
     }
 
-    private suspend fun buildLocalCheckoutCommand(): LocalCheckoutCommandBuildResult {
+    private suspend fun buildLocalCheckoutCommand(
+        preAllocated: PreAllocatedLocalReceipt? = null,
+    ): LocalCheckoutCommandBuildResult {
         val state = _uiState.value
         if (state.cartItems.isEmpty()) {
             return LocalCheckoutCommandBuildResult.Failed("Keranjang masih kosong.")
@@ -3212,7 +3469,10 @@ class CheckoutViewModel(
                 paidAmount = paidAmount,
                 remainingAmount = remainingAmount,
                 items = items,
-                note = checkoutCustomerNote(typedCustomerName)
+                occurredAt = preAllocated?.occurredAtMillis,
+                note = checkoutCustomerNote(typedCustomerName),
+                preAllocatedClientGeneratedId = preAllocated?.clientGeneratedId,
+                preAllocatedReceiptNumber = preAllocated?.receiptNumber,
             )
         )
     }
@@ -3253,6 +3513,7 @@ class CheckoutViewModel(
             cashierUserId: String? = null,
             cashierNameFallback: String? = null,
             sessionManager: SessionManager? = null,
+            terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
         ): ViewModelProvider.Factory {
             return viewModelFactory {
                 CheckoutViewModel(
@@ -3280,6 +3541,7 @@ class CheckoutViewModel(
                     cashierUserId = cashierUserId,
                     cashierNameFallback = cashierNameFallback,
                     sessionManager = sessionManager,
+                    terminalReceiptSequenceManager = terminalReceiptSequenceManager,
                 )
             }
         }
@@ -3339,6 +3601,12 @@ private sealed interface LocalCheckoutCommandBuildResult {
     data class Success(val command: LocalCheckoutCommand) : LocalCheckoutCommandBuildResult
     data class Failed(val reason: String) : LocalCheckoutCommandBuildResult
 }
+
+private data class PreAllocatedLocalReceipt(
+    val clientGeneratedId: String,
+    val receiptNumber: String,
+    val occurredAtMillis: Long?,
+)
 
 private data class PendingOnlineCheckout(
     val idempotencyKey: String,

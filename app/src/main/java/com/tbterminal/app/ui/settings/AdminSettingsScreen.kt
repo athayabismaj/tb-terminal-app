@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.tbterminal.app.R
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 import com.tbterminal.app.data.repository.SystemRepository
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
@@ -53,8 +54,13 @@ fun AdminSettingsScreen(
     initialPage: SettingsPage? = null,
     onBackToPrevious: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
+    terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
     viewModel: SettingsViewModel = viewModel(
-        factory = SettingsViewModel.factory(systemRepository, localAppSettingsDataSource)
+        factory = SettingsViewModel.factory(
+            systemRepository = systemRepository,
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            terminalReceiptSequenceManager = terminalReceiptSequenceManager,
+        )
     )
 ) {
     val context = LocalContext.current
@@ -141,6 +147,14 @@ fun AdminSettingsScreen(
             onTestPrint = { viewModel.testPrint(context) },
             onTestCashDrawer = { viewModel.testCashDrawer(context) },
             onDismissMessage = viewModel::clearMessage,
+            terminalActions = TerminalCardActions(
+                onSyncTerminalStatus = viewModel::syncTerminalStatus,
+                onTerminalCodeInputChanged = viewModel::onTerminalCodeInputChanged,
+                onTerminalLabelInputChanged = viewModel::onTerminalLabelInputChanged,
+                onRegisterTerminal = viewModel::registerTerminal,
+                onReassignTerminal = viewModel::reassignTerminal,
+                onDismissReassignWarning = viewModel::dismissReassignWarning,
+            ),
             modifier = contentModifier
         )
     }

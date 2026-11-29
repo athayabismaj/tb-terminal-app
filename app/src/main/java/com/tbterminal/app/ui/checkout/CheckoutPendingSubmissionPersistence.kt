@@ -43,7 +43,11 @@ internal data class PersistedCheckoutSubmitCommand(
     val transactionDiscountType: String? = null,
     val transactionDiscountValue: String? = null,
     val checkoutAttemptId: String? = null,
-    val managerApprovalId: String? = null
+    val managerApprovalId: String? = null,
+    val receiptNumber: String? = null,
+    val receiptIssuedAt: String? = null,
+    val deviceId: String? = null,
+    val clientGeneratedId: String? = null,
 )
 
 @Serializable
@@ -303,7 +307,11 @@ private fun CheckoutSubmitCommand.toPersisted(): PersistedCheckoutSubmitCommand 
         transactionDiscountType = transactionDiscount?.type?.name,
         transactionDiscountValue = transactionDiscount?.value?.stripTrailingZeros()?.toPlainString(),
         checkoutAttemptId = checkoutAttemptId,
-        managerApprovalId = managerApprovalId
+        managerApprovalId = managerApprovalId,
+        receiptNumber = receiptNumber,
+        receiptIssuedAt = receiptIssuedAt,
+        deviceId = deviceId,
+        clientGeneratedId = clientGeneratedId,
     )
 }
 
@@ -348,6 +356,10 @@ private fun PersistedCheckoutSubmitCommand.toDomainOrNull(expectedKey: String): 
         dueDays = dueDays,
         transactionDiscount = txDiscount,
         checkoutAttemptId = checkoutAttemptId,
-        managerApprovalId = managerApprovalId
+        managerApprovalId = managerApprovalId,
+        receiptNumber = receiptNumber,
+        receiptIssuedAt = receiptIssuedAt,
+        deviceId = deviceId,
+        clientGeneratedId = clientGeneratedId,
     )
 }

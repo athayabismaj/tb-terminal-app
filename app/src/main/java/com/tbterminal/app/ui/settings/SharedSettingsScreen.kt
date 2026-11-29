@@ -187,6 +187,7 @@ fun SharedSettingsScreen(
     onTestPrint: () -> Unit = {},
     onTestCashDrawer: () -> Unit = {},
     onDismissMessage: () -> Unit = {},
+    terminalActions: TerminalCardActions? = null,
     showHeader: Boolean = false,
     headerTitle: String = "Pengaturan",
     onBack: (() -> Unit)? = null,
@@ -301,6 +302,7 @@ fun SharedSettingsScreen(
                                 onSelectPrinter = onSelectPrinter,
                                 onSaveStoreSettings = onSaveStoreSettings,
                                 onSaveLocalPreferences = onSaveLocalPreferences,
+                                terminalActions = terminalActions,
                             )
                         }
                     }
@@ -1592,6 +1594,7 @@ private fun DeviceAndReceiptPanel(
     onSelectPrinter: () -> Unit,
     onSaveStoreSettings: () -> Unit,
     onSaveLocalPreferences: () -> Unit,
+    terminalActions: TerminalCardActions? = null,
 ) {
     val canEditReceipt = AppAccessPolicy.can(role, AppCapability.STORE_SETTINGS)
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
@@ -1630,6 +1633,7 @@ private fun DeviceAndReceiptPanel(
                 )
             } else {
                 DevicePanel(
+                    role = role,
                     uiState = uiState,
                     wide = wide,
                     onPrinterSizeChanged = onPrinterSizeChanged,
@@ -1647,6 +1651,7 @@ private fun DeviceAndReceiptPanel(
                     onTestCashDrawer = onTestCashDrawer,
                     onSelectPrinter = onSelectPrinter,
                     onSave = onSaveLocalPreferences,
+                    terminalActions = terminalActions,
                 )
             }
         }
@@ -1753,6 +1758,7 @@ private fun DeviceReceiptSegmentedTab(
 
 @Composable
 private fun DevicePanel(
+    role: String,
     uiState: SettingsUiState,
     wide: Boolean,
     onPrinterSizeChanged: (String) -> Unit,
@@ -1770,6 +1776,7 @@ private fun DevicePanel(
     onTestCashDrawer: () -> Unit,
     onSelectPrinter: () -> Unit,
     onSave: () -> Unit,
+    terminalActions: TerminalCardActions? = null,
 ) {
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -1814,6 +1821,14 @@ private fun DevicePanel(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         DeviceHeaderCard()
+
+        if (terminalActions != null) {
+            TerminalRegistrationCard(
+                role = role,
+                uiState = uiState,
+                actions = terminalActions,
+            )
+        }
 
         PrinterConnectionCard(
             uiState = uiState,

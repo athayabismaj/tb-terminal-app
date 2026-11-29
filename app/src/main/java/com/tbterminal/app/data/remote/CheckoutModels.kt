@@ -22,6 +22,10 @@ data class CheckoutRequest(
     val transactionDiscount: DiscountRequestDto? = null,
     val checkoutAttemptId: String? = null,
     val managerApprovalId: String? = null,
+    val receiptNumber: String? = null,
+    val receiptIssuedAt: String? = null,
+    val deviceId: String? = null,
+    val clientGeneratedId: String? = null,
 )
 
 @Serializable

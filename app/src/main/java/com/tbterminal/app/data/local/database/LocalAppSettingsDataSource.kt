@@ -44,6 +44,12 @@ data class TrustedClockAnchor(
     val lastTrustedMillis: Long,
 )
 
+data class CachedTerminalConfig(
+    val terminalCode: String? = null,
+    val label: String? = null,
+    val syncedAtMillis: Long? = null,
+)
+
 class LocalAppSettingsDataSource(
     private val appSettingDao: AppSettingDao
 ) {
@@ -291,6 +297,64 @@ class LocalAppSettingsDataSource(
                 key = AppSettingKeys.HISTORY_CACHE_LAST_RETENTION_MILLIS,
                 value = timestampMillis.toString(),
                 updatedAt = timestampMillis,
+            )
+        )
+    }
+
+    suspend fun getTerminalConfig(): CachedTerminalConfig {
+        val code = appSettingDao.getValue(AppSettingKeys.TERMINAL_CODE)?.trim()?.takeIf(String::isNotBlank)
+        val label = appSettingDao.getValue(AppSettingKeys.TERMINAL_LABEL)?.trim()?.takeIf(String::isNotBlank)
+        val syncedAt = appSettingDao.getValue(AppSettingKeys.TERMINAL_SYNCED_AT)?.toLongOrNull()
+        return CachedTerminalConfig(
+            terminalCode = code,
+            label = label,
+            syncedAtMillis = syncedAt,
+        )
+    }
+
+    suspend fun getTerminalCode(): String? {
+        return appSettingDao.getValue(AppSettingKeys.TERMINAL_CODE)?.trim()?.takeIf(String::isNotBlank)
+    }
+
+    suspend fun setTerminalConfig(
+        terminalCode: String,
+        label: String?,
+        syncedAtMillis: Long,
+    ) {
+        appSettingDao.upsertAll(
+            listOf(
+                AppSettingEntity(AppSettingKeys.TERMINAL_CODE, terminalCode.trim(), syncedAtMillis),
+                AppSettingEntity(AppSettingKeys.TERMINAL_LABEL, label?.trim().orEmpty(), syncedAtMillis),
+                AppSettingEntity(AppSettingKeys.TERMINAL_SYNCED_AT, syncedAtMillis.toString(), syncedAtMillis),
+            )
+        )
+    }
+
+    suspend fun clearTerminalConfig(syncedAtMillis: Long) {
+        appSettingDao.upsertAll(
+            listOf(
+                AppSettingEntity(AppSettingKeys.TERMINAL_CODE, "", syncedAtMillis),
+                AppSettingEntity(AppSettingKeys.TERMINAL_LABEL, "", syncedAtMillis),
+                AppSettingEntity(AppSettingKeys.TERMINAL_SYNCED_AT, syncedAtMillis.toString(), syncedAtMillis),
+            )
+        )
+    }
+
+    suspend fun isReceiptCounterRecoveryRequired(): Boolean {
+        return appSettingDao.getValue(AppSettingKeys.RECEIPT_COUNTER_REQUIRES_SERVER_RECOVERY)
+            ?.trim()
+            ?.equals("true", ignoreCase = true) == true
+    }
+
+    suspend fun setReceiptCounterRecoveryRequired(
+        required: Boolean,
+        updatedAtMillis: Long,
+    ) {
+        appSettingDao.upsert(
+            AppSettingEntity(
+                key = AppSettingKeys.RECEIPT_COUNTER_REQUIRES_SERVER_RECOVERY,
+                value = if (required) "true" else "false",
+                updatedAt = updatedAtMillis,
             )
         )
     }

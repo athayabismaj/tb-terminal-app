@@ -23,6 +23,7 @@ import com.tbterminal.app.data.local.dao.OfflineSalesReportDao
 import com.tbterminal.app.data.local.dao.PaymentDao
 import com.tbterminal.app.data.local.dao.PendingSubmissionDao
 import com.tbterminal.app.data.local.dao.ProductDao
+import com.tbterminal.app.data.local.dao.ReceiptCounterDao
 import com.tbterminal.app.data.local.dao.ReceivableDao
 import com.tbterminal.app.data.local.dao.SyncQueueDao
 import com.tbterminal.app.data.local.dao.TransactionDao
@@ -38,6 +39,7 @@ import com.tbterminal.app.data.local.entity.LocalCategoryEntity
 import com.tbterminal.app.data.local.entity.LocalCustomerEntity
 import com.tbterminal.app.data.local.entity.LocalPaymentEntity
 import com.tbterminal.app.data.local.entity.LocalProductEntity
+import com.tbterminal.app.data.local.entity.LocalReceiptCounterEntity
 import com.tbterminal.app.data.local.entity.LocalReceivableEntity
 import com.tbterminal.app.data.local.entity.LocalTransactionEntity
 import com.tbterminal.app.data.local.entity.LocalTransactionItemEntity
@@ -62,7 +64,8 @@ import com.tbterminal.app.data.local.entity.SyncQueueEntity
         AppSettingEntity::class,
         PendingSubmissionEntity::class,
         CheckoutDraftEntity::class,
-        CachedServerTransactionEntity::class
+        CachedServerTransactionEntity::class,
+        LocalReceiptCounterEntity::class
     ],
     version = TbTerminalDatabase.DATABASE_VERSION,
     exportSchema = true
@@ -85,6 +88,7 @@ abstract class TbTerminalDatabase : RoomDatabase() {
     abstract fun pendingSubmissionDao(): PendingSubmissionDao
     abstract fun checkoutDraftDao(): CheckoutDraftDao
     abstract fun cachedServerTransactionDao(): CachedServerTransactionDao
+    abstract fun receiptCounterDao(): ReceiptCounterDao
     abstract fun offlineDashboardDao(): OfflineDashboardDao
     abstract fun offlineSalesReportDao(): OfflineSalesReportDao
     abstract fun offlineCashReportDao(): OfflineCashReportDao
@@ -92,7 +96,7 @@ abstract class TbTerminalDatabase : RoomDatabase() {
     abstract fun offlineExpenseReportDao(): OfflineExpenseReportDao
 
     companion object {
-        const val DATABASE_VERSION = 10
+        const val DATABASE_VERSION = 11
         const val DATABASE_NAME = "tb_terminal_local.db"
 
         @Volatile
@@ -114,7 +118,8 @@ abstract class TbTerminalDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .build()
                     .also { instance = it }
@@ -281,6 +286,22 @@ abstract class TbTerminalDatabase : RoomDatabase() {
                         "ON cached_server_transactions (ownerUserId, status)"
                 )
                 createIndex(db, "cached_server_transactions", "clientGeneratedId")
+            }
+        }
+
+        internal val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS local_receipt_counters (
+                        terminalCode TEXT NOT NULL,
+                        dateWib TEXT NOT NULL,
+                        lastSequence INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        PRIMARY KEY(terminalCode, dateWib)
+                    )
+                    """.trimIndent()
+                )
             }
         }
 

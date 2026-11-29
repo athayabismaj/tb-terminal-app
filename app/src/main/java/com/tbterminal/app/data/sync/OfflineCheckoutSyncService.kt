@@ -6,6 +6,7 @@ import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.local.entity.LocalTransactionEntity
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncStatus
+import com.tbterminal.app.data.local.receipt.ReceiptNumberFormatter
 import com.tbterminal.app.data.remote.CheckoutPaymentLineRequestDto
 import com.tbterminal.app.data.remote.OfflineCheckoutSyncItemRequestDto
 import com.tbterminal.app.data.remote.OfflineCheckoutSyncRequestDto
@@ -232,7 +233,8 @@ class OfflineCheckoutSyncService(
                     serverId = syncResponse.serverTransactionId,
                     status = SyncStatus.SYNCED,
                     syncedAt = syncedAt,
-                    updatedAt = syncedAt
+                    updatedAt = syncedAt,
+                    receiptNumber = syncResponse.receiptId.takeIf(String::isNotBlank),
                 )
                 database.transactionItemDao().markTransactionItemsSynced(
                     transactionLocalId = transactionLocalId,
@@ -608,6 +610,7 @@ class OfflineCheckoutSyncService(
                 clientGeneratedId = transaction.clientGeneratedId,
                 deviceId = resolvedDeviceId,
                 localTransactionCode = transaction.transactionCode,
+                receiptNumber = transaction.transactionCode.takeIf(ReceiptNumberFormatter::isCanonical),
                 cashierUserId = cashierUserId,
                 cashSessionId = cashSessionId,
                 customerId = transaction.customerServerId,

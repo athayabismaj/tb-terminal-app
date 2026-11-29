@@ -9,6 +9,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.tbterminal.app.data.local.entity.CachedServerTransactionEntity
 import com.tbterminal.app.data.local.entity.CheckoutDraftEntity
+import com.tbterminal.app.data.local.entity.LocalReceiptCounterEntity
 import com.tbterminal.app.data.local.entity.PendingSubmissionEntity
 import com.tbterminal.app.data.local.model.ScaledDecimal2
 import com.tbterminal.app.data.local.model.SyncStatus
@@ -384,6 +385,24 @@ class TbTerminalDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration10To11_createsLocalReceiptCountersTableAndPreservesV10Data() = runBlocking {
+        val dbName = newDbName("mig_10_to_11.db")
+        createLegacyV10Database(dbName)
+
+        val migratedDb = openRoomDatabaseV8(dbName)
+        try {
+            assertMigratedDataAndSchemaIntegrity(migratedDb, hasUnitColumns = true)
+            assertV8TablesAndIndicesReady(migratedDb)
+            assertV10CacheTableAndIndicesReady(migratedDb)
+            assertV11ReceiptCounterTableReady(migratedDb)
+            assertEquals("TRX-V10-KEEP", migratedDb.cachedServerTransactionDao().getByOwnerAndServerId("kasir-1", "srv-v10")?.receiptId)
+            assertPendingRowsSyncCleanly(migratedDb, expectSecondaryUnitPair = true)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
     private fun newDbName(name: String): String {
         context.deleteDatabase(name)
         createdDbNames += name
@@ -398,7 +417,8 @@ class TbTerminalDatabaseMigrationTest {
                 TbTerminalDatabase.MIGRATION_6_7,
                 TbTerminalDatabase.MIGRATION_7_8,
                 TbTerminalDatabase.MIGRATION_8_9,
-                TbTerminalDatabase.MIGRATION_9_10
+                TbTerminalDatabase.MIGRATION_9_10,
+                TbTerminalDatabase.MIGRATION_10_11
             )
             .allowMainThreadQueries()
             .build()
@@ -462,6 +482,62 @@ class TbTerminalDatabaseMigrationTest {
                                     status, schemaVersion, createdAt, updatedAt, createdAtElapsedMillis, bootCount
                                 )
                                 VALUES ('kasir-1', 'checkout-v9', 'k-v9', '{"fp":"9"}', NULL, 'AMBIGUOUS', 1, 1000, 2000, 500, 1)
+                                """.trimIndent()
+                            )
+                        }
+
+                        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    }
+                )
+                .build()
+        )
+        helper.use { it.writableDatabase }
+    }
+
+    private suspend fun assertV11ReceiptCounterTableReady(db: TbTerminalDatabase) {
+        val columns = tableColumns(db.openHelper.writableDatabase, "local_receipt_counters")
+        assertTrue(columns.containsAll(listOf("terminalCode", "dateWib", "lastSequence", "updatedAt")))
+        db.receiptCounterDao().upsert(
+            LocalReceiptCounterEntity(
+                terminalCode = "01",
+                dateWib = "2026-11-29",
+                lastSequence = 7,
+                updatedAt = 1795921200000L,
+            )
+        )
+        val loaded = db.receiptCounterDao().get("01", "2026-11-29")
+        assertEquals(7, loaded?.lastSequence)
+    }
+
+    private fun createLegacyV10Database(dbName: String) {
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(
+                    object : SupportSQLiteOpenHelper.Callback(10) {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            createAllLegacyTables(db, version = 6)
+                            seedLegacyBusinessData(db, version = 6)
+                            RoomMigration6To7.migrate(db)
+                            TbTerminalDatabase.MIGRATION_7_8.migrate(db)
+                            TbTerminalDatabase.MIGRATION_8_9.migrate(db)
+                            TbTerminalDatabase.MIGRATION_9_10.migrate(db)
+                            db.execSQL(
+                                """
+                                INSERT INTO cached_server_transactions (
+                                    ownerUserId, serverId, clientGeneratedId, receiptId, sessionId,
+                                    customerId, customerName, cashierId, cashierName, paymentMethodsJson,
+                                    type, status, total, paidAmount, remainingAmount,
+                                    createdAtIso, transactionEpochMillis, voidedAt, voidReason, voidedByName,
+                                    refundInfoJson, detailJson, hasDetail, detailStatus, detailCachedAt, cachedAt
+                                )
+                                VALUES (
+                                    'kasir-1', 'srv-v10', 'cli-v10', 'TRX-V10-KEEP', 'sess-1',
+                                    NULL, 'Umum', 'kasir-1', 'Kasir', '["tunai"]',
+                                    'PENJUALAN', 'LUNAS', 5000000, 5000000, 0,
+                                    '2026-11-29T10:00:00+07:00', 1795921200000, NULL, NULL, NULL,
+                                    NULL, NULL, 0, NULL, NULL, 1795921200000
+                                )
                                 """.trimIndent()
                             )
                         }

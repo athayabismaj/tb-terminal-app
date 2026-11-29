@@ -1,8 +1,13 @@
 package com.tbterminal.app.data.repository
 
 import com.tbterminal.app.data.model.AuditLogPage
+import com.tbterminal.app.data.model.PosTerminalDto
+import com.tbterminal.app.data.model.ReassignTerminalRequestDto
+import com.tbterminal.app.data.model.ReassignTerminalResponseDto
+import com.tbterminal.app.data.model.RegisterTerminalRequestDto
 import com.tbterminal.app.data.model.StoreSettings
 import com.tbterminal.app.data.model.UpdateStoreSettingsCommand
+import com.tbterminal.app.data.model.UpdateTerminalRequestDto
 import com.tbterminal.app.data.network.SystemApi
 import com.tbterminal.app.data.remote.safeApiCall
 import com.tbterminal.app.data.remote.NetworkResult
@@ -28,5 +33,61 @@ class SystemRepository(
 
     suspend fun updateStoreSettings(command: UpdateStoreSettingsCommand): NetworkResult<ApiResponse<StoreSettings>> = withContext(Dispatchers.IO) {
         safeApiCall { systemApi.updateStoreSettings(command) }
+    }
+
+    suspend fun getTerminals(): NetworkResult<ApiResponse<List<PosTerminalDto>>> = withContext(Dispatchers.IO) {
+        safeApiCall { systemApi.getTerminals() }
+    }
+
+    suspend fun getMyTerminal(deviceId: String): NetworkResult<ApiResponse<PosTerminalDto?>> = withContext(Dispatchers.IO) {
+        safeApiCall { systemApi.getMyTerminal(deviceId = deviceId, headerDeviceId = deviceId) }
+    }
+
+    suspend fun registerTerminal(
+        terminalCode: String,
+        deviceId: String,
+        label: String?,
+    ): NetworkResult<ApiResponse<PosTerminalDto>> = withContext(Dispatchers.IO) {
+        safeApiCall {
+            systemApi.registerTerminal(
+                RegisterTerminalRequestDto(
+                    terminalCode = terminalCode,
+                    deviceId = deviceId,
+                    label = label?.trim()?.takeIf(String::isNotBlank),
+                )
+            )
+        }
+    }
+
+    suspend fun updateTerminal(
+        terminalCode: String,
+        label: String?,
+        isActive: Boolean?,
+    ): NetworkResult<ApiResponse<PosTerminalDto>> = withContext(Dispatchers.IO) {
+        safeApiCall {
+            systemApi.updateTerminal(
+                terminalCode = terminalCode,
+                request = UpdateTerminalRequestDto(
+                    label = label?.trim()?.takeIf(String::isNotBlank),
+                    isActive = isActive,
+                )
+            )
+        }
+    }
+
+    suspend fun reassignTerminal(
+        terminalCode: String,
+        deviceId: String,
+        label: String?,
+    ): NetworkResult<ApiResponse<ReassignTerminalResponseDto>> = withContext(Dispatchers.IO) {
+        safeApiCall {
+            systemApi.reassignTerminal(
+                terminalCode = terminalCode,
+                request = ReassignTerminalRequestDto(
+                    deviceId = deviceId,
+                    label = label?.trim()?.takeIf(String::isNotBlank),
+                )
+            )
+        }
     }
 }

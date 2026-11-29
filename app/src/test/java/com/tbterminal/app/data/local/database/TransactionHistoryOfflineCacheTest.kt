@@ -465,6 +465,32 @@ class TransactionHistoryOfflineCacheTest {
         assertEquals(0, database.cachedServerTransactionDao().countForOwner("kasir-1"))
     }
 
+    @Test
+    fun loadList_offlineFromCache_findsNewTerminalReceiptNumbers() = runBlocking {
+        val trx3 = sampleSummary(
+            id = "srv-term-1",
+            receiptId = "TRX-29112026-01-001",
+            customerName = "Pak Joko",
+            createdAt = "2026-11-29T08:15:00+07:00",
+        )
+        val trx4 = sampleSummary(
+            id = "srv-term-1000",
+            receiptId = "TRX-29112026-01-1000",
+            customerName = "Bu Siti",
+            createdAt = "2026-11-29T18:15:00+07:00",
+        )
+        cacheStore.upsertSummaries(listOf(trx3, trx4))
+
+        val exact3 = loader.loadList(OfflineHistoryFilter(query = "TRX-29112026-01-001"))
+        assertEquals(listOf("srv-term-1"), exact3.page.data.map { it.id })
+
+        val exact4 = loader.loadList(OfflineHistoryFilter(query = "TRX-29112026-01-1000"))
+        assertEquals(listOf("srv-term-1000"), exact4.page.data.map { it.id })
+
+        val partialTerminal = loader.loadList(OfflineHistoryFilter(query = "-01-1000"))
+        assertEquals(listOf("srv-term-1000"), partialTerminal.page.data.map { it.id })
+    }
+
     private fun sampleSummary(
         id: String,
         receiptId: String,

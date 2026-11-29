@@ -224,7 +224,7 @@ class TransactionHistoryDetailPrefetcherTest {
                     error("unused")
                 }
 
-                override suspend fun submitCheckout(request: CheckoutRequest): Response<ApiResponse<CheckoutResponse>> {
+                override suspend fun submitCheckout(request: CheckoutRequest, deviceId: String?): Response<ApiResponse<CheckoutResponse>> {
                     return Response.success(
                         ApiResponse(
                             success = true,

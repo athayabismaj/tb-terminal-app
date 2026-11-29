@@ -63,6 +63,7 @@ class RemoteAuthRepository private constructor(
     private val userApiProvider: (() -> UserApi)? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     pinUnlockService: PinUnlockService? = null,
+    private val onLoginSuccess: (suspend () -> Unit)? = null,
 ) : AuthRepository {
     constructor(
         authApi: AuthApi,
@@ -78,6 +79,7 @@ class RemoteAuthRepository private constructor(
         userApiProvider: (() -> UserApi)? = null,
         clockMillis: () -> Long = { System.currentTimeMillis() },
         pinUnlockService: PinUnlockService? = null,
+        onLoginSuccess: (suspend () -> Unit)? = null,
     ) : this(
         authApiProvider,
         sessionManager,
@@ -86,6 +88,7 @@ class RemoteAuthRepository private constructor(
         userApiProvider,
         clockMillis,
         pinUnlockService,
+        onLoginSuccess,
     )
 
     private val authApi: AuthApi by lazy(authApiProvider)
@@ -136,6 +139,9 @@ class RemoteAuthRepository private constructor(
                                 email = login.user.email
                             )
                         )
+                        com.tbterminal.app.data.sync.runSuspendCatching {
+                            onLoginSuccess?.invoke()
+                        }
                     }
                     RepositoryResult.Success(
                         AuthenticatedSession(

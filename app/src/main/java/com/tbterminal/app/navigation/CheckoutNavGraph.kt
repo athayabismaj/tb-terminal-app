@@ -379,6 +379,7 @@ private fun cashierCheckoutViewModel(
                 ?: appContainer.sessionManager.readSessionUser()?.name,
             cashierNameFallback = appContainer.sessionManager.readSessionUser()?.name,
             sessionManager = appContainer.sessionManager,
+            terminalReceiptSequenceManager = appContainer.terminalReceiptSequenceManager,
         )
     )
 }

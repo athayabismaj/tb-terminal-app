@@ -1,5 +1,7 @@
 package com.tbterminal.app.data.sync
 
+import com.tbterminal.app.data.local.model.SyncStatus
+import com.tbterminal.app.ui.cashier.sync.CashierSyncErrorFormatter
 import java.net.UnknownHostException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,5 +91,43 @@ class SyncErrorClassifierTest {
             SyncErrorCategory.NETWORK,
             SyncErrorClassifier.classify(httpCode = 503, message = "Service unavailable").category,
         )
+    }
+
+    @Test
+    fun allTwelveTerminalAndReceiptErrorCodesMapToIndonesianMessagesWithoutRawCodes() {
+        val codes = listOf(
+            "INVALID_RECEIPT_NUMBER_FORMAT",
+            "INVALID_TERMINAL_CODE",
+            "DEVICE_ID_REQUIRED",
+            "RECEIPT_ISSUED_AT_REQUIRED",
+            "INVALID_RECEIPT_ISSUED_AT",
+            "TERMINAL_NOT_FOUND",
+            "TERMINAL_CODE_TAKEN",
+            "TERMINAL_DEVICE_ALREADY_REGISTERED",
+            "TERMINAL_NOT_REGISTERED",
+            "TERMINAL_DEVICE_MISMATCH",
+            "RECEIPT_DATE_MISMATCH",
+            "RECEIPT_NUMBER_CONFLICT",
+        )
+
+        codes.forEach { code ->
+            val syncText = CashierSyncErrorFormatter.formatReason(
+                syncStatus = SyncStatus.CONFLICT,
+                lastError = "Server error $code",
+                lastErrorCode = code,
+            )
+            assertNotNull("Missing sync formatter message for $code", syncText)
+            assertTrue("Blank sync message for $code", syncText!!.isNotBlank())
+            assertFalse("Raw code leaked in CashierSyncErrorFormatter for $code", syncText.contains(code))
+
+            val classified = SyncErrorClassifier.classify(
+                httpCode = if (code == "RECEIPT_NUMBER_CONFLICT") 409 else 400,
+                message = "Server error",
+                errorCode = code,
+            )
+            assertTrue("Recommendation blank in SyncErrorClassifier for $code", classified.recommendation.isNotBlank())
+            assertFalse("Raw code leaked in classifier title for $code", classified.title.orEmpty().contains(code))
+            assertFalse("Raw code leaked in classifier recommendation for $code", classified.recommendation.contains(code))
+        }
     }
 }

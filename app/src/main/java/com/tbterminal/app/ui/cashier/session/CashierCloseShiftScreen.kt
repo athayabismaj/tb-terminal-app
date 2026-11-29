@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import com.tbterminal.app.data.local.cashexpense.LocalCashExpenseService
 import com.tbterminal.app.data.local.cashsession.LocalCashSessionService
 import com.tbterminal.app.data.local.database.CashSessionLocalDataSource
+import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 import com.tbterminal.app.data.printer.ThermalPrinterManager
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.sync.OfflineStatusRepository
@@ -19,6 +20,7 @@ fun CashierCloseShiftScreen(
     localCashExpenseService: LocalCashExpenseService? = null,
     offlineStatusRepository: OfflineStatusRepository? = null,
     offlineSyncScheduler: OfflineSyncScheduler? = null,
+    terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
     thermalPrinterManager: ThermalPrinterManager? = null,
     cashierUserId: String? = null,
     cashierNameFallback: String? = null,
@@ -39,6 +41,7 @@ fun CashierCloseShiftScreen(
         localCashExpenseService = localCashExpenseService,
         offlineStatusRepository = offlineStatusRepository,
         offlineSyncScheduler = offlineSyncScheduler,
+        terminalReceiptSequenceManager = terminalReceiptSequenceManager,
         thermalPrinterManager = thermalPrinterManager,
         cashierUserId = cashierUserId,
         cashierNameFallback = cashierNameFallback,

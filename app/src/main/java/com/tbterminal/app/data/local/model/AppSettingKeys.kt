@@ -29,4 +29,8 @@ object AppSettingKeys {
     const val TRUSTED_CLOCK_LAST_TRUSTED_MILLIS = "trusted_clock_last_trusted_millis"
     const val SYNC_TIME_CONFLICT_RECOVERED_PREFIX = "sync_time_conflict_recovered_"
     const val HISTORY_CACHE_LAST_RETENTION_MILLIS = "history_cache_last_retention_millis"
+    const val TERMINAL_CODE = "device_terminal_code"
+    const val TERMINAL_LABEL = "device_terminal_label"
+    const val TERMINAL_SYNCED_AT = "device_terminal_synced_at"
+    const val RECEIPT_COUNTER_REQUIRES_SERVER_RECOVERY = "receipt_counter_requires_server_recovery"
 }

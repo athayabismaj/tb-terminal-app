@@ -269,7 +269,36 @@ class LocalBackupRepository(
                 if (file.exists()) file.delete()
             }
             stagedDb.copyTo(dbFile, overwrite = true)
+            markPostRestoreRecoveryRequired(dbFile)
             pendingDir.deleteRecursively()
+        }
+
+        private fun markPostRestoreRecoveryRequired(dbFile: File) {
+            if (!dbFile.exists() || dbFile.length() < SQLITE_HEADER_BYTES.size) return
+            val header = ByteArray(SQLITE_HEADER_BYTES.size)
+            val readCount = runCatching {
+                FileInputStream(dbFile).use { input -> input.read(header) }
+            }.getOrDefault(0)
+            if (readCount != SQLITE_HEADER_BYTES.size || !header.contentEquals(SQLITE_HEADER_BYTES)) {
+                return
+            }
+            runCatching {
+                SQLiteDatabase.openDatabase(
+                    dbFile.path,
+                    null,
+                    SQLiteDatabase.OPEN_READWRITE,
+                    DatabaseErrorHandler { /* jangan hapus db restore jika korup/non-standar */ }
+                ).use { sqlite ->
+                    val now = System.currentTimeMillis()
+                    sqlite.execSQL(
+                        "INSERT OR REPLACE INTO app_settings (`key`, value, updatedAt) VALUES (?, ?, ?)",
+                        arrayOf<Any>("receipt_counter_requires_server_recovery", "true", now)
+                    )
+                    sqlite.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                        cursor.moveToFirst()
+                    }
+                }
+            }
         }
 
         private fun pendingRestoreDir(context: Context): File {
