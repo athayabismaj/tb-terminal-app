@@ -99,4 +99,12 @@ Temuan berikut diidentifikasi saat pengerjaan Fase B2c-min namun tidak diubah pa
 
 - **[WAJIB OPERASIONAL]** Setelah update APK B2e-2, verifier PIN offline lama yang belum memiliki anchor jam monotonik (`verifiedAtElapsedMillis` & `highWaterWallClockMillis`) ditolak secara *fail closed* (`"Butuh koneksi untuk membuka kunci"`). Setiap kasir/user wajib login atau verifikasi PIN secara **online sekali** setelah update sebelum fitur unlock PIN offline kembali aktif di perangkat tersebut.
 
+## Temuan Pengujian (Fase B2e-2 / B2g)
+
+- Go-live: logout menghapus token secara sinkron (commit di Dispatchers.IO) sebelum navigasi ke login.
+- Redesain: setelah buka PIN kembali ke layar terakhir (sekarang selalu Dashboard).
+- Redesain: indikator "sedang memeriksa PIN" agar keypad tidak terasa macet.
+- Redesain: pertimbangkan gabung halaman Sinkronisasi (SyncCenter) dengan Sinkron Data.
+- Redesain: perapian UI kasir (B2g-B).
+- Backend Go: saat online setelah reboot, sisa lockout PIN mengikuti server (423 + sisa detik).
 
