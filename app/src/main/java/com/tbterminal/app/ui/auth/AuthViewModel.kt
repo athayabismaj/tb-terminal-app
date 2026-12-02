@@ -9,6 +9,7 @@ import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.sync.defaultElapsedRealtimeMillis
 import com.tbterminal.app.data.validation.CredentialValidator
 import com.tbterminal.app.ui.common.viewModelFactory
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +73,11 @@ class AuthViewModel(
     private val _loginNotice = MutableStateFlow<String?>(null)
     val loginNotice: StateFlow<String?> = _loginNotice.asStateFlow()
 
+    private val _pinInput = MutableStateFlow("")
+    val pinInput: StateFlow<String> = _pinInput.asStateFlow()
+
+    private val pinInputLock = Any()
+    private var lastSubmittedPin: String = ""
     private var verifiedPasswordForPinReset: String? = null
     private var lockoutCountdownJob: Job? = null
     private var unlockJob: Job? = null
@@ -231,43 +237,141 @@ class AuthViewModel(
         }
     }
 
-    fun unlock(pin: String) {
-        val currentUnlock = _unlockState.value
-        if ((currentUnlock is UnlockState.LockedOut && currentUnlock.remainingSeconds > 0L) ||
-            lockoutDeadlineElapsedMillis > elapsedRealtimeMillis()
-        ) {
+    fun onDigit(digit: String) {
+        if (digit.length != 1 || !digit[0].isDigit()) return
+        var shouldRefreshLockout = false
+        val jobToStart: Job? = synchronized(pinInputLock) {
+            val currentUnlock = _unlockState.value
+            if (currentUnlock is UnlockState.Loading || unlockJob?.isActive == true) {
+                return@synchronized null
+            }
+            if ((currentUnlock is UnlockState.LockedOut && currentUnlock.remainingSeconds > 0L) ||
+                lockoutDeadlineElapsedMillis > elapsedRealtimeMillis()
+            ) {
+                shouldRefreshLockout = true
+                return@synchronized null
+            }
+            if (currentUnlock is UnlockState.WrongPin || currentUnlock is UnlockState.Error) {
+                _unlockState.value = UnlockState.Idle
+                _pinInput.value = ""
+            }
+            val currentPin = _pinInput.value
+            if (currentPin.length >= CredentialValidator.PIN_MAX_LENGTH) {
+                return@synchronized null
+            }
+            val nextPin = currentPin + digit
+            _pinInput.value = nextPin
+            if (nextPin.length == CredentialValidator.PIN_MAX_LENGTH) {
+                lastSubmittedPin = nextPin
+                lockoutCountdownJob?.cancel()
+                _unlockState.value = UnlockState.Loading
+                createUnlockJobLocked(nextPin)
+            } else {
+                null
+            }
+        }
+        if (shouldRefreshLockout) {
             refreshPersistedLockout()
             return
         }
-        if (!CredentialValidator.isValidPin(pin)) {
-            _unlockState.value = UnlockState.Error(
-                "PIN harus terdiri dari ${CredentialValidator.PIN_MIN_LENGTH} sampai ${CredentialValidator.PIN_MAX_LENGTH} digit angka"
-            )
+        jobToStart?.start()
+    }
+
+    fun onBackspace() {
+        synchronized(pinInputLock) {
+            val currentUnlock = _unlockState.value
+            if (currentUnlock is UnlockState.Loading || unlockJob?.isActive == true) {
+                return
+            }
+            if ((currentUnlock is UnlockState.LockedOut && currentUnlock.remainingSeconds > 0L) ||
+                lockoutDeadlineElapsedMillis > elapsedRealtimeMillis()
+            ) {
+                return
+            }
+            if (currentUnlock is UnlockState.WrongPin || currentUnlock is UnlockState.Error) {
+                _unlockState.value = UnlockState.Idle
+                _pinInput.value = ""
+                return
+            }
+            val currentPin = _pinInput.value
+            if (currentPin.isNotEmpty()) {
+                _pinInput.value = currentPin.dropLast(1)
+            }
+        }
+    }
+
+    fun retryLastPin() {
+        val candidate = synchronized(pinInputLock) { lastSubmittedPin }
+        if (CredentialValidator.isValidPin(candidate)) {
+            unlock(candidate)
+        } else {
+            resetUnlockState()
+        }
+    }
+
+    fun unlock(pin: String) {
+        var shouldRefreshLockout = false
+        val jobToStart: Job? = synchronized(pinInputLock) {
+            val currentUnlock = _unlockState.value
+            if (currentUnlock is UnlockState.Loading || unlockJob?.isActive == true) {
+                return@synchronized null
+            }
+            if ((currentUnlock is UnlockState.LockedOut && currentUnlock.remainingSeconds > 0L) ||
+                lockoutDeadlineElapsedMillis > elapsedRealtimeMillis()
+            ) {
+                shouldRefreshLockout = true
+                return@synchronized null
+            }
+            if (!CredentialValidator.isValidPin(pin)) {
+                _pinInput.value = ""
+                _unlockState.value = UnlockState.Error(
+                    "PIN harus terdiri dari ${CredentialValidator.PIN_MIN_LENGTH} sampai ${CredentialValidator.PIN_MAX_LENGTH} digit angka"
+                )
+                return@synchronized null
+            }
+            lastSubmittedPin = pin
+            lockoutCountdownJob?.cancel()
+            _unlockState.value = UnlockState.Loading
+            createUnlockJobLocked(pin)
+        }
+        if (shouldRefreshLockout) {
+            refreshPersistedLockout()
             return
         }
+        jobToStart?.start()
+    }
 
-        lockoutCountdownJob?.cancel()
-        unlockJob?.cancel()
-        _unlockState.value = UnlockState.Loading
-        unlockJob = viewModelScope.launch {
+    private fun createUnlockJobLocked(pin: String): Job {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val currentJob = kotlin.coroutines.coroutineContext[Job]
             try {
                 when (val result = authRepository.unlock(pin)) {
                     is RepositoryResult.Success -> handleUnlockResult(result.data)
 
                     is RepositoryResult.Error -> {
+                        _pinInput.value = ""
                         _unlockState.value = UnlockState.Error(result.message)
                     }
 
                     is RepositoryResult.Exception -> {
+                        _pinInput.value = ""
                         _unlockState.value = UnlockState.Error("Terjadi kesalahan tak terduga. Silakan coba lagi.")
                     }
                 }
             } finally {
-                if (_unlockState.value is UnlockState.Loading) {
-                    _unlockState.value = UnlockState.Idle
+                synchronized(pinInputLock) {
+                    if (unlockJob === currentJob) {
+                        unlockJob = null
+                    }
+                    if (_unlockState.value is UnlockState.Loading) {
+                        _pinInput.value = ""
+                        _unlockState.value = UnlockState.Idle
+                    }
                 }
             }
         }
+        unlockJob = job
+        return job
     }
 
     private fun handleUnlockResult(result: PinUnlockResult) {
@@ -276,6 +380,7 @@ class AuthViewModel(
                 lockoutDeadlineElapsedMillis = 0L
                 restoreLockoutJob?.cancel()
                 lockoutCountdownJob?.cancel()
+                _pinInput.value = ""
                 _unlockState.value = UnlockState.Success
             }
 
@@ -285,11 +390,13 @@ class AuthViewModel(
                 lockoutCountdownJob?.cancel()
                 verifiedPasswordForPinReset = null
                 _pendingForgotPinReset.value = false
+                _pinInput.value = ""
                 _authState.value = AuthState.Error(result.message)
                 _unlockState.value = UnlockState.ForceLogout(result.message)
             }
 
             is PinUnlockResult.Failed -> {
+                _pinInput.value = ""
                 if (result.isLocked) {
                     val nowWall = clockMillis()
                     val initialRemainingMillis = result.remainingLockMillis?.takeIf { it > 0L }
@@ -364,6 +471,7 @@ class AuthViewModel(
         lockoutDeadlineElapsedMillis = deadlineElapsedMillis
         lockoutMessage = message
         lockoutDisplayUntilEpochMillis = displayLockedUntilEpochMillis
+        _pinInput.value = ""
         _unlockState.value = UnlockState.LockedOut(
             message = message,
             lockedUntilEpochMillis = displayLockedUntilEpochMillis,
@@ -397,6 +505,12 @@ class AuthViewModel(
     }
 
     fun startForgotPinFlow() {
+        synchronized(pinInputLock) {
+            unlockJob?.cancel()
+            unlockJob = null
+            lastSubmittedPin = ""
+            _pinInput.value = ""
+        }
         restoreLockoutJob?.cancel()
         lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()
@@ -467,8 +581,12 @@ class AuthViewModel(
     }
 
     fun forceClearUnlockState() {
-        unlockJob?.cancel()
-        unlockJob = null
+        synchronized(pinInputLock) {
+            unlockJob?.cancel()
+            unlockJob = null
+            lastSubmittedPin = ""
+            _pinInput.value = ""
+        }
         restoreLockoutJob?.cancel()
         lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()
@@ -480,6 +598,12 @@ class AuthViewModel(
     }
 
     fun notifyPasswordChanged() {
+        synchronized(pinInputLock) {
+            unlockJob?.cancel()
+            unlockJob = null
+            lastSubmittedPin = ""
+            _pinInput.value = ""
+        }
         restoreLockoutJob?.cancel()
         lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()
@@ -491,6 +615,12 @@ class AuthViewModel(
     }
 
     fun notifySessionExpired(reason: String? = null) {
+        synchronized(pinInputLock) {
+            unlockJob?.cancel()
+            unlockJob = null
+            lastSubmittedPin = ""
+            _pinInput.value = ""
+        }
         restoreLockoutJob?.cancel()
         lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()
@@ -504,7 +634,11 @@ class AuthViewModel(
     }
 
     override fun onCleared() {
-        unlockJob?.cancel()
+        synchronized(pinInputLock) {
+            unlockJob?.cancel()
+            unlockJob = null
+            _pinInput.value = ""
+        }
         restoreLockoutJob?.cancel()
         lockoutDeadlineElapsedMillis = 0L
         lockoutCountdownJob?.cancel()

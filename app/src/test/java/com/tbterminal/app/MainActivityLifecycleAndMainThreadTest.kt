@@ -2,8 +2,11 @@ package com.tbterminal.app
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.tbterminal.app.data.auth.SharedPreferencesPinVerifierKeyValueStore
 import com.tbterminal.app.data.local.database.PendingSubmissionRecord
 import com.tbterminal.app.data.local.database.PendingSubmissionStatus
 import com.tbterminal.app.data.local.database.RoomPendingSubmissionStore
@@ -74,6 +77,26 @@ class MainActivityLifecycleAndMainThreadTest {
         store.clearAccessToken()
         assertFalse(store.hasStoredAccessToken())
         assertNull(store.readSessionUser())
+    }
+
+    @Test
+    fun sharedPreferencesPinVerifierKeyValueStore_defersSharedPreferencesLookupUntilFirstAccess() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val getPrefsCalls = AtomicInteger(0)
+        val trackingContext = object : ContextWrapper(baseContext) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
+                getPrefsCalls.incrementAndGet()
+                return baseContext.getSharedPreferences(name, mode)
+            }
+        }
+
+        val kvStore = SharedPreferencesPinVerifierKeyValueStore(trackingContext)
+        assertEquals(0, getPrefsCalls.get())
+
+        kvStore.getString("offline_pin_verifier")
+        assertEquals(1, getPrefsCalls.get())
     }
 
     @Test

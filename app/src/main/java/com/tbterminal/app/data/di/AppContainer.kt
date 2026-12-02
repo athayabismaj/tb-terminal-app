@@ -451,9 +451,11 @@ class DefaultAppContainer(
             sessionManager = networkModule.sessionManager,
             deviceIdProvider = { deviceIdProvider.deviceId },
             verifierStore = offlinePinVerifierStore,
+            ioDispatcher = Dispatchers.IO,
             elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
             bootCountProvider = { readDeviceBootCount(appContext) },
             trustedOfflineClock = trustedOfflineClock,
+            cryptoDispatcher = Dispatchers.Default,
         )
     }
 
