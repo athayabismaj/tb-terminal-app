@@ -120,8 +120,7 @@ fun TerminalRegistrationCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val canManageTerminals = role.trim().equals("owner", ignoreCase = true) ||
-        role.trim().equals("admin", ignoreCase = true)
+    val canManageTerminals = canManageTerminalsForRole(role)
     var showReassignDialog by rememberSaveable { mutableStateOf(false) }
 
     val badgeText: String
@@ -372,7 +371,7 @@ fun TerminalRegistrationCard(
             if (!canManageTerminals) {
                 if (uiState.terminalCode.isNullOrBlank()) {
                     Text(
-                        text = "HP ini belum didaftarkan ke kode terminal. Minta Owner atau Admin untuk mendaftarkan perangkat ini di menu Pengaturan Perangkat.",
+                        text = "HP ini belum didaftarkan ke kode terminal. Minta Owner untuk mendaftarkan perangkat ini di menu Pengaturan Perangkat.",
                         fontSize = 12.sp,
                         color = TbTextMuted,
                     )
@@ -608,6 +607,9 @@ private fun ReassignTerminalDialog(
         },
     )
 }
+
+internal fun canManageTerminalsForRole(role: String?): Boolean =
+    role?.trim()?.equals("owner", ignoreCase = true) == true
 
 private fun copyDeviceId(context: Context, deviceId: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return

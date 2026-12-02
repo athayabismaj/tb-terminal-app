@@ -155,7 +155,6 @@ private fun List<UserRole>.toRoleRadioOptions(): List<RadioCardOption<String>> {
     return map { role ->
         val normalized = role.name.trim().uppercase()
         val (title, subtitle) = when (normalized) {
-            "ADMIN" -> "Admin" to "Kelola stok, pembelian & kas"
             "KASIR" -> "Kasir" to "Transaksi kasir & cek stok"
             else -> role.name.lowercase().replaceFirstChar(Char::uppercase) to "Hak akses ${role.name.lowercase()}"
         }
@@ -1471,7 +1470,6 @@ private fun TabletOwnerUserFormLayout(
 }
 
 private fun sampleUserRoles(): List<UserRole> = listOf(
-    UserRole(id = "r-admin", name = "ADMIN"),
     UserRole(id = "r-kasir", name = "KASIR")
 )
 
@@ -1518,9 +1516,9 @@ internal fun OwnerTambahUserTabletPreview() {
         OwnerUserFormScreen(
             isEditMode = false,
             roles = sampleUserRoles(),
-            selectedRoleId = "r-admin",
+            selectedRoleId = "r-kasir",
             fullName = "Andi Pratama",
-            username = "andi.admin",
+            username = "andi.kasir",
             email = "andi@toko.id",
             password = "",
             pin = "",

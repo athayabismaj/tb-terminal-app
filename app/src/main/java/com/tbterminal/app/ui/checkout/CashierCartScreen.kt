@@ -1858,7 +1858,7 @@ private fun CartSummaryPanel(
             )
         } else if (state.checkoutPreview?.approvalRequired == true) {
             Text(
-                text = "Diskon melebihi limit dan memerlukan persetujuan Owner/Admin.",
+                text = "Diskon melebihi limit dan memerlukan persetujuan Owner.",
                 style = MaterialTheme.typography.bodySmall,
                 color = CartSecondary,
                 fontWeight = FontWeight.SemiBold

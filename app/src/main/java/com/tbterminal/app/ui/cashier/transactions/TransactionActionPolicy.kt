@@ -36,13 +36,13 @@ internal fun validateActionApproval(
     transaction: CashTransactionDetail,
     grant: ManagerApprovalGrant,
 ): String? = when {
-    grant.action != expectedAction -> "Persetujuan manager tidak sesuai dengan tindakan yang dipilih."
-    grant.resourceId != transaction.id -> "Persetujuan manager tidak sesuai dengan transaksi ini."
+    grant.action != expectedAction -> "Persetujuan owner tidak sesuai dengan tindakan yang dipilih."
+    grant.resourceId != transaction.id -> "Persetujuan owner tidak sesuai dengan transaksi ini."
     else -> null
 }
 
 internal fun transactionActionErrorMessage(code: String, fallback: String): String = when (code) {
-    "MANAGER_APPROVAL_REQUIRED" -> "Tindakan ini memerlukan persetujuan owner atau admin."
+    "MANAGER_APPROVAL_REQUIRED" -> "Tindakan ini memerlukan persetujuan owner."
     "MANAGER_APPROVAL_EXPIRED" -> "Persetujuan telah kedaluwarsa. Minta persetujuan baru."
     "MANAGER_APPROVAL_ALREADY_USED" -> "Persetujuan sudah digunakan. Minta persetujuan baru."
     "MANAGER_APPROVAL_SCOPE_MISMATCH" -> "Persetujuan tidak cocok dengan transaksi atau tindakan ini."

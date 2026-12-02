@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
@@ -89,8 +88,6 @@ private val AddUserSlate500 = TbTextMuted
 private val AddUserSlate600 = TbTextMuted
 private val AddUserBlue100 = Color(0xFFDBEAFE)
 private val AddUserBlue600 = Color(0xFF2563EB)
-private val AddUserPurple100 = Color(0xFFF3E8FF)
-private val AddUserPurple600 = Color(0xFF9333EA)
 private val AddUserError = TbError
 private val AddUserErrorContainer = Color(0xFFFEE2E2)
 
@@ -580,18 +577,11 @@ private data class AddUserRoleVisual(
 )
 
 private fun UserRole.visual(): AddUserRoleVisual {
-    return when (name.trim().uppercase()) {
-        "ADMIN" -> AddUserRoleVisual(
-            icon = Icons.Outlined.AdminPanelSettings,
-            iconBackground = AddUserPurple100,
-            iconTint = AddUserPurple600
-        )
-        else -> AddUserRoleVisual(
-            icon = Icons.Outlined.PointOfSale,
-            iconBackground = AddUserBlue100,
-            iconTint = AddUserBlue600
-        )
-    }
+    return AddUserRoleVisual(
+        icon = Icons.Outlined.PointOfSale,
+        iconBackground = AddUserBlue100,
+        iconTint = AddUserBlue600
+    )
 }
 
 private fun UserRole.displayTitle(): String {
@@ -602,7 +592,6 @@ private fun UserRole.displayTitle(): String {
 
 private fun UserRole.displayDescription(): String {
     return when (name.trim().uppercase()) {
-        "ADMIN" -> "Manajemen inventory dan laporan dasar."
         "KASIR" -> "Akses transaksi penjualan dan stok harian."
         else -> "Akses mengikuti role yang dipilih."
     }
@@ -804,18 +793,6 @@ private data class RolePermission(
 
 private fun UserRole.accessSummary(): RoleAccessSummary {
     return when (name.trim().uppercase()) {
-        "ADMIN" -> RoleAccessSummary(
-            title = "Admin",
-            description = "Role pengelola operasional toko di bawah owner.",
-            permissions = listOf(
-                RolePermission("Transaksi penjualan", "Membuat dan membaca transaksi POS.", "AKSES", true),
-                RolePermission("Stok dan produk", "Membuat, mengubah, dan melihat data inventory.", "KELOLA", true),
-                RolePermission("Pelanggan dan piutang", "Kelola pelanggan serta pembayaran piutang.", "KELOLA", true),
-                RolePermission("Pembelian dan supplier", "Kelola pembelian dan kewajiban supplier.", "KELOLA", true),
-                RolePermission("Laporan operasional", "Membaca analitik dan ringkasan toko.", "LIHAT", true),
-                RolePermission("Manajemen pengguna", "Buat dan perbarui akun. Hapus user tetap khusus owner.", "TERBATAS", true)
-            )
-        )
         "KASIR" -> RoleAccessSummary(
             title = "Kasir",
             description = "Role terminal depan untuk transaksi dan layanan pelanggan.",

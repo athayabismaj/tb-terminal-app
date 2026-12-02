@@ -153,7 +153,7 @@ class ReceivableViewModel(
     }
 
     fun openAdjustment() {
-        if (!canAdjust) return setActionError("Hanya owner atau admin yang dapat membuat adjustment piutang.")
+        if (!canAdjust) return setActionError("Hanya owner yang dapat membuat adjustment piutang.")
         val today = java.time.LocalDate.now().toString()
         _uiState.update {
             it.copy(
@@ -226,7 +226,7 @@ class ReceivableViewModel(
     fun onAdjustmentReasonChanged(value: String) = _uiState.update { it.copy(adjustmentReasonInput = value.take(1000)) }
 
     fun submitAdjustment() {
-        if (!canAdjust) return setActionError("Hanya owner atau admin yang dapat membuat adjustment piutang.")
+        if (!canAdjust) return setActionError("Hanya owner yang dapat membuat adjustment piutang.")
         val state = _uiState.value
         if (state.isSubmittingAdjustment) return
         val validated = validateAdjustmentReceivableInput(

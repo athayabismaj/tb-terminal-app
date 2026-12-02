@@ -91,7 +91,6 @@ internal fun filterAndSortOwnerUsers(
         .filter { staff ->
             when (roleFilter) {
                 UserRoleFilter.All -> true
-                UserRoleFilter.Admin -> staff.role == StaffRole.Admin
                 UserRoleFilter.Kasir -> staff.role == StaffRole.Kasir
             }
         }
@@ -118,7 +117,6 @@ internal fun filterAndSortOwnerUsers(
 private fun StaffRole.displayLabel(): String {
     return when (this) {
         StaffRole.Owner -> "Owner"
-        StaffRole.Admin -> "Admin"
         StaffRole.Kasir -> "Kasir"
         StaffRole.Other -> "Staf"
     }
@@ -761,9 +759,9 @@ internal fun sampleReferenceUsers(): List<StaffMember> = listOf(
         name = "Andi Pratama",
         email = "andi@tbterminal.id",
         rawEmail = "andi@tbterminal.id",
-        username = "andi.admin",
-        roleId = "r-admin",
-        role = StaffRole.Admin,
+        username = "andi.kasir",
+        roleId = "r-kasir",
+        role = StaffRole.Kasir,
         status = StaffStatus.Active,
         lastLogin = "15 menit lalu",
         lastLoginEpochMillis = 1_760_000_000_000L,

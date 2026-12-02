@@ -76,7 +76,6 @@ internal fun sampleReferenceMenuState(
 internal fun formatMenuRoleLabel(role: String?): String {
     return when (role?.trim()?.lowercase(Locale.ROOT)) {
         "owner" -> "Owner"
-        "admin" -> "Admin"
         "kasir" -> "Kasir"
         else -> {
             val cleaned = role?.trim().orEmpty()
@@ -101,6 +100,18 @@ internal fun buildOwnerMenuGroups(
                     icon = OwnerIcons.Customers,
                     iconTint = Brand,
                     onClick = { onDestinationClick(AdminDestination.Customers) }
+                )
+            )
+        }
+        if (AppAccessPolicy.can(role, AppCapability.ALL_TRANSACTIONS)) {
+            add(
+                OwnerPlainMenuItem(
+                    tag = "owner-menu-item-quotations",
+                    title = "Penawaran",
+                    subtitle = "Daftar penawaran harga pelanggan",
+                    icon = OwnerIcons.DocumentReport,
+                    iconTint = Brand,
+                    onClick = { onDestinationClick(AdminDestination.Quotations) }
                 )
             )
         }

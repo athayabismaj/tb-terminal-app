@@ -55,6 +55,7 @@ data class TransaksiUiState(
     val salesItems: List<TransaksiItemUi> = emptyList(),
     val purchaseItems: List<TransaksiItemUi> = emptyList(),
     val loading: Boolean = false,
+    val canCreateSale: Boolean = false,
     val selectedNav: DashboardNavDestination = DashboardNavDestination.TRANSAKSI,
     val error: String? = null
 )

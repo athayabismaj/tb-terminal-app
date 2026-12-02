@@ -533,13 +533,13 @@ fun ForgotPasswordDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Untuk menjaga keamanan transaksi toko, pengaturan ulang kata sandi kasir dilakukan langsung oleh Owner atau Administrator toko Terminal Barokah Jaya.",
+                    text = "Untuk menjaga keamanan transaksi toko, pengaturan ulang kata sandi kasir dilakukan langsung oleh Owner toko Terminal Barokah Jaya.",
                     fontSize = 14.sp,
                     color = LoginThemeTokens.Slate600,
                     lineHeight = 20.sp
                 )
                 Text(
-                    text = "Silakan hubungi admin toko untuk mendapatkan kredensial baru.",
+                    text = "Silakan hubungi owner toko untuk mendapatkan kredensial baru.",
                     fontSize = 13.sp,
                     color = LoginThemeTokens.Slate500,
                     lineHeight = 18.sp
@@ -556,7 +556,7 @@ fun ForgotPasswordDialog(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = LoginThemeTokens.BrandGreen)
                 ) {
-                    Text("Hubungi Admin Toko", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Hubungi Owner Toko", color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 TextButton(onClick = onDismiss) {

@@ -61,10 +61,11 @@ class OwnerMenuBehaviorTest {
         val rowBounds = composeRule.onNodeWithTag("owner-menu-item-customers").getBoundsInRoot()
         assertTrue((rowBounds.bottom - rowBounds.top) >= 72.dp)
 
-        // Two plain menu groups & 7 rows
+        // Two plain menu groups & 8 rows
         composeRule.onNodeWithText("Kelola toko").assertIsDisplayed()
         composeRule.onNodeWithText("Pelanggan").assertIsDisplayed()
         composeRule.onNodeWithText("Supplier").assertIsDisplayed()
+        composeRule.onNodeWithText("Penawaran").assertIsDisplayed()
         composeRule.onNodeWithText("Pengguna & akses").assertIsDisplayed()
 
         composeRule.onNodeWithText("Sistem & keamanan").assertIsDisplayed()
@@ -79,8 +80,12 @@ class OwnerMenuBehaviorTest {
         assertTrue(profileClicked)
 
         composeRule.onNodeWithTag("owner-menu-item-customers").performClick()
+        composeRule.onNodeWithTag("owner-menu-item-quotations").performClick()
         composeRule.onNodeWithTag("owner-menu-item-security").performClick()
-        assertEquals(listOf(AdminDestination.Customers, AdminDestination.SecurityLog), clickedDestinations)
+        assertEquals(
+            listOf(AdminDestination.Customers, AdminDestination.Quotations, AdminDestination.SecurityLog),
+            clickedDestinations
+        )
 
         composeRule.onNodeWithTag("nav-FINANCE").performClick()
         assertEquals(DashboardNavDestination.KEUANGAN, clickedNav)

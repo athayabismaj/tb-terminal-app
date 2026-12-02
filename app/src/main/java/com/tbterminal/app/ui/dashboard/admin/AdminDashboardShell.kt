@@ -8,7 +8,6 @@ import androidx.annotation.StringRes
 import com.tbterminal.app.R
 import com.tbterminal.app.ui.dashboard.BackofficeAdaptiveShell
 import com.tbterminal.app.ui.dashboard.BackofficeSection
-import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardShell
 import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
 import androidx.compose.foundation.layout.Arrangement
@@ -77,7 +76,6 @@ fun AdminDashboardShell(
             BackofficeSection.TRANSACTIONS -> navigateOrFallback(AdminDestination.TransactionsHub, onSalesTransactionsClick)()
             BackofficeSection.FINANCE -> navigateOrFallback(AdminDestination.FinanceHub, onReceivablesClick)()
             BackofficeSection.STOCK -> navigateOrFallback(AdminDestination.StockHub, onProductsClick)()
-            BackofficeSection.MORE -> navigateOrFallback(AdminDestination.MoreHub, onSettingsClick)()
             BackofficeSection.MENU -> navigateOrFallback(AdminDestination.MoreHub, onSettingsClick)()
         }
     }
@@ -215,6 +213,7 @@ enum class AdminDestination {
     AdjustmentReceivableForm,
     Customers,
     CustomerForm,
+    Quotations,
     OperationalAudit,
     SyncCenter,
     BackupRestore,
@@ -230,6 +229,7 @@ private val ownerMenuDestinations = setOf(
     AdminDestination.MoreHub,
     AdminDestination.Customers,
     AdminDestination.CustomerForm,
+    AdminDestination.Quotations,
     AdminDestination.Suppliers,
     AdminDestination.SupplierForm,
     AdminDestination.LocalReports,
@@ -245,8 +245,8 @@ private val ownerMenuDestinations = setOf(
 )
 
 /** Single source of truth for destination-to-primary-section mapping. */
-internal fun AdminDestination.backofficeSection(role: String? = null): BackofficeSection {
-    if (isOwnerPersona(role) && this in ownerMenuDestinations) return BackofficeSection.MENU
+internal fun AdminDestination.backofficeSection(@Suppress("UNUSED_PARAMETER") role: String? = null): BackofficeSection {
+    if (this in ownerMenuDestinations) return BackofficeSection.MENU
     return when (this) {
     AdminDestination.Dashboard -> BackofficeSection.HOME
     AdminDestination.TransactionsHub,
@@ -277,7 +277,7 @@ internal fun AdminDestination.backofficeSection(role: String? = null): Backoffic
     AdminDestination.StockOpname,
     AdminDestination.StockOpnameForm,
     AdminDestination.StockReport -> BackofficeSection.STOCK
-    else -> BackofficeSection.MORE
+    else -> BackofficeSection.MENU
     }
 }
 
@@ -299,6 +299,7 @@ internal fun AdminDestination.backofficePageTitle(): String? = when (this) {
     AdminDestination.Suppliers -> "Supplier"
     AdminDestination.SupplierForm -> "Form supplier"
     AdminDestination.Customers, AdminDestination.CustomerForm -> "Pelanggan"
+    AdminDestination.Quotations -> "Penawaran"
     AdminDestination.Receivables -> "Piutang pelanggan"
     AdminDestination.OpeningReceivableForm -> "Saldo awal piutang"
     AdminDestination.AdjustmentReceivableForm -> "Penyesuaian piutang"
@@ -336,17 +337,18 @@ internal fun AdminDestination.backofficePageTitleRes(): Int? = when (this) {
     AdminDestination.SyncCenter -> R.string.owner_menu_sync
     AdminDestination.OperationalAudit -> R.string.owner_menu_activity
     AdminDestination.SecurityLog -> R.string.owner_menu_security_log
+    AdminDestination.Quotations -> R.string.owner_menu_quotations
     else -> null
 }
 
+@Suppress("UNUSED_PARAMETER")
 internal fun AdminDestination.backofficeHeaderTitle(role: String? = null): String? {
-    val owner = isOwnerPersona(role)
     return when (this) {
         AdminDestination.Dashboard -> "Dashboard"
         AdminDestination.TransactionsHub -> "Transaksi"
         AdminDestination.FinanceHub -> "Keuangan"
         AdminDestination.StockHub -> "Stok"
-        AdminDestination.MoreHub -> if (owner) "Menu" else "Lainnya"
+        AdminDestination.MoreHub -> "Menu"
         else -> null
     } ?: backofficePageTitle()
 }

@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Email
@@ -91,8 +90,6 @@ private val EditSlate500 = TbTextMuted
 private val EditSlate600 = TbTextMuted
 private val EditBlue100 = Color(0xFFDBEAFE)
 private val EditBlue600 = Color(0xFF2563EB)
-private val EditPurple100 = Color(0xFFF3E8FF)
-private val EditPurple600 = Color(0xFF9333EA)
 private val EditError = TbError
 private val EditErrorContainer = Color(0xFFFEE2E2)
 
@@ -891,18 +888,11 @@ private data class EditRolePermission(
 )
 
 private fun UserRole.editRoleVisual(): EditRoleVisual {
-    return when (name.trim().uppercase()) {
-        "ADMIN" -> EditRoleVisual(
-            icon = Icons.Outlined.AdminPanelSettings,
-            iconBackground = EditPurple100,
-            iconTint = EditPurple600
-        )
-        else -> EditRoleVisual(
-            icon = Icons.Outlined.PointOfSale,
-            iconBackground = EditBlue100,
-            iconTint = EditBlue600
-        )
-    }
+    return EditRoleVisual(
+        icon = Icons.Outlined.PointOfSale,
+        iconBackground = EditBlue100,
+        iconTint = EditBlue600
+    )
 }
 
 private fun UserRole.editDisplayTitle(): String {
@@ -911,7 +901,6 @@ private fun UserRole.editDisplayTitle(): String {
 
 private fun UserRole.editDisplayDescription(): String {
     return when (name.trim().uppercase()) {
-        "ADMIN" -> "Manajemen inventory dan laporan dasar."
         "KASIR" -> "Transaksi POS dan akses operasional."
         else -> "Hak akses mengikuti konfigurasi backend."
     }
@@ -919,18 +908,6 @@ private fun UserRole.editDisplayDescription(): String {
 
 private fun UserRole.editAccessSummary(): EditRoleAccessSummary {
     return when (name.trim().uppercase()) {
-        "ADMIN" -> EditRoleAccessSummary(
-            title = "Admin",
-            description = "Karyawan pengelola operasional toko di bawah owner.",
-            permissions = listOf(
-                EditRolePermission("Transaksi penjualan", "Membuat dan membaca transaksi POS.", "AKSES", true),
-                EditRolePermission("Stok dan produk", "Membuat, mengubah, dan melihat data inventory.", "KELOLA", true),
-                EditRolePermission("Pelanggan dan piutang", "Kelola pelanggan serta pembayaran piutang.", "KELOLA", true),
-                EditRolePermission("Pembelian dan supplier", "Kelola pembelian dan kewajiban supplier.", "KELOLA", true),
-                EditRolePermission("Laporan operasional", "Membaca analitik dan ringkasan toko.", "LIHAT", true),
-                EditRolePermission("Manajemen pengguna", "Buat dan perbarui akun karyawan.", "TERBATAS", true)
-            )
-        )
         "KASIR" -> EditRoleAccessSummary(
             title = "Kasir",
             description = "Karyawan terminal depan untuk transaksi dan layanan pelanggan.",

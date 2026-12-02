@@ -336,7 +336,7 @@ class CashierRefundVoidRoomSurvivalTest {
         val vm = CashierTransactionHistoryViewModel(
             repository = repo,
             transactionDao = txDao,
-            actorRole = "ADMIN",
+            actorRole = "OWNER",
             pendingSubmissionStore = store,
             clockMillis = { nowMillis },
         )
@@ -356,7 +356,7 @@ class CashierRefundVoidRoomSurvivalTest {
         assertEquals("REFUNDED", txDao.getByServerId("tx-hp-1")?.status)
 
         val access = transactionActionAccess(
-            role = "ADMIN",
+            role = "OWNER",
             transactionStatus = vm.uiState.value.selectedTransaction!!.status,
             transactionType = vm.uiState.value.selectedTransaction!!.type,
         )

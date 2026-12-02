@@ -50,6 +50,8 @@ import com.tbterminal.app.data.repository.AnalyticsRepository
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.PurchasingRepository
 import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.navigation.AppAccessPolicy
+import com.tbterminal.app.navigation.AppCapability
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.auth.AlertType
@@ -258,12 +260,17 @@ internal fun OwnerTransaksiRoute(
                     userName = displayName,
                     synced = accountContext.isSynced,
                     tab = selectedTab,
-                    balanceHidden = balanceHidden
+                    balanceHidden = balanceHidden,
+                    canCreateSale = AppAccessPolicy.can(role, AppCapability.POS)
                 ),
                 onTabChange = { selectedTab = it },
                 onToggleHidden = { balanceHidden = !balanceHidden },
                 onPrimaryAction = { tab ->
-                    if (tab == TransaksiTab.PENJUALAN) onNewSaleClick() else onNewPurchaseClick()
+                    if (tab == TransaksiTab.PENJUALAN) {
+                        if (AppAccessPolicy.can(role, AppCapability.POS)) onNewSaleClick()
+                    } else {
+                        onNewPurchaseClick()
+                    }
                 },
                 onSeeHistory = { tab ->
                     if (tab == TransaksiTab.PENJUALAN) onSalesHistoryClick() else onPurchasesHistoryClick()
@@ -579,7 +586,7 @@ private fun PhoneTransaksiLayout(
                     .background(SurfaceWhite)
                     .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 80.dp)
             ) {
-                if (state.tab == TransaksiTab.PEMBELIAN) {
+                if (state.tab == TransaksiTab.PEMBELIAN || (state.tab == TransaksiTab.PENJUALAN && state.canCreateSale)) {
                     TransaksiPrimaryCtaButton(
                         tab = state.tab,
                         invertedOnGreen = false,
@@ -737,8 +744,8 @@ private fun TabletTransaksiLayout(
                         )
                     }
 
-                    if (state.tab == TransaksiTab.PEMBELIAN) {
-                        // Tombol CTA tablet khusus Pembelian: latar putih, teks & ikon hijau
+                    if (state.tab == TransaksiTab.PEMBELIAN || (state.tab == TransaksiTab.PENJUALAN && state.canCreateSale)) {
+                        // Tombol CTA tablet khusus Pembelian (atau Penjualan bila memiliki izin POS): latar putih, teks & ikon hijau
                         TransaksiPrimaryCtaButton(
                             tab = state.tab,
                             invertedOnGreen = true,

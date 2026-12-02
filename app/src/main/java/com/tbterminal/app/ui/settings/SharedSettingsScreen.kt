@@ -902,7 +902,7 @@ private fun StoreIdentityPanel(
                             color = Slate900,
                         )
                         Text(
-                            text = "Diskon melebihi persentase ini otomatis meminta persetujuan (PIN/login) Admin atau Owner di kasir.",
+                            text = "Diskon melebihi persentase ini otomatis meminta persetujuan (PIN/login) Owner di kasir.",
                             fontSize = 12.sp,
                             color = Slate500,
                         )

@@ -129,8 +129,6 @@ private val Slate50 = Color(0xFFF8FAFC)
 
 private val RoleOwnerBg = Color(0xFFFEF3C7)
 private val RoleOwnerText = Color(0xFFD97706)
-private val RoleAdminBg = Color(0xFFE7F3EF)
-private val RoleAdminText = Color(0xFF256B57)
 private val RoleKasirBg = Color(0xFFF1F5F9)
 private val RoleKasirText = Color(0xFF334155)
 
@@ -142,7 +140,6 @@ enum class UserStatusFilter(val label: String, val chipLabel: String) {
 
 enum class UserRoleFilter(val label: String) {
     All("Semua"),
-    Admin("Admin"),
     Kasir("Kasir"),
 }
 
@@ -189,7 +186,6 @@ fun UserManagementContent(
             }
             val matchesRole = when (roleFilter) {
                 UserRoleFilter.All -> true
-                UserRoleFilter.Admin -> staff.role == StaffRole.Admin
                 UserRoleFilter.Kasir -> staff.role == StaffRole.Kasir
             }
             matchesQuery && matchesStatus && matchesRole
@@ -763,17 +759,17 @@ private fun StaffItem(
                 // Avatar Circle (44.dp)
                 val avatarBg = when {
                     inactive -> Slate100
-                    staff.role == StaffRole.Admin || staff.role == StaffRole.Owner -> BrandSageLight
+                    staff.role == StaffRole.Owner -> BrandSageLight
                     else -> Slate100
                 }
                 val avatarText = when {
                     inactive -> Slate400
-                    staff.role == StaffRole.Admin || staff.role == StaffRole.Owner -> BrandSage
+                    staff.role == StaffRole.Owner -> BrandSage
                     else -> Slate700
                 }
                 val avatarBorder = when {
                     inactive -> Slate200
-                    staff.role == StaffRole.Admin || staff.role == StaffRole.Owner -> BrandSage.copy(alpha = 0.15f)
+                    staff.role == StaffRole.Owner -> BrandSage.copy(alpha = 0.15f)
                     else -> Slate200.copy(alpha = 0.6f)
                 }
 
@@ -932,10 +928,9 @@ private fun StaffItem(
 private fun StaffRoleBadge(role: StaffRole, inactive: Boolean) {
     val (label, bg, text) = when {
         inactive -> Triple("Nonaktif", Slate100, Slate400)
-        role == StaffRole.Admin -> Triple("Admin", RoleAdminBg, RoleAdminText)
         role == StaffRole.Owner -> Triple("Owner", RoleOwnerBg, RoleOwnerText)
         role == StaffRole.Kasir -> Triple("Kasir", RoleKasirBg, RoleKasirText)
-        else -> Triple("Lainnya", Slate100, Slate600)
+        else -> Triple("Staf", Slate100, Slate600)
     }
 
     Surface(

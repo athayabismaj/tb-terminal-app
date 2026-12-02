@@ -419,7 +419,6 @@ internal fun ProfileIdentityCard(
         when {
             upper.contains("KASIR") -> "Kasir"
             upper.contains("PEMILIK") || upper.contains("OWNER") -> "Pemilik Toko"
-            upper.contains("ADMIN") -> "Admin"
             else -> profile.role.replaceFirstChar { it.uppercase() }
         }
     }

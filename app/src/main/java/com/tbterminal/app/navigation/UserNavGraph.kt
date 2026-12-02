@@ -11,7 +11,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.tbterminal.app.data.di.AppContainer
 import com.tbterminal.app.data.session.SessionManager
-import com.tbterminal.app.ui.admin.AdminBackofficePlaceholderScreen
 import com.tbterminal.app.ui.audit.AdminOperationalAuditScreen
 import com.tbterminal.app.ui.audit.AdminOperationalAuditViewModel
 import com.tbterminal.app.ui.auth.AuthViewModel
@@ -28,7 +27,6 @@ import com.tbterminal.app.ui.checkout.CheckoutViewModel
 import com.tbterminal.app.ui.customers.AdminCustomerDetailScreen
 import com.tbterminal.app.ui.customers.AdminCustomerFormScreen
 import com.tbterminal.app.ui.customers.AdminCustomerListScreen
-import com.tbterminal.app.ui.dashboard.admin.AdminDashboardScreen
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardScreen
 import com.tbterminal.app.ui.dashboard.owner.OwnerDashboardScreen
@@ -399,11 +397,7 @@ internal fun NavGraphBuilder.userGraph(navController: NavHostController, session
                     role = sessionUser.role,
                     securityLogRepository = appContainer.securityLogRepository,
                     onBackToPrevious = {
-                        if (isOwnerPersona(sessionUser.role)) {
-                            navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
-                        } else if (!navController.popBackStack()) {
-                            navController.navigateBackofficePage(AppRoute.Dashboard.route, sessionUser.role)
-                        }
+                        navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
                     },
                     onDashboardClick = {
                         navController.navigate(AppRoute.Dashboard.route) {

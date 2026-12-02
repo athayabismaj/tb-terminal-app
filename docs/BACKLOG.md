@@ -85,6 +85,7 @@ Temuan berikut diidentifikasi saat pengerjaan Fase B2c-min namun tidak diubah pa
 - **[WAJIB / KONTRAK API]** Endpoint pengeluaran kas `POST /api/sales/sessions/expenses` pada backend Go **wajib** mendukung `idempotencyKey` (8–100 karakter `[A-Za-z0-9._:-]`), mengembalikan hasil transaksi pertama dengan `idempotentReplay: true` bila key + payload (`amount`, `description` yang dinormalisasi) sama, serta menjawab HTTP 400 `VALIDATION_ERROR` bila key yang sama dipakai untuk payload berbeda (pola sama dengan `/api/sales/transactions/{id}/pay` dan `/api/purchasing/payables/payments`). Disarankan dukungan `idempotencyKey` yang sama juga untuk `POST /api/sales/sessions/open` agar retry setelah timeout/504 aman dari duplikasi.
 - **[WAJIB / KONTRAK API]** Endpoint refund `POST /api/sales/transactions/{id}/refund` pada backend Go **wajib** menjawab konflik refund (transaksi sudah direfund dengan `idempotencyKey` berbeda, termasuk tabrakan unique constraint `uq_transaction_refund_transaction` / SQLState `23505`) dengan error bisnis terstruktur **HTTP 409 Conflict** `code: "TRANSACTION_ALREADY_REFUNDED"` dan pesan `"Transaksi sudah pernah direfund"` — bukan unique violation generik (`DUPLICATE_DATA`) atau `VALIDATION_ERROR` 400. Selain itu, replay idempoten pada `idempotencyKey` yang sama **tidak boleh gagal** semata-mata karena `managerApprovalId` berbeda setelah approval lama kedaluwarsa atau terpakai (validasi kesamaan cukup pada aktor, `transactionId`, `reason`, dan `returnDisposition`).
 - **[WAJIB / KONTRAK API]** Padanan untuk endpoint void `POST /api/sales/transactions/{id}/void` pada backend Go: konflik void (transaksi sudah di-void dengan `idempotencyKey` berbeda, termasuk tabrakan unique constraint transaksi void) **wajib** dijawab dengan error bisnis terstruktur **HTTP 409 Conflict** `code: "TRANSACTION_ALREADY_VOIDED"` dan pesan `"Transaksi sudah pernah dibatalkan"` — bukan unique violation generik (`DUPLICATE_DATA`) atau `VALIDATION_ERROR` 400. Replay idempoten pada `idempotencyKey` yang sama juga **tidak boleh gagal** semata-mata karena `managerApprovalId` berbeda setelah approval lama kedaluwarsa atau terpakai.
+- **[WAJIB / OTORISASI]** Hanya 2 role (`OWNER`, `KASIR`); persetujuan manager hanya `OWNER`; pertimbangkan izin tambahan per kasir (setujui refund/void, terima barang) bila owner sering tidak di toko; putuskan apakah owner boleh membuka sesi kas & berjualan.
 
 ## Temuan di Luar Scope (Fase B2e1)
 
@@ -109,4 +110,8 @@ Temuan berikut diidentifikasi saat pengerjaan Fase B2c-min namun tidak diubah pa
 - Redesain: pertimbangkan gabung halaman Sinkronisasi (SyncCenter) dengan Sinkron Data.
 - Redesain: perapian UI kasir (B2g-B).
 - Backend Go: saat online setelah reboot, sisa lockout PIN mengikuti server (423 + sisa detik).
+
+## Backlog Pasca-Hapus Role Admin
+
+- [RENDAH] Setelah redesain masuk main: hapus cabang legacy non-owner (unreachable) di `AdminPriceManagementScreen`, `Product*Route`, `PurchaseHistoryRoute`, `AdminReceiptDetailScreen`, `AdminTransactionHistoryScreen`.
 

@@ -15,9 +15,11 @@ class OwnerMenuModelTest {
         val destinations = actions.mapNotNull { it.destination }
 
         assertEquals(2, groups.size)
-        assertEquals(7, actions.size)
-        assertEquals(7, destinations.size)
+        assertEquals(8, actions.size)
+        assertEquals(8, destinations.size)
         assertEquals(destinations.size, destinations.distinct().size)
+        assertTrue(OwnerMenuAction.QUOTATIONS in actions)
+        assertTrue(AdminDestination.Quotations in destinations)
         assertFalse(OwnerMenuAction.STORE_SETTINGS in actions)
         assertFalse(OwnerMenuAction.DEVICE_SETTINGS in actions)
         assertFalse(OwnerMenuAction.LOGOUT in actions)

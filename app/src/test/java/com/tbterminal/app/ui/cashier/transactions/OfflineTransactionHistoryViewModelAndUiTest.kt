@@ -448,7 +448,7 @@ class OfflineTransactionHistoryViewModelAndUiTest {
         assertEquals(rawId, decodeRoutePathSegment(adminRoute.substringAfterLast("/")))
 
         assertTrue(AppRouteAccessPolicy.isAllowed(cashierRoute, "KASIR"))
-        assertTrue(AppRouteAccessPolicy.isAllowed(adminRoute, "ADMIN"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(adminRoute, "ADMIN"))
         assertTrue(AppRouteAccessPolicy.isAllowed(adminRoute, "OWNER"))
     }
 

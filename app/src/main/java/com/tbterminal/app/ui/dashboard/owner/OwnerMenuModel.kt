@@ -14,6 +14,7 @@ internal enum class OwnerMenuAction(
     val destination: AdminDestination? = null,
 ) {
     CUSTOMERS(R.string.owner_menu_customers, "Kontak dan batas kredit", AppCapability.CUSTOMERS, AdminDestination.Customers),
+    QUOTATIONS(R.string.owner_menu_quotations, "Daftar penawaran harga pelanggan", AppCapability.ALL_TRANSACTIONS, AdminDestination.Quotations),
     SUPPLIERS(R.string.owner_menu_suppliers, "Kontak supplier toko", AppCapability.SUPPLIERS, AdminDestination.Suppliers),
     USERS(R.string.owner_menu_users, "Kelola akun dan hak akses", AppCapability.USER_MANAGEMENT, AdminDestination.UserManagement),
     BACKUP(R.string.owner_menu_backup, "Cadangan data server & lokal", AppCapability.SERVER_BACKUP, AdminDestination.BackupRestore),
@@ -37,7 +38,7 @@ internal fun ownerMenuGroups(role: String?): List<OwnerMenuGroup> {
     return listOf(
         OwnerMenuGroup(
             R.string.owner_menu_group_store,
-            listOf(OwnerMenuAction.CUSTOMERS, OwnerMenuAction.SUPPLIERS, OwnerMenuAction.USERS),
+            listOf(OwnerMenuAction.CUSTOMERS, OwnerMenuAction.QUOTATIONS, OwnerMenuAction.SUPPLIERS, OwnerMenuAction.USERS),
         ),
         OwnerMenuGroup(
             R.string.owner_menu_group_system,

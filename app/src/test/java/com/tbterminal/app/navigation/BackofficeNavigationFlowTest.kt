@@ -20,8 +20,9 @@ class BackofficeNavigationFlowTest {
         }
     }
 
-    @Test fun adminAndCashierKeepTheirNavigationPolicy() {
-        assertTrue(isBackofficePrimaryRoute(AppRoute.BackofficeMore.route, "ADMIN"))
+    @Test fun adminHasNoBackofficeAccessAndCashierKeepsPolicy() {
+        assertFalse(isBackofficePrimaryRoute(AppRoute.BackofficeMore.route, "ADMIN"))
+        assertFalse(isBackofficePrimaryRoute(AppRoute.Dashboard.route, "ADMIN"))
         assertFalse(isBackofficePrimaryRoute(AppRoute.AdminProfile.route, "ADMIN"))
         assertFalse(isBackofficePrimaryRoute(AppRoute.Dashboard.route, "KASIR"))
         assertFalse(isBackofficePrimaryRoute(AppRoute.Dashboard.route, "unknown"))
@@ -58,11 +59,15 @@ class BackofficeNavigationFlowTest {
         assertEquals(AppRoute.CashierCashSession.route, AdminDestination.CashReconciliation.adminRouteOrNull("kasir"))
         assertEquals(AppRoute.CashierCashSession.route, AdminDestination.CashSessionHistory.adminRouteOrNull("kasir"))
         assertEquals(AppRoute.CashierTransactionHistory.route, AdminDestination.SalesTransactions.adminRouteOrNull("kasir"))
-        assertEquals(AppRoute.CashReconciliation.route, AdminDestination.CashReconciliation.adminRouteOrNull("admin"))
+        assertNull(AdminDestination.CashReconciliation.adminRouteOrNull("admin"))
+        assertNull(AdminDestination.AddProduct.adminRouteOrNull("admin"))
+        assertNull(AdminDestination.Quotations.adminRouteOrNull("admin"))
+        assertEquals(AppRoute.Quotations.route, AdminDestination.Quotations.adminRouteOrNull("kasir"))
         assertEquals(AppRoute.CashReconciliation.route, AdminDestination.CashReconciliation.adminRouteOrNull("owner"))
-        assertEquals(AppRoute.AddProduct.route, AdminDestination.AddProduct.adminRouteOrNull("admin"))
-        assertEquals(AppRoute.IncomingGoodsForm.createRoute(), AdminDestination.IncomingGoodsForm.adminRouteOrNull("admin"))
-        assertEquals(AppRoute.StockOpnameForm.createRoute(), AdminDestination.StockOpnameForm.adminRouteOrNull("admin"))
+        assertEquals(AppRoute.AddProduct.route, AdminDestination.AddProduct.adminRouteOrNull("owner"))
+        assertEquals(AppRoute.IncomingGoodsForm.createRoute(), AdminDestination.IncomingGoodsForm.adminRouteOrNull("owner"))
+        assertEquals(AppRoute.StockOpnameForm.createRoute(), AdminDestination.StockOpnameForm.adminRouteOrNull("owner"))
+        assertEquals(AppRoute.Quotations.route, AdminDestination.Quotations.adminRouteOrNull("owner"))
 
         assertEquals(CashierDestination.CashSession, AdminDestination.CashierCashSession.toCashierDestination())
         assertEquals(CashierDestination.CashSession, AdminDestination.CashReconciliation.toCashierDestination())

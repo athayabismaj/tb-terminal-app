@@ -43,9 +43,13 @@ fun AppNavGraph(
 
     LaunchedEffect(currentRoute, sessionRole) {
         if (currentRoute != null && !AppRouteAccessPolicy.isAllowed(currentRoute, sessionRole)) {
-            val fallback = if (sessionManager.hasAccessToken() && sessionRole != null) {
+            val canOpenDashboard = sessionManager.hasAccessToken() && AppAccessPolicy.isSupportedRole(sessionRole)
+            val fallback = if (canOpenDashboard) {
                 AppRoute.Dashboard.route
             } else {
+                if (sessionManager.hasAccessToken() || sessionRole != null) {
+                    sessionManager.clearSession()
+                }
                 AppRoute.Login.route
             }
             navController.navigate(fallback) {
@@ -123,6 +127,7 @@ fun AppNavGraph(
 }
 
 internal fun AdminDestination.adminRouteOrNull(role: String?): String? {
+    if (!AppAccessPolicy.isSupportedRole(role)) return null
     val isCashier = role?.trim()?.equals("kasir", ignoreCase = true) == true
     return when (this) {
         AdminDestination.Dashboard -> AppRoute.Dashboard.route
@@ -150,6 +155,7 @@ internal fun AdminDestination.adminRouteOrNull(role: String?): String? {
         AdminDestination.Receivables -> AppRoute.Receivables.route
         AdminDestination.CashReconciliation -> if (isCashier) AppRoute.CashierCashSession.route else AppRoute.CashReconciliation.route
         AdminDestination.SalesTransactions -> if (isCashier) AppRoute.CashierTransactionHistory.route else AppRoute.SalesTransactions.route
+        AdminDestination.Quotations -> AppRoute.Quotations.route
         AdminDestination.SupplierDebts -> AppRoute.SupplierDebts.route
         AdminDestination.OpeningSupplierDebtForm -> AppRoute.OpeningSupplierDebtForm.createRoute()
         AdminDestination.AdjustmentSupplierDebtForm -> AppRoute.AdjustmentSupplierDebtForm.createRoute()

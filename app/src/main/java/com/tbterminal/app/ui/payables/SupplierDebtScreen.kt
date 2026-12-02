@@ -281,7 +281,7 @@ internal fun SupplierDebtActionBottomSheet(
                         iconBg = Color(0xFFF0F7F5),
                         iconBorder = Color(0xFFE1EFEA).copy(alpha = 0.8f),
                         iconTint = Color(0xFF256B57),
-                        badge = "Owner / Admin",
+                        badge = "Owner",
                         onClick = onAddAdjustment,
                         testTag = "supplier-action-adjustment"
                     )

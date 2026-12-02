@@ -36,7 +36,6 @@ class OwnerTambahUserBehaviorTest {
     val composeRule = createComposeRule()
 
     private val roles = listOf(
-        UserRole(id = "r-admin", name = "ADMIN"),
         UserRole(id = "r-kasir", name = "KASIR")
     )
 
@@ -71,9 +70,9 @@ class OwnerTambahUserBehaviorTest {
             }
         }
 
-        // Only Admin & Kasir radio cards exist, no Owner
-        composeRule.onNodeWithTag("user-role-admin").assertIsDisplayed()
+        // Only Kasir radio card exists, no Admin or Owner
         composeRule.onNodeWithTag("user-role-kasir").assertIsDisplayed()
+        composeRule.onNodeWithTag("user-role-admin").assertDoesNotExist()
         composeRule.onNodeWithTag("user-role-owner").assertDoesNotExist()
         composeRule.onNodeWithTag("tambah-user-save").assertIsNotEnabled()
 
@@ -89,14 +88,14 @@ class OwnerTambahUserBehaviorTest {
         composeRule.onNodeWithTag("discard-user-continue").performClick()
         assertEquals(0, backCount)
 
-        // Select Admin and submit
-        composeRule.onNodeWithTag("user-role-admin").performScrollTo().performClick()
+        // Select Kasir and submit
+        composeRule.onNodeWithTag("user-role-kasir").performScrollTo().performClick()
         composeRule.onNodeWithTag("tambah-user-save")
             .assertIsEnabled()
             .performClick()
 
         assertEquals(1, saveCount)
-        assertEquals("r-admin", state.selectedRoleId)
+        assertEquals("r-kasir", state.selectedRoleId)
     }
 
     @Test
@@ -107,8 +106,8 @@ class OwnerTambahUserBehaviorTest {
                 userId = "u1",
                 fullName = "Andi Pratama",
                 email = "andi@toko.id",
-                username = "andi.admin",
-                selectedRoleId = "r-admin",
+                username = "andi.kasir",
+                selectedRoleId = "r-kasir",
                 isActive = true,
                 roles = roles,
                 isLoadingUser = false,

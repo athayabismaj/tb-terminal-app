@@ -422,7 +422,8 @@ internal fun SessionManager.resolveStartDestination(): String {
         return AppRoute.Login.route
     }
 
-    if (readSessionUser() == null) {
+    val sessionUser = readSessionUser()
+    if (sessionUser == null || !AppAccessPolicy.isSupportedRole(sessionUser.role)) {
         clearSession()
         return AppRoute.Login.route
     }

@@ -11,7 +11,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.tbterminal.app.data.di.AppContainer
 import com.tbterminal.app.data.session.SessionManager
-import com.tbterminal.app.ui.admin.AdminBackofficePlaceholderScreen
 import com.tbterminal.app.ui.audit.AdminOperationalAuditRoute
 import com.tbterminal.app.ui.audit.AdminOperationalAuditViewModel
 import com.tbterminal.app.ui.auth.AuthViewModel
@@ -29,7 +28,6 @@ import com.tbterminal.app.ui.checkout.CheckoutViewModel
 import com.tbterminal.app.ui.customers.AdminCustomerDetailScreen
 import com.tbterminal.app.ui.customers.AdminCustomerFormScreen
 import com.tbterminal.app.ui.customers.AdminCustomerListScreen
-import com.tbterminal.app.ui.dashboard.admin.AdminDashboardScreen
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardScreen
 import com.tbterminal.app.ui.dashboard.owner.OwnerDashboardScreen
@@ -207,7 +205,7 @@ private fun OfflineReportsNavRoute(
         return
     }
 
-    if (sessionUser.role.equals("kasir", ignoreCase = true)) {
+    if (!isOwnerPersona(sessionUser.role)) {
         LaunchedEffect(Unit) {
             navController.navigate(AppRoute.Dashboard.route) {
                 launchSingleTop = true
@@ -244,11 +242,7 @@ private fun OfflineReportsNavRoute(
         onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
         onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
         onBackToPrevious = {
-            if (isOwnerPersona(sessionUser.role)) {
-                navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
-            } else if (!navController.popBackStack()) {
-                navController.navigateBackofficePage(AppRoute.Dashboard.route, sessionUser.role)
-            }
+            navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
         },
         onLogout = {
             sessionManager.logout()
@@ -306,11 +300,7 @@ private fun AdminReportsNavRoute(
         onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
         onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
         onBackToPrevious = {
-            if (isOwnerPersona(sessionUser.role)) {
-                navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
-            } else if (!navController.popBackStack()) {
-                navController.navigateBackofficePage(AppRoute.Dashboard.route, sessionUser.role)
-            }
+            navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
         },
         onLogout = {
             sessionManager.logout()
@@ -371,11 +361,7 @@ private fun AdminOperationalAuditNavRoute(
         onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
         onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
         onBackToPrevious = {
-            if (isOwnerPersona(sessionUser.role)) {
-                navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
-            } else if (!navController.popBackStack()) {
-                navController.navigateBackofficePage(AppRoute.Dashboard.route, sessionUser.role)
-            }
+            navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
         },
         onLogout = {
             sessionManager.logout()
@@ -482,7 +468,7 @@ private fun SyncCenterNavRoute(
         return
     }
 
-    if (sessionUser.role.equals("kasir", ignoreCase = true)) {
+    if (!isOwnerPersona(sessionUser.role)) {
         LaunchedEffect(Unit) {
             navController.navigate(AppRoute.Dashboard.route) {
                 launchSingleTop = true

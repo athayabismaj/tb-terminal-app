@@ -45,13 +45,27 @@ class ManagerApprovalViewModelTest {
     }
 
     @Test
-    fun adminApprovalReturnsScopedGrantAndClearsPin() = runTest(dispatcher) {
-        assertSuccessfulApproval("admin01")
+    fun nonOwnerApproverGrantIsRejectedEvenIfServerReturnsApproved() = runTest(dispatcher) {
+        listOf("ADMIN", "KASIR").forEach { role ->
+            val repository = FakeManagerApprovalRepository(
+                NetworkResult.Success(ApiResponse(success = true, data = grant(context, approverRole = role))),
+            )
+            val viewModel = configuredViewModel(repository, username = "approver01", pin = "000999")
+
+            assertTrue(viewModel.submit())
+            assertEquals("", viewModel.uiState.value.approverPin)
+            dispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(ManagerApprovalUiPhase.ERROR, viewModel.uiState.value.phase)
+            assertEquals("Persetujuan hanya dapat diberikan oleh akun owner.", viewModel.uiState.value.errorMessage)
+            assertNull(viewModel.uiState.value.grant)
+        }
     }
 
     @Test
     fun ownerApprovalReturnsScopedGrantAndClearsPin() = runTest(dispatcher) {
-        assertSuccessfulApproval("owner01")
+        assertSuccessfulApproval("owner01", approverRole = "OWNER")
+        assertSuccessfulApproval("owner01", approverRole = null)
     }
 
     @Test
@@ -59,14 +73,14 @@ class ManagerApprovalViewModelTest {
         val repository = FakeManagerApprovalRepository(
             result = NetworkResult.Error("MANAGER_APPROVAL_INVALID", "invalid"),
         )
-        val viewModel = configuredViewModel(repository, username = "admin01", pin = "000999")
+        val viewModel = configuredViewModel(repository, username = "owner01", pin = "000999")
 
         assertTrue(viewModel.submit())
         assertEquals("", viewModel.uiState.value.approverPin)
         dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(ManagerApprovalUiPhase.ERROR, viewModel.uiState.value.phase)
-        assertEquals("PIN atau akun manager tidak valid.", viewModel.uiState.value.errorMessage)
+        assertEquals("PIN atau akun owner tidak valid.", viewModel.uiState.value.errorMessage)
         assertEquals("", viewModel.uiState.value.approverPin)
     }
 
@@ -81,7 +95,7 @@ class ManagerApprovalViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(
-            "Akun tersebut tidak dapat memberikan persetujuan manager.",
+            "Akun tersebut tidak dapat memberikan persetujuan. Hanya owner yang diizinkan.",
             viewModel.uiState.value.errorMessage,
         )
     }
@@ -97,11 +111,11 @@ class ManagerApprovalViewModelTest {
             managerApprovalErrorMessage("HTTP_429", "rate limited"),
         )
         assertEquals(
-            "Persetujuan manager sudah kedaluwarsa. Silakan minta persetujuan baru.",
+            "Persetujuan owner sudah kedaluwarsa. Silakan minta persetujuan baru.",
             managerApprovalErrorMessage("MANAGER_APPROVAL_EXPIRED", "expired"),
         )
         assertEquals(
-            "Terlalu banyak PIN manager salah. Persetujuan akun ini dikunci sementara. Coba lagi dalam 5 menit.",
+            "Terlalu banyak PIN owner salah. Persetujuan akun ini dikunci sementara. Coba lagi dalam 5 menit.",
             managerApprovalErrorMessage("MANAGER_APPROVER_LOCKED", "locked", retryAfterSeconds = 300L),
         )
         assertEquals(
@@ -114,7 +128,7 @@ class ManagerApprovalViewModelTest {
     fun doubleSubmitStartsOnlyOneRepositoryRequest() = runTest(dispatcher) {
         val release = CompletableDeferred<Unit>()
         val repository = BlockingManagerApprovalRepository(release)
-        val viewModel = configuredViewModel(repository, username = "admin01", pin = "000999")
+        val viewModel = configuredViewModel(repository, username = "owner01", pin = "000999")
 
         assertTrue(viewModel.submit())
         assertFalse(viewModel.submit())
@@ -180,14 +194,14 @@ class ManagerApprovalViewModelTest {
     @Test
     fun invalidInputDoesNotCallRepository() = runTest(dispatcher) {
         val repository = FakeManagerApprovalRepository(successResult(context))
-        val viewModel = configuredViewModel(repository, username = "admin01", pin = "123")
+        val viewModel = configuredViewModel(repository, username = "owner01", pin = "123")
 
         assertFalse(viewModel.submit())
         advanceUntilIdle()
 
         assertEquals(0, repository.callCount)
         assertNull(viewModel.uiState.value.grant)
-        assertEquals("PIN manager harus terdiri dari 4 sampai 6 digit angka.", viewModel.uiState.value.errorMessage)
+        assertEquals("PIN owner harus terdiri dari 4 sampai 6 digit angka.", viewModel.uiState.value.errorMessage)
     }
 
     @Test
@@ -203,8 +217,8 @@ class ManagerApprovalViewModelTest {
         assertEquals(ManagerApprovalUiPhase.SUCCESS, viewModel.uiState.value.phase)
     }
 
-    private suspend fun assertSuccessfulApproval(username: String) {
-        val repository = FakeManagerApprovalRepository(successResult(context))
+    private suspend fun assertSuccessfulApproval(username: String, approverRole: String? = "OWNER") {
+        val repository = FakeManagerApprovalRepository(successResult(context, approverRole))
         val viewModel = configuredViewModel(repository, username, "000999")
 
         assertTrue(viewModel.submit())
@@ -227,11 +241,17 @@ class ManagerApprovalViewModelTest {
         onPinChanged(pin)
     }
 
-    private fun successResult(context: ManagerApprovalContext) = NetworkResult.Success(
-        ApiResponse(success = true, data = grant(context)),
+    private fun successResult(
+        context: ManagerApprovalContext,
+        approverRole: String? = "OWNER",
+    ) = NetworkResult.Success(
+        ApiResponse(success = true, data = grant(context, approverRole)),
     )
 
-    private fun grant(context: ManagerApprovalContext) = ManagerApprovalGrant(
+    private fun grant(
+        context: ManagerApprovalContext,
+        approverRole: String? = "OWNER",
+    ) = ManagerApprovalGrant(
         approvalId = "ffffffff-1111-2222-3333-444444444444",
         action = context.action,
         resourceType = context.resourceType,
@@ -239,6 +259,7 @@ class ManagerApprovalViewModelTest {
         status = ManagerApprovalStatus.APPROVED,
         createdAt = "2026-09-01T00:00:00Z",
         expiresAt = "2026-09-01T00:05:00Z",
+        approverRole = approverRole,
     )
 
     private class FakeManagerApprovalRepository(

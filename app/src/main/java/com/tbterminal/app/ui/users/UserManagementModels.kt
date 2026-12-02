@@ -2,7 +2,6 @@ package com.tbterminal.app.ui.users
 
 enum class StaffRole {
     Owner,
-    Admin,
     Kasir,
     Other;
 
@@ -10,7 +9,6 @@ enum class StaffRole {
         fun fromBackendName(name: String): StaffRole {
             return when (name.trim().uppercase()) {
                 "OWNER" -> Owner
-                "ADMIN" -> Admin
                 "KASIR" -> Kasir
                 else -> Other
             }

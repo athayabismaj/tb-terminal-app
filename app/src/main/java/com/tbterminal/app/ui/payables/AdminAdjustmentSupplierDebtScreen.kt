@@ -262,7 +262,7 @@ fun AdminAdjustmentSupplierDebtScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Akses Khusus Pembukuan Admin / Owner",
+                                text = "Akses Khusus Pembukuan Owner",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Slate900
