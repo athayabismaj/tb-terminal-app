@@ -561,4 +561,57 @@ class PinScreenBehaviorTest {
         assertEquals(5, unlockApiCalls)
         viewModel.forceClearUnlockState()
     }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun rapidClicksOnPinScreenViewModelOverload_ignoreExtraDigitsAndTriggerSingleUnlock() {
+        val gate = kotlinx.coroutines.CompletableDeferred<PinUnlockResult>()
+        val unlockedPins = mutableListOf<String>()
+        var unlockSuccessCount = 0
+        val fakeRepo = object : AuthRepository {
+            override suspend fun login(username: String, password: String): RepositoryResult<AuthenticatedSession> =
+                error("unused")
+
+            override suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult> {
+                unlockedPins += pin
+                return RepositoryResult.Success(gate.await())
+            }
+
+            override suspend fun resetPinWithPassword(currentPassword: String, newPin: String): RepositoryResult<Unit> =
+                error("unused")
+
+            override suspend fun getProfile(): RepositoryResult<UserProfile> = error("unused")
+            override suspend fun changeMyPassword(oldPassword: String, newPassword: String): RepositoryResult<Unit> =
+                error("unused")
+
+            override suspend fun changeMyPin(oldPin: String, newPin: String): RepositoryResult<Unit> = error("unused")
+        }
+        val viewModel = AuthViewModel(fakeRepo)
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                PinScreen(
+                    viewModel = viewModel,
+                    userName = "Kasir",
+                    onUnlockSuccess = { unlockSuccessCount++ },
+                    onBackToLogin = {},
+                )
+            }
+        }
+
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").forEach { d ->
+            composeRule.onNodeWithTag("pin-key-$d").performClick()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("123456"), unlockedPins)
+        assertEquals("123456", viewModel.pinInput.value)
+        assertEquals(UnlockState.Loading, viewModel.unlockState.value)
+
+        gate.complete(PinUnlockResult.Unlocked)
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("123456"), unlockedPins)
+        assertEquals(1, unlockSuccessCount)
+    }
 }

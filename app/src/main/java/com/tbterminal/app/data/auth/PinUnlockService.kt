@@ -52,6 +52,11 @@ class DefaultPinUnlockService(
     private val elapsedRealtimeMillis: (() -> Long)? = null,
     private val bootCountProvider: () -> Long? = { 1L },
     private val trustedOfflineClock: TrustedOfflineClock? = null,
+    private val cryptoDispatcher: CoroutineDispatcher = if (ioDispatcher === Dispatchers.IO) {
+        Dispatchers.Default
+    } else {
+        ioDispatcher
+    },
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) : PinUnlockService {
     private val resolvedElapsedRealtimeMillis: () -> Long = elapsedRealtimeMillis ?: clockMillis
@@ -67,46 +72,74 @@ class DefaultPinUnlockService(
             )
         }
 
-        val unlockStartElapsed = resolvedElapsedRealtimeMillis()
-        val apiStartElapsed = unlockStartElapsed
-        val response = try {
-            authApi.unlock(UnlockRequest(pin = pin, deviceId = deviceIdProvider()))
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (io: IOException) {
-            val apiFailureMs = (resolvedElapsedRealtimeMillis() - apiStartElapsed).coerceAtLeast(0L)
-            if (isOfflinePreResponseFailure(io)) {
-                return unlockOffline(pin, unlockStartElapsed = unlockStartElapsed, onlineApiMs = apiFailureMs)
+        return withContext(ioDispatcher) {
+            val unlockStartElapsed = resolvedElapsedRealtimeMillis()
+            val apiStartElapsed = unlockStartElapsed
+            val response = try {
+                authApi.unlock(UnlockRequest(pin = pin, deviceId = deviceIdProvider()))
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (io: IOException) {
+                val apiFailureMs = (resolvedElapsedRealtimeMillis() - apiStartElapsed).coerceAtLeast(0L)
+                if (isOfflinePreResponseFailure(io)) {
+                    return@withContext unlockOffline(pin, unlockStartElapsed = unlockStartElapsed, onlineApiMs = apiFailureMs)
+                }
+                logPinTiming("path=online outcome=connection_interrupted apiMs=$apiFailureMs totalMs=$apiFailureMs")
+                return@withContext RepositoryResult.Error(
+                    "CONNECTION_INTERRUPTED",
+                    UserFacingErrorMapper.message(code = "CONNECTION_INTERRUPTED"),
+                )
+            } catch (exception: Exception) {
+                return@withContext RepositoryResult.Exception(exception)
             }
-            logPinTiming("path=online outcome=connection_interrupted apiMs=$apiFailureMs totalMs=$apiFailureMs")
-            return RepositoryResult.Error(
-                "CONNECTION_INTERRUPTED",
-                UserFacingErrorMapper.message(code = "CONNECTION_INTERRUPTED"),
-            )
-        } catch (exception: Exception) {
-            return RepositoryResult.Exception(exception)
-        }
 
-        val onlineApiMs = (resolvedElapsedRealtimeMillis() - apiStartElapsed).coerceAtLeast(0L)
-        return handleOnlineResponse(response, pin, unlockStartElapsed = unlockStartElapsed, onlineApiMs = onlineApiMs)
+            val onlineApiMs = (resolvedElapsedRealtimeMillis() - apiStartElapsed).coerceAtLeast(0L)
+            handleOnlineResponse(response, pin, unlockStartElapsed = unlockStartElapsed, onlineApiMs = onlineApiMs)
+        }
     }
 
     override suspend fun recordOnlineVerifiedPin(pin: String) {
         if (!CredentialValidator.isValidPin(pin)) return
-        val userKey = resolvePinVerifierUserId(sessionManager.readSessionUser()) ?: return
         val startElapsed = resolvedElapsedRealtimeMillis()
+        val userKey = withContext(ioDispatcher) {
+            resolvePinVerifierUserId(sessionManager.readSessionUser())
+        } ?: return
         offlineMutex.withLock {
-            withContext(ioDispatcher) {
+            val verifiedAtMillis = clockMillis()
+            val verifiedAtElapsedMillis = resolvedElapsedRealtimeMillis()
+            val verifiedAtBootCount = withContext(ioDispatcher) { bootCountProvider() }
+            val derivedRecord = withContext(cryptoDispatcher) {
+                verifierStore.deriveVerifierRecord(
+                    userId = userKey,
+                    pin = pin,
+                    verifiedAtMillis = verifiedAtMillis,
+                    verifiedAtElapsedMillis = verifiedAtElapsedMillis,
+                    verifiedAtBootCount = verifiedAtBootCount,
+                )
+            }
+            if (derivedRecord != null) {
+                withContext(ioDispatcher) {
+                    try {
+                        verifierStore.updateVerifierRecord(derivedRecord)
+                    } finally {
+                        verifierStore.clearLockout(userKey)
+                    }
+                }
+            } else {
                 try {
-                    verifierStore.saveVerifier(
-                        userId = userKey,
-                        pin = pin,
-                        verifiedAtMillis = clockMillis(),
-                        verifiedAtElapsedMillis = resolvedElapsedRealtimeMillis(),
-                        verifiedAtBootCount = bootCountProvider(),
-                    )
+                    withContext(cryptoDispatcher) {
+                        verifierStore.saveVerifier(
+                            userId = userKey,
+                            pin = pin,
+                            verifiedAtMillis = verifiedAtMillis,
+                            verifiedAtElapsedMillis = verifiedAtElapsedMillis,
+                            verifiedAtBootCount = verifiedAtBootCount,
+                        )
+                    }
                 } finally {
-                    verifierStore.clearLockout(userKey)
+                    withContext(ioDispatcher) {
+                        verifierStore.clearLockout(userKey)
+                    }
                 }
             }
         }
@@ -115,7 +148,9 @@ class DefaultPinUnlockService(
     }
 
     private suspend fun clearOfflineLockoutForCurrentUser() {
-        val userKey = resolvePinVerifierUserId(sessionManager.readSessionUser()) ?: return
+        val userKey = withContext(ioDispatcher) {
+            resolvePinVerifierUserId(sessionManager.readSessionUser())
+        } ?: return
         offlineMutex.withLock {
             withContext(ioDispatcher) {
                 verifierStore.clearLockout(userKey)
@@ -124,10 +159,10 @@ class DefaultPinUnlockService(
     }
 
     override suspend fun readActiveLockout(): PinUnlockResult.Failed? {
-        val sessionUser = sessionManager.readSessionUser()
-        val userKey = resolvePinVerifierUserId(sessionUser) ?: return null
-        return offlineMutex.withLock {
-            withContext(ioDispatcher) {
+        return withContext(ioDispatcher) {
+            val sessionUser = sessionManager.readSessionUser()
+            val userKey = resolvePinVerifierUserId(sessionUser) ?: return@withContext null
+            offlineMutex.withLock {
                 evaluateAndEnforcePersistedLockoutLocked(userKey, sessionUser?.role)
             }
         }
@@ -202,13 +237,16 @@ class DefaultPinUnlockService(
             val revoked401 = response.code() == 401 &&
                 fallbackCode !in WRONG_PIN_ERROR_CODES &&
                 fallbackCode != "PIN_LOCKED"
-            return mapUnlockStatus(
+            val result = mapUnlockStatus(
                 code = fallbackCode,
                 data = if (revoked401) parsedData.copy(forceLogout = true) else parsedData,
                 retryAfterSeconds = retryAfterSeconds,
                 serverDateMillis = serverDateMillis,
                 validPin = submittedPin,
             )
+            val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
+            logPinTiming("path=online outcome=status_http_${response.code()} code=$fallbackCode apiMs=$onlineApiMs totalMs=$totalMs")
+            return result
         }
 
         val lockedUntil = dataJson?.get("locked_until")?.jsonPrimitive?.contentOrNull
@@ -230,7 +268,7 @@ class DefaultPinUnlockService(
             fallbackCode == "PIN_LOCKED" ||
             (dataJson != null && (dataJson.containsKey("attempts_left") || dataJson.containsKey("valid")))
         ) {
-            return mapUnlockStatus(
+            val result = mapUnlockStatus(
                 code = if (response.code() == 423 && fallbackCode.startsWith("HTTP_")) "PIN_LOCKED" else fallbackCode,
                 data = PinUnlockResponse(
                     valid = valid,
@@ -242,12 +280,17 @@ class DefaultPinUnlockService(
                 serverDateMillis = serverDateMillis,
                 validPin = submittedPin,
             )
+            val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
+            logPinTiming("path=online outcome=rejected_http_${response.code()} code=$fallbackCode apiMs=$onlineApiMs totalMs=$totalMs")
+            return result
         }
 
         if ((response.code() == 400 && fallbackCode != "INVALID_REQUEST") ||
             response.code() == 422 ||
             fallbackCode in WRONG_PIN_ERROR_CODES
         ) {
+            val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
+            logPinTiming("path=online outcome=wrong_pin_http_${response.code()} code=$fallbackCode apiMs=$onlineApiMs totalMs=$totalMs")
             return RepositoryResult.Error(
                 code = fallbackCode,
                 message = "PIN salah. Silakan coba lagi.",
@@ -255,6 +298,8 @@ class DefaultPinUnlockService(
             )
         }
 
+        val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
+        logPinTiming("path=online outcome=error_http_${response.code()} code=$fallbackCode apiMs=$onlineApiMs totalMs=$totalMs")
         return RepositoryResult.Error(
             code = fallbackCode,
             message = UserFacingErrorMapper.message(
@@ -458,7 +503,9 @@ class DefaultPinUnlockService(
                 val existingLockout = verifierStore.readLockout(userKey)
 
                 val verifyStartElapsed = resolvedElapsedRealtimeMillis()
-                val verified = verifierStore.verifyPin(verifier, pin)
+                val verified = withContext(cryptoDispatcher) {
+                    verifierStore.verifyPin(verifier, pin)
+                }
                 val offlineVerifyMs = (resolvedElapsedRealtimeMillis() - verifyStartElapsed).coerceAtLeast(0L)
                 val offlineTotalMs = (resolvedElapsedRealtimeMillis() - offlineStartElapsed).coerceAtLeast(0L)
                 val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)

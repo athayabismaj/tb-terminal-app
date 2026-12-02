@@ -27,8 +27,13 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -859,6 +864,222 @@ class PinUnlockServiceTest {
         )
         assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), mappedValidService.unlock("123456"))
         assertNull(store.readLockout("kasir-phone"))
+    }
+
+    @Test
+    fun pinUnlockAndOfflinePbkdf2_neverRunOnMainThread_andRunPbkdf2OnCryptoDispatcher() = runBlocking {
+        val mainExecutor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "test-main") }
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "test-io-worker") }
+        val cryptoExecutor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "test-crypto-worker") }
+        val mainDispatcher = mainExecutor.asCoroutineDispatcher()
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        val cryptoDispatcher = cryptoExecutor.asCoroutineDispatcher()
+
+        try {
+            val apiThreads = CopyOnWriteArrayList<String>()
+            val deviceIdThreads = CopyOnWriteArrayList<String>()
+            val bootCountThreads = CopyOnWriteArrayList<String>()
+            val kvThreads = CopyOnWriteArrayList<String>()
+            val keystoreThreads = CopyOnWriteArrayList<String>()
+            val pbkdf2Threads = CopyOnWriteArrayList<String>()
+            val recordedIterations = CopyOnWriteArrayList<Int>()
+
+            val baseKv = InMemoryKvStore()
+            val trackedKv = object : PinVerifierKeyValueStore {
+                override fun getString(key: String): String? {
+                    kvThreads += Thread.currentThread().name
+                    return baseKv.getString(key)
+                }
+
+                override fun putString(key: String, value: String): Boolean {
+                    kvThreads += Thread.currentThread().name
+                    return baseKv.putString(key, value)
+                }
+
+                override fun remove(key: String): Boolean {
+                    kvThreads += Thread.currentThread().name
+                    return baseKv.remove(key)
+                }
+
+                override fun clear(): Boolean {
+                    kvThreads += Thread.currentThread().name
+                    return baseKv.clear()
+                }
+            }
+            val baseCrypto = AesGcmJvmTestCrypto()
+            val trackedCrypto = object : PinVerifierCrypto {
+                override fun encrypt(plaintext: String): String {
+                    keystoreThreads += Thread.currentThread().name
+                    return baseCrypto.encrypt(plaintext)
+                }
+
+                override fun decrypt(ciphertext: String): String? {
+                    keystoreThreads += Thread.currentThread().name
+                    return baseCrypto.decrypt(ciphertext)
+                }
+            }
+            val delegateStore = EncryptedOfflinePinVerifierStore(
+                keyValueStore = trackedKv,
+                crypto = trackedCrypto,
+                pbkdf2Iterations = OfflinePinVerifierStore.DEFAULT_PBKDF2_ITERATIONS,
+            )
+            val trackedStore = object : OfflinePinVerifierStore by delegateStore {
+                override fun deriveVerifierRecord(
+                    userId: String,
+                    pin: String,
+                    verifiedAtMillis: Long,
+                    verifiedAtElapsedMillis: Long?,
+                    verifiedAtBootCount: Long?,
+                ): OfflinePinVerifierRecord? {
+                    pbkdf2Threads += Thread.currentThread().name
+                    return delegateStore.deriveVerifierRecord(
+                        userId = userId,
+                        pin = pin,
+                        verifiedAtMillis = verifiedAtMillis,
+                        verifiedAtElapsedMillis = verifiedAtElapsedMillis,
+                        verifiedAtBootCount = verifiedAtBootCount,
+                    )?.also { recordedIterations += it.iterations }
+                }
+
+                override fun verifyPin(record: OfflinePinVerifierRecord, pin: String): Boolean {
+                    pbkdf2Threads += Thread.currentThread().name
+                    recordedIterations += record.iterations
+                    return delegateStore.verifyPin(record, pin)
+                }
+            }
+
+            var isOnline = true
+            var wallMillis = 1_800_000_000_000L
+            var elapsedMillis = 50_000L
+            val sessionManager = seededSessionManager(userId = "usr-thread", role = "KASIR")
+            val api = StubUnlockAuthApi {
+                apiThreads += Thread.currentThread().name
+                if (!isOnline) throw ConnectException("offline")
+                Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+            }
+            val service = DefaultPinUnlockService(
+                authApiProvider = { api },
+                sessionManager = sessionManager,
+                deviceIdProvider = {
+                    deviceIdThreads += Thread.currentThread().name
+                    "android-thread"
+                },
+                verifierStore = trackedStore,
+                ioDispatcher = ioDispatcher,
+                elapsedRealtimeMillis = { elapsedMillis },
+                bootCountProvider = {
+                    bootCountThreads += Thread.currentThread().name
+                    1L
+                },
+                cryptoDispatcher = cryptoDispatcher,
+                clockMillis = { wallMillis },
+            )
+
+            // 1. Online unlock invoked from test-main
+            val onlineResult = kotlinx.coroutines.withContext(mainDispatcher) {
+                service.unlock("123456")
+            }
+            assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), onlineResult)
+
+            // 2. Offline unlock invoked from test-main
+            sessionManager.lockForResume()
+            isOnline = false
+            wallMillis += 5_000L
+            elapsedMillis += 5_000L
+            val offlineResult = kotlinx.coroutines.withContext(mainDispatcher) {
+                service.unlock("123456")
+            }
+            assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), offlineResult)
+
+            // 3. readActiveLockout invoked from test-main
+            kotlinx.coroutines.withContext(mainDispatcher) {
+                service.readActiveLockout()
+            }
+
+            assertTrue("apiThreads=$apiThreads", apiThreads.isNotEmpty() && apiThreads.all { it.startsWith("test-io-worker") })
+            assertTrue("deviceIdThreads=$deviceIdThreads", deviceIdThreads.isNotEmpty() && deviceIdThreads.all { it.startsWith("test-io-worker") })
+            assertTrue("bootCountThreads=$bootCountThreads", bootCountThreads.isNotEmpty() && bootCountThreads.all { it.startsWith("test-io-worker") })
+            assertTrue("kvThreads=$kvThreads", kvThreads.isNotEmpty() && kvThreads.all { it.startsWith("test-io-worker") })
+            assertTrue("keystoreThreads=$keystoreThreads", keystoreThreads.isNotEmpty() && keystoreThreads.all { it.startsWith("test-io-worker") })
+            assertTrue("pbkdf2Threads=$pbkdf2Threads", pbkdf2Threads.isNotEmpty() && pbkdf2Threads.all { it.startsWith("test-crypto-worker") })
+            assertTrue(recordedIterations.all { it == OfflinePinVerifierStore.DEFAULT_PBKDF2_ITERATIONS })
+        } finally {
+            mainDispatcher.close()
+            ioDispatcher.close()
+            cryptoDispatcher.close()
+            mainExecutor.shutdownNow()
+            ioExecutor.shutdownNow()
+            cryptoExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun defaultPinUnlockService_withDispatchersIo_runsPbkdf2OnDispatchersDefault() = runBlocking {
+        val mainExecutor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "test-main") }
+        val mainDispatcher = mainExecutor.asCoroutineDispatcher()
+        try {
+            val pbkdf2Threads = CopyOnWriteArrayList<String>()
+            val delegateStore = EncryptedOfflinePinVerifierStore(
+                keyValueStore = InMemoryKvStore(),
+                crypto = AesGcmJvmTestCrypto(),
+                pbkdf2Iterations = OfflinePinVerifierStore.DEFAULT_PBKDF2_ITERATIONS,
+            )
+            val trackedStore = object : OfflinePinVerifierStore by delegateStore {
+                override fun deriveVerifierRecord(
+                    userId: String,
+                    pin: String,
+                    verifiedAtMillis: Long,
+                    verifiedAtElapsedMillis: Long?,
+                    verifiedAtBootCount: Long?,
+                ): OfflinePinVerifierRecord? {
+                    pbkdf2Threads += Thread.currentThread().name
+                    return delegateStore.deriveVerifierRecord(
+                        userId = userId,
+                        pin = pin,
+                        verifiedAtMillis = verifiedAtMillis,
+                        verifiedAtElapsedMillis = verifiedAtElapsedMillis,
+                        verifiedAtBootCount = verifiedAtBootCount,
+                    )
+                }
+
+                override fun verifyPin(record: OfflinePinVerifierRecord, pin: String): Boolean {
+                    pbkdf2Threads += Thread.currentThread().name
+                    return delegateStore.verifyPin(record, pin)
+                }
+            }
+            val sessionManager = seededSessionManager(userId = "usr-default", role = "KASIR")
+            var isOnline = true
+            val api = StubUnlockAuthApi {
+                if (!isOnline) throw ConnectException("offline")
+                Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+            }
+            val service = DefaultPinUnlockService(
+                authApiProvider = { api },
+                sessionManager = sessionManager,
+                deviceIdProvider = { "android-default" },
+                verifierStore = trackedStore,
+                ioDispatcher = Dispatchers.IO,
+                elapsedRealtimeMillis = { 10_000L },
+                bootCountProvider = { 1L },
+                clockMillis = { 1_800_000_000_000L },
+            )
+
+            kotlinx.coroutines.withContext(mainDispatcher) {
+                service.unlock("123456")
+                sessionManager.lockForResume()
+                isOnline = false
+                service.unlock("123456")
+            }
+
+            assertEquals(2, pbkdf2Threads.size)
+            assertTrue(
+                "Expected PBKDF2 to run on DefaultDispatcher, got $pbkdf2Threads",
+                pbkdf2Threads.all { it.startsWith("DefaultDispatcher-worker-") },
+            )
+        } finally {
+            mainDispatcher.close()
+            mainExecutor.shutdownNow()
+        }
     }
 
     private fun seededSessionManager(userId: String, role: String): SessionManager {

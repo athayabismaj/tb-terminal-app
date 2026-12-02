@@ -149,8 +149,7 @@ fun PinScreen(
     onForgotPin: () -> Unit = {}
 ) {
     val unlockState by viewModel.unlockState.collectAsState()
-    var pin by rememberSaveable { mutableStateOf("") }
-    var lastSubmittedPin by rememberSaveable { mutableStateOf("") }
+    val pin by viewModel.pinInput.collectAsState()
     var alertDismissed by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -181,24 +180,16 @@ fun PinScreen(
                 viewModel.forceClearUnlockState()
             }
             is UnlockState.ForceLogout -> {
-                pin = ""
                 onBackToLogin()
             }
             is UnlockState.WrongPin -> {
-                pin = ""
                 delay(3000L)
                 viewModel.resetUnlockState()
             }
             is UnlockState.Error -> {
-                pin = ""
                 if (!isNetworkError && !isOfflineVerifierRequired) {
                     delay(3000L)
                     viewModel.resetUnlockState()
-                }
-            }
-            is UnlockState.LockedOut -> {
-                if (pin.isNotEmpty()) {
-                    pin = ""
                 }
             }
             else -> Unit
@@ -248,28 +239,9 @@ fun PinScreen(
             isLoading = isVerifying,
             alert = networkAlert
         ),
-        onDigit = { digit ->
-            if (!isVerifying && !isLockedOut && pin.length < MaxPinLength) {
-                if (unlockState is UnlockState.Error || unlockState is UnlockState.WrongPin) {
-                    viewModel.resetUnlockState()
-                }
-                pin += digit
-            }
-        },
-        onBackspace = {
-            if (!isVerifying && !isLockedOut && pin.isNotEmpty()) {
-                if (unlockState is UnlockState.Error || unlockState is UnlockState.WrongPin) {
-                    viewModel.resetUnlockState()
-                }
-                pin = pin.dropLast(1)
-            }
-        },
-        onComplete = { completedPin ->
-            if (!isLockedOut && canSubmitPin(completedPin, isVerifying)) {
-                lastSubmittedPin = completedPin
-                viewModel.unlock(completedPin)
-            }
-        },
+        onDigit = viewModel::onDigit,
+        onBackspace = viewModel::onBackspace,
+        onComplete = {},
         onSwitchAccount = {
             viewModel.forceClearUnlockState()
             onBackToLogin()
@@ -280,11 +252,7 @@ fun PinScreen(
         },
         onRetry = {
             alertDismissed = false
-            if (!isLockedOut && canSubmitPin(lastSubmittedPin, isVerifying)) {
-                viewModel.unlock(lastSubmittedPin)
-            } else {
-                viewModel.resetUnlockState()
-            }
+            viewModel.retryLastPin()
         },
         onAlertDismiss = { alertDismissed = true }
     )
@@ -754,15 +722,11 @@ private fun PinInputPanel(
         PinKeypadGrid(
             enabled = keypadEnabled,
             onDigitClick = { digit ->
-                if (!keypadEnabled) return@PinKeypadGrid
+                if (!keypadEnabled || state.pin.length >= MaxPinLength) return@PinKeypadGrid
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                val nextPin = if (state.pin.length < MaxPinLength) {
-                    state.pin + digit
-                } else {
-                    state.pin
-                }
+                val nextPin = state.pin + digit
                 onDigit(digit)
-                if (state.pin.length < MaxPinLength && nextPin.length == MaxPinLength) {
+                if (nextPin.length == MaxPinLength) {
                     onComplete(nextPin)
                 }
             },
