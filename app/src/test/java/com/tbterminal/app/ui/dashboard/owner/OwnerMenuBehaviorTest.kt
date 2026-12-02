@@ -1,6 +1,8 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import android.app.Application
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
@@ -10,7 +12,23 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.tbterminal.app.data.model.AuthenticatedSession
+import com.tbterminal.app.data.model.UserProfile
+import com.tbterminal.app.data.repository.AuthRepository
+import com.tbterminal.app.data.repository.PinUnlockResult
+import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.navigation.AppAccessPolicy
+import com.tbterminal.app.navigation.AppCapability
+import com.tbterminal.app.navigation.AppRoute
+import com.tbterminal.app.navigation.AppRouteAccessPolicy
+import com.tbterminal.app.navigation.adminRouteOrNull
+import com.tbterminal.app.navigation.navigateBackofficePage
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -167,5 +185,94 @@ class OwnerMenuBehaviorTest {
         composeRule.onNodeWithText("Sistem & keamanan").assertIsDisplayed()
         composeRule.onNodeWithTag("owner-menu-item-sync").performClick()
         assertEquals(AdminDestination.SyncCenter, clickedDestination)
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h988dp-mdpi")
+    fun ownerMenuScreenDisplaysPenawaranAndNavigatesToQuotationsRoute() {
+        val fakeAuthRepository = object : AuthRepository {
+            override suspend fun login(username: String, password: String): RepositoryResult<AuthenticatedSession> =
+                throw UnsupportedOperationException("unused")
+
+            override suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult> =
+                throw UnsupportedOperationException("unused")
+
+            override suspend fun resetPinWithPassword(currentPassword: String, newPin: String): RepositoryResult<Unit> =
+                throw UnsupportedOperationException("unused")
+
+            override suspend fun getProfile(): RepositoryResult<UserProfile> =
+                RepositoryResult.Success(
+                    UserProfile(
+                        id = "owner-1",
+                        username = "owner",
+                        name = "Pemilik Toko",
+                        role = "OWNER",
+                        email = "owner@example.com",
+                        isActive = true,
+                        joinedAt = "2026-01-01T00:00:00Z",
+                        lastLoginAt = null,
+                    )
+                )
+
+            override suspend fun changeMyPassword(oldPassword: String, newPassword: String): RepositoryResult<Unit> =
+                throw UnsupportedOperationException("unused")
+
+            override suspend fun changeMyPin(oldPin: String, newPin: String): RepositoryResult<Unit> =
+                throw UnsupportedOperationException("unused")
+        }
+
+        lateinit var navController: NavHostController
+
+        composeRule.setContent {
+            val controller = rememberNavController()
+            navController = controller
+            val role = "OWNER"
+            TbterminalappTheme {
+                CompositionLocalProvider(
+                    LocalAdminDestinationNavigator provides { destination ->
+                        destination.adminRouteOrNull(role)?.let { route ->
+                            val destinationRoute = if (AppRouteAccessPolicy.isAllowed(route, role)) {
+                                route
+                            } else {
+                                AppRoute.Dashboard.route
+                            }
+                            if (AppAccessPolicy.can(role, AppCapability.BACKOFFICE)) {
+                                controller.navigateBackofficePage(destinationRoute, role)
+                            }
+                        }
+                    }
+                ) {
+                    NavHost(
+                        navController = controller,
+                        startDestination = AppRoute.BackofficeMore.route,
+                    ) {
+                        composable(AppRoute.BackofficeMore.route) {
+                            OwnerMenuScreen(
+                                name = "Pemilik Toko",
+                                role = role,
+                                authRepository = fakeAuthRepository,
+                                onDashboardClick = {},
+                                onProfileClick = {},
+                                onLogout = {},
+                            )
+                        }
+                        composable(AppRoute.Quotations.route) {
+                            Text("quotations-route-sentinel")
+                        }
+                        composable(AppRoute.Dashboard.route) {
+                            Text("dashboard-route-sentinel")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Penawaran").assertIsDisplayed()
+        composeRule.onNodeWithTag("owner-menu-item-quotations").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(AppRoute.Quotations.route, navController.currentBackStackEntry?.destination?.route)
+        composeRule.onNodeWithText("quotations-route-sentinel").assertIsDisplayed()
     }
 }
