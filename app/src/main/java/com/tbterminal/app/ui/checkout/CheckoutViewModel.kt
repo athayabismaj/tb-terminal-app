@@ -141,6 +141,7 @@ class CheckoutViewModel(
         .distinctUntilChanged()
     private var searchJob: Job? = null
     private var customerSearchJob: Job? = null
+    private var unlockScreenJob: Job? = null
     private var lockScreenCountdownJob: Job? = null
     private var lockScreenDeadlineElapsedMillis: Long = 0L
     private var restoreQuickLockoutJob: Job? = null
@@ -2000,11 +2001,12 @@ class CheckoutViewModel(
 
     fun unlockScreen() {
         val currentState = _uiState.value
-        if (currentState.isUnlockingScreen ||
-            currentState.lockScreenRemainingSeconds > 0L ||
+        val isLockedOut = currentState.lockScreenRemainingSeconds > 0L ||
             lockScreenDeadlineElapsedMillis > elapsedRealtimeMillis()
-        ) {
-            refreshQuickPinLockout()
+        if (currentState.isUnlockingScreen || unlockScreenJob?.isActive == true || isLockedOut) {
+            if (isLockedOut) {
+                refreshQuickPinLockout()
+            }
             return
         }
         val input = currentState.lockPinInput
@@ -2028,31 +2030,48 @@ class CheckoutViewModel(
         }
         lockScreenCountdownJob?.cancel()
         _uiState.update { it.copy(isUnlockingScreen = true, lockPinError = null) }
-        viewModelScope.launch {
-            when (val result = verifierService.unlock(input)) {
-                is RepositoryResult.Success -> handleQuickPinUnlockResult(result.data)
-                is RepositoryResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isScreenLocked = true,
-                            isUnlockingScreen = false,
-                            lockPinInput = "",
-                            lockPinError = result.message,
-                        )
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            val currentJob = kotlin.coroutines.coroutineContext[Job]
+            try {
+                when (val result = verifierService.unlock(input)) {
+                    is RepositoryResult.Success -> handleQuickPinUnlockResult(result.data)
+                    is RepositoryResult.Error -> {
+                        _uiState.update {
+                            it.copy(
+                                isScreenLocked = true,
+                                isUnlockingScreen = false,
+                                lockPinInput = "",
+                                lockPinError = result.message,
+                            )
+                        }
+                    }
+                    is RepositoryResult.Exception -> {
+                        _uiState.update {
+                            it.copy(
+                                isScreenLocked = true,
+                                isUnlockingScreen = false,
+                                lockPinInput = "",
+                                lockPinError = "Terjadi kesalahan saat memverifikasi PIN. Coba lagi.",
+                            )
+                        }
                     }
                 }
-                is RepositoryResult.Exception -> {
+            } finally {
+                if (unlockScreenJob === currentJob) {
+                    unlockScreenJob = null
+                }
+                if (_uiState.value.isUnlockingScreen) {
                     _uiState.update {
                         it.copy(
-                            isScreenLocked = true,
                             isUnlockingScreen = false,
                             lockPinInput = "",
-                            lockPinError = "Terjadi kesalahan saat memverifikasi PIN. Coba lagi.",
                         )
                     }
                 }
             }
         }
+        unlockScreenJob = job
+        job.start()
     }
 
     private fun handleQuickPinUnlockResult(result: PinUnlockResult) {
@@ -2174,6 +2193,8 @@ class CheckoutViewModel(
             sessionManager?.removeBeforeSessionClearedListener(listener)
         }
         beforeSessionClearedListener = null
+        unlockScreenJob?.cancel()
+        unlockScreenJob = null
         lockScreenCountdownJob?.cancel()
         cartDraftCoordinator?.stop()
         super.onCleared()

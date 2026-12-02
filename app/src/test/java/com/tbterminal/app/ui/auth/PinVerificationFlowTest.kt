@@ -923,6 +923,176 @@ class PinVerificationFlowTest {
         vm2.forceClearUnlockState()
     }
 
+    @Test
+    fun rapidTwentyTapsWithin200ms_triggersExactlyOneUnlockWithoutCancellingOrCrashing() = runTest(testDispatcher) {
+        val gate = kotlinx.coroutines.CompletableDeferred<PinUnlockResult>()
+        val unlockedPins = mutableListOf<String>()
+        var cancelledCalls = 0
+        val fakeRepo = object : com.tbterminal.app.data.repository.AuthRepository {
+            override suspend fun login(username: String, password: String) = error("unused")
+            override suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult> {
+                unlockedPins += pin
+                return try {
+                    RepositoryResult.Success(gate.await())
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelledCalls++
+                    throw e
+                }
+            }
+            override suspend fun resetPinWithPassword(currentPassword: String, newPin: String) = error("unused")
+            override suspend fun getProfile() = error("unused")
+            override suspend fun changeMyPassword(oldPassword: String, newPassword: String) = error("unused")
+            override suspend fun changeMyPin(oldPin: String, newPin: String) = error("unused")
+        }
+        val vm = AuthViewModel(fakeRepo, tickIntervalMillis = 100L)
+
+        val digits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        digits.forEach { digit ->
+            vm.onDigit(digit)
+            advanceTimeBy(10L)
+        }
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals(listOf("123456"), unlockedPins)
+        assertEquals(0, cancelledCalls)
+        assertEquals("123456", vm.pinInput.value)
+        assertEquals(UnlockState.Loading, vm.unlockState.value)
+
+        gate.complete(PinUnlockResult.Unlocked)
+        advanceUntilIdle()
+
+        assertEquals(listOf("123456"), unlockedPins)
+        assertEquals(0, cancelledCalls)
+        assertEquals("", vm.pinInput.value)
+        assertEquals(UnlockState.Success, vm.unlockState.value)
+    }
+
+    @Test
+    fun twoTapsInSameFrameAtLength4And5_eachTriggerExactlyOneUnlock() = runTest(testDispatcher) {
+        var gate = kotlinx.coroutines.CompletableDeferred<PinUnlockResult>()
+        val unlockedPins = mutableListOf<String>()
+        val fakeRepo = object : com.tbterminal.app.data.repository.AuthRepository {
+            override suspend fun login(username: String, password: String) = error("unused")
+            override suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult> {
+                unlockedPins += pin
+                return RepositoryResult.Success(gate.await())
+            }
+            override suspend fun resetPinWithPassword(currentPassword: String, newPin: String) = error("unused")
+            override suspend fun getProfile() = error("unused")
+            override suspend fun changeMyPassword(oldPassword: String, newPassword: String) = error("unused")
+            override suspend fun changeMyPin(oldPin: String, newPin: String) = error("unused")
+        }
+        val vm = AuthViewModel(fakeRepo, tickIntervalMillis = 100L)
+
+        // Length 4 -> two taps in the same frame ("5", "6")
+        listOf("1", "2", "3", "4").forEach(vm::onDigit)
+        assertEquals("1234", vm.pinInput.value)
+        vm.onDigit("5")
+        vm.onDigit("6")
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals(listOf("123456"), unlockedPins)
+        assertEquals("123456", vm.pinInput.value)
+        assertEquals(UnlockState.Loading, vm.unlockState.value)
+
+        gate.complete(PinUnlockResult.Failed(message = "PIN salah", attemptsLeft = 4))
+        advanceUntilIdle()
+        assertEquals("", vm.pinInput.value)
+        assertTrue(vm.unlockState.value is UnlockState.WrongPin)
+
+        // Length 5 -> two taps in the same frame ("1", "9")
+        gate = kotlinx.coroutines.CompletableDeferred()
+        listOf("6", "5", "4", "3", "2").forEach(vm::onDigit)
+        assertEquals("65432", vm.pinInput.value)
+        vm.onDigit("1")
+        vm.onDigit("9")
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals(listOf("123456", "654321"), unlockedPins)
+        assertEquals("654321", vm.pinInput.value)
+        assertEquals(UnlockState.Loading, vm.unlockState.value)
+
+        gate.complete(PinUnlockResult.Unlocked)
+        advanceUntilIdle()
+        assertEquals(UnlockState.Success, vm.unlockState.value)
+    }
+
+    @Test
+    fun tapsAndUnlockCallsDuringActiveVerification_areIgnoredWithoutCancelling() = runTest(testDispatcher) {
+        val gate = kotlinx.coroutines.CompletableDeferred<PinUnlockResult>()
+        val unlockedPins = mutableListOf<String>()
+        var cancelledCalls = 0
+        val fakeRepo = object : com.tbterminal.app.data.repository.AuthRepository {
+            override suspend fun login(username: String, password: String) = error("unused")
+            override suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult> {
+                unlockedPins += pin
+                return try {
+                    RepositoryResult.Success(gate.await())
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    cancelledCalls++
+                    throw e
+                }
+            }
+            override suspend fun resetPinWithPassword(currentPassword: String, newPin: String) = error("unused")
+            override suspend fun getProfile() = error("unused")
+            override suspend fun changeMyPassword(oldPassword: String, newPassword: String) = error("unused")
+            override suspend fun changeMyPin(oldPin: String, newPin: String) = error("unused")
+        }
+        val vm = AuthViewModel(fakeRepo, tickIntervalMillis = 100L)
+
+        listOf("1", "2", "3", "4", "5", "6").forEach(vm::onDigit)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(UnlockState.Loading, vm.unlockState.value)
+
+        vm.onDigit("7")
+        vm.onBackspace()
+        vm.unlock("999999")
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals(listOf("123456"), unlockedPins)
+        assertEquals(0, cancelledCalls)
+        assertEquals("123456", vm.pinInput.value)
+        assertEquals(UnlockState.Loading, vm.unlockState.value)
+
+        gate.complete(PinUnlockResult.Unlocked)
+        advanceUntilIdle()
+        assertEquals(UnlockState.Success, vm.unlockState.value)
+    }
+
+    @Test
+    fun wrongPinFollowedByRapidReentry_clearsBufferAndUnlocksNormally() = runTest(testDispatcher) {
+        var attempt = 0
+        val unlockedPins = mutableListOf<String>()
+        val fakeRepo = object : com.tbterminal.app.data.repository.AuthRepository {
+            override suspend fun login(username: String, password: String) = error("unused")
+            override suspend fun unlock(pin: String): RepositoryResult<PinUnlockResult> {
+                unlockedPins += pin
+                attempt++
+                return if (attempt == 1) {
+                    RepositoryResult.Success(PinUnlockResult.Failed(message = "PIN salah", attemptsLeft = 4))
+                } else {
+                    RepositoryResult.Success(PinUnlockResult.Unlocked)
+                }
+            }
+            override suspend fun resetPinWithPassword(currentPassword: String, newPin: String) = error("unused")
+            override suspend fun getProfile() = error("unused")
+            override suspend fun changeMyPassword(oldPassword: String, newPassword: String) = error("unused")
+            override suspend fun changeMyPin(oldPin: String, newPin: String) = error("unused")
+        }
+        val vm = AuthViewModel(fakeRepo, tickIntervalMillis = 100L)
+
+        listOf("9", "9", "9", "9", "9", "9").forEach(vm::onDigit)
+        advanceUntilIdle()
+        assertTrue(vm.unlockState.value is UnlockState.WrongPin)
+        assertEquals("", vm.pinInput.value)
+
+        listOf("1", "2", "3", "4", "5", "6").forEach(vm::onDigit)
+        advanceUntilIdle()
+        assertEquals(listOf("999999", "123456"), unlockedPins)
+        assertEquals(UnlockState.Success, vm.unlockState.value)
+        assertEquals("", vm.pinInput.value)
+    }
+
     private fun seededSessionManager(): SessionManager {
         val store = InMemoryPinTokenStore().apply {
             saveTokens("access-token", "refresh-token")

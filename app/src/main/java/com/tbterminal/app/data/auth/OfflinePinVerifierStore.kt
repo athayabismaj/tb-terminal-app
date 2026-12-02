@@ -55,6 +55,14 @@ interface PinVerifierCrypto {
 }
 
 interface OfflinePinVerifierStore {
+    fun deriveVerifierRecord(
+        userId: String,
+        pin: String,
+        verifiedAtMillis: Long,
+        verifiedAtElapsedMillis: Long? = null,
+        verifiedAtBootCount: Long? = null,
+    ): OfflinePinVerifierRecord? = null
+
     fun saveVerifier(
         userId: String,
         pin: String,
@@ -82,8 +90,10 @@ interface OfflinePinVerifierStore {
 class SharedPreferencesPinVerifierKeyValueStore(
     context: Context,
 ) : PinVerifierKeyValueStore {
-    private val preferences = context.applicationContext
-        .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
 
     override fun getString(key: String): String? = preferences.getString(key, null)
 
@@ -186,17 +196,17 @@ class EncryptedOfflinePinVerifierStore(
         require(pbkdf2Iterations > 0) { "pbkdf2Iterations must be positive" }
     }
 
-    override fun saveVerifier(
+    override fun deriveVerifierRecord(
         userId: String,
         pin: String,
         verifiedAtMillis: Long,
         verifiedAtElapsedMillis: Long?,
         verifiedAtBootCount: Long?,
-    ) {
-        if (userId.isBlank()) return
+    ): OfflinePinVerifierRecord? {
+        if (userId.isBlank()) return null
         val salt = ByteArray(OfflinePinVerifierStore.SALT_LENGTH_BYTES).also(secureRandom::nextBytes)
         val hash = derivePinHash(pin, salt, pbkdf2Iterations)
-        val record = try {
+        return try {
             OfflinePinVerifierRecord(
                 userId = userId,
                 saltBase64 = Base64.getEncoder().encodeToString(salt),
@@ -214,6 +224,22 @@ class EncryptedOfflinePinVerifierStore(
             salt.fill(0)
             hash.fill(0)
         }
+    }
+
+    override fun saveVerifier(
+        userId: String,
+        pin: String,
+        verifiedAtMillis: Long,
+        verifiedAtElapsedMillis: Long?,
+        verifiedAtBootCount: Long?,
+    ) {
+        val record = deriveVerifierRecord(
+            userId = userId,
+            pin = pin,
+            verifiedAtMillis = verifiedAtMillis,
+            verifiedAtElapsedMillis = verifiedAtElapsedMillis,
+            verifiedAtBootCount = verifiedAtBootCount,
+        ) ?: return
         updateVerifierRecord(record)
     }
 
@@ -353,6 +379,15 @@ internal class InMemoryOfflinePinVerifierStore(
         },
         pbkdf2Iterations = pbkdf2Iterations,
     )
+
+    override fun deriveVerifierRecord(
+        userId: String,
+        pin: String,
+        verifiedAtMillis: Long,
+        verifiedAtElapsedMillis: Long?,
+        verifiedAtBootCount: Long?,
+    ): OfflinePinVerifierRecord? =
+        delegate.deriveVerifierRecord(userId, pin, verifiedAtMillis, verifiedAtElapsedMillis, verifiedAtBootCount)
 
     override fun saveVerifier(
         userId: String,
