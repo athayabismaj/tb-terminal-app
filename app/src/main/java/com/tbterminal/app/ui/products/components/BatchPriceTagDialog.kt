@@ -111,7 +111,21 @@ internal fun selectAllProductsForPrintQueue(
 internal fun totalPrintQueueLabels(queue: Map<String, BatchPriceTagEntry>): Int =
     queue.values.sumOf { it.copies.coerceIn(1, 50) }
 
-internal fun toPriceTagItems(queue: Map<String, BatchPriceTagEntry>): List<PriceTagItem> =
+internal fun applyStockCopiesToPrintQueue(
+    queue: Map<String, BatchPriceTagEntry>,
+): Map<String, BatchPriceTagEntry> =
+    queue.mapValues { (_, entry) ->
+        val stockCopies = entry.product.quantity
+            .setScale(0, java.math.RoundingMode.CEILING)
+            .toInt()
+            .coerceIn(1, 50)
+        entry.copy(copies = stockCopies)
+    }
+
+internal fun toPriceTagItems(
+    queue: Map<String, BatchPriceTagEntry>,
+    showPrice: Boolean = true,
+): List<PriceTagItem> =
     queue.values.map { entry ->
         PriceTagItem(
             productId = entry.product.productId,
@@ -121,6 +135,7 @@ internal fun toPriceTagItems(queue: Map<String, BatchPriceTagEntry>): List<Price
             price = entry.product.priceRetail,
             unitName = entry.product.unitName.ifBlank { "Pcs" },
             copies = entry.copies.coerceIn(1, 50),
+            showPrice = showPrice,
         )
     }
 

@@ -12,6 +12,8 @@ import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.data.sync.NetworkConnectivity
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerTambahProdukRoute
 
 @Composable
 fun AdminProductFormScreen(
@@ -63,6 +65,22 @@ fun AdminProductFormScreen(
             activeViewModel.resetSavedState()
             onBackToProducts()
         }
+    }
+
+    if (isOwnerPersona(role)) {
+        OwnerTambahProdukRoute(
+            uiState = uiState,
+            onInputChanged = activeViewModel::onInputChanged,
+            onPhotoPicked = activeViewModel::onPhotoPicked,
+            onPhotoSelectionError = activeViewModel::onPhotoSelectionError,
+            onRemovePhoto = activeViewModel::onRemovePhoto,
+            onRetryPhotoUpload = activeViewModel::retryPhotoUpload,
+            onSave = activeViewModel::save,
+            onBack = onBackToProducts,
+            onStockClick = onDashboardClick,
+            onDashboardClick = onDashboardClick
+        )
+        return
     }
 
     AdminDashboardShell(

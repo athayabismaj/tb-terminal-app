@@ -575,7 +575,6 @@ internal fun PurchaseFilterReferenceFrame(
             onCloseSearch = {},
             onSearchChanged = {},
             onOpenFilter = {},
-            onReportClick = {},
             onNavSelect = {},
             autoFocusSearch = false
         )

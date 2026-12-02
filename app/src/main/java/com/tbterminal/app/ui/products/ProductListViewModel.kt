@@ -50,7 +50,7 @@ class ProductListViewModel(
         viewModelScope.launch {
             val query = _uiState.value.searchQuery.trim().takeIf(String::isNotBlank)
             _uiState.update { state ->
-                state.copy(isLoading = true, errorMessage = null, page = page)
+                state.copy(isLoading = true, errorMessage = null)
             }
 
             when (
@@ -128,6 +128,11 @@ class ProductListViewModel(
     }
 
     fun refresh() = loadProducts(_uiState.value.page)
+
+    fun refreshFromFirstPage() {
+        loadCategories()
+        loadProducts(page = 1)
+    }
 
     fun onCategorySelected(category: String) {
         _uiState.update { state ->

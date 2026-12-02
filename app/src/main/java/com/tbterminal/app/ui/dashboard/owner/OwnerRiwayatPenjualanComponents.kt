@@ -1,6 +1,7 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -92,8 +93,11 @@ internal data class OwnerSalesSummaryUiState(
  * `Lunas` mengambil `paidAmount` atau hanya transaksi berstatus `Lunas`, serta apakah transaksi
  * `voided` dikecualikan agar rumus `Total penjualan = Lunas + Hutang / DO` selalu tepat.
  */
-internal fun AdminTransactionHistoryUiState.toOwnerSalesSummary(): OwnerSalesSummaryUiState {
-    val activeTransactions = transactions.filterNot { it.isVoidedSale() }
+internal fun computeOwnerSalesSummary(
+    displayedTransactions: List<CashTransaction>,
+    totalTransactionsFromServer: Long
+): OwnerSalesSummaryUiState {
+    val activeTransactions = displayedTransactions.filterNot { it.isVoidedSale() }
     var totalSales = BigDecimal.ZERO
     var paidTotal = BigDecimal.ZERO
     var debtDoTotal = BigDecimal.ZERO
@@ -113,11 +117,17 @@ internal fun AdminTransactionHistoryUiState.toOwnerSalesSummary(): OwnerSalesSum
 
     return OwnerSalesSummaryUiState(
         totalSales = totalSales,
-        totalTransactions = total.coerceAtLeast(0L),
+        totalTransactions = totalTransactionsFromServer.coerceAtLeast(0L),
         paidTotal = paidTotal,
         debtDoTotal = debtDoTotal
     )
 }
+
+internal fun AdminTransactionHistoryUiState.toOwnerSalesSummary(): OwnerSalesSummaryUiState =
+    computeOwnerSalesSummary(
+        displayedTransactions = transactions,
+        totalTransactionsFromServer = total
+    )
 
 private fun CashTransaction.isVoidedSale(): Boolean =
     status.trim().lowercase() in setOf("voided", "void", "dibatalkan", "cancelled", "refunded")
@@ -147,9 +157,9 @@ internal fun salesSortOrderShortLabel(order: SalesSortOrder): String = when (ord
 }
 
 /**
- * Baris top bar halaman sekunder Riwayat Penjualan: tinggi 48dp, margin kiri -12dp, jarak item 0dp,
- * tombol kembali 48x48dp, judul 20/26 satu baris, serta 3 ikon aksi kanan (Cari, Filter, Laporan)
- * masing-masing 44x48dp dengan margin kanan -10dp pada ikon terakhir.
+ * Baris top bar halaman sekunder Riwayat Penjualan / Pembelian: tinggi 48dp, margin kiri -12dp,
+ * jarak item 0dp, tombol kembali 48x48dp, judul 18/22 satu baris, serta 2 ikon aksi kanan
+ * (Cari & Filter) masing-masing 48x48dp dengan margin kanan -12dp pada ikon terakhir.
  */
 @Composable
 internal fun SecondaryHeader(
@@ -157,21 +167,19 @@ internal fun SecondaryHeader(
     onBack: () -> Unit,
     onSearchClick: () -> Unit,
     onFilterClick: () -> Unit,
-    onReportClick: () -> Unit,
     modifier: Modifier = Modifier,
     isTablet: Boolean = false,
+    showFilterBadge: Boolean = false,
     backTestTag: String = "sales-history-back-btn",
     searchTestTag: String = "sales-history-toggle-search",
     filterTestTag: String = "sales-history-open-filters",
-    reportTestTag: String = "sales-history-report-btn",
     searchContentDescription: String = "Cari transaksi",
-    filterContentDescription: String = "Filter transaksi",
-    reportContentDescription: String = "Laporan penjualan"
+    filterContentDescription: String = "Filter transaksi"
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val actionWidth = if (isTablet) 48.dp else 44.dp
-    val endOutsetDp = if (isTablet) 12.dp else 10.dp
+    val actionWidth = 48.dp
+    val endOutsetDp = 12.dp
 
     Row(
         modifier = modifier
@@ -282,14 +290,8 @@ internal fun SecondaryHeader(
             contentDescription = filterContentDescription,
             onClick = onFilterClick,
             testTag = filterTestTag,
-            width = actionWidth
-        )
-        HeaderActionIconButton(
-            icon = OwnerIcons.DocumentReport,
-            contentDescription = reportContentDescription,
-            onClick = onReportClick,
-            testTag = reportTestTag,
-            width = actionWidth
+            width = actionWidth,
+            showActiveBadge = showFilterBadge
         )
     }
 }
@@ -300,7 +302,8 @@ private fun HeaderActionIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     testTag: String,
-    width: Dp = 44.dp
+    width: Dp = 44.dp,
+    showActiveBadge: Boolean = false
 ) {
     Box(
         modifier = Modifier
@@ -320,6 +323,17 @@ private fun HeaderActionIconButton(
             tint = OnBrand,
             size = 24.dp
         )
+        if (showActiveBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 10.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFF2C14E))
+                    .border(1.5.dp, Brand, CircleShape)
+            )
+        }
     }
 }
 
@@ -666,13 +680,11 @@ internal fun OwnerHistoryResponsiveLayout(
     backTestTag: String,
     searchTestTag: String,
     filterTestTag: String,
-    reportTestTag: String,
     searchBackTestTag: String,
     searchInputTestTag: String,
     searchClearTestTag: String,
     searchContentDescription: String,
     filterContentDescription: String,
-    reportContentDescription: String,
     isSearchExpanded: Boolean,
     searchQuery: String,
     isLoading: Boolean,
@@ -685,7 +697,6 @@ internal fun OwnerHistoryResponsiveLayout(
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
     heroSummary: @Composable (isTablet: Boolean) -> Unit,
     loadingContent: @Composable (isTablet: Boolean) -> Unit,
@@ -711,13 +722,11 @@ internal fun OwnerHistoryResponsiveLayout(
                 backTestTag = backTestTag,
                 searchTestTag = searchTestTag,
                 filterTestTag = filterTestTag,
-                reportTestTag = reportTestTag,
                 searchBackTestTag = searchBackTestTag,
                 searchInputTestTag = searchInputTestTag,
                 searchClearTestTag = searchClearTestTag,
                 searchContentDescription = searchContentDescription,
                 filterContentDescription = filterContentDescription,
-                reportContentDescription = reportContentDescription,
                 isSearchExpanded = isSearchExpanded,
                 searchQuery = searchQuery,
                 isLoading = isLoading,
@@ -730,7 +739,6 @@ internal fun OwnerHistoryResponsiveLayout(
                 onCloseSearch = onCloseSearch,
                 onSearchChanged = onSearchChanged,
                 onOpenFilter = onOpenFilter,
-                onReportClick = onReportClick,
                 onNavSelect = onNavSelect,
                 autoFocusSearch = autoFocusSearch,
                 heroSummary = { heroSummary(true) },
@@ -749,13 +757,11 @@ internal fun OwnerHistoryResponsiveLayout(
                 backTestTag = backTestTag,
                 searchTestTag = searchTestTag,
                 filterTestTag = filterTestTag,
-                reportTestTag = reportTestTag,
                 searchBackTestTag = searchBackTestTag,
                 searchInputTestTag = searchInputTestTag,
                 searchClearTestTag = searchClearTestTag,
                 searchContentDescription = searchContentDescription,
                 filterContentDescription = filterContentDescription,
-                reportContentDescription = reportContentDescription,
                 isSearchExpanded = isSearchExpanded,
                 searchQuery = searchQuery,
                 isLoading = isLoading,
@@ -768,7 +774,6 @@ internal fun OwnerHistoryResponsiveLayout(
                 onCloseSearch = onCloseSearch,
                 onSearchChanged = onSearchChanged,
                 onOpenFilter = onOpenFilter,
-                onReportClick = onReportClick,
                 autoFocusSearch = autoFocusSearch,
                 heroSummary = { heroSummary(false) },
                 loadingContent = { loadingContent(false) },
@@ -790,13 +795,11 @@ private fun PhoneOwnerHistoryLayout(
     backTestTag: String,
     searchTestTag: String,
     filterTestTag: String,
-    reportTestTag: String,
     searchBackTestTag: String,
     searchInputTestTag: String,
     searchClearTestTag: String,
     searchContentDescription: String,
     filterContentDescription: String,
-    reportContentDescription: String,
     isSearchExpanded: Boolean,
     searchQuery: String,
     isLoading: Boolean,
@@ -809,7 +812,6 @@ private fun PhoneOwnerHistoryLayout(
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
     autoFocusSearch: Boolean,
     heroSummary: @Composable () -> Unit,
     loadingContent: @Composable () -> Unit,
@@ -838,13 +840,11 @@ private fun PhoneOwnerHistoryLayout(
                         backTestTag = backTestTag,
                         searchTestTag = searchTestTag,
                         filterTestTag = filterTestTag,
-                        reportTestTag = reportTestTag,
                         searchBackTestTag = searchBackTestTag,
                         searchInputTestTag = searchInputTestTag,
                         searchClearTestTag = searchClearTestTag,
                         searchContentDescription = searchContentDescription,
                         filterContentDescription = filterContentDescription,
-                        reportContentDescription = reportContentDescription,
                         isSearchExpanded = isSearchExpanded,
                         searchQuery = searchQuery,
                         onBack = onBack,
@@ -852,7 +852,6 @@ private fun PhoneOwnerHistoryLayout(
                         onCloseSearch = onCloseSearch,
                         onSearchChanged = onSearchChanged,
                         onOpenFilter = onOpenFilter,
-                        onReportClick = onReportClick,
                         autoFocusSearch = autoFocusSearch,
                         heroSummary = heroSummary
                     )
@@ -935,13 +934,11 @@ private fun TabletOwnerHistoryLayout(
     backTestTag: String,
     searchTestTag: String,
     filterTestTag: String,
-    reportTestTag: String,
     searchBackTestTag: String,
     searchInputTestTag: String,
     searchClearTestTag: String,
     searchContentDescription: String,
     filterContentDescription: String,
-    reportContentDescription: String,
     isSearchExpanded: Boolean,
     searchQuery: String,
     isLoading: Boolean,
@@ -954,7 +951,6 @@ private fun TabletOwnerHistoryLayout(
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
     autoFocusSearch: Boolean,
     heroSummary: @Composable () -> Unit,
@@ -984,13 +980,11 @@ private fun TabletOwnerHistoryLayout(
                 backTestTag = backTestTag,
                 searchTestTag = searchTestTag,
                 filterTestTag = filterTestTag,
-                reportTestTag = reportTestTag,
                 searchBackTestTag = searchBackTestTag,
                 searchInputTestTag = searchInputTestTag,
                 searchClearTestTag = searchClearTestTag,
                 searchContentDescription = searchContentDescription,
                 filterContentDescription = filterContentDescription,
-                reportContentDescription = reportContentDescription,
                 isSearchExpanded = isSearchExpanded,
                 searchQuery = searchQuery,
                 onBack = onBack,
@@ -998,7 +992,6 @@ private fun TabletOwnerHistoryLayout(
                 onCloseSearch = onCloseSearch,
                 onSearchChanged = onSearchChanged,
                 onOpenFilter = onOpenFilter,
-                onReportClick = onReportClick,
                 autoFocusSearch = autoFocusSearch,
                 heroSummary = heroSummary
             )
@@ -1082,13 +1075,11 @@ internal fun HistoryPhoneGreenHeader(
     backTestTag: String,
     searchTestTag: String,
     filterTestTag: String,
-    reportTestTag: String,
     searchBackTestTag: String,
     searchInputTestTag: String,
     searchClearTestTag: String,
     searchContentDescription: String,
     filterContentDescription: String,
-    reportContentDescription: String,
     isSearchExpanded: Boolean,
     searchQuery: String,
     onBack: () -> Unit,
@@ -1096,9 +1087,9 @@ internal fun HistoryPhoneGreenHeader(
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
     autoFocusSearch: Boolean,
-    heroSummary: @Composable () -> Unit
+    heroSummary: @Composable () -> Unit,
+    isFiltered: Boolean = false
 ) {
     Box(
         modifier = Modifier
@@ -1148,15 +1139,13 @@ internal fun HistoryPhoneGreenHeader(
                     onBack = onBack,
                     onSearchClick = onOpenSearch,
                     onFilterClick = onOpenFilter,
-                    onReportClick = onReportClick,
                     isTablet = false,
+                    showFilterBadge = isFiltered,
                     backTestTag = backTestTag,
                     searchTestTag = searchTestTag,
                     filterTestTag = filterTestTag,
-                    reportTestTag = reportTestTag,
                     searchContentDescription = searchContentDescription,
-                    filterContentDescription = filterContentDescription,
-                    reportContentDescription = reportContentDescription
+                    filterContentDescription = filterContentDescription
                 )
             }
 
@@ -1174,13 +1163,11 @@ internal fun HistoryTabletGreenPanel(
     backTestTag: String,
     searchTestTag: String,
     filterTestTag: String,
-    reportTestTag: String,
     searchBackTestTag: String,
     searchInputTestTag: String,
     searchClearTestTag: String,
     searchContentDescription: String,
     filterContentDescription: String,
-    reportContentDescription: String,
     isSearchExpanded: Boolean,
     searchQuery: String,
     onBack: () -> Unit,
@@ -1188,9 +1175,9 @@ internal fun HistoryTabletGreenPanel(
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
     autoFocusSearch: Boolean,
-    heroSummary: @Composable () -> Unit
+    heroSummary: @Composable () -> Unit,
+    isFiltered: Boolean = false
 ) {
     Box(
         modifier = Modifier
@@ -1230,15 +1217,13 @@ internal fun HistoryTabletGreenPanel(
                     onBack = onBack,
                     onSearchClick = onOpenSearch,
                     onFilterClick = onOpenFilter,
-                    onReportClick = onReportClick,
                     isTablet = true,
+                    showFilterBadge = isFiltered,
                     backTestTag = backTestTag,
                     searchTestTag = searchTestTag,
                     filterTestTag = filterTestTag,
-                    reportTestTag = reportTestTag,
                     searchContentDescription = searchContentDescription,
-                    filterContentDescription = filterContentDescription,
-                    reportContentDescription = reportContentDescription
+                    filterContentDescription = filterContentDescription
                 )
             }
 

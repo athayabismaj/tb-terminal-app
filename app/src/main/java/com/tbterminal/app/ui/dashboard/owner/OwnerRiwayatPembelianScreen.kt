@@ -1,33 +1,10 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,30 +13,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.tbterminal.app.data.model.PurchaseSummary
 import com.tbterminal.app.ui.components.RefreshableContent
@@ -69,27 +26,15 @@ import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.purchasehistory.PurchaseError
 import com.tbterminal.app.ui.purchasehistory.PurchaseHistoryUiState
 import com.tbterminal.app.ui.purchasehistory.PurchaseSortOrder
-import com.tbterminal.app.ui.purchasehistory.PurchaseSummaryBottomSheet
 import com.tbterminal.app.ui.purchasehistory.filterAndSortPurchases
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.ChipBg
-import com.tbterminal.app.ui.theme.Ink
-import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OwnerAmberInk
-import com.tbterminal.app.ui.theme.OwnerBorder
-import com.tbterminal.app.ui.theme.OwnerDivider
-import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.util.Locale
 
-private val OWNER_PURCHASE_TABLET_BREAKPOINT = 840.dp
 private val PURCHASE_WIB_ZONE = ZoneId.of("Asia/Jakarta")
-private val PurchaseLunasDotColor = Color(0xFF1F9D63)
-private val PurchaseHutangDotColor = Color(0xFFD49A00)
 
 @Immutable
 internal data class OwnerPurchaseSummaryUiState(
@@ -223,15 +168,12 @@ internal fun OwnerRiwayatPembelianRoute(
     uiState: PurchaseHistoryUiState,
     isSearchExpanded: Boolean,
     showFilterPopup: Boolean,
-    showSummaryPopup: Boolean,
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
     onDismissFilter: () -> Unit,
     onApplyFilter: (String?, String?, String?, String, PurchaseSortOrder) -> Unit,
-    onOpenSummary: () -> Unit,
-    onDismissSummary: () -> Unit,
     onRefresh: () -> Unit,
     onShowDetail: (String) -> Unit,
     onDismissDetail: () -> Unit,
@@ -419,10 +361,6 @@ internal fun OwnerRiwayatPembelianRoute(
                     onCloseSearch = onCloseSearch,
                     onSearchChanged = onSearchChanged,
                     onOpenFilter = onOpenFilter,
-                    onReportClick = {
-                        // TODO: Ikon dokumen kanan membuka Ringkasan Pembelian (PurchaseSummaryBottomSheet); konfirmasikan bila perlu diarahkan ke halaman laporan penuh.
-                        onOpenSummary()
-                    },
                     onNavSelect = ::handleNavSelect,
                     onRetry = onRefresh
                 )
@@ -441,10 +379,6 @@ internal fun OwnerRiwayatPembelianRoute(
                     onCloseSearch = onCloseSearch,
                     onSearchChanged = onSearchChanged,
                     onOpenFilter = onOpenFilter,
-                    onReportClick = {
-                        // TODO: Ikon dokumen kanan membuka Ringkasan Pembelian (PurchaseSummaryBottomSheet); konfirmasikan bila perlu diarahkan ke halaman laporan penuh.
-                        onOpenSummary()
-                    },
                     onPurchaseClick = onShowDetail,
                     onLoadMore = onLoadNextPage,
                     onRetryLoadMore = { onRetryLoadMore((lastLoadedPage + 1).coerceAtLeast(1)) },
@@ -472,13 +406,6 @@ internal fun OwnerRiwayatPembelianRoute(
             onApplyFilter = onApplyFilter
         )
     }
-
-    if (showSummaryPopup) {
-        PurchaseSummaryBottomSheet(
-            uiState = uiState.copy(purchases = accumulatedPurchases.ifEmpty { uiState.purchases }),
-            onDismiss = onDismissSummary
-        )
-    }
 }
 
 @Composable
@@ -497,7 +424,6 @@ internal fun OwnerRiwayatPembelianScreen(
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
     autoFocusSearch: Boolean = true,
@@ -513,13 +439,11 @@ internal fun OwnerRiwayatPembelianScreen(
         backTestTag = "purchase-history-back-btn",
         searchTestTag = "purchase-history-toggle-search",
         filterTestTag = "purchase-history-open-filters",
-        reportTestTag = "purchase-history-summary",
         searchBackTestTag = "purchase-history-search-back",
         searchInputTestTag = "purchase-history-search",
         searchClearTestTag = "purchase-history-search-clear",
         searchContentDescription = "Cari pembelian",
         filterContentDescription = "Filter pembelian",
-        reportContentDescription = "Ringkasan pembelian",
         isSearchExpanded = isSearchExpanded,
         searchQuery = searchQuery,
         isLoading = isLoading,
@@ -532,10 +456,9 @@ internal fun OwnerRiwayatPembelianScreen(
         onCloseSearch = onCloseSearch,
         onSearchChanged = onSearchChanged,
         onOpenFilter = onOpenFilter,
-        onReportClick = onReportClick,
         onNavSelect = onNavSelect,
         heroSummary = { isTablet -> OwnerPurchaseSummaryHero(summary = summary, isTablet = isTablet) },
-        loadingContent = { isTablet -> OwnerPurchaseLoadingSkeleton(compact = !isTablet) },
+        loadingContent = { isTablet -> OwnerHistoryLoadingSkeleton(compact = !isTablet) },
         errorContent = { message ->
             PurchaseError(message = message, onRefresh = onRetry)
         },
@@ -560,7 +483,6 @@ internal fun OwnerRiwayatPembelianDataScreen(
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
     onPurchaseClick: (String) -> Unit,
     onLoadMore: () -> Unit,
     onRetryLoadMore: () -> Unit,
@@ -569,333 +491,56 @@ internal fun OwnerRiwayatPembelianDataScreen(
     autoFocusSearch: Boolean = true,
     listState: LazyListState = rememberLazyListState()
 ) {
-    LaunchedEffect(listState, purchases.size, hasMorePages, footerStatus) {
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            val totalItems = listState.layoutInfo.totalItemsCount
-            lastVisible >= (totalItems - 3).coerceAtLeast(0) && totalItems > 1
-        }.collect { nearBottom ->
-            if (nearBottom && hasMorePages && footerStatus == PelangganFooterStatus.NONE) {
-                onLoadMore()
-            }
-        }
-    }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_PURCHASE_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletOwnerPurchaseDataLayout(
-                summary = summary,
-                purchases = purchases,
-                unpaidPayableByPurchaseId = unpaidPayableByPurchaseId,
-                sortLabel = sortLabel,
-                footerStatus = footerStatus,
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = searchQuery,
-                listState = listState,
-                onBack = onBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                onReportClick = onReportClick,
-                onPurchaseClick = onPurchaseClick,
-                onRetryLoadMore = onRetryLoadMore,
-                onNavSelect = onNavSelect,
-                autoFocusSearch = autoFocusSearch
-            )
-        } else {
-            PhoneOwnerPurchaseDataLayout(
-                summary = summary,
-                purchases = purchases,
-                unpaidPayableByPurchaseId = unpaidPayableByPurchaseId,
-                sortLabel = sortLabel,
-                footerStatus = footerStatus,
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = searchQuery,
-                listState = listState,
-                onBack = onBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                onReportClick = onReportClick,
-                onPurchaseClick = onPurchaseClick,
-                onRetryLoadMore = onRetryLoadMore,
-                autoFocusSearch = autoFocusSearch
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneOwnerPurchaseDataLayout(
-    summary: OwnerPurchaseSummaryUiState,
-    purchases: List<PurchaseSummary>,
-    unpaidPayableByPurchaseId: Map<String, BigDecimal>,
-    sortLabel: String,
-    footerStatus: PelangganFooterStatus,
-    isSearchExpanded: Boolean,
-    searchQuery: String,
-    listState: LazyListState,
-    onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onCloseSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
-    onPurchaseClick: (String) -> Unit,
-    onRetryLoadMore: () -> Unit,
-    autoFocusSearch: Boolean
-) {
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .testTag("owner-purchase-lazy-list")
-    ) {
-        item(key = "purchase-header-cap") {
-            Layout(
-                content = {
-                    HistoryPhoneGreenHeader(
-                        title = "Riwayat Pembelian",
-                        searchPlaceholder = "Cari nota atau supplier...",
-                        backTestTag = "purchase-history-back-btn",
-                        searchTestTag = "purchase-history-toggle-search",
-                        filterTestTag = "purchase-history-open-filters",
-                        reportTestTag = "purchase-history-summary",
-                        searchBackTestTag = "purchase-history-search-back",
-                        searchInputTestTag = "purchase-history-search",
-                        searchClearTestTag = "purchase-history-search-clear",
-                        searchContentDescription = "Cari pembelian",
-                        filterContentDescription = "Filter pembelian",
-                        reportContentDescription = "Ringkasan pembelian",
-                        isSearchExpanded = isSearchExpanded,
-                        searchQuery = searchQuery,
-                        onBack = onBack,
-                        onOpenSearch = onOpenSearch,
-                        onCloseSearch = onCloseSearch,
-                        onSearchChanged = onSearchChanged,
-                        onOpenFilter = onOpenFilter,
-                        onReportClick = onReportClick,
-                        autoFocusSearch = autoFocusSearch,
-                        heroSummary = { OwnerPurchaseSummaryHero(summary = summary) }
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                            .background(SurfaceWhite)
-                            .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 4.dp)
-                    ) {
-                        HistoryPanelHeaderRow(
-                            panelTitle = "Daftar pembelian",
-                            sortLabel = sortLabel,
-                            sortLabelTestTag = "purchase-history-sort-label"
-                        )
-                    }
-                }
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val capPlaceable = measurables[1].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val totalHeight = (headerPlaceable.height - overlapPx + capPlaceable.height)
-                    .coerceAtLeast(headerPlaceable.height)
-                layout(constraints.maxWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    capPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                }
-            }
-        }
-
-        itemsIndexed(
-            items = purchases,
-            key = { _, purchase -> purchase.id }
-        ) { index, purchase ->
+    OwnerHistoryDataLayout(
+        items = purchases,
+        itemKey = { it.id },
+        title = "Riwayat Pembelian",
+        panelTitle = "Daftar pembelian",
+        sortLabel = sortLabel,
+        sortLabelTestTag = "purchase-history-sort-label",
+        searchPlaceholder = "Cari nota atau supplier...",
+        backTestTag = "purchase-history-back-btn",
+        searchTestTag = "purchase-history-toggle-search",
+        filterTestTag = "purchase-history-open-filters",
+        searchBackTestTag = "purchase-history-search-back",
+        searchInputTestTag = "purchase-history-search",
+        searchClearTestTag = "purchase-history-search-clear",
+        searchContentDescription = "Cari pembelian",
+        filterContentDescription = "Filter pembelian",
+        listTestTag = "owner-purchase-lazy-list",
+        headerCapKey = "purchase-header-cap",
+        topControlsKey = "purchase-top-controls",
+        footerKey = "purchase-footer",
+        loadingText = "Memuat pembelian lainnya\u2026",
+        endText = "Semua pembelian sudah ditampilkan",
+        footerTestTag = "purchase-list-footer",
+        retryTestTag = "purchase-footer-retry",
+        footerStatus = footerStatus,
+        hasMorePages = hasMorePages,
+        isSearchExpanded = isSearchExpanded,
+        searchQuery = searchQuery,
+        onBack = onBack,
+        onOpenSearch = onOpenSearch,
+        onCloseSearch = onCloseSearch,
+        onSearchChanged = onSearchChanged,
+        onOpenFilter = onOpenFilter,
+        onLoadMore = onLoadMore,
+        onRetryLoadMore = onRetryLoadMore,
+        onNavSelect = onNavSelect,
+        heroSummary = { isTablet -> OwnerPurchaseSummaryHero(summary = summary, isTablet = isTablet) },
+        itemContent = { purchase ->
             val remaining = (unpaidPayableByPurchaseId[purchase.id] ?: BigDecimal.ZERO)
                 .coerceAtLeast(BigDecimal.ZERO)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .padding(horizontal = 20.dp)
-            ) {
-                PurchaseRow(
-                    purchase = purchase,
-                    isUnpaid = remaining > BigDecimal.ZERO,
-                    onClick = { onPurchaseClick(purchase.id) }
-                )
-                if (index < purchases.lastIndex) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 52.dp)
-                            .height(1.dp)
-                            .background(OwnerDivider)
-                    )
-                }
-            }
-        }
-
-        item(key = "purchase-footer") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 32.dp)
-            ) {
-                ListFooterState(
-                    status = footerStatus,
-                    onRetry = onRetryLoadMore,
-                    loadingText = "Memuat pembelian lainnya\u2026",
-                    endText = "Semua pembelian sudah ditampilkan",
-                    footerTestTag = "purchase-list-footer",
-                    retryTestTag = "purchase-footer-retry"
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabletOwnerPurchaseDataLayout(
-    summary: OwnerPurchaseSummaryUiState,
-    purchases: List<PurchaseSummary>,
-    unpaidPayableByPurchaseId: Map<String, BigDecimal>,
-    sortLabel: String,
-    footerStatus: PelangganFooterStatus,
-    isSearchExpanded: Boolean,
-    searchQuery: String,
-    listState: LazyListState,
-    onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onCloseSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
-    onPurchaseClick: (String) -> Unit,
-    onRetryLoadMore: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit,
-    autoFocusSearch: Boolean
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.TRANSAKSI,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            HistoryTabletGreenPanel(
-                title = "Riwayat Pembelian",
-                searchPlaceholder = "Cari nota atau supplier...",
-                backTestTag = "purchase-history-back-btn",
-                searchTestTag = "purchase-history-toggle-search",
-                filterTestTag = "purchase-history-open-filters",
-                reportTestTag = "purchase-history-summary",
-                searchBackTestTag = "purchase-history-search-back",
-                searchInputTestTag = "purchase-history-search",
-                searchClearTestTag = "purchase-history-search-clear",
-                searchContentDescription = "Cari pembelian",
-                filterContentDescription = "Filter pembelian",
-                reportContentDescription = "Ringkasan pembelian",
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = searchQuery,
-                onBack = onBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                onReportClick = onReportClick,
-                autoFocusSearch = autoFocusSearch,
-                heroSummary = { OwnerPurchaseSummaryHero(summary = summary, isTablet = true) }
+            PurchaseRow(
+                purchase = purchase,
+                isUnpaid = remaining > BigDecimal.ZERO,
+                onClick = { onPurchaseClick(purchase.id) }
             )
-
-            Box(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("owner-purchase-lazy-list"),
-                    contentPadding = PaddingValues(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp)
-                ) {
-                    item(key = "purchase-top-controls") {
-                        HistoryPanelHeaderRow(
-                            panelTitle = "Daftar pembelian",
-                            sortLabel = sortLabel,
-                            sortLabelTestTag = "purchase-history-sort-label",
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-
-                    itemsIndexed(
-                        items = purchases,
-                        key = { _, purchase -> purchase.id }
-                    ) { index, purchase ->
-                        val remaining = (unpaidPayableByPurchaseId[purchase.id] ?: BigDecimal.ZERO)
-                            .coerceAtLeast(BigDecimal.ZERO)
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            PurchaseRow(
-                                purchase = purchase,
-                                isUnpaid = remaining > BigDecimal.ZERO,
-                                onClick = { onPurchaseClick(purchase.id) }
-                            )
-                            if (index < purchases.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 52.dp)
-                                        .height(1.dp)
-                                        .background(OwnerDivider)
-                                )
-                            }
-                        }
-                    }
-
-                    item(key = "purchase-footer") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                        ) {
-                            ListFooterState(
-                                status = footerStatus,
-                                onRetry = onRetryLoadMore,
-                                loadingText = "Memuat pembelian lainnya\u2026",
-                                endText = "Semua pembelian sudah ditampilkan",
-                                footerTestTag = "purchase-list-footer",
-                                retryTestTag = "purchase-footer-retry"
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+        },
+        modifier = modifier,
+        autoFocusSearch = autoFocusSearch,
+        listState = listState
+    )
 }
 
 @Composable
@@ -909,172 +554,25 @@ internal fun PurchaseRow(
     val invoiceLabel = purchase.invoiceNo?.trim()?.takeIf { it.isNotEmpty() } ?: "Tanpa no. nota"
     val statusLabel = if (isUnpaid) "Hutang" else "Lunas"
     val statusColor = if (isUnpaid) OwnerAmberInk else Brand
+    val dotColor = if (isUnpaid) OwnerHistoryAmberDotColor else OwnerHistoryLunasDotColor
     val totalLabel = formatRupiahWhole(purchase.total)
     val dateLabel = formatPurchaseShortDateTime(purchase.receivedAt.ifBlank { purchase.createdAt })
 
-    val subtitleAnnotated = remember(invoiceLabel, statusLabel, statusColor) {
-        buildAnnotatedString {
-            append(invoiceLabel)
-            append(" \u00B7 ")
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = statusColor)) {
-                append(statusLabel)
-            }
-        }
-    }
-
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    var leftColWidthPx by remember { mutableIntStateOf(0) }
-    val subtitleSize = remember(subtitleAnnotated, leftColWidthPx, density.fontScale) {
-        if (leftColWidthPx <= 0) {
-            13.sp
-        } else {
-            val candidates = listOf(13f, 12f, 11f, 10f)
-            candidates.firstOrNull { sizeSp ->
-                textMeasurer.measure(
-                    text = subtitleAnnotated,
-                    style = ownerTextStyle(
-                        fontSize = sizeSp.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = Muted,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    softWrap = false
-                ).size.width <= leftColWidthPx
-            }?.sp ?: 10.sp
-        }
-    }
-
-    Row(
+    OwnerHistoryTransactionRow(
+        title = supplierTitle,
+        codeLabel = invoiceLabel,
+        statusLabel = statusLabel,
+        statusTextColor = statusColor,
+        statusDotColor = dotColor,
+        icon = OwnerIcons.Truck,
+        iconTint = Brand,
+        iconSize = 22.dp,
+        totalLabel = totalLabel,
+        dateLabel = dateLabel,
+        rowTestTag = "purchase-row-${purchase.id}",
+        onClick = onClick,
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            )
-            .padding(vertical = 16.dp)
-            .semantics(mergeDescendants = true) {
-                contentDescription = "$supplierTitle, $invoiceLabel, $statusLabel, $totalLabel, $dateLabel"
-            }
-            .testTag("purchase-row-${purchase.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        PurchaseStatusAvatar(isUnpaid = isUnpaid)
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .onSizeChanged { leftColWidthPx = it.width }
-        ) {
-            Text(
-                text = supplierTitle,
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Ink
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.cssLineBoxHeight(20.dp)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitleAnnotated,
-                style = ownerTextStyle(
-                    fontSize = subtitleSize,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Visible,
-                modifier = Modifier.cssLineBoxHeight(18.dp)
-            )
-        }
-
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = totalLabel,
-                style = ownerTextStyle(
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                modifier = Modifier.cssLineBoxHeight(20.dp)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = dateLabel,
-                style = ownerTextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                modifier = Modifier.cssLineBoxHeight(18.dp)
-            )
-        }
-
-        Box(
-            modifier = Modifier.size(20.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            OwnerVectorIcon(
-                imageVector = OwnerIcons.ChevronRight,
-                tint = Muted,
-                size = 20.dp
-            )
-        }
-    }
-}
-
-@Composable
-private fun PurchaseStatusAvatar(
-    isUnpaid: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val statusDesc = if (isUnpaid) "Hutang" else "Lunas"
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .semantics { contentDescription = statusDesc }
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(SurfaceWhite)
-                .border(1.dp, OwnerBorder, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            OwnerVectorIcon(
-                imageVector = OwnerIcons.Truck,
-                tint = Brand,
-                size = 22.dp
-            )
-        }
-
-        PurchaseStatusDot(
-            isUnpaid = isUnpaid,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 1.dp, y = 1.dp)
-        )
-    }
+    )
 }
 
 @Composable
@@ -1082,113 +580,16 @@ internal fun PurchaseStatusDot(
     isUnpaid: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    OwnerHistoryStatusDot(
+        color = if (isUnpaid) OwnerHistoryAmberDotColor else OwnerHistoryLunasDotColor,
         modifier = modifier
-            .size(12.dp)
-            .clip(CircleShape)
-            .background(if (isUnpaid) PurchaseHutangDotColor else PurchaseLunasDotColor)
-            .border(2.dp, SurfaceWhite, CircleShape)
     )
-}
-
-@Composable
-private fun OwnerPurchaseLoadingSkeleton(compact: Boolean) {
-    val count = if (compact) 4 else 6
-    Column(modifier = Modifier.fillMaxWidth()) {
-        repeat(count) { index ->
-            if (index > 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 52.dp)
-                        .height(1.dp)
-                        .background(OwnerDivider)
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 72.dp)
-                    .padding(vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(ChipBg)
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ChipBg)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.4f)
-                            .height(13.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ChipBg)
-                    )
-                }
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(84.dp)
-                            .height(15.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ChipBg)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(44.dp)
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ChipBg)
-                    )
-                }
-            }
-        }
-    }
 }
 
 internal fun formatPurchaseShortDateTime(
     raw: String,
     currentYear: Int = LocalDate.now(PURCHASE_WIB_ZONE).year
-): String {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return ""
-    runCatching {
-        val zdt = OffsetDateTime.parse(trimmed).atZoneSameInstant(PURCHASE_WIB_ZONE)
-        val localDate = zdt.toLocalDate()
-        val dateText = if (localDate.year == currentYear) {
-            "${localDate.dayOfMonth} ${indonesianShortMonth(localDate.monthValue)}"
-        } else {
-            formatIndonesianDateShort(localDate)
-        }
-        val timeText = String.format(Locale.ROOT, "%02d:%02d", zdt.hour, zdt.minute)
-        return "$dateText, $timeText"
-    }
-    runCatching {
-        val date = LocalDate.parse(trimmed.take(10))
-        return if (date.year == currentYear) {
-            "${date.dayOfMonth} ${indonesianShortMonth(date.monthValue)}"
-        } else {
-            formatIndonesianDateShort(date)
-        }
-    }
-    return trimmed.take(16)
-}
+): String = formatHistoryShortDateTime(raw = raw, currentYear = currentYear)
 
 internal fun sampleReferencePurchases(): List<PurchaseSummary> = listOf(
     PurchaseSummary(
@@ -1277,7 +678,6 @@ internal fun OwnerRiwayatPembelianEmptyPhonePreview() {
             onCloseSearch = {},
             onSearchChanged = {},
             onOpenFilter = {},
-            onReportClick = {},
             onNavSelect = {},
             autoFocusSearch = false
         )
@@ -1309,7 +709,6 @@ internal fun OwnerRiwayatPembelianNotFoundPhonePreview() {
             onCloseSearch = {},
             onSearchChanged = {},
             onOpenFilter = {},
-            onReportClick = {},
             onNavSelect = {},
             autoFocusSearch = false
         )
@@ -1341,7 +740,6 @@ internal fun OwnerRiwayatPembelianEmptyTabletPreview() {
             onCloseSearch = {},
             onSearchChanged = {},
             onOpenFilter = {},
-            onReportClick = {},
             onNavSelect = {},
             autoFocusSearch = false
         )
@@ -1379,7 +777,6 @@ internal fun OwnerRiwayatPembelianDataPhonePreview() {
             onCloseSearch = {},
             onSearchChanged = {},
             onOpenFilter = {},
-            onReportClick = {},
             onPurchaseClick = {},
             onLoadMore = {},
             onRetryLoadMore = {},
@@ -1420,7 +817,6 @@ internal fun OwnerRiwayatPembelianDataTabletPreview() {
             onCloseSearch = {},
             onSearchChanged = {},
             onOpenFilter = {},
-            onReportClick = {},
             onPurchaseClick = {},
             onLoadMore = {},
             onRetryLoadMore = {},

@@ -100,6 +100,7 @@ private data class FlattenedPriceTagLabel(
     val code: String,
     val formattedPrice: String,
     val unitName: String,
+    val showPrice: Boolean,
 )
 
 private class PriceTagSheetPrintAdapter(
@@ -124,6 +125,7 @@ private class PriceTagSheetPrintAdapter(
                 code = cleanCode,
                 formattedPrice = priceText,
                 unitName = item.unitName.ifBlank { "Pcs" },
+                showPrice = item.showPrice,
             )
             List(item.copies.coerceIn(1, 50)) { label }
         }
@@ -268,12 +270,19 @@ private class PriceTagSheetPrintAdapter(
                 PriceTagPrintHelper.generateCode128Bitmap(label.code, widthPx = 280, heightPx = 56)
             }
             if (barcodeBmp != null) {
-                val bmpRect = RectF(left + 12f, top + 30f, right - 12f, top + 62f)
+                val bmpTop = if (label.showPrice) top + 30f else top + 34f
+                val bmpBottom = if (label.showPrice) top + 62f else top + 72f
+                val bmpRect = RectF(left + 12f, bmpTop, right - 12f, bmpBottom)
                 canvas.drawBitmap(barcodeBmp, null, bmpRect, null)
             }
-            canvas.drawText(label.code.take(22), centerX, top + 71f, codePaint)
-            canvas.drawText(label.formattedPrice, centerX, bottom - 18f, pricePaint)
-            canvas.drawText("per ${label.unitName}", centerX, bottom - 7f, unitPaint)
+            if (label.showPrice) {
+                canvas.drawText(label.code.take(22), centerX, top + 71f, codePaint)
+                canvas.drawText(label.formattedPrice, centerX, bottom - 18f, pricePaint)
+                canvas.drawText("per ${label.unitName}", centerX, bottom - 7f, unitPaint)
+            } else {
+                canvas.drawText(label.code.take(22), centerX, top + 82f, codePaint)
+                canvas.drawText("Satuan: ${label.unitName}", centerX, bottom - 10f, unitPaint)
+            }
         }
     }
 }

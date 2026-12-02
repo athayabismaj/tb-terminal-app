@@ -112,7 +112,6 @@ fun AdminTransactionHistoryScreen(
             uiState = uiState,
             isSearchExpanded = isSearchExpanded,
             showFilterPopup = showFilterPopup,
-            showSummaryPopup = showSummaryPopup,
             onOpenSearch = { isSearchExpanded = true },
             onCloseSearch = {
                 isSearchExpanded = false
@@ -136,13 +135,11 @@ fun AdminTransactionHistoryScreen(
                     sortOrder = SalesSortOrder.Newest
                 )
             },
-            onOpenSummary = { showSummaryPopup = true },
-            onDismissSummary = { showSummaryPopup = false },
             onSyncClick = viewModel::syncLocalTransaction,
             onSyncAllClick = viewModel::syncAllLocalTransactions,
             onRefresh = viewModel::refresh,
-            onPreviousPage = viewModel::previousPage,
-            onNextPage = viewModel::nextPage,
+            onLoadNextPage = viewModel::nextPage,
+            onRetryLoadMore = { page -> viewModel.loadTransactions(page) },
             onReceiptClick = onReceiptClick,
             onBack = onBack,
             onDashboardClick = onDashboardClick,

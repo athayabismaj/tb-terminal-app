@@ -1,12 +1,18 @@
 package com.tbterminal.app.ui.products
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerDetailProdukRoute
 
 @Composable
 fun AdminProductDetailScreen(
@@ -45,6 +51,27 @@ fun AdminProductDetailScreen(
     )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var wasDisplayed by rememberSaveable(productId) { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel, productId) {
+        if (isOwnerPersona(role) && wasDisplayed) {
+            viewModel.loadDetail()
+        }
+        wasDisplayed = true
+    }
+
+    if (isOwnerPersona(role)) {
+        OwnerDetailProdukRoute(
+            uiState = uiState,
+            thermalPrinterManager = thermalPrinterManager,
+            onBack = onBackToProducts,
+            onRetry = viewModel::loadDetail,
+            onEditProductClick = onEditProductClick,
+            onStockClick = onDashboardClick,
+            onDashboardClick = onDashboardClick
+        )
+        return
+    }
 
     AdminDashboardShell(
         userName = name,

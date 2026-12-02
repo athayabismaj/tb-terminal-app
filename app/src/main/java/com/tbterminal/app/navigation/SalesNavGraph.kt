@@ -779,6 +779,11 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                             popUpTo(0)
                             launchSingleTop = true
                         }
+                    },
+                    onCustomerClick = { customerId ->
+                        navController.navigate(AppRoute.CustomerDetail.createRoute(customerId)) {
+                            launchSingleTop = true
+                        }
                     }
                 )
             }

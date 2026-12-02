@@ -3,6 +3,7 @@ package com.tbterminal.app.ui.dashboard.owner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,10 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -41,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -232,7 +232,6 @@ internal fun OwnerSalesFilterModal(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FilterSheetContainer(
     title: String,
@@ -243,6 +242,7 @@ internal fun FilterSheetContainer(
     modifier: Modifier = Modifier,
     sheetTestTag: String = "sales-history-filter-sheet",
     closeTestTag: String = "sales-history-filter-close",
+    maxPhoneHeightFraction: Float? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (isTablet) {
@@ -300,40 +300,68 @@ internal fun FilterSheetContainer(
         val density = LocalDensity.current
         val statusBarTopDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
         val minTopClearance = maxOf(56.dp, statusBarTopDp + 8.dp)
-        val sheetHeight = (availableHeight - minTopClearance).coerceAtLeast(320.dp)
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val fullSheetHeight = (availableHeight - minTopClearance).coerceAtLeast(320.dp)
+        val cappedSheetHeight = if (maxPhoneHeightFraction != null) {
+            (availableHeight * maxPhoneHeightFraction)
+                .coerceAtMost(fullSheetHeight)
+                .coerceAtLeast(320.dp)
+        } else {
+            fullSheetHeight
+        }
 
-        ModalBottomSheet(
+        Dialog(
             onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = SurfaceWhite,
-            tonalElevation = 0.dp,
-            scrimColor = FilterModalScrimColor,
-            dragHandle = null,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-            modifier = modifier
-                .fillMaxWidth()
-                .height(sheetHeight)
-                .testTag(sheetTestTag)
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                FilterSheetDragHandle()
-                FilterSheetHeader(
-                    title = title,
-                    isTablet = false,
-                    onDismiss = onDismiss,
-                    closeTestTag = closeTestTag
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(FilterModalScrimColor)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss
+                        )
                 )
                 Column(
-                    modifier = Modifier
+                    modifier = modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 16.dp),
-                    content = content
-                )
-                footer()
+                        .imePadding()
+                        .then(
+                            if (maxPhoneHeightFraction != null) {
+                                Modifier.heightIn(max = cappedSheetHeight)
+                            } else {
+                                Modifier.height(cappedSheetHeight)
+                            }
+                        )
+                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .background(SurfaceWhite)
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .testTag(sheetTestTag)
+                ) {
+                    FilterSheetDragHandle()
+                    FilterSheetHeader(
+                        title = title,
+                        isTablet = false,
+                        onDismiss = onDismiss,
+                        closeTestTag = closeTestTag
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = maxPhoneHeightFraction == null)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("filter-sheet-scroll")
+                            .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 16.dp),
+                        content = content
+                    )
+                    footer()
+                }
             }
         }
     }
@@ -960,7 +988,6 @@ internal fun SalesFilterReferenceFrame(
             onCloseSearch = {},
             onSearchChanged = {},
             onOpenFilter = {},
-            onReportClick = {},
             onNavSelect = {},
             autoFocusSearch = false
         )

@@ -91,4 +91,28 @@ class PriceTagLabelFormatterTest {
         }
         assertEquals(3, cutCount)
     }
+
+    @Test
+    fun `buildBatchPriceTagBytes omits price when showPrice is false`() {
+        val bytes = PriceTagLabelFormatter.buildBatchPriceTagBytes(
+            items = listOf(
+                PriceTagItem(
+                    productId = "p1",
+                    productName = "Pipa PVC 3 Inch",
+                    sku = "PIP-03",
+                    price = BigDecimal("82000"),
+                    unitName = "Btg",
+                    copies = 1,
+                    showPrice = false,
+                ),
+            ),
+            storeName = "TB MAJU",
+            paperSize = "58mm",
+        )
+
+        val text = String(bytes, Charsets.ISO_8859_1)
+        assertTrue(text.contains("PIPA PVC 3 INCH"))
+        assertFalse(text.contains("Rp "))
+        assertTrue(text.contains("Satuan: Btg"))
+    }
 }

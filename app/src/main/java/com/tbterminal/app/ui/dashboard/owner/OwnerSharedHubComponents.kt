@@ -262,6 +262,7 @@ internal fun InfoRow(
     value: String,
     modifier: Modifier = Modifier,
     tabularValue: Boolean = true,
+    valueColor: Color = Ink,
     onCopyClick: (() -> Unit)? = null,
     copyContentDescription: String = "Salin",
     copyTestTag: String = "info-row-copy-btn",
@@ -293,7 +294,7 @@ internal fun InfoRow(
                 fontSize = 16.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
-                color = Ink,
+                color = valueColor,
                 tabularNumbers = tabularValue
             ),
             maxLines = 1,

@@ -14,6 +14,7 @@ data class PriceTagItem(
     val price: BigDecimal,
     val unitName: String = "Pcs",
     val copies: Int = 1,
+    val showPrice: Boolean = true,
 )
 
 /**
@@ -100,14 +101,16 @@ object PriceTagLabelFormatter {
                     )
                 }
 
-                builder.lineSeparator('-')
+                if (item.showPrice) {
+                    builder.lineSeparator('-')
 
-                // Harga Utama (Ukuran Besar & Tebal)
-                builder.bold(true)
-                    .doubleSize(true)
-                    .textLine(formattedPrice)
-                    .doubleSize(false)
-                    .bold(false)
+                    // Harga Utama (Ukuran Besar & Tebal)
+                    builder.bold(true)
+                        .doubleSize(true)
+                        .textLine(formattedPrice)
+                        .doubleSize(false)
+                        .bold(false)
+                }
 
                 // Satuan Unit
                 builder.textLine("Satuan: ${item.unitName.ifBlank { "Pcs" }}")

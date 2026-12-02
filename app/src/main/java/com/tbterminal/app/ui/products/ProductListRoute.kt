@@ -45,6 +45,10 @@ import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.navigation.LocalPendingProductSearch
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerBatchPriceTagModal
+import com.tbterminal.app.ui.dashboard.owner.OwnerCsvImportPreviewDialog
+import com.tbterminal.app.ui.dashboard.owner.OwnerDaftarProdukRoute
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.AppConfirmationSpec
 import com.tbterminal.app.ui.components.AppConfirmDialog
@@ -77,6 +81,8 @@ fun AdminProductListScreen(
     onSettingsClick: () -> Unit = {},
     onLogout: () -> Unit,
     thermalPrinterManager: com.tbterminal.app.data.printer.ThermalPrinterManager? = null,
+    onBack: (() -> Unit)? = null,
+    onStockClick: () -> Unit = onDashboardClick,
     viewModel: ProductListViewModel = viewModel(
         factory = ProductListViewModel.factory(inventoryRepository)
     )
@@ -112,7 +118,37 @@ fun AdminProductListScreen(
         }
     }
 
-    AdminDashboardShell(
+    if (isOwnerPersona(role)) {
+        OwnerDaftarProdukRoute(
+            uiState = uiState,
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.onSearchChanged("")
+                }
+            },
+            onSearchChanged = viewModel::onSearchChanged,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onCategorySelected = viewModel::onCategorySelected,
+            onAddProductClick = onAddProductClick,
+            onImportProductClick = {
+                csvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain"))
+            },
+            onBatchPrintClick = openBatchPrint,
+            onProductDetailClick = onProductDetailClick,
+            onRefresh = viewModel::refreshFromFirstPage,
+            onLoadNextPage = viewModel::nextPage,
+            onRetryLoadMore = viewModel::loadProducts,
+            onBack = onBack,
+            onStockClick = onStockClick,
+            onDashboardClick = onDashboardClick,
+            onDismissMessage = viewModel::clearActionMessage
+        )
+    } else AdminDashboardShell(
         userName = name,
         role = role,
         activeDestination = AdminDestination.Products,
@@ -241,43 +277,60 @@ fun AdminProductListScreen(
 
     if (showBatchPrintDialog) {
         val batchSource = uiState.batchPrintProducts.ifEmpty { uiState.products }
-        com.tbterminal.app.ui.products.components.BatchPriceTagDialog(
-            products = batchSource,
-            thermalPrinterManager = thermalPrinterManager,
-            onDismissRequest = { showBatchPrintDialog = false },
-        )
+        if (isOwnerPersona(role)) {
+            OwnerBatchPriceTagModal(
+                products = batchSource,
+                thermalPrinterManager = thermalPrinterManager,
+                onDismissRequest = { showBatchPrintDialog = false },
+            )
+        } else {
+            com.tbterminal.app.ui.products.components.BatchPriceTagDialog(
+                products = batchSource,
+                thermalPrinterManager = thermalPrinterManager,
+                onDismissRequest = { showBatchPrintDialog = false },
+            )
+        }
     }
 
     if (uiState.showImportDialog) {
         val preview = uiState.importPreview
-        AlertDialog(
-            onDismissRequest = viewModel::dismissImport,
-            title = { Text("Preview Impor Produk") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (uiState.isImporting && preview == null) {
-                        Text("Memvalidasi CSV...")
-                    } else if (preview != null) {
-                        Text("Total ${preview.totalRows} baris • ${preview.validRows} valid • ${preview.invalidRows} gagal")
-                        preview.rows.filter { !it.valid }.forEach { row ->
-                            Text("Baris ${row.rowNumber} (${row.sku.ifBlank { "tanpa SKU" }}): ${row.errors.joinToString("; ")}")
+        if (isOwnerPersona(role)) {
+            OwnerCsvImportPreviewDialog(
+                preview = preview,
+                isImporting = uiState.isImporting,
+                onConfirm = viewModel::commitCsv,
+                onDismiss = viewModel::dismissImport
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = viewModel::dismissImport,
+                title = { Text("Preview Impor Produk") },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (uiState.isImporting && preview == null) {
+                            Text("Memvalidasi CSV...")
+                        } else if (preview != null) {
+                            Text("Total ${preview.totalRows} baris • ${preview.validRows} valid • ${preview.invalidRows} gagal")
+                            preview.rows.filter { !it.valid }.forEach { row ->
+                                Text("Baris ${row.rowNumber} (${row.sku.ifBlank { "tanpa SKU" }}): ${row.errors.joinToString("; ")}")
+                            }
                         }
                     }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = viewModel::commitCsv,
+                        enabled = !uiState.isImporting && preview != null && preview.invalidRows == 0 && preview.totalRows > 0
+                    ) { Text(if (uiState.isImporting) "Memproses..." else "Simpan Atomik") }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::dismissImport, enabled = !uiState.isImporting) { Text("Batal") }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = viewModel::commitCsv,
-                    enabled = !uiState.isImporting && preview != null && preview.invalidRows == 0 && preview.totalRows > 0
-                ) { Text(if (uiState.isImporting) "Memproses..." else "Simpan Atomik") }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissImport, enabled = !uiState.isImporting) { Text("Batal") }
-            }
-        )
+            )
+        }
     }
 
     productToToggle?.let { product ->

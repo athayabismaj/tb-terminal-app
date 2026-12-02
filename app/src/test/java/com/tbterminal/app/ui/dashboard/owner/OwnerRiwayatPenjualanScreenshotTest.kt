@@ -81,13 +81,38 @@ class OwnerRiwayatPenjualanScreenshotTest {
                     onCloseSearch = {},
                     onSearchChanged = {},
                     onOpenFilter = {},
-                    onReportClick = {},
                     onNavSelect = {},
                     autoFocusSearch = false
                 )
             }
         }
         val output = File("build/roborazzi/riwayat_penjualan_360dp_miliar.png").apply { parentFile?.mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            file = output,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h880dp-mdpi")
+    fun captureRiwayatPenjualanDataPhone() {
+        composeRule.setContent {
+            OwnerRiwayatPenjualanDataPhonePreview()
+        }
+        val output = File("build/roborazzi/riwayat_penjualan_data_ponsel.png").apply { parentFile?.mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            file = output,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-mdpi")
+    fun captureRiwayatPenjualanDataTablet() {
+        composeRule.setContent {
+            OwnerRiwayatPenjualanDataTabletPreview()
+        }
+        val output = File("build/roborazzi/riwayat_penjualan_data_tablet.png").apply { parentFile?.mkdirs() }
         composeRule.onRoot().captureRoboImage(
             file = output,
             roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)

@@ -74,7 +74,6 @@ fun AdminPurchaseHistoryScreen(
             uiState = uiState,
             isSearchExpanded = isSearchExpanded,
             showFilterPopup = showFilterPopup,
-            showSummaryPopup = showSummaryPopup,
             onOpenSearch = { isSearchExpanded = true },
             onCloseSearch = {
                 isSearchExpanded = false
@@ -89,8 +88,6 @@ fun AdminPurchaseHistoryScreen(
                 viewModel.onFilterApplied(supplierId, startDate, endDate, periodType, sortOrder)
                 showFilterPopup = false
             },
-            onOpenSummary = { showSummaryPopup = true },
-            onDismissSummary = { showSummaryPopup = false },
             onRefresh = viewModel::refresh,
             onShowDetail = { purchaseId ->
                 if (onPurchaseDetailClick != null) {

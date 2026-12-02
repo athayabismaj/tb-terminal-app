@@ -87,6 +87,10 @@ import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.DashboardTextSecondary
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerEditHargaRoute
+import com.tbterminal.app.ui.dashboard.owner.OwnerHargaProdukRoute
+import com.tbterminal.app.ui.dashboard.owner.rememberOwnerHargaProdukSessionState
 import com.tbterminal.app.ui.products.ProductErrorState
 import com.tbterminal.app.ui.products.ProductLoadingState
 import com.tbterminal.app.ui.products.ProductPrimaryDark
@@ -118,6 +122,7 @@ fun AdminPriceManagementScreen(
     onProfileClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onLogout: () -> Unit,
+    onBack: (() -> Unit)? = null,
     viewModel: PriceManagementViewModel = viewModel(
         factory = PriceManagementViewModel.factory(inventoryRepository)
     )
@@ -127,6 +132,50 @@ fun AdminPriceManagementScreen(
     var showFilterPopup by remember { mutableStateOf(false) }
     var showSummaryPopup by rememberSaveable { mutableStateOf(false) }
     val isFiltered = uiState.selectedCategory != ALL_PRICE_CATEGORIES
+
+    if (isOwnerPersona(role)) {
+        val ownerPriceSessionState = rememberOwnerHargaProdukSessionState(uiState)
+        if (uiState.selectedProductStock != null) {
+            OwnerEditHargaRoute(
+                uiState = uiState,
+                onSave = viewModel::updatePrice,
+                onBack = viewModel::closePriceDialog,
+                onStockClick = onDashboardClick,
+                onDashboardClick = onDashboardClick,
+                onClearError = viewModel::clearError
+            )
+        } else {
+            OwnerHargaProdukRoute(
+                uiState = uiState,
+                sessionState = ownerPriceSessionState,
+                isSearchExpanded = isSearchExpanded,
+                showFilterPopup = showFilterPopup,
+                onOpenSearch = { isSearchExpanded = true },
+                onCloseSearch = {
+                    isSearchExpanded = false
+                    if (uiState.searchQuery.isNotEmpty()) {
+                        viewModel.onSearchQueryChanged("")
+                    }
+                },
+                onSearchChanged = viewModel::onSearchQueryChanged,
+                onOpenFilter = { showFilterPopup = true },
+                onDismissFilter = { showFilterPopup = false },
+                onCategorySelected = viewModel::onCategorySelected,
+                onProductClick = viewModel::openPriceDialog,
+                onRefresh = { viewModel.loadProducts(page = 1) },
+                onLoadNextPage = viewModel::nextPage,
+                onRetryLoadMore = viewModel::loadProducts,
+                onBack = onBack,
+                onStockClick = onDashboardClick,
+                onDashboardClick = onDashboardClick,
+                onDismissMessage = {
+                    viewModel.clearActionMessage()
+                    viewModel.clearError()
+                }
+            )
+        }
+        return
+    }
 
     AdminDashboardShell(
         userName = name,
@@ -958,12 +1007,6 @@ internal fun PriceSummaryBottomSheet(
     }
 }
 
-private data class PriceTierDraft(
-    val id: String? = null,
-    val minQty: String = "",
-    val unitPrice: String = "",
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PriceUpdateDialog(
@@ -998,38 +1041,7 @@ internal fun PriceUpdateDialog(
         )
     }
 
-    val tierValidation = remember(tierDrafts) {
-        val parsed = mutableListOf<com.tbterminal.app.data.model.ProductPriceTier>()
-        var errorMsg: String? = null
-        val seenQty = mutableListOf<BigDecimal>()
-        for ((idx, draft) in tierDrafts.withIndex()) {
-            val qty = draft.minQty.trim().replace(',', '.').toBigDecimalOrNull()
-            val price = parseCatalogWholeRupiahInput(draft.unitPrice)
-            when {
-                qty == null || qty <= BigDecimal.ZERO -> {
-                    errorMsg = "Baris ${idx + 1}: Minimal qty harus > 0."
-                    break
-                }
-                price == null || price < BigDecimal.ZERO -> {
-                    errorMsg = "Baris ${idx + 1}: Harga satuan tidak valid."
-                    break
-                }
-                seenQty.any { it.compareTo(qty) == 0 } -> {
-                    errorMsg = "Minimal qty ${qty.stripTrailingZeros().toPlainString()} duplikat."
-                    break
-                }
-                else -> {
-                    seenQty += qty
-                    parsed += com.tbterminal.app.data.model.ProductPriceTier(
-                        id = draft.id,
-                        minQty = qty,
-                        unitPrice = price,
-                    )
-                }
-            }
-        }
-        parsed.sortedBy { it.minQty } to errorMsg
-    }
+    val tierValidation = remember(tierDrafts) { validatePriceTierDrafts(tierDrafts) }
     val parsedTiers = tierValidation.first
     val tierError = tierValidation.second
 

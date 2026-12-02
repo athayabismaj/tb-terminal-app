@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -945,7 +946,7 @@ internal fun SupplierPickerModal(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickerSheetContainer(
+internal fun PickerSheetContainer(
     title: String,
     searchQuery: String,
     searchPlaceholder: String,
@@ -953,6 +954,7 @@ private fun PickerSheetContainer(
     onDismiss: () -> Unit,
     emptyText: String,
     itemCount: Int,
+    modalTestTag: String = "",
     itemsContent: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
 ) {
     val config = LocalConfiguration.current
@@ -1127,6 +1129,7 @@ private fun PickerSheetContainer(
                         .heightIn(max = (screenHeight - 48.dp).coerceAtLeast(320.dp))
                         .clip(RoundedCornerShape(24.dp))
                         .background(SurfaceWhite)
+                        .let { if (modalTestTag.isNotEmpty()) it.testTag(modalTestTag) else it }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -1153,6 +1156,7 @@ private fun PickerSheetContainer(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = sheetHeight)
+                .let { if (modalTestTag.isNotEmpty()) it.testTag(modalTestTag) else it }
         ) {
             Column(
                 modifier = Modifier
@@ -1179,17 +1183,18 @@ private fun PickerSheetContainer(
 }
 
 @Composable
-private fun PickerOptionRow(
+internal fun PickerOptionRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     selected: Boolean,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    titleFontSize: TextUnit = 15.sp
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = if (subtitle.isNullOrBlank()) 52.dp else 60.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1205,7 +1210,7 @@ private fun PickerOptionRow(
             Text(
                 text = title,
                 style = ownerTextStyle(
-                    fontSize = 15.sp,
+                    fontSize = titleFontSize,
                     lineHeight = 20.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) Brand else Ink
@@ -1213,19 +1218,21 @@ private fun PickerOptionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = ownerTextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = ownerTextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Muted,
+                        tabularNumbers = true
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         if (selected) {

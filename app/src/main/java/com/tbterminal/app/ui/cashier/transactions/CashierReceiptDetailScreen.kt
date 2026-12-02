@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +58,7 @@ import com.tbterminal.app.ui.salestransactions.printTransactionReceiptPdf
 import com.tbterminal.app.ui.salestransactions.shareReceiptText
 import com.tbterminal.app.ui.salestransactions.WhatsAppReceiptDialog
 import com.tbterminal.app.ui.salestransactions.WhatsAppReceiptHelper
-import com.tbterminal.app.ui.salestransactions.DeliveryOrderDialog
+import com.tbterminal.app.ui.salestransactions.DeliveryOrderScreen
 
 private val SurfaceBackground = Color(0xFFF8FAFC)
 
@@ -91,6 +92,9 @@ fun CashierReceiptDetailScreen(
         viewModel.loadReceipt(transactionId)
     }
 
+    var showDeliveryOrderPage by rememberSaveable { mutableStateOf(false) }
+    val selectedTx = uiState.selectedTransaction
+
     CashierDashboardShell(
         userName = name,
         role = role,
@@ -106,27 +110,38 @@ fun CashierReceiptDetailScreen(
         onLogout = onLogout
     ) { contentModifier ->
         Box(modifier = contentModifier.fillMaxSize()) {
-            ReceiptDetailContent(
-                state = uiState,
-                transactionId = transactionId,
-                role = role,
-                onBackClick = onBackClick,
-                onShowPayDebt = viewModel::showPayDebtDialog,
-                onHidePayDebt = viewModel::hidePayDebtDialog,
-                onPayDebtAmountChanged = viewModel::onPayDebtAmountChanged,
-                onPayDebtMethodChanged = viewModel::onPayDebtMethodChanged,
-                onPayDebt = viewModel::payDebt,
-                onShowVoid = viewModel::showVoidDialog,
-                onShowRefund = viewModel::showRefundDialog,
-                onReorderClick = onReorderClick,
-                modifier = Modifier.fillMaxSize()
-            )
-            TopFloatingCapsule(
-                message = uiState.receiptMessage,
-                error = if (uiState.selectedTransaction != null) uiState.errorMessage else null,
-                onDismiss = viewModel::clearFeedback,
-                modifier = Modifier.align(Alignment.TopCenter).zIndex(99f)
-            )
+            if (showDeliveryOrderPage && selectedTx != null) {
+                DeliveryOrderScreen(
+                    transaction = selectedTx,
+                    role = role,
+                    onBack = { showDeliveryOrderPage = false },
+                    showOwnerNavRail = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                ReceiptDetailContent(
+                    state = uiState,
+                    transactionId = transactionId,
+                    role = role,
+                    onBackClick = onBackClick,
+                    onShowPayDebt = viewModel::showPayDebtDialog,
+                    onHidePayDebt = viewModel::hidePayDebtDialog,
+                    onPayDebtAmountChanged = viewModel::onPayDebtAmountChanged,
+                    onPayDebtMethodChanged = viewModel::onPayDebtMethodChanged,
+                    onPayDebt = viewModel::payDebt,
+                    onShowVoid = viewModel::showVoidDialog,
+                    onShowRefund = viewModel::showRefundDialog,
+                    onReorderClick = onReorderClick,
+                    onDeliveryOrderClick = { showDeliveryOrderPage = true },
+                    modifier = Modifier.fillMaxSize()
+                )
+                TopFloatingCapsule(
+                    message = uiState.receiptMessage,
+                    error = if (uiState.selectedTransaction != null) uiState.errorMessage else null,
+                    onDismiss = viewModel::clearFeedback,
+                    modifier = Modifier.align(Alignment.TopCenter).zIndex(99f)
+                )
+            }
         }
     }
     TransactionActionDialogs(
@@ -201,12 +216,12 @@ private fun ReceiptDetailContent(
     onShowVoid: () -> Unit,
     onShowRefund: () -> Unit,
     onReorderClick: (com.tbterminal.app.data.model.CashTransactionDetail) -> Unit = {},
+    onDeliveryOrderClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showPrintDialog by remember { mutableStateOf(false) }
     var showWhatsAppDialog by remember { mutableStateOf(false) }
-    var showDeliveryOrderDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -254,7 +269,7 @@ private fun ReceiptDetailContent(
                             onPrintPdfClick = { printTransactionReceiptPdf(context, state.selectedTransaction) },
                             onShareClick = { shareReceiptText(context, state.selectedTransaction) },
                             onWhatsAppClick = { showWhatsAppDialog = true },
-                            onDeliveryOrderClick = { showDeliveryOrderDialog = true },
+                            onDeliveryOrderClick = onDeliveryOrderClick,
                             onShowPayDebt = onShowPayDebt,
                             onShowVoid = onShowVoid,
                             onShowRefund = onShowRefund,
@@ -284,13 +299,6 @@ private fun ReceiptDetailContent(
                 showWhatsAppDialog = false
                 WhatsAppReceiptHelper.sendViaWhatsApp(context, state.selectedTransaction, phone)
             }
-        )
-    }
-
-    if (showDeliveryOrderDialog && state.selectedTransaction != null) {
-        DeliveryOrderDialog(
-            transaction = state.selectedTransaction,
-            onDismiss = { showDeliveryOrderDialog = false }
         )
     }
 

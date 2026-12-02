@@ -407,7 +407,6 @@ class OfflineTransactionHistoryViewModelAndUiTest {
                         onCloseSearch = {},
                         onSearchChanged = {},
                         onOpenFilter = {},
-                        onReportClick = {},
                         onNavSelect = {},
                         autoFocusSearch = false,
                         offlineDataLabel = offlineLabelState.value,
