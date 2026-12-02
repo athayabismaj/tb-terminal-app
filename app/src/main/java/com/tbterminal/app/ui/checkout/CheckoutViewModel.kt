@@ -3189,7 +3189,7 @@ class CheckoutViewModel(
             "INVALID_DISCOUNT" -> "Diskon tidak valid. Periksa jenis dan nilainya."
             "DISCOUNT_EXCEEDS_AMOUNT" -> "Diskon melebihi nilai barang atau transaksi."
             "DISCOUNT_OVERRIDE_REQUIRED", "MANAGER_APPROVAL_REQUIRED" -> {
-                "Diskon ini memerlukan persetujuan owner atau admin."
+                "Diskon ini memerlukan persetujuan owner."
             }
             "DISCOUNT_APPROVAL_SCOPE_MISMATCH", "MANAGER_APPROVAL_SCOPE_MISMATCH" -> {
                 "Persetujuan tidak lagi cocok karena keranjang atau harga berubah. Buat preview ulang."

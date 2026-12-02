@@ -308,7 +308,7 @@ class CashierSyncViewModel(
                             "Belum ada data yang terkirim. ${snapshot.blockedCount} data tertahan oleh $cause." to true
                         }
                         snapshot.needsCheckCount > 0 -> {
-                            "Belum ada data yang terkirim. ${snapshot.needsCheckCount} data perlu dicek — hubungi admin/owner." to true
+                            "Belum ada data yang terkirim. ${snapshot.needsCheckCount} data perlu dicek — hubungi owner." to true
                         }
                         snapshot.deferredClockCount > 0 -> {
                             "Belum ada data yang terkirim. ${snapshot.deferredClockCount} data menunggu jam server." to false

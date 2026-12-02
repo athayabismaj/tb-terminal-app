@@ -1,6 +1,8 @@
 package com.tbterminal.app.ui.settings
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsVisibilityTest {
@@ -13,9 +15,9 @@ class SettingsVisibilityTest {
     }
 
     @Test
-    fun adminSeesStoreReceiptAndDeviceSettings() {
+    fun adminHasNoSettingsPages() {
         assertEquals(
-            listOf(SettingsPage.DEVICE),
+            emptyList<SettingsPage>(),
             visibleSettingsPages("admin"),
         )
     }
@@ -23,5 +25,14 @@ class SettingsVisibilityTest {
     @Test
     fun cashierOnlySeesLocalDeviceSettings() {
         assertEquals(listOf(SettingsPage.DEVICE), visibleSettingsPages("kasir"))
+    }
+
+    @Test
+    fun terminalManagementIsAllowedOnlyForOwner() {
+        assertTrue(canManageTerminalsForRole("OWNER"))
+        assertTrue(canManageTerminalsForRole(" owner "))
+        assertFalse(canManageTerminalsForRole("KASIR"))
+        assertFalse(canManageTerminalsForRole("ADMIN"))
+        assertFalse(canManageTerminalsForRole("guest"))
     }
 }

@@ -508,7 +508,7 @@ class SubmissionIdempotencyPersistenceTest {
 
         val vm1 = CashierTransactionHistoryViewModel(
             repository = cashRepo,
-            actorRole = "ADMIN",
+            actorRole = "OWNER",
             idempotencyKeyGenerator = { "ref-${++seq}" },
             pendingSubmissionStore = store,
             clockMillis = { nowMillis }
@@ -529,7 +529,7 @@ class SubmissionIdempotencyPersistenceTest {
         // Simulate restart -> recreate VM with same store
         val vm2 = CashierTransactionHistoryViewModel(
             repository = cashRepo,
-            actorRole = "ADMIN",
+            actorRole = "OWNER",
             idempotencyKeyGenerator = { "ref-${++seq}" },
             pendingSubmissionStore = store,
             clockMillis = { nowMillis }
@@ -570,7 +570,7 @@ class SubmissionIdempotencyPersistenceTest {
 
         val vm3 = CashierTransactionHistoryViewModel(
             repository = cashRepo,
-            actorRole = "ADMIN",
+            actorRole = "OWNER",
             idempotencyKeyGenerator = { "ref-${++seq}" },
             pendingSubmissionStore = store,
             clockMillis = { nowMillis }

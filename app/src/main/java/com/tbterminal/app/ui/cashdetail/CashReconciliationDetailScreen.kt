@@ -232,7 +232,7 @@ private fun SessionSummary(
                         )
                     }
                     Text(
-                        "Sesi kas ini sedang aktif/belum ditutup oleh ${session.userName ?: "kasir"}. Admin dan Owner dapat menutup sesi secara manual.",
+                        "Sesi kas ini sedang aktif/belum ditutup oleh ${session.userName ?: "kasir"}. Owner dapat menutup sesi secara manual.",
                         color = Color(0xFFB45309),
                         fontSize = 12.sp
                     )
@@ -677,7 +677,7 @@ private fun SupervisorCloseSessionDialog(
                     value = notesInput,
                     onValueChange = { notesInput = it },
                     label = { Text("Catatan Penutupan Supervisor (Opsional)") },
-                    placeholder = { Text("Contoh: Ditutup oleh admin karena shift selesai") },
+                    placeholder = { Text("Contoh: Ditutup oleh owner karena shift selesai") },
                     maxLines = 3,
                     enabled = !isClosing,
                     modifier = Modifier.fillMaxWidth()

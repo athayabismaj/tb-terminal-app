@@ -156,7 +156,7 @@ private fun CashierSyncScreenPreview() {
                         summary = "TRX-20261128-A1B2 · Rp 125.000 (Lunas)",
                         createdAtMillis = 1_795_000_000_000L,
                         status = CashierSyncItemStatus.FAILED,
-                        failureReason = "Harga produk di server berubah. Minta admin meninjau transaksi ini.",
+                        failureReason = "Harga produk di server berubah. Minta owner meninjau transaksi ini.",
                     ),
                     CashierSyncItemUi(
                         id = "queue-2",

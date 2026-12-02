@@ -67,23 +67,14 @@ internal object AppAccessPolicy {
     private const val ROLE_ADMIN = "admin"
     private const val ROLE_CASHIER = "kasir"
 
+    const val DEPRECATED_ADMIN_LOGIN_MESSAGE =
+        "Role admin sudah tidak dipakai. Hubungi owner untuk mengubah akun Anda."
+
     private val ownerCapabilities = AppCapability.entries.toSet() - setOf(
         AppCapability.POS,
         AppCapability.OWN_TRANSACTIONS,
         AppCapability.APPROVED_TRANSACTION_CORRECTION,
         AppCapability.CASHIER_SHIFT,
-    )
-
-    private val adminCapabilities = (ownerCapabilities + setOf(
-        AppCapability.POS,
-        AppCapability.OWN_TRANSACTIONS,
-        AppCapability.APPROVED_TRANSACTION_CORRECTION,
-    )) - setOf(
-        AppCapability.USER_MANAGEMENT,
-        AppCapability.SERVER_BACKUP,
-        AppCapability.SECURITY_SETTINGS,
-        AppCapability.FINANCIAL_ANALYTICS,
-        AppCapability.STORE_SETTINGS,
     )
 
     private val cashierCapabilities = setOf(
@@ -103,10 +94,17 @@ internal object AppAccessPolicy {
         AppCapability.APPROVED_TRANSACTION_CORRECTION,
     )
 
+    fun isDeprecatedAdminRole(role: String?): Boolean =
+        role?.trim()?.equals(ROLE_ADMIN, ignoreCase = true) == true
+
+    fun isSupportedRole(role: String?): Boolean = when (role?.trim()?.lowercase()) {
+        ROLE_OWNER, ROLE_CASHIER -> true
+        else -> false
+    }
+
     fun can(role: String?, capability: AppCapability): Boolean {
         val capabilities = when (role?.trim()?.lowercase()) {
             ROLE_OWNER -> ownerCapabilities
-            ROLE_ADMIN -> adminCapabilities
             ROLE_CASHIER -> cashierCapabilities
             else -> emptySet()
         }

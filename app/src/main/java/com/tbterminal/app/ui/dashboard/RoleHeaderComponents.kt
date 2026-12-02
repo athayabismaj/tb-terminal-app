@@ -180,8 +180,7 @@ fun BrandedRoleTopBar(
         val upper = roleSubtitle.uppercase()
         when {
             upper.contains("KASIR") -> "Kasir"
-            upper.contains("PEMILIK") -> "Pemilik Toko"
-            upper.contains("ADMIN") -> "Admin"
+            upper.contains("PEMILIK") || upper.contains("OWNER") -> "Pemilik Toko"
             else -> roleSubtitle.split("·", "-").firstOrNull()?.trim() ?: roleSubtitle
         }
     }
@@ -586,8 +585,9 @@ fun RoleHeaderDropdownItem(
 }
 
 /**
- * Sheet info toko & sistem untuk role Admin dan Owner (senada dengan CashierTerminalInfoModalSheet).
+ * Sheet info toko & sistem untuk role Owner (senada dengan CashierTerminalInfoModalSheet).
  */
+@Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackofficeSystemInfoModalSheet(
@@ -596,13 +596,11 @@ fun BackofficeSystemInfoModalSheet(
     onSecondaryActionClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val isOwner = isOwnerPersona(role)
-    val displayName = remember(userName, isOwner) {
+    val displayName = remember(userName) {
         val trimmed = userName.trim()
         when {
-            trimmed.isEmpty() -> if (isOwner) "Pemilik Toko" else "Admin"
-            isOwner && (trimmed.equals("owner", ignoreCase = true) || trimmed.equals("pemilik", ignoreCase = true)) -> "Pemilik Toko"
-            !isOwner && trimmed.equals("admin", ignoreCase = true) -> "Admin"
+            trimmed.isEmpty() -> "Pemilik Toko"
+            trimmed.equals("owner", ignoreCase = true) || trimmed.equals("pemilik", ignoreCase = true) -> "Pemilik Toko"
             else -> trimmed
         }
     }
@@ -661,7 +659,7 @@ fun BackofficeSystemInfoModalSheet(
                     }
                     Column {
                         Text(
-                            text = if (isOwner) "Ringkasan Sistem & Toko" else "Detail Operasional Toko",
+                            text = "Ringkasan Sistem & Toko",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = TopBarSlate900,
@@ -678,7 +676,7 @@ fun BackofficeSystemInfoModalSheet(
                                     .background(Color(0xFF10B981)),
                             )
                             Text(
-                                text = if (isOwner) "Online · Kendali Eksekutif" else "Online · Sinkronisasi Aktif",
+                                text = "Online · Kendali Eksekutif",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color(0xFF047857),
@@ -713,7 +711,7 @@ fun BackofficeSystemInfoModalSheet(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = if (isOwner) "STATUS SERVER & BACKOFFICE" else "STATUS JARINGAN & OPERASIONAL",
+                        text = "STATUS SERVER & BACKOFFICE",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = TopBarSlate500,
@@ -737,11 +735,7 @@ fun BackofficeSystemInfoModalSheet(
                         )
                     }
                     Text(
-                        text = if (isOwner) {
-                            "Laporan bisnis, keuangan, gudang, dan log keamanan toko tersinkronisasi real-time."
-                        } else {
-                            "Data stok gudang, barang masuk, transaksi kasir, dan piutang tersinkronisasi otomatis."
-                        },
+                        text = "Laporan bisnis, keuangan, gudang, dan log keamanan toko tersinkronisasi real-time.",
                         fontSize = 11.sp,
                         color = TopBarSlate600,
                         lineHeight = 16.sp,
@@ -757,7 +751,7 @@ fun BackofficeSystemInfoModalSheet(
                 BackofficeSystemDetailRow(
                     label = "Nama Toko",
                     value = "TB Barokah Jaya",
-                    subValue = if (isOwner) "(Pusat)" else "(Cabang Utama)",
+                    subValue = "(Pusat)",
                 )
 
                 Row(
@@ -774,7 +768,7 @@ fun BackofficeSystemInfoModalSheet(
                     ) {
                         Column {
                             Text(
-                                text = if (isOwner) "Peran Akses" else "Peran Akun",
+                                text = "Peran Akses",
                                 fontSize = 11.sp,
                                 color = TopBarSlate400,
                                 fontWeight = FontWeight.Medium,
@@ -782,13 +776,13 @@ fun BackofficeSystemInfoModalSheet(
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = if (isOwner) "OWNER " else "ADMIN ",
+                                    text = "OWNER ",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = TopBarSlate900,
                                 )
                                 Text(
-                                    text = if (isOwner) "(Penuh)" else "(Operasional)",
+                                    text = "(Penuh)",
                                     fontSize = 10.sp,
                                     color = TopBarSlate500,
                                 )
@@ -853,7 +847,7 @@ fun BackofficeSystemInfoModalSheet(
                                     .background(Color(0xFF10B981)),
                             )
                             Text(
-                                text = if (isOwner) "Keamanan & Backup" else "Sinkronisasi Data",
+                                text = "Keamanan & Backup",
                                 fontSize = 12.sp,
                                 color = TopBarSlate500,
                                 fontWeight = FontWeight.Medium,
@@ -861,7 +855,7 @@ fun BackofficeSystemInfoModalSheet(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = if (isOwner) "Audit & Cloud" else "Cloud & Lokal",
+                                text = "Audit & Cloud",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TopBarSlate900,
@@ -875,7 +869,7 @@ fun BackofficeSystemInfoModalSheet(
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = if (isOwner) "Aktif" else "Terhubung",
+                                    text = "Aktif",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color(0xFF047857),
@@ -886,7 +880,7 @@ fun BackofficeSystemInfoModalSheet(
                 }
 
                 BackofficeSystemDetailRow(
-                    label = if (isOwner) "Pemilik Bertugas" else "Admin Bertugas",
+                    label = "Pemilik Bertugas",
                     value = displayName,
                     subValue = "(Aktif)",
                 )
@@ -911,14 +905,14 @@ fun BackofficeSystemInfoModalSheet(
                     border = BorderStroke(1.dp, TopBarSlate300),
                 ) {
                     Icon(
-                        imageVector = if (isOwner) Icons.Outlined.Assessment else Icons.Outlined.Sync,
+                        imageVector = Icons.Outlined.Assessment,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = TopBarSlate700,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isOwner) "Buka Laporan Bisnis" else "Buka Pusat Sinkronisasi",
+                        text = "Buka Laporan Bisnis",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = TopBarSlate700,

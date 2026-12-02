@@ -542,7 +542,7 @@ class OwnerDetailStrukBehaviorTest {
         assertTrue(ownerAccess.isOwnerShell)
 
         val adminAccess = resolveDeliveryOrderAccess("ADMIN")
-        assertTrue(adminAccess.isAllowed)
+        assertFalse(adminAccess.isAllowed)
         assertFalse(adminAccess.isOwnerShell)
 
         val cashierAccess = resolveDeliveryOrderAccess("KASIR")

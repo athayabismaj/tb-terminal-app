@@ -104,23 +104,21 @@ fun BackofficeAccountBottomSheet(
     modifier: Modifier = Modifier,
 ) {
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
-    val isOwner = isOwnerPersona(role)
 
-    val displayName = remember(userName, isOwner) {
+    val displayName = remember(userName) {
         val trimmed = userName.trim()
         when {
-            trimmed.isEmpty() -> if (isOwner) "Pemilik Toko" else "Admin"
-            isOwner && (trimmed.equals("owner", ignoreCase = true) || trimmed.equals("pemilik", ignoreCase = true)) -> "Pemilik Toko"
-            !isOwner && trimmed.equals("admin", ignoreCase = true) -> "Admin"
+            trimmed.isEmpty() -> "Pemilik Toko"
+            trimmed.equals("owner", ignoreCase = true) || trimmed.equals("pemilik", ignoreCase = true) -> "Pemilik Toko"
             else -> trimmed
         }
     }
 
-    val userInitial = remember(displayName, isOwner) {
-        displayName.firstOrNull()?.uppercase() ?: if (isOwner) "P" else "A"
+    val userInitial = remember(displayName) {
+        displayName.firstOrNull()?.uppercase() ?: "P"
     }
 
-    val roleBadge = if (isOwner) "PEMILIK TOKO" else "ADMIN"
+    val roleBadge = "PEMILIK TOKO"
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -339,9 +337,9 @@ fun BackofficeAccountBottomSheet(
 
             HorizontalDivider(color = TbSurfaceMuted, thickness = 1.dp)
 
-            // ── 4. MENU PERANGKAT & NAVIGASI SPESIFIK PERAN ──
+            // ── 4. MENU PERANGKAT & PENGATURAN BISNIS ──
             Text(
-                text = if (isOwner) "PENGATURAN & BISNIS" else "PERANGKAT & OPERASIONAL",
+                text = "PENGATURAN & BISNIS",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = TbTextMuted,
@@ -370,34 +368,17 @@ fun BackofficeAccountBottomSheet(
                     }
                 )
 
-                if (isOwner) {
-                    if (onStoreSettingsClick != null) {
-                        BackofficeAccountActionRow(
-                            icon = Icons.Outlined.Storefront,
-                            title = "Identitas & Pengaturan Toko",
-                            subtitle = "Nama toko, alamat, dan nomor kontak",
-                            testTag = "account-row-store-settings",
-                            onClick = {
-                                onDismiss()
-                                onStoreSettingsClick()
-                            }
-                        )
-                    }
-                } else {
-                    if (onSyncCenterClick != null) {
-                        BackofficeAccountActionRow(
-                            icon = Icons.Outlined.Sync,
-                            title = "Pusat Sinkronisasi",
-                            subtitle = "Monitoring antrean dan sinkronisasi manual",
-                            badge = if (offlineStatus.pendingSyncCount > 0) "${offlineStatus.pendingSyncCount}" else null,
-                            badgeColor = TbAmber,
-                            testTag = "account-row-sync",
-                            onClick = {
-                                onDismiss()
-                                onSyncCenterClick()
-                            }
-                        )
-                    }
+                if (onStoreSettingsClick != null) {
+                    BackofficeAccountActionRow(
+                        icon = Icons.Outlined.Storefront,
+                        title = "Identitas & Pengaturan Toko",
+                        subtitle = "Nama toko, alamat, dan nomor kontak",
+                        testTag = "account-row-store-settings",
+                        onClick = {
+                            onDismiss()
+                            onStoreSettingsClick()
+                        }
+                    )
                 }
 
                 val resolvedSyncDataClick = onSyncDataClick ?: LocalCashierSyncNavigator.current
@@ -634,24 +615,6 @@ internal fun BackofficeAccountActionRow(
 // ═════════════════════════════════════════════════════════════════════════════
 // PREVIEWS
 // ═════════════════════════════════════════════════════════════════════════════
-
-@Preview(name = "Sheet Akun - Admin Online", showBackground = true)
-@Composable
-private fun BackofficeAccountBottomSheetAdminPreview() {
-    TbterminalappTheme {
-        BackofficeAccountBottomSheet(
-            userName = "Ahmad Admin",
-            role = "ADMIN",
-            offlineStatus = OfflineStatus(isInternetOnline = true, backendStatus = BackendStatus.CONNECTED),
-            devicePreferences = DevicePreferences(paperSize = "58mm", printerBluetoothAddress = "00:11:22"),
-            onDismiss = {},
-            onProfileClick = {},
-            onSettingsClick = {},
-            onSyncCenterClick = {},
-            onLogout = {}
-        )
-    }
-}
 
 @Preview(name = "Sheet Akun - Owner Offline Antrean", showBackground = true)
 @Composable

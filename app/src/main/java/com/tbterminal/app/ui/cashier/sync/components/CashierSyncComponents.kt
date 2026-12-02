@@ -598,7 +598,7 @@ internal fun CashierSyncItemCard(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             if (item.isConflict) {
                                 Text(
-                                    text = "Perlu dicek — hubungi admin/owner",
+                                    text = "Perlu dicek — hubungi owner",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = textColor,

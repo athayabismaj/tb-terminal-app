@@ -586,7 +586,7 @@ class DefaultPinUnlockService(
 
     private fun offlineLockoutPolicyForRole(role: String?): OfflineRoleLockoutPolicy {
         return when (role?.trim()?.uppercase()) {
-            "OWNER", "ADMIN" -> OWNER_ADMIN_LOCKOUT_POLICY
+            "OWNER" -> OWNER_LOCKOUT_POLICY
             else -> CASHIER_LOCKOUT_POLICY
         }
     }
@@ -714,7 +714,7 @@ class DefaultPinUnlockService(
             threshold = 5,
             lockoutSeconds = longArrayOf(30L, 60L, 300L, 900L),
         )
-        private val OWNER_ADMIN_LOCKOUT_POLICY = OfflineRoleLockoutPolicy(
+        private val OWNER_LOCKOUT_POLICY = OfflineRoleLockoutPolicy(
             threshold = 3,
             lockoutSeconds = longArrayOf(60L, 300L, 900L, 1800L),
         )

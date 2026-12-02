@@ -17,6 +17,7 @@ import com.tbterminal.app.data.remote.safeApiCall
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.session.SessionUser
 import com.tbterminal.app.data.validation.CredentialValidator
+import com.tbterminal.app.navigation.AppAccessPolicy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -116,6 +117,16 @@ class RemoteAuthRepository private constructor(
                     RepositoryResult.Error(
                         code = response.code ?: "LOGIN_FAILED",
                         message = response.message ?: response.error ?: "Login gagal"
+                    )
+                } else if (AppAccessPolicy.isDeprecatedAdminRole(login.user.role)) {
+                    RepositoryResult.Error(
+                        code = "ROLE_DEPRECATED",
+                        message = AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE
+                    )
+                } else if (!AppAccessPolicy.isSupportedRole(login.user.role)) {
+                    RepositoryResult.Error(
+                        code = "UNSUPPORTED_ROLE",
+                        message = "Role akun tidak didukung. Hubungi owner toko."
                     )
                 } else {
                     val userId = login.user.id.takeIf(String::isNotBlank)

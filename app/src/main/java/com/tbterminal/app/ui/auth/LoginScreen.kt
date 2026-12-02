@@ -621,7 +621,7 @@ private fun LoginFormContent(
             label = "Nama pengguna",
             value = username,
             onValueChange = onUsernameChange,
-            placeholder = "Contoh: admin.toko",
+            placeholder = "Contoh: kasir.toko",
             errorMessage = usernameError,
             isError = isUsernameError,
             inputHeight = inputHeight,
@@ -1041,7 +1041,7 @@ private fun openAdminWhatsApp(context: Context) {
     try {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             data = Uri.parse(
-                "https://wa.me/?text=Halo%20Admin%20Terminal%20Barokah%20Jaya,%20saya%20membutuhkan%20bantuan%20reset%20kata%20sandi%20kasir."
+                "https://wa.me/?text=Halo%20Owner%20Terminal%20Barokah%20Jaya,%20saya%20membutuhkan%20bantuan%20reset%20kata%20sandi%20kasir."
             )
         }
         context.startActivity(intent)

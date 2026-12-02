@@ -263,7 +263,7 @@ fun AdminAdjustmentReceivableScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Hanya akun Owner dan Admin yang memiliki izin melakukan adjustment piutang. Setiap perubahan terekam dalam log audit pembukuan.",
+                                text = "Hanya akun Owner yang memiliki izin melakukan adjustment piutang. Setiap perubahan terekam dalam log audit pembukuan.",
                                 fontSize = 12.sp,
                                 color = Slate500,
                                 lineHeight = 16.sp

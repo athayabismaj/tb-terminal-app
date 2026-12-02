@@ -100,7 +100,6 @@ private enum class DetailUserMutationAction {
 private fun StaffRole.detailBadgeLabel(): String {
     return when (this) {
         StaffRole.Owner -> "Owner"
-        StaffRole.Admin -> "Admin"
         StaffRole.Kasir -> "Kasir"
         StaffRole.Other -> "Staf"
     }
@@ -1350,9 +1349,9 @@ internal fun sampleDetailUser(isActive: Boolean = true): StaffMember = StaffMemb
     name = "Andi Pratama",
     email = "andi@tbterminal.id",
     rawEmail = "andi@tbterminal.id",
-    username = "andi.admin",
-    roleId = "r-admin",
-    role = StaffRole.Admin,
+    username = "andi.kasir",
+    roleId = "r-kasir",
+    role = StaffRole.Kasir,
     status = if (isActive) StaffStatus.Active else StaffStatus.Inactive,
     lastLogin = "15 menit lalu",
     lastLoginEpochMillis = 1_760_000_000_000L,

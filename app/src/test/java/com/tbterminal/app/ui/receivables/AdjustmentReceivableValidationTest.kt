@@ -38,7 +38,7 @@ class AdjustmentReceivableValidationTest {
     @Test
     fun adjustmentRolePolicyRejectsCashier() {
         assertTrue(canManageReceivableAdjustment("owner"))
-        assertTrue(canManageReceivableAdjustment("ADMIN"))
+        assertTrue(!canManageReceivableAdjustment("ADMIN"))
         assertTrue(!canManageReceivableAdjustment("kasir"))
     }
 

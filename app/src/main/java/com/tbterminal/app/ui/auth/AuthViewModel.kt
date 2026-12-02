@@ -8,6 +8,7 @@ import com.tbterminal.app.data.repository.PinUnlockResult
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.sync.defaultElapsedRealtimeMillis
 import com.tbterminal.app.data.validation.CredentialValidator
+import com.tbterminal.app.navigation.AppAccessPolicy
 import com.tbterminal.app.ui.common.viewModelFactory
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -141,20 +142,39 @@ class AuthViewModel(
         viewModelScope.launch {
             when (val result = authRepository.login(normalizedUsername, password)) {
                 is RepositoryResult.Success -> {
-                    if (_pendingForgotPinReset.value) {
-                        verifiedPasswordForPinReset = password
-                    }
                     val session = result.data
-                    _authState.value = AuthState.Success(
-                        token = session.token,
-                        role = session.user.role,
-                        name = session.user.name
-                    )
+                    if (AppAccessPolicy.isDeprecatedAdminRole(session.user.role)) {
+                        verifiedPasswordForPinReset = null
+                        _authState.value = AuthState.Error(
+                            message = AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE,
+                            isUsernameHighlighted = true,
+                            isPasswordHighlighted = true
+                        )
+                    } else if (!AppAccessPolicy.isSupportedRole(session.user.role)) {
+                        verifiedPasswordForPinReset = null
+                        _authState.value = AuthState.Error(
+                            message = "Role akun tidak didukung. Hubungi owner toko.",
+                            isUsernameHighlighted = true,
+                            isPasswordHighlighted = true
+                        )
+                    } else {
+                        if (_pendingForgotPinReset.value) {
+                            verifiedPasswordForPinReset = password
+                        }
+                        _authState.value = AuthState.Success(
+                            token = session.token,
+                            role = session.user.role,
+                            name = session.user.name
+                        )
+                    }
                 }
 
                 is RepositoryResult.Error -> {
                     val rawMessage = result.message.trim()
                     val lower = rawMessage.lowercase()
+                    val isDeprecatedAdminError = result.code == "ROLE_DEPRECATED" ||
+                        rawMessage == AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE
+                    val isUnsupportedRoleError = result.code == "UNSUPPORTED_ROLE"
                     val isNetwork = lower.contains("koneksi") || lower.contains("internet") ||
                         lower.contains("network") || lower.contains("timeout") ||
                         lower.contains("jaringan") || lower.contains("server tidak dapat") ||
@@ -177,11 +197,21 @@ class AuthViewModel(
                         lower.contains("password")
 
                     val errorState = when {
+                        isDeprecatedAdminError -> AuthState.Error(
+                            message = AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE,
+                            isUsernameHighlighted = true,
+                            isPasswordHighlighted = true
+                        )
+                        isUnsupportedRoleError -> AuthState.Error(
+                            message = rawMessage,
+                            isUsernameHighlighted = true,
+                            isPasswordHighlighted = true
+                        )
                         lower.contains("akun tidak aktif") -> AuthState.Error(
-                            message = "Akun tidak aktif. Hubungi admin toko.",
+                            message = "Akun tidak aktif. Hubungi owner toko.",
                             isUsernameHighlighted = true,
                             isPasswordHighlighted = true,
-                            passwordError = "Akun tidak aktif. Hubungi admin toko."
+                            passwordError = "Akun tidak aktif. Hubungi owner toko."
                         )
                         lower.contains("kredensial default") -> AuthState.Error(
                             message = "Kredensial default tidak diizinkan pada production.",

@@ -68,8 +68,8 @@ private fun securityPreviewLogs() = listOf(
     ),
     SecurityLogItem(
         id = "security-2",
-        userName = "Admin Toko",
-        userRole = "ADMIN",
+        userName = "Kasir Toko",
+        userRole = "KASIR",
         type = SecurityLogType.Insert,
         activityLabel = "Pengguna baru ditambahkan",
         ipAddress = "192.168.1.12",

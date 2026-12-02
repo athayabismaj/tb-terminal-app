@@ -201,7 +201,7 @@ object SyncErrorClassifier {
         ),
         "TERMINAL_NOT_REGISTERED" to SyncConflictGuidance(
             title = "Terminal perangkat belum terdaftar",
-            recommendation = "Perangkat ini belum terdaftar aktif atau kode terminal sudah dipindahkan ke HP lain. Buka Pengaturan Perangkat dan minta owner/admin memeriksa terminal."
+            recommendation = "Perangkat ini belum terdaftar aktif atau kode terminal sudah dipindahkan ke HP lain. Buka Pengaturan Perangkat dan minta owner memeriksa terminal."
         ),
         "TERMINAL_DEVICE_MISMATCH" to SyncConflictGuidance(
             title = "Kode terminal tidak cocok",
@@ -213,7 +213,7 @@ object SyncErrorClassifier {
         ),
         "RECEIPT_NUMBER_CONFLICT" to SyncConflictGuidance(
             title = "Nomor nota bentrok di server",
-            recommendation = "Nomor nota ini sudah digunakan oleh transaksi lain di server. Sinkronkan status terminal di Pengaturan Perangkat dan minta admin meninjau."
+            recommendation = "Nomor nota ini sudah digunakan oleh transaksi lain di server. Sinkronkan status terminal di Pengaturan Perangkat dan minta owner meninjau."
         ),
     )
 }

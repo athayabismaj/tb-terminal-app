@@ -54,4 +54,5 @@ data class ManagerApprovalGrant(
     val createdAt: String,
     val expiresAt: String,
     val usedAt: String? = null,
+    val approverRole: String? = null,
 )

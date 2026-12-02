@@ -53,8 +53,8 @@ class UserFilterSheetBehaviorTest {
                 email = "sari@tbterminal.id",
                 rawEmail = "sari@tbterminal.id",
                 username = "sari",
-                roleId = "r-admin",
-                role = StaffRole.Admin,
+                roleId = "r-kasir",
+                role = StaffRole.Kasir,
                 status = StaffStatus.Inactive,
                 lastLogin = "Kemarin",
                 initials = "SN"
@@ -80,8 +80,8 @@ class UserFilterSheetBehaviorTest {
 
         composeRule.onNodeWithTag("user-filter-sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("user-role-filter-Owner").assertDoesNotExist()
+        composeRule.onNodeWithTag("user-role-filter-Admin").assertDoesNotExist()
         composeRule.onNodeWithTag("user-role-filter-All").assertIsDisplayed().assertTextEquals("Semua")
-        composeRule.onNodeWithTag("user-role-filter-Admin").assertIsDisplayed().assertTextEquals("Admin")
         composeRule.onNodeWithTag("user-role-filter-Kasir").assertIsDisplayed().assertTextEquals("Kasir")
         composeRule.onNodeWithTag("user-status-option-All").assertIsDisplayed().assertTextEquals("Semua")
         composeRule.onNodeWithTag("user-status-option-Active").assertIsDisplayed().assertTextEquals("Aktif")

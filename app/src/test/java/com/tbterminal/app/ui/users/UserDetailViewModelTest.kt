@@ -145,14 +145,14 @@ class UserDetailViewModelTest {
 
     private fun sampleManagedUser(
         id: String,
-        roleName: String = "ADMIN",
+        roleName: String = "KASIR",
         isActive: Boolean = true
     ) = ManagedUser(
         id = id,
         name = "Andi Pratama",
         email = "andi@toko.id",
-        username = "andi.admin",
-        roleId = "r-admin",
+        username = "andi.kasir",
+        roleId = "r-kasir",
         roleName = roleName,
         isActive = isActive,
         lastLogin = null,

@@ -89,7 +89,7 @@ fun ManagerApprovalDialog(
         },
         title = {
             Text(
-                text = "Persetujuan Manager Diperlukan",
+                text = "Persetujuan Owner Diperlukan",
                 fontWeight = FontWeight.Bold,
             )
         },
@@ -104,14 +104,19 @@ fun ManagerApprovalDialog(
                     )
                 }
                 val currentError = state.errorMessage
-                val isUsernameError = currentError != null && (currentError.contains("akun", ignoreCase = true) || currentError.contains("username", ignoreCase = true) || (currentError.contains("manager", ignoreCase = true) && !currentError.contains("PIN", ignoreCase = true)))
+                val isUsernameError = currentError != null && (
+                    currentError.contains("akun", ignoreCase = true) ||
+                        currentError.contains("username", ignoreCase = true) ||
+                        ((currentError.contains("owner", ignoreCase = true) || currentError.contains("manager", ignoreCase = true)) &&
+                            !currentError.contains("PIN", ignoreCase = true))
+                    )
                 val isPinError = currentError != null && !isUsernameError
 
                 OutlinedTextField(
                     value = state.approverUsername,
                     onValueChange = viewModel::onUsernameChanged,
                     enabled = !submitting,
-                    label = { Text("Akun manager") },
+                    label = { Text("Akun owner") },
                     leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
                     singleLine = true,
                     isError = isUsernameError,
@@ -127,7 +132,7 @@ fun ManagerApprovalDialog(
                     value = state.approverPin,
                     onValueChange = viewModel::onPinChanged,
                     enabled = !submitting,
-                    label = { Text("PIN manager") },
+                    label = { Text("PIN owner") },
                     leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),

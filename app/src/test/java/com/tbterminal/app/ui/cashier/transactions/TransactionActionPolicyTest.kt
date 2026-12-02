@@ -19,13 +19,16 @@ import org.junit.Test
 
 class TransactionActionPolicyTest {
     @Test
-    fun ownerAndAdminCanVoidAndRefundDirectly() {
-        listOf("OWNER", "ADMIN").forEach { role ->
-            val access = transactionActionAccess(role, "LUNAS", "PENJUALAN")
-            assertTrue(access.canVoid)
-            assertTrue(access.canRefund)
-            assertFalse(access.requiresManagerApproval)
-        }
+    fun ownerCanVoidAndRefundDirectlyAndAdminHasNoAccess() {
+        val ownerAccess = transactionActionAccess("OWNER", "LUNAS", "PENJUALAN")
+        assertTrue(ownerAccess.canVoid)
+        assertTrue(ownerAccess.canRefund)
+        assertFalse(ownerAccess.requiresManagerApproval)
+
+        val adminAccess = transactionActionAccess("ADMIN", "LUNAS", "PENJUALAN")
+        assertFalse(adminAccess.canVoid)
+        assertFalse(adminAccess.canRefund)
+        assertFalse(adminAccess.requiresManagerApproval)
     }
 
     @Test
@@ -39,7 +42,7 @@ class TransactionActionPolicyTest {
     @Test
     fun terminalStatusesHideInvalidActions() {
         val voided = transactionActionAccess("OWNER", "VOIDED", "PENJUALAN")
-        val refunded = transactionActionAccess("ADMIN", "REFUNDED", "PENJUALAN")
+        val refunded = transactionActionAccess("KASIR", "REFUNDED", "PENJUALAN")
         assertFalse(voided.canRefund)
         assertFalse(refunded.canVoid)
         assertFalse(refunded.canRefund)

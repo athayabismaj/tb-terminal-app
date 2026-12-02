@@ -29,15 +29,12 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,13 +81,11 @@ enum class BackofficeSection(@param:StringRes val labelRes: Int) {
     TRANSACTIONS(R.string.nav_transactions),
     FINANCE(R.string.nav_finance),
     STOCK(R.string.nav_stock),
-    MORE(R.string.nav_more),
     MENU(R.string.nav_menu)
 }
 
 internal enum class BackofficeNavigationMode { BOTTOM_BAR, RAIL, DRAWER }
 
-internal val BackofficeRailWidth = 88.dp
 internal val OwnerCompactSidebarWidth = 76.dp
 internal val OwnerExpandedSidebarWidth = 204.dp
 
@@ -133,7 +128,6 @@ private val backofficeNavigationItems = listOf(
     BackofficeNavigationItem(BackofficeSection.TRANSACTIONS, Icons.AutoMirrored.Outlined.ReceiptLong),
     BackofficeNavigationItem(BackofficeSection.FINANCE, Icons.Outlined.AccountBalanceWallet),
     BackofficeNavigationItem(BackofficeSection.STOCK, Icons.Outlined.Inventory2),
-    BackofficeNavigationItem(BackofficeSection.MORE, Icons.Outlined.GridView),
     BackofficeNavigationItem(BackofficeSection.MENU, Icons.Outlined.GridView)
 )
 
@@ -142,8 +136,13 @@ internal fun isOwnerPersona(role: String?): Boolean = role?.trim()?.equals("owne
 
 internal fun visibleBackofficeSections(role: String): List<BackofficeSection> =
     if (!AppAccessPolicy.can(role, AppCapability.BACKOFFICE)) emptyList()
-    else listOf(BackofficeSection.HOME, BackofficeSection.TRANSACTIONS, BackofficeSection.FINANCE,
-        BackofficeSection.STOCK, if (isOwnerPersona(role)) BackofficeSection.MENU else BackofficeSection.MORE)
+    else listOf(
+        BackofficeSection.HOME,
+        BackofficeSection.TRANSACTIONS,
+        BackofficeSection.FINANCE,
+        BackofficeSection.STOCK,
+        BackofficeSection.MENU,
+    )
 
 internal data class BackofficePageNavigation(val title: String? = null, val onBack: (() -> Unit)? = null)
 internal val LocalBackofficePageNavigation = staticCompositionLocalOf { BackofficePageNavigation() }
@@ -170,15 +169,13 @@ fun BackofficeAdaptiveShell(
     modifier: Modifier = Modifier,
     content: @Composable (Modifier) -> Unit
 ) {
-    val ownerNavigation = isOwnerPersona(role)
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val pageNavigation = LocalBackofficePageNavigation.current
     val sidebarState = LocalBackofficeSidebarState.current
-    val effectiveTitle = pageTitle ?: pageNavigation.title ?: activeSection.defaultRootTitle(ownerNavigation)
+    val effectiveTitle = pageTitle ?: pageNavigation.title ?: activeSection.defaultRootTitle()
     val effectiveSubtitle = pageSubtitle ?: activeSection.defaultRootSubtitle()
     val effectiveBack = onBack ?: pageNavigation.onBack
     val effectiveShowProfileMenu = showProfileMenu && effectiveBack == null
-    val navigationDividerColor = MaterialTheme.colorScheme.outlineVariant
     var showSystemInfoSheet by rememberSaveable { mutableStateOf(false) }
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -294,63 +291,13 @@ fun BackofficeAdaptiveShell(
             }
         } else {
             Row(modifier = Modifier.fillMaxSize()) {
-                if (ownerNavigation) {
-                    OwnerNavigationPanel(
-                        expanded = expandedNavigation && !sidebarState.isCollapsed,
-                        canToggle = expandedNavigation,
-                        activeSection = activeSection,
-                        onSectionSelected = onSectionSelected,
-                        onToggle = sidebarState::toggle,
-                    )
-                } else {
-                NavigationRail(
-                    modifier = Modifier
-                        .width(BackofficeRailWidth)
-                        .fillMaxHeight()
-                        .drawBehind {
-                            val stroke = 0.75.dp.toPx()
-                            drawLine(
-                                color = navigationDividerColor,
-                                start = Offset(size.width - stroke / 2f, 0f),
-                                end = Offset(size.width - stroke / 2f, size.height),
-                                strokeWidth = stroke,
-                            )
-                        },
-                    containerColor = MaterialTheme.colorScheme.background,
-                    header = { BackofficeRailBrand() }
-                ) {
-                    navigationItems.forEach { item ->
-                        NavigationRailItem(
-                            modifier = Modifier.testTag("nav-${item.section.name}"),
-                            selected = item.section == activeSection,
-                            onClick = { onSectionSelected(item.section) },
-                            icon = { Icon(item.icon, contentDescription = stringResource(item.section.labelRes)) },
-                            label = {
-                                Text(
-                                    stringResource(item.section.labelRes),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    NavigationRailItem(
-                        selected = false,
-                        onClick = onProfileClick,
-                        icon = { Icon(Icons.Outlined.Person, contentDescription = "Profil") },
-                        label = { Text("Profil") }
-                    )
-                    NavigationRailItem(
-                        selected = false,
-                        onClick = onLogout,
-                        icon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = "Keluar") },
-                        label = { Text("Keluar") }
-                    )
-                }
-                }
+                OwnerNavigationPanel(
+                    expanded = expandedNavigation && !sidebarState.isCollapsed,
+                    canToggle = expandedNavigation,
+                    activeSection = activeSection,
+                    onSectionSelected = onSectionSelected,
+                    onToggle = sidebarState::toggle,
+                )
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     if (showPageHeader) {
                         BackofficeTopBar(
@@ -381,7 +328,7 @@ fun BackofficeAdaptiveShell(
             BackofficeSystemInfoModalSheet(
                 userName = userName,
                 role = role,
-                onSecondaryActionClick = if (ownerNavigation) onReportsClick else onSyncCenterClick,
+                onSecondaryActionClick = onReportsClick,
                 onDismiss = { showSystemInfoSheet = false },
             )
         }
@@ -407,16 +354,17 @@ fun BackofficeAdaptiveShell(
 }
 }
 
-private fun BackofficeSection.defaultRootTitle(isOwner: Boolean): String = when (this) {
+private fun BackofficeSection.defaultRootTitle(): String = when (this) {
     BackofficeSection.HOME -> "Dashboard"
     BackofficeSection.TRANSACTIONS -> "Transaksi"
     BackofficeSection.FINANCE -> "Keuangan"
     BackofficeSection.STOCK -> "Stok"
-    BackofficeSection.MORE, BackofficeSection.MENU -> if (isOwner) "Menu" else "Lainnya"
+    BackofficeSection.MENU -> "Menu"
 }
 
 private fun BackofficeSection.defaultRootSubtitle(): String = "Terminal Barokah Jaya"
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun BackofficeTopBar(
     userName: String,
@@ -433,13 +381,11 @@ private fun BackofficeTopBar(
     onLogout: () -> Unit,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}
 ) {
-    val isOwner = isOwnerPersona(role)
-    val displayName = remember(userName, isOwner) {
+    val displayName = remember(userName) {
         val trimmed = userName.trim()
         when {
-            trimmed.isEmpty() -> if (isOwner) "Pemilik Toko" else "Admin"
-            isOwner && (trimmed.equals("owner", ignoreCase = true) || trimmed.equals("pemilik", ignoreCase = true)) -> "Pemilik Toko"
-            !isOwner && trimmed.equals("admin", ignoreCase = true) -> "Admin"
+            trimmed.isEmpty() -> "Pemilik Toko"
+            trimmed.equals("owner", ignoreCase = true) || trimmed.equals("pemilik", ignoreCase = true) -> "Pemilik Toko"
             else -> trimmed
         }
     }
@@ -465,31 +411,19 @@ private fun BackofficeTopBar(
                 onClick = onSettingsClick,
             )
         )
-        if (isOwner) {
-            add(
-                RoleHeaderMenuItem(
-                    icon = Icons.Outlined.Assessment,
-                    label = "Laporan Bisnis",
-                    textColor = Color(0xFF334155),
-                    iconColor = Color(0xFF64748B),
-                    onClick = onReportsClick,
-                )
+        add(
+            RoleHeaderMenuItem(
+                icon = Icons.Outlined.Assessment,
+                label = "Laporan Bisnis",
+                textColor = Color(0xFF334155),
+                iconColor = Color(0xFF64748B),
+                onClick = onReportsClick,
             )
-        } else {
-            add(
-                RoleHeaderMenuItem(
-                    icon = Icons.Outlined.Sync,
-                    label = "Pusat Sinkronisasi",
-                    textColor = Color(0xFF334155),
-                    iconColor = Color(0xFF64748B),
-                    onClick = onSyncCenterClick,
-                )
-            )
-        }
+        )
         add(
             RoleHeaderMenuItem(
                 icon = Icons.Outlined.Storefront,
-                label = if (isOwner) "Info Sistem & Toko" else "Info Operasional & Toko",
+                label = "Info Sistem & Toko",
                 textColor = Color(0xFF334155),
                 iconColor = Color(0xFF64748B),
                 onClick = onSystemInfoClick,
@@ -509,9 +443,9 @@ private fun BackofficeTopBar(
 
     BrandedRoleTopBar(
         displayName = displayName,
-        defaultInitial = if (isOwner) "P" else "A",
-        roleSubtitle = if (isOwner) "PEMILIK · BAROKAH JAYA" else "ADMIN · BAROKAH JAYA",
-        statusBadgeText = if (isOwner) "Online · Akses Penuh" else "Online · Operasional",
+        defaultInitial = "P",
+        roleSubtitle = "PEMILIK · BAROKAH JAYA",
+        statusBadgeText = "Online · Akses Penuh",
         title = pageTitle,
         subtitle = pageSubtitle,
         onBackClick = onBack,
@@ -712,29 +646,8 @@ private fun OwnerSidebarItem(
 
 internal fun String.toBackofficeRoleLabel(): String = when (lowercase()) {
     "owner" -> "Pemilik"
-    "admin" -> "Admin"
     "kasir", "cashier" -> "Kasir"
     else -> replaceFirstChar(Char::uppercase)
-}
-
-@Composable
-private fun BackofficeRailBrand() {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(40.dp).background(
-                MaterialTheme.colorScheme.primaryContainer,
-                MaterialTheme.shapes.medium
-            ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("TB", color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
-        }
-        Text("Terminal", style = MaterialTheme.typography.labelSmall)
-    }
 }
 
 
