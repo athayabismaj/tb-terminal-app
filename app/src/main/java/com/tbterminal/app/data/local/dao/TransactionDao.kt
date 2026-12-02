@@ -325,4 +325,63 @@ interface TransactionDao {
 
     @Query("UPDATE local_transactions SET deletedAt = :deletedAt, syncStatus = :status, updatedAt = :updatedAt WHERE localId = :localId")
     suspend fun markDeleted(localId: Long, deletedAt: Long, status: SyncStatus, updatedAt: Long): Unit
+
+    @Query(
+        """
+        SELECT t.localId, t.cashSessionLocalId
+        FROM local_transactions t
+        WHERE t.syncStatus = :syncedStatus
+          AND t.occurredAt < :cutoffMillis
+          AND COALESCE(t.syncedAt, t.updatedAt) < :cutoffMillis
+          AND NOT EXISTS (
+              SELECT 1 FROM local_transaction_items i
+              WHERE i.transactionLocalId = t.localId
+                AND i.syncStatus != :syncedStatus
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM local_payments p
+              WHERE p.transactionLocalId = t.localId
+                AND p.syncStatus != :syncedStatus
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM local_receivables r
+              WHERE r.transactionLocalId = t.localId
+                AND (
+                    r.syncStatus != :syncedStatus
+                    OR (
+                        r.deletedAt IS NULL
+                        AND (
+                            r.remainingAmount > 0
+                            OR UPPER(TRIM(r.status)) NOT IN ('PAID', 'LUNAS', 'SETTLED', 'CANCELLED', 'VOIDED')
+                        )
+                    )
+                )
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM sync_queue q
+              WHERE q.entityType = :txEntityType
+                AND q.entityLocalId = t.localId
+                AND q.status != :syncedStatus
+          )
+        """
+    )
+    suspend fun getSyncedRetentionCandidatesOlderThan(
+        cutoffMillis: Long,
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+        txEntityType: SyncEntityType = SyncEntityType.TRANSACTION,
+    ): List<RetentionTransactionCandidate>
+
+    @Query("SELECT localId FROM local_transactions WHERE cashSessionLocalId IN (:sessionIds)")
+    suspend fun getLocalIdsInSessions(sessionIds: List<Long>): List<Long>
+
+    @Query("SELECT localId FROM local_transactions WHERE syncStatus != :syncedStatus")
+    suspend fun getUnsyncedLocalIds(syncedStatus: SyncStatus = SyncStatus.SYNCED): List<Long>
+
+    @Query("DELETE FROM local_transactions WHERE localId IN (:localIds)")
+    suspend fun deleteByLocalIds(localIds: List<Long>): Int
 }
+
+data class RetentionTransactionCandidate(
+    val localId: Long,
+    val cashSessionLocalId: Long?,
+)

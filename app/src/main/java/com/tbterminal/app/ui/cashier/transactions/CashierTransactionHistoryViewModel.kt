@@ -15,6 +15,7 @@ import com.tbterminal.app.data.local.database.PendingSubmissionScopes
 import com.tbterminal.app.data.local.database.PendingSubmissionStatus
 import com.tbterminal.app.data.local.database.PendingSubmissionStore
 import com.tbterminal.app.data.local.database.TransactionHistoryCacheStore
+import com.tbterminal.app.data.local.database.decorateOfflineHistoryLabelForRange
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncStatus
@@ -432,13 +433,19 @@ class CashierTransactionHistoryViewModel(
             return
         }
 
+        val state = _uiState.value
         applyLoadedTransactions(
             sortedData = offlineResult.page.data,
             page = offlineResult.page.page,
             totalPages = offlineResult.page.totalPages,
             total = offlineResult.page.total,
             isOfflineData = true,
-            offlineDataLabel = offlineResult.offlineDataLabel,
+            offlineDataLabel = decorateOfflineHistoryLabelForRange(
+                baseLabel = offlineResult.offlineDataLabel,
+                selectedPreset = state.selectedPreset,
+                startDate = state.startDate ?: state.selectedDate,
+                nowMillis = clockMillis(),
+            ),
         )
     }
 

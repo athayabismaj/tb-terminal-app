@@ -16,4 +16,7 @@ interface CheckoutDraftDao {
 
     @Query("DELETE FROM checkout_drafts WHERE ownerUserId = :ownerUserId")
     suspend fun delete(ownerUserId: String)
+
+    @Query("SELECT * FROM checkout_drafts")
+    suspend fun getAll(): List<CheckoutDraftEntity>
 }

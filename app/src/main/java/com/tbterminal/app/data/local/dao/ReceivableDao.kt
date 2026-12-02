@@ -98,4 +98,46 @@ interface ReceivableDao {
         syncedAt: Long,
         updatedAt: Long
     ): Unit
+
+    @Query(
+        """
+        DELETE FROM local_receivables
+        WHERE transactionLocalId IN (:transactionLocalIds)
+          AND syncStatus = :syncedStatus
+          AND (
+              deletedAt IS NOT NULL
+              OR (
+                  remainingAmount <= 0
+                  AND UPPER(TRIM(status)) IN ('PAID', 'LUNAS', 'SETTLED', 'CANCELLED', 'VOIDED')
+              )
+          )
+        """
+    )
+    suspend fun deleteSettledByTransactionLocalIds(
+        transactionLocalIds: List<Long>,
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+    ): Int
+
+    @Query(
+        """
+        DELETE FROM local_receivables
+        WHERE syncStatus = :syncedStatus
+          AND COALESCE(syncedAt, updatedAt) < :cutoffMillis
+          AND (
+              deletedAt IS NOT NULL
+              OR (
+                  remainingAmount <= 0
+                  AND UPPER(TRIM(status)) IN ('PAID', 'LUNAS', 'SETTLED', 'CANCELLED', 'VOIDED')
+              )
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM local_transactions t
+              WHERE t.localId = local_receivables.transactionLocalId
+          )
+        """
+    )
+    suspend fun deleteOrphanedSettledSyncedOlderThan(
+        cutoffMillis: Long,
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+    ): Int
 }

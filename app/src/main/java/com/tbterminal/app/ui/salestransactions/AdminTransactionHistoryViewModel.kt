@@ -8,6 +8,7 @@ import com.tbterminal.app.data.local.database.OfflineHistoryFilter
 import com.tbterminal.app.data.local.database.OfflineHistoryListResult
 import com.tbterminal.app.data.local.database.OfflineHistorySortOrder
 import com.tbterminal.app.data.local.database.OfflineTransactionHistoryLoader
+import com.tbterminal.app.data.local.database.decorateOfflineHistoryLabelForRange
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncStatus
@@ -294,8 +295,8 @@ class AdminTransactionHistoryViewModel(
         val list = offlineResult.page.data
         val currentStart = if (list.isEmpty()) 0 else (offlineResult.page.page - 1) * 50 + 1
         val currentEnd = currentStart + list.size - 1
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            state.copy(
                 transactions = list,
                 page = offlineResult.page.page,
                 totalPages = offlineResult.page.totalPages,
@@ -304,7 +305,11 @@ class AdminTransactionHistoryViewModel(
                 currentEnd = currentEnd,
                 hasMorePages = offlineResult.page.page < offlineResult.page.totalPages,
                 isOfflineData = true,
-                offlineDataLabel = offlineResult.offlineDataLabel,
+                offlineDataLabel = decorateOfflineHistoryLabelForRange(
+                    baseLabel = offlineResult.offlineDataLabel,
+                    selectedPreset = state.selectedPreset,
+                    startDate = state.startDate ?: state.selectedDate,
+                ),
                 error = null,
                 isLoading = false,
             )

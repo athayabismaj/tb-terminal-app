@@ -5,6 +5,7 @@ import com.tbterminal.app.data.local.entity.LocalPaymentEntity
 import com.tbterminal.app.data.local.entity.LocalTransactionEntity
 import com.tbterminal.app.data.local.entity.LocalTransactionItemEntity
 import com.tbterminal.app.data.local.model.SyncEntityType
+import com.tbterminal.app.data.local.retention.LocalRetentionPolicy
 import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.model.CashTransactionDetail
 import com.tbterminal.app.data.model.CashTransactionItem
@@ -53,6 +54,29 @@ fun formatOfflineDataLabel(timestampMillis: Long): String {
         .atZone(OFFLINE_WIB_ZONE)
         .format(OFFLINE_LABEL_FORMATTER)
     return "Data offline per $formatted"
+}
+
+/**
+ * Appends a concise 30-day retention note to [baseLabel] when the user views a range
+ * that can exceed local offline history retention ("Semua" or > 30 days ago).
+ */
+fun decorateOfflineHistoryLabelForRange(
+    baseLabel: String?,
+    selectedPreset: String?,
+    startDate: String?,
+    nowMillis: Long = System.currentTimeMillis(),
+): String? {
+    val label = baseLabel?.takeIf(String::isNotBlank) ?: return null
+    val isAllPreset = selectedPreset.equals("Semua", ignoreCase = true)
+    val earliestRetainedDate = Instant.ofEpochMilli(nowMillis)
+        .atZone(OFFLINE_WIB_ZONE)
+        .toLocalDate()
+        .minusDays(LocalRetentionPolicy.OFFLINE_REPORT_MAX_LOOKBACK_DAYS)
+    val parsedStart = startDate?.trim()?.take(10)?.let { raw ->
+        runCatching { LocalDate.parse(raw) }.getOrNull()
+    }
+    val exceedsRetentionWindow = isAllPreset || (parsedStart != null && parsedStart.isBefore(earliestRetainedDate))
+    return if (exceedsRetentionWindow) "$label · Maks. 30 hari terakhir" else label
 }
 
 enum class OfflineHistorySortOrder {

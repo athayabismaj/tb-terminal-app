@@ -434,4 +434,92 @@ interface CashSessionDao {
         closedStatus: String = "CLOSED",
         syncedStatus: SyncStatus = SyncStatus.SYNCED,
     ): Int
+
+    @Query(
+        """
+        SELECT localId FROM local_cash_sessions
+        WHERE UPPER(TRIM(status)) != UPPER(:closedStatus)
+           OR syncStatus != :syncedStatus
+           OR serverId IS NULL
+           OR TRIM(serverId) = ''
+        UNION
+        SELECT entityLocalId FROM sync_queue
+        WHERE entityType = :sessionEntityType
+          AND status != :syncedStatus
+        UNION
+        SELECT DISTINCT cashSessionLocalId FROM local_transactions
+        WHERE cashSessionLocalId IS NOT NULL
+          AND (
+              syncStatus != :syncedStatus
+              OR EXISTS (
+                  SELECT 1 FROM local_transaction_items i
+                  WHERE i.transactionLocalId = local_transactions.localId
+                    AND i.syncStatus != :syncedStatus
+              )
+              OR EXISTS (
+                  SELECT 1 FROM local_payments p
+                  WHERE p.transactionLocalId = local_transactions.localId
+                    AND p.syncStatus != :syncedStatus
+              )
+              OR EXISTS (
+                  SELECT 1 FROM local_receivables r
+                  WHERE r.transactionLocalId = local_transactions.localId
+                    AND r.syncStatus != :syncedStatus
+              )
+              OR EXISTS (
+                  SELECT 1 FROM sync_queue q
+                  WHERE q.entityType = :txEntityType
+                    AND q.entityLocalId = local_transactions.localId
+                    AND q.status != :syncedStatus
+              )
+          )
+        UNION
+        SELECT DISTINCT cashSessionLocalId FROM local_cash_expenses
+        WHERE cashSessionLocalId IS NOT NULL
+          AND (
+              syncStatus != :syncedStatus
+              OR EXISTS (
+                  SELECT 1 FROM sync_queue q
+                  WHERE q.entityType = :expenseEntityType
+                    AND q.entityLocalId = local_cash_expenses.localId
+                    AND q.status != :syncedStatus
+              )
+          )
+        """
+    )
+    suspend fun getProtectedSessionIds(
+        closedStatus: String = "CLOSED",
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+        txEntityType: SyncEntityType = SyncEntityType.TRANSACTION,
+        sessionEntityType: SyncEntityType = SyncEntityType.CASH_SESSION,
+        expenseEntityType: SyncEntityType = SyncEntityType.CASH_EXPENSE,
+    ): List<Long>
+
+    @Query(
+        """
+        SELECT s.localId FROM local_cash_sessions s
+        WHERE UPPER(TRIM(s.status)) = UPPER(:closedStatus)
+          AND s.syncStatus = :syncedStatus
+          AND s.serverId IS NOT NULL
+          AND TRIM(s.serverId) != ''
+          AND COALESCE(s.closedAt, s.syncedAt, s.updatedAt) < :cutoffMillis
+          AND COALESCE(s.syncedAt, s.updatedAt) < :cutoffMillis
+          AND NOT EXISTS (
+              SELECT 1 FROM local_transactions t
+              WHERE t.cashSessionLocalId = s.localId
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM local_cash_expenses e
+              WHERE e.cashSessionLocalId = s.localId
+          )
+        """
+    )
+    suspend fun getSyncedClosedSessionCandidatesOlderThan(
+        cutoffMillis: Long,
+        closedStatus: String = "CLOSED",
+        syncedStatus: SyncStatus = SyncStatus.SYNCED,
+    ): List<Long>
+
+    @Query("DELETE FROM local_cash_sessions WHERE localId IN (:localIds)")
+    suspend fun deleteByLocalIds(localIds: List<Long>): Int
 }

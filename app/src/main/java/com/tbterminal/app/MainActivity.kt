@@ -34,6 +34,7 @@ import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.observeAutoSyncTriggers
 import com.tbterminal.app.data.sync.observeBackendRecoveryPolling
 import com.tbterminal.app.data.sync.observeConnectedClockRecalibration
+import com.tbterminal.app.data.sync.runSuspendCatching
 import com.tbterminal.app.navigation.AppNavGraph
 import com.tbterminal.app.navigation.AppRoute
 import com.tbterminal.app.navigation.resolveStartDestination
@@ -179,6 +180,11 @@ class MainActivity : ComponentActivity() {
                                 }
                                 launch {
                                     appContainer.transactionHistoryCacheStore.runThrottledRetentionIfDue()
+                                }
+                                launch {
+                                    runSuspendCatching {
+                                        appContainer.localDataRetentionManager.runThrottledRetentionIfDue()
+                                    }
                                 }
                                 launch {
                                     combine(
