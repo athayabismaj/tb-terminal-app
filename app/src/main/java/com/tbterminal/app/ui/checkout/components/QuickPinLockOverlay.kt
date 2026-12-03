@@ -1,5 +1,6 @@
 package com.tbterminal.app.ui.checkout.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +68,7 @@ fun QuickPinLockOverlay(
     isLockedOut: Boolean = false,
 ) {
     val controlsEnabled = !isLoading && !isLockedOut
+    BackHandler(enabled = true) {}
     val currentTime = remember {
         SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID")).format(Date())
     }
