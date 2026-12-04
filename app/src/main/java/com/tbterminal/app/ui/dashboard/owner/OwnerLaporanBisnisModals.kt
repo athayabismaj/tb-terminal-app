@@ -54,11 +54,14 @@ import androidx.compose.ui.window.DialogProperties
 import com.tbterminal.app.data.repository.ReportCsvType
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.BrandTint
-import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.time.Instant
 import java.time.LocalDate
@@ -447,7 +450,8 @@ internal fun OwnerLaporanMetricInfoModal(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(ChipBg)
+                        .background(OwnerPageBg)
+                        .border(1.dp, OwnerLine, RoundedCornerShape(12.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
@@ -457,7 +461,7 @@ internal fun OwnerLaporanMetricInfoModal(
                             fontSize = 14.sp,
                             lineHeight = 19.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Ink,
+                            color = OwnerTextPrimary,
                         ),
                     )
                     Text(
@@ -466,7 +470,7 @@ internal fun OwnerLaporanMetricInfoModal(
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
                             fontWeight = FontWeight.Normal,
-                            color = Muted,
+                            color = OwnerTextMuted,
                         ),
                     )
                 }

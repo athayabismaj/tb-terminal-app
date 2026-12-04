@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
@@ -90,8 +91,9 @@ import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.reports.AdminReportsUiState
 import com.tbterminal.app.ui.theme.OnBrand
-import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerLine
 import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
+import com.tbterminal.app.ui.theme.OwnerOnGreenStatLabel
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
@@ -309,6 +311,7 @@ internal fun OwnerLaporanBisnisScreen(
 
                 laporanBodyItems(
                     uiState = uiState,
+                    isTablet = heroIsTablet,
                     accumulatedTransactions = accumulatedTransactions,
                     transactionFooterStatus = transactionFooterStatus,
                     selectedTab = selectedTab,
@@ -368,6 +371,7 @@ internal fun OwnerLaporanBisnisScreen(
 
 private fun LazyListScope.laporanBodyItems(
     uiState: AdminReportsUiState,
+    isTablet: Boolean,
     accumulatedTransactions: List<CashTransaction>,
     transactionFooterStatus: PelangganFooterStatus,
     selectedTab: LaporanBisnisTab,
@@ -442,16 +446,17 @@ private fun LazyListScope.laporanBodyItems(
                                 LaporanPeriodHighlightsSection(
                                     report = report,
                                     startDate = uiState.startDate,
-                                    endDate = uiState.endDate
+                                    endDate = uiState.endDate,
+                                    isTablet = isTablet
                                 )
-                                Spacer(modifier = Modifier.height(24.dp))
+                                Spacer(modifier = Modifier.height(26.dp))
                             }
                         }
 
                         item(key = "reports-payment-methods") {
                             Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                                 LaporanPaymentMethodsSection(paymentMethods = report.paymentMethods)
-                                Spacer(modifier = Modifier.height(24.dp))
+                                Spacer(modifier = Modifier.height(26.dp))
                             }
                         }
                     }
@@ -507,7 +512,7 @@ private fun LazyListScope.laporanBodyItems(
                     item(key = "reports-top-products") {
                         Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                             LaporanTopProductsSection(products = report.topProducts)
-                            Spacer(modifier = Modifier.height(24.dp))
+                            Spacer(modifier = Modifier.height(26.dp))
                         }
                     }
                     item(key = "reports-cashiers") {
@@ -573,7 +578,7 @@ private fun LazyListScope.laporanBodyItems(
                                         .fillMaxWidth()
                                         .padding(start = 52.dp)
                                         .height(1.dp)
-                                        .background(OwnerDivider)
+                                        .background(OwnerLine)
                                 )
                             }
                             LaporanSalesTransactionRow(
@@ -716,6 +721,8 @@ private fun LaporanTopBar(
             onClick = onOpenFilter
         )
 
+        Spacer(modifier = Modifier.width(4.dp))
+
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -764,8 +771,8 @@ private fun LaporanHeroContent(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier.height(20.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = totalLabel,
@@ -780,29 +787,34 @@ private fun LaporanHeroContent(
             )
             if (!isLoadingHero) {
                 Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onOpenMetricInfo
-                        )
-                        .semantics { contentDescription = "Cara hitung penjualan bersih" }
-                        .testTag("reports-net-revenue-info-btn"),
+                    modifier = Modifier.size(width = 36.dp, height = 20.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = null,
-                        tint = OwnerOnGreenMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(44.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onOpenMetricInfo
+                            )
+                            .semantics { contentDescription = "Cara hitung penjualan bersih" }
+                            .testTag("reports-net-revenue-info-btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = OwnerOnGreenMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         if (isLoadingHero) {
             Box(
@@ -921,14 +933,14 @@ private fun LaporanHeroContent(
             columnHorizontalPadding = 12.dp
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = "Laba kotor dihitung sebelum biaya operasional",
             style = ownerTextStyle(
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.Normal,
-                color = OwnerOnGreenMuted
+                color = OwnerOnGreenStatLabel
             ),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -937,7 +949,7 @@ private fun LaporanHeroContent(
             Spacer(modifier = Modifier.height(6.dp))
             OfflineDataTimestampLabel(
                 timestampMillis = cachedAt,
-                color = OwnerOnGreenMuted,
+                color = OwnerOnGreenStatLabel,
                 modifier = Modifier.testTag("reports-cached-timestamp")
             )
         }
