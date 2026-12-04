@@ -116,6 +116,8 @@ import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.CustomerSortOrder
 import com.tbterminal.app.ui.dashboard.owner.OwnerDetailPelangganRoute
@@ -192,8 +194,8 @@ fun AdminCustomerListScreen(
         wasDisplayed = true
     }
 
-    if (isOwnerPersona(role)) {
-        var sortOrder by rememberSaveable { mutableStateOf(CustomerSortOrder.NAME_ASC) }
+    var sortOrder by rememberSaveable { mutableStateOf(CustomerSortOrder.NAME_ASC) }
+    val renderCustomers: @Composable () -> Unit = {
         OwnerPelangganRoute(
             uiState = uiState,
             canManage = canManage,
@@ -213,7 +215,7 @@ fun AdminCustomerListScreen(
             onRefresh = viewModel::refresh,
             onLoadNextPage = viewModel::nextPage,
             onRetryLoadMore = { page -> viewModel.loadCustomers(page) },
-            onBack = onBackToPrevious,
+            onBack = onBackToPrevious ?: onDashboardClick,
             onDashboardClick = onDashboardClick,
             onDismissMessage = viewModel::clearMessage,
             loadingContent = { isTablet ->
@@ -235,8 +237,27 @@ fun AdminCustomerListScreen(
                 onSortApply = { sortOrder = it }
             )
         }
+    }
+
+    if (isOwnerPersona(role)) {
+        renderCustomers()
         return
     }
+
+    CashierOwnerScreenHost(
+        userName = name,
+        role = role,
+        activeDestination = CashierDestination.Customers,
+        showPhoneBottomBar = true,
+        onBack = onBackToPrevious ?: onDashboardClick,
+        onLogout = onLogout,
+        onDashboardClick = onDashboardClick,
+        onReceivablesClick = onReceivablesClick,
+        onCustomersClick = {},
+    ) {
+        renderCustomers()
+    }
+    return
 
     AdminDashboardShell(
         userName = name,
@@ -401,7 +422,7 @@ fun AdminCustomerFormScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    if (isOwnerPersona(role)) {
+    val renderCustomerForm: @Composable () -> Unit = {
         OwnerTambahPelangganRoute(
             uiState = uiState,
             onInputChanged = viewModel::onInputChanged,
@@ -410,8 +431,27 @@ fun AdminCustomerFormScreen(
             onBack = onBackToCustomers,
             onDashboardClick = onDashboardClick
         )
+    }
+
+    if (isOwnerPersona(role)) {
+        renderCustomerForm()
         return
     }
+
+    CashierOwnerScreenHost(
+        userName = name,
+        role = role,
+        activeDestination = CashierDestination.Customers,
+        showPhoneBottomBar = false,
+        onBack = onBackToCustomers,
+        onLogout = onLogout,
+        onDashboardClick = onDashboardClick,
+        onReceivablesClick = onReceivablesClick,
+        onCustomersClick = onCustomersClick,
+    ) {
+        renderCustomerForm()
+    }
+    return
 
     LaunchedEffect(uiState.isSaved) {
         if (uiState.isSaved) {
@@ -493,11 +533,11 @@ fun AdminCustomerDetailScreen(
     var wasDisplayed by rememberSaveable(customerId) { mutableStateOf(false) }
 
     LaunchedEffect(viewModel, customerId) {
-        if (isOwnerPersona(role) && wasDisplayed) viewModel.loadDetail()
+        if (wasDisplayed) viewModel.loadDetail()
         wasDisplayed = true
     }
 
-    if (isOwnerPersona(role)) {
+    val renderCustomerDetail: @Composable () -> Unit = {
         OwnerDetailPelangganRoute(
             uiState = uiState,
             canManage = canManage,
@@ -512,8 +552,27 @@ fun AdminCustomerDetailScreen(
             onUndoActivateClick = viewModel::undoActivate,
             onReactivatedReset = viewModel::resetReactivatedState
         )
+    }
+
+    if (isOwnerPersona(role)) {
+        renderCustomerDetail()
         return
     }
+
+    CashierOwnerScreenHost(
+        userName = name,
+        role = role,
+        activeDestination = CashierDestination.Customers,
+        showPhoneBottomBar = false,
+        onBack = onCustomersClick,
+        onLogout = onLogout,
+        onDashboardClick = onDashboardClick,
+        onReceivablesClick = onReceivablesClick,
+        onCustomersClick = onCustomersClick,
+    ) {
+        renderCustomerDetail()
+    }
+    return
 
     AdminDashboardShell(
         userName = name,

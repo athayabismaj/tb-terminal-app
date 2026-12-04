@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -47,6 +49,8 @@ import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
+import com.tbterminal.app.ui.dashboard.cashier.CashierExpandedBreakpoint
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.receivables.ReceivableDueFilter
 import com.tbterminal.app.ui.receivables.ReceivableSortOrder
 import com.tbterminal.app.ui.receivables.ReceivableStatusFilter
@@ -280,9 +284,10 @@ internal fun OwnerPiutangPelangganRoute(
     listState: LazyListState = rememberLazyListState(),
     autoFocusSearch: Boolean = true
 ) {
+    val cashierChrome = LocalCashierScreenChrome.current
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val pageBack = LocalBackofficePageNavigation.current.onBack
-    val navigateBack: () -> Unit = pageBack ?: onBack ?: {
+    val navigateBack: () -> Unit = pageBack ?: cashierChrome?.onBack ?: onBack ?: {
         destinationNavigator?.invoke(AdminDestination.FinanceHub) ?: onDashboardClick()
     }
     val handleNavSelect: (DashboardNavDestination) -> Unit = { destination ->
@@ -357,7 +362,18 @@ internal fun OwnerPiutangPelangganRoute(
         else -> null
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val showCashierShortcuts = cashierChrome != null && maxWidth < CashierExpandedBreakpoint
+        val cashierShortcutsContent: (@Composable () -> Unit)? = if (showCashierShortcuts) {
+            {
+                CashierReceivablesQuickShortcutsRow(
+                    onCustomersClick = cashierChrome!!.onCustomersClick,
+                    onReceivablePaymentsClick = cashierChrome.onReceivablePaymentsClick
+                )
+            }
+        } else {
+            null
+        }
         RefreshableContent(
             isRefreshing = uiState.isLoading && uiState.receivables.isNotEmpty(),
             onRefresh = onRefresh
@@ -377,6 +393,7 @@ internal fun OwnerPiutangPelangganRoute(
                         onNavSelect = handleNavSelect,
                         centerPanelContent = false,
                         autoFocusSearch = autoFocusSearch,
+                        topContent = cashierShortcutsContent,
                         panelContent = { isTablet ->
                             OwnerHistoryLoadingSkeleton(
                                 compact = !isTablet,
@@ -400,6 +417,7 @@ internal fun OwnerPiutangPelangganRoute(
                         onNavSelect = handleNavSelect,
                         centerPanelContent = true,
                         autoFocusSearch = autoFocusSearch,
+                        topContent = cashierShortcutsContent,
                         panelContent = {
                             CatalogErrorPanel(
                                 message = uiState.errorMessage,
@@ -430,6 +448,7 @@ internal fun OwnerPiutangPelangganRoute(
                         onNavSelect = handleNavSelect,
                         centerPanelContent = true,
                         autoFocusSearch = autoFocusSearch,
+                        topContent = cashierShortcutsContent,
                         panelContent = { isTablet ->
                             EmptyState(
                                 icon = emptySpec.icon,
@@ -483,7 +502,8 @@ internal fun OwnerPiutangPelangganRoute(
                         onNavSelect = handleNavSelect,
                         today = today,
                         autoFocusSearch = autoFocusSearch,
-                        listState = listState
+                        listState = listState,
+                        topNoticeContent = cashierShortcutsContent
                     )
                 }
             }
@@ -530,7 +550,8 @@ internal fun OwnerPiutangPelangganEmptyScreen(
     panelContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     autoFocusSearch: Boolean = true,
-    initialPhoneHeaderCollapsed: Boolean = false
+    initialPhoneHeaderCollapsed: Boolean = false,
+    topContent: (@Composable () -> Unit)? = null
 ) {
     OwnerCatalogEmptyScreen(
         title = "Piutang pelanggan",
@@ -550,8 +571,29 @@ internal fun OwnerPiutangPelangganEmptyScreen(
         summaryStats = { isTablet -> PiutangPelangganHeroKpi(summary = summary, isTablet = isTablet) },
         statsContent = { isTablet -> PiutangPelangganBreakdownCard(summary = summary, isTablet = isTablet) },
         onNavSelect = onNavSelect,
-        centerPanelContent = centerPanelContent,
-        panelContent = panelContent,
+        centerPanelContent = if (topContent != null) false else centerPanelContent,
+        panelContent = { isTablet ->
+            if (topContent != null) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    topContent()
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (centerPanelContent) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            panelContent(isTablet)
+                        }
+                    } else {
+                        panelContent(isTablet)
+                    }
+                }
+            } else {
+                panelContent(isTablet)
+            }
+        },
         modifier = modifier.testTag("owner-piutang-pelanggan-screen"),
         activeNavDestination = DashboardNavDestination.KEUANGAN,
         initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed
@@ -586,7 +628,8 @@ internal fun OwnerPiutangPelangganDataScreen(
     today: LocalDate = LocalDate.now(ReceivableWibZone),
     autoFocusSearch: Boolean = true,
     listState: LazyListState = rememberLazyListState(),
-    initialPhoneHeaderCollapsed: Boolean = false
+    initialPhoneHeaderCollapsed: Boolean = false,
+    topNoticeContent: (@Composable () -> Unit)? = null
 ) {
     val actionRow: @Composable () -> Unit = {
         Row(
@@ -643,6 +686,7 @@ internal fun OwnerPiutangPelangganDataScreen(
         summaryContent = { isTablet -> PiutangPelangganHeroKpi(summary = summary, isTablet = isTablet) },
         statsContent = { isTablet -> PiutangPelangganBreakdownCard(summary = summary, isTablet = isTablet) },
         tabletTopSheetHeader = actionRow,
+        topNoticeContent = topNoticeContent,
         sectionHeaderContent = { isTablet ->
             OwnerSecondarySectionHeaderRow(
                 sectionTitle = panelTitle,
@@ -748,16 +792,46 @@ private fun OwnerPiutangPelangganTopBar(
 }
 
 @Composable
+internal fun CashierReceivablesQuickShortcutsRow(
+    onCustomersClick: () -> Unit,
+    onReceivablePaymentsClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OwnerFinanceActionPill(
+            label = "Pelanggan",
+            icon = OwnerIcons.Customers,
+            onClick = onCustomersClick,
+            testTag = "cashier-receivables-shortcut-customers",
+            minHeight = 48.dp,
+            modifier = Modifier.weight(1f)
+        )
+        OwnerFinanceActionPill(
+            label = "Riwayat pembayaran",
+            icon = OwnerIcons.CreditCard,
+            onClick = onReceivablePaymentsClick,
+            testTag = "cashier-receivables-shortcut-payments",
+            minHeight = 48.dp,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
 internal fun OwnerFinanceActionPill(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    minHeight: Dp = 40.dp
 ) {
     Row(
         modifier = modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = minHeight)
             .clip(RoundedCornerShape(12.dp))
             .background(SurfaceWhite)
             .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))

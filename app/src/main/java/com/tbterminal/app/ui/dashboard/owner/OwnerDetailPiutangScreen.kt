@@ -62,6 +62,7 @@ import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.receivables.ReceivableCustomerDetailUiState
@@ -138,7 +139,8 @@ internal fun OwnerDetailPiutangRoute(
 ) {
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val pageBack = LocalBackofficePageNavigation.current.onBack
-    val navigateBack: () -> Unit = pageBack ?: onBack ?: onReceivablesClick
+    val cashierChrome = LocalCashierScreenChrome.current
+    val navigateBack: () -> Unit = pageBack ?: cashierChrome?.onBack ?: onBack ?: onReceivablesClick
     val handleNavSelect: (DashboardNavDestination) -> Unit = { destination ->
         when (destination) {
             DashboardNavDestination.BERANDA ->

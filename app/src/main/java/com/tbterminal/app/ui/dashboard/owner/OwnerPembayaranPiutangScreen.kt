@@ -60,6 +60,7 @@ import com.tbterminal.app.data.model.ReceivablePaymentReceipt
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.receivablepayments.ReceivablePaymentHistoryUiState
@@ -257,7 +258,8 @@ internal fun OwnerPembayaranPiutangRoute(
 ) {
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val pageBack = LocalBackofficePageNavigation.current.onBack
-    val navigateBack: () -> Unit = pageBack ?: onBack ?: {
+    val cashierChrome = LocalCashierScreenChrome.current
+    val navigateBack: () -> Unit = pageBack ?: cashierChrome?.onBack ?: onBack ?: {
         destinationNavigator?.invoke(AdminDestination.FinanceHub) ?: onFinanceClick()
     }
     val handleNavSelect: (DashboardNavDestination) -> Unit = { destination ->

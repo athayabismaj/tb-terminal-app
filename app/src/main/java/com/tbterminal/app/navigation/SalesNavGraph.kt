@@ -801,7 +801,26 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                 com.tbterminal.app.ui.quotations.QuotationsScreen(
                     role = sessionUser.role,
                     quotationRepository = appContainer.quotationRepository,
-                    onBackClick = { navController.popBackStack() },
+                    userName = sessionUser.name,
+                    onDashboardClick = {
+                        navController.navigate(AppRoute.Dashboard.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onLogout = {
+                        sessionManager.logout()
+                        navController.navigate(AppRoute.Login.route) {
+                            popUpTo(0)
+                            launchSingleTop = true
+                        }
+                    },
+                    onBackClick = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(AppRoute.Dashboard.route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
                     onConvertToTransaction = { detail ->
                         appContainer.posReorderBridge.enqueueQuotation(detail)
                         val hasPosInBackStack = runCatching {

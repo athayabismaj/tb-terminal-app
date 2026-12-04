@@ -95,6 +95,8 @@ import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.components.HistoryDatePickerDialog
 import com.tbterminal.app.ui.components.TopFloatingCapsule
+import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.OwnerPenawaranRoute
 import java.math.BigDecimal
@@ -179,6 +181,9 @@ fun QuotationsScreen(
     storeName: String = LocalStoreIdentity.current.displayStoreName(),
     onBackClick: () -> Unit,
     onConvertToTransaction: (QuotationDetail) -> Unit,
+    userName: String = "",
+    onDashboardClick: () -> Unit = onBackClick,
+    onLogout: () -> Unit = {},
     viewModel: QuotationsViewModel = viewModel(
         factory = QuotationsViewModel.factory(quotationRepository)
     ),
@@ -190,7 +195,7 @@ fun QuotationsScreen(
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showFilterPopup by remember { mutableStateOf(false) }
 
-    if (isOwnerPersona(role)) {
+    val renderPenawaran: @Composable () -> Unit = {
         OwnerPenawaranRoute(
             uiState = uiState,
             storeName = storeName,
@@ -221,8 +226,25 @@ fun QuotationsScreen(
             onBack = onBackClick,
             onDismissMessage = viewModel::clearActionMessage
         )
+    }
+
+    if (isOwnerPersona(role)) {
+        renderPenawaran()
         return
     }
+
+    CashierOwnerScreenHost(
+        userName = userName,
+        role = role,
+        activeDestination = CashierDestination.TransactionHistory,
+        showPhoneBottomBar = false,
+        onBack = onBackClick,
+        onLogout = onLogout,
+        onDashboardClick = onDashboardClick,
+    ) {
+        renderPenawaran()
+    }
+    return
 
     val isSearchActive = isSearchExpanded || uiState.searchQuery.isNotEmpty()
     val isDateFiltered = uiState.selectedPeriodPreset != "Semua" || uiState.startDate != null || uiState.endDate != null

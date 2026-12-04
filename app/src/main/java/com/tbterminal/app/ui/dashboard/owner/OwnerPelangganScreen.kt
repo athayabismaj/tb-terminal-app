@@ -48,6 +48,7 @@ import com.tbterminal.app.ui.customers.CustomerCategoryFilter
 import com.tbterminal.app.ui.customers.CustomerListUiState
 import com.tbterminal.app.ui.customers.CustomerStatusFilter
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.theme.OwnerLine
@@ -133,7 +134,8 @@ internal fun OwnerPelangganRoute(
 ) {
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val pageBack = LocalBackofficePageNavigation.current.onBack
-    val navigateBack: () -> Unit = onBack ?: pageBack ?: {
+    val cashierChrome = LocalCashierScreenChrome.current
+    val navigateBack: () -> Unit = onBack ?: pageBack ?: cashierChrome?.onBack ?: {
         destinationNavigator?.invoke(AdminDestination.MoreHub) ?: onDashboardClick()
     }
 

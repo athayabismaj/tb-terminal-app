@@ -41,6 +41,8 @@ import com.tbterminal.app.ui.common.parseWholeRupiahInput
 import com.tbterminal.app.ui.components.AppDatePickerDialog
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.OwnerSaldoAwalPiutangRoute
 import java.math.BigDecimal
@@ -184,7 +186,7 @@ fun AdminOpeningReceivableScreen(
         )
     }
 
-    if (isOwnerPersona(role)) {
+    val renderOpeningReceivable: @Composable () -> Unit = {
         OwnerSaldoAwalPiutangRoute(
             uiState = uiState,
             onOpenCustomerPicker = { showCustomerPickerDialog = true },
@@ -199,8 +201,27 @@ fun AdminOpeningReceivableScreen(
             onDashboardClick = onDashboardClick,
             onReceivablesClick = onReceivablesClick
         )
+    }
+
+    if (isOwnerPersona(role)) {
+        renderOpeningReceivable()
         return
     }
+
+    CashierOwnerScreenHost(
+        userName = name,
+        role = role,
+        activeDestination = CashierDestination.Receivables,
+        showPhoneBottomBar = false,
+        onBack = onBackToReceivables,
+        onLogout = onLogout,
+        onDashboardClick = onDashboardClick,
+        onReceivablesClick = onReceivablesClick,
+        onCustomersClick = onCustomersClick,
+    ) {
+        renderOpeningReceivable()
+    }
+    return
 
     AdminDashboardShell(
         userName = name,

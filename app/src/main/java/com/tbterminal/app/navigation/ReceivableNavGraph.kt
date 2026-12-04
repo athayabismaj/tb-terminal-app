@@ -154,6 +154,11 @@ internal fun NavGraphBuilder.receivableGraph(navController: NavHostController, s
                             launchSingleTop = true
                         }
                     },
+                    onReceivablePaymentsClick = {
+                        navController.navigate(AppRoute.ReceivablePayments.route) {
+                            launchSingleTop = true
+                        }
+                    },
                     onOperationalAuditClick = {
                         navController.navigate(AppRoute.OperationalAudit.route) {
                             launchSingleTop = true
@@ -499,6 +504,13 @@ internal fun NavGraphBuilder.receivableGraph(navController: NavHostController, s
                     onCustomerDetailClick = { customerId ->
                         navController.navigate(AppRoute.CustomerDetail.createRoute(customerId)) {
                             launchSingleTop = true
+                        }
+                    },
+                    onBackToPrevious = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(AppRoute.Dashboard.route) {
+                                launchSingleTop = true
+                            }
                         }
                     },
                     onLogout = {

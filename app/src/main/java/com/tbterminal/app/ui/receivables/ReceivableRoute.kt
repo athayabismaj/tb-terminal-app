@@ -33,6 +33,8 @@ import com.tbterminal.app.data.repository.ReceivableRepository
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.OwnerPiutangPelangganRoute
 import com.tbterminal.app.ui.receivablepayments.ReceivablePaymentReceiptDialog
@@ -60,6 +62,7 @@ fun AdminReceivableScreen(
     onSupplierDebtsClick: () -> Unit,
     onReceivablesClick: () -> Unit,
     onCustomersClick: () -> Unit = {},
+    onReceivablePaymentsClick: (() -> Unit)? = null,
     onOperationalAuditClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -101,7 +104,8 @@ fun AdminReceivableScreen(
         uiState.sortOrder != ReceivableSortOrder.NearestDueDate ||
         uiState.dueFilter != ReceivableDueFilter.All
 
-    if (isOwnerPersona(role)) {
+    val isCashier = !isOwnerPersona(role)
+    val renderReceivables: @Composable () -> Unit = {
         OwnerPiutangPelangganRoute(
             uiState = uiState,
             canAdjust = canManageReceivableAdjustment(role),
@@ -125,11 +129,32 @@ fun AdminReceivableScreen(
             onAddAdjustment = onAddAdjustmentClick,
             onQuickBillClick = { showQuickBillSheet = true },
             onCustomerDetailClick = onCustomerDetailClick,
-            onBack = null,
+            onBack = if (isCashier) onBack else null,
             onDashboardClick = onDashboardClick,
             onDismissMessage = viewModel::clearMessage
         )
+    }
+
+    if (!isCashier) {
+        renderReceivables()
     } else {
+        CashierOwnerScreenHost(
+            userName = name,
+            role = role,
+            activeDestination = CashierDestination.Receivables,
+            showPhoneBottomBar = true,
+            onBack = onBack,
+            onLogout = onLogout,
+            onDashboardClick = onDashboardClick,
+            onReceivablesClick = {},
+            onCustomersClick = onCustomersClick,
+            onReceivablePaymentsClick = onReceivablePaymentsClick,
+        ) {
+            renderReceivables()
+        }
+    }
+
+    if (false) {
         AdminDashboardShell(
         userName = name,
         role = role,

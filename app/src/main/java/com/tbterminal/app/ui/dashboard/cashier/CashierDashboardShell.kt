@@ -112,7 +112,7 @@ private val CashierSidebarTextSecondary = Color(0xFF6B7378)
 private val CashierSidebarLine = Color(0xFFD8E0E4)
 private val CashierSidebarTeal = TbGreen
 private val CashierSidebarSelected = TbGreenLight
-private val CashierExpandedBreakpoint = 840.dp
+internal val CashierExpandedBreakpoint = 840.dp
 
 enum class CashierDestination {
     Dashboard,
@@ -862,7 +862,7 @@ private data class CashierBottomNavItem(
 )
 
 @Composable
-private fun CashierShellSidebar(
+internal fun CashierShellSidebar(
     userName: String,
     role: String,
     storeName: String = "",

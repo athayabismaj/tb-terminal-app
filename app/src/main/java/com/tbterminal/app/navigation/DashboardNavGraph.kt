@@ -1244,6 +1244,11 @@ private fun AdminReceivablePaymentHistoryRoute(
         onCustomersClick = { navigate(AppRoute.Customers.route) },
         onReportsClick = { navigate(AppRoute.Reports.route) },
         onOperationalAuditClick = { navigate(AppRoute.OperationalAudit.route) },
+        onBack = {
+            if (!navController.popBackStack()) {
+                navigate(AppRoute.Dashboard.route)
+            }
+        },
         onLogout = { logout(sessionManager, navController) }
     )
 }

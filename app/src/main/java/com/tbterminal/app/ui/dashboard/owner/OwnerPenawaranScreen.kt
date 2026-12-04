@@ -63,6 +63,7 @@ import com.tbterminal.app.data.model.QuotationSummary
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.quotations.ALL_QUOTATION_STATUSES
@@ -118,7 +119,8 @@ internal fun OwnerPenawaranRoute(
     val context = LocalContext.current
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val pageBack = LocalBackofficePageNavigation.current.onBack
-    val navigateBack: () -> Unit = pageBack ?: onBack ?: {
+    val cashierChrome = LocalCashierScreenChrome.current
+    val navigateBack: () -> Unit = pageBack ?: cashierChrome?.onBack ?: onBack ?: {
         destinationNavigator?.invoke(AdminDestination.MoreHub) ?: Unit
     }
 

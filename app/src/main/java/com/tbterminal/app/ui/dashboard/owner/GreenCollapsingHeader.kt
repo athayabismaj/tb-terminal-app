@@ -124,6 +124,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
+import com.tbterminal.app.ui.dashboard.cashier.CashierExpandedBreakpoint
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.theme.FieldBorder
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerHeaderGlass
@@ -982,6 +984,29 @@ internal fun GreenHeaderStatsCard(
  *   tampil kembali tanpa memicu pull-to-refresh pada gestur yang sama.
  */
 @Composable
+private fun WithOptionalCashierPhoneBottomBar(
+    modifier: Modifier,
+    hasExplicitBottomBar: Boolean,
+    content: @Composable (innerModifier: Modifier, includeNavBarBottomPadding: Boolean) -> Unit
+) {
+    val cashierChrome = LocalCashierScreenChrome.current
+    if (!hasExplicitBottomBar && cashierChrome != null && cashierChrome.showPhoneBottomBar) {
+        Column(modifier = modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                content(Modifier.fillMaxSize(), false)
+            }
+            cashierChrome.phoneBottomBar()
+        }
+    } else {
+        content(modifier, true)
+    }
+}
+
+@Composable
 internal fun GreenCollapsingHeader(
     expandedTitle: String,
     collapsedTitle: String,
@@ -1008,58 +1033,64 @@ internal fun GreenCollapsingHeader(
     floatingAction: (@Composable (isCollapsed: Boolean) -> Unit)? = null,
     sheetContent: @Composable ColumnScope.() -> Unit = {}
 ) {
-    GreenCollapsingShell(
-        expandedTitle = expandedTitle,
-        collapsedTitle = collapsedTitle,
-        avatar = avatar,
-        summaryContent = summaryContent,
+    WithOptionalCashierPhoneBottomBar(
         modifier = modifier,
-        expandedTitleFontSize = expandedTitleFontSize,
-        collapsedTitleFontSize = collapsedTitleFontSize,
-        trailingAction = trailingAction,
-        collapsedTrailingAction = collapsedTrailingAction,
-        customTopBar = customTopBar,
-        pinnedSubHeader = pinnedSubHeader,
-        pinnedBottomPaddingCollapsed = pinnedBottomPaddingCollapsed,
-        heroTopPadding = heroTopPadding,
-        heroBottomPadding = heroBottomPadding,
-        statsContent = statsContent,
-        collapsibleSheetHeader = collapsibleSheetHeader,
-        scrollKey = scrollState,
-        scrollProgress = { scrollState.value },
-        canScrollForward = { scrollState.maxValue > 0 },
-        dispatchScrollDelta = { delta -> -scrollState.dispatchRawDelta(-delta) },
-        initialCollapsed = initialCollapsed,
-        sheetBackgroundColor = sheetBackgroundColor,
-        bottomBar = bottomBar,
-        floatingAction = floatingAction
-    ) { bottomAreaPadding ->
-        val resolvedBottomPadding = sheetBottomPadding ?: bottomAreaPadding
-        if (sheetFillViewportContent != null) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                val minContentHeight = (maxHeight - resolvedBottomPadding).coerceAtLeast(0.dp)
+        hasExplicitBottomBar = bottomBar != null
+    ) { innerModifier, includeNavBarBottomPadding ->
+        GreenCollapsingShell(
+            expandedTitle = expandedTitle,
+            collapsedTitle = collapsedTitle,
+            avatar = avatar,
+            summaryContent = summaryContent,
+            modifier = innerModifier,
+            expandedTitleFontSize = expandedTitleFontSize,
+            collapsedTitleFontSize = collapsedTitleFontSize,
+            trailingAction = trailingAction,
+            collapsedTrailingAction = collapsedTrailingAction,
+            customTopBar = customTopBar,
+            pinnedSubHeader = pinnedSubHeader,
+            pinnedBottomPaddingCollapsed = pinnedBottomPaddingCollapsed,
+            heroTopPadding = heroTopPadding,
+            heroBottomPadding = heroBottomPadding,
+            statsContent = statsContent,
+            collapsibleSheetHeader = collapsibleSheetHeader,
+            scrollKey = scrollState,
+            scrollProgress = { scrollState.value },
+            canScrollForward = { scrollState.maxValue > 0 },
+            dispatchScrollDelta = { delta -> -scrollState.dispatchRawDelta(-delta) },
+            initialCollapsed = initialCollapsed,
+            sheetBackgroundColor = sheetBackgroundColor,
+            bottomBar = bottomBar,
+            floatingAction = floatingAction,
+            includeNavBarBottomPadding = includeNavBarBottomPadding
+        ) { bottomAreaPadding ->
+            val resolvedBottomPadding = sheetBottomPadding ?: bottomAreaPadding
+            if (sheetFillViewportContent != null) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    val minContentHeight = (maxHeight - resolvedBottomPadding).coerceAtLeast(0.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState)
+                            .padding(bottom = resolvedBottomPadding)
+                    ) {
+                        sheetFillViewportContent(minContentHeight)
+                    }
+                }
+            } else {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .verticalScroll(scrollState)
                         .padding(bottom = resolvedBottomPadding)
                 ) {
-                    sheetFillViewportContent(minContentHeight)
+                    sheetContent()
                 }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState)
-                    .padding(bottom = resolvedBottomPadding)
-            ) {
-                sheetContent()
             }
         }
     }
@@ -1095,47 +1126,53 @@ internal fun GreenCollapsingLazyHeader(
     floatingAction: (@Composable (isCollapsed: Boolean) -> Unit)? = null,
     sheetContent: LazyListScope.() -> Unit
 ) {
-    GreenCollapsingShell(
-        expandedTitle = expandedTitle,
-        collapsedTitle = collapsedTitle,
-        avatar = avatar,
-        summaryContent = summaryContent,
+    WithOptionalCashierPhoneBottomBar(
         modifier = modifier,
-        expandedTitleFontSize = expandedTitleFontSize,
-        collapsedTitleFontSize = collapsedTitleFontSize,
-        trailingAction = trailingAction,
-        collapsedTrailingAction = collapsedTrailingAction,
-        customTopBar = customTopBar,
-        pinnedSubHeader = pinnedSubHeader,
-        pinnedBottomPaddingCollapsed = pinnedBottomPaddingCollapsed,
-        heroTopPadding = heroTopPadding,
-        heroBottomPadding = heroBottomPadding,
-        statsContent = statsContent,
-        collapsibleSheetHeader = collapsibleSheetHeader,
-        scrollKey = listState,
-        scrollProgress = {
-            if (listState.firstVisibleItemIndex == 0) {
-                listState.firstVisibleItemScrollOffset
-            } else {
-                listState.firstVisibleItemIndex * 100_000 + listState.firstVisibleItemScrollOffset
-            }
-        },
-        canScrollForward = { listState.canScrollForward },
-        dispatchScrollDelta = { delta -> -listState.dispatchRawDelta(-delta) },
-        initialCollapsed = initialCollapsed,
-        sheetBackgroundColor = sheetBackgroundColor,
-        bottomBar = bottomBar,
-        floatingAction = floatingAction
-    ) { bottomAreaPadding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .then(if (listTestTag != null) Modifier.testTag(listTestTag) else Modifier),
-            contentPadding = PaddingValues(bottom = bottomAreaPadding),
-            content = sheetContent
-        )
+        hasExplicitBottomBar = bottomBar != null
+    ) { innerModifier, includeNavBarBottomPadding ->
+        GreenCollapsingShell(
+            expandedTitle = expandedTitle,
+            collapsedTitle = collapsedTitle,
+            avatar = avatar,
+            summaryContent = summaryContent,
+            modifier = innerModifier,
+            expandedTitleFontSize = expandedTitleFontSize,
+            collapsedTitleFontSize = collapsedTitleFontSize,
+            trailingAction = trailingAction,
+            collapsedTrailingAction = collapsedTrailingAction,
+            customTopBar = customTopBar,
+            pinnedSubHeader = pinnedSubHeader,
+            pinnedBottomPaddingCollapsed = pinnedBottomPaddingCollapsed,
+            heroTopPadding = heroTopPadding,
+            heroBottomPadding = heroBottomPadding,
+            statsContent = statsContent,
+            collapsibleSheetHeader = collapsibleSheetHeader,
+            scrollKey = listState,
+            scrollProgress = {
+                if (listState.firstVisibleItemIndex == 0) {
+                    listState.firstVisibleItemScrollOffset
+                } else {
+                    listState.firstVisibleItemIndex * 100_000 + listState.firstVisibleItemScrollOffset
+                }
+            },
+            canScrollForward = { listState.canScrollForward },
+            dispatchScrollDelta = { delta -> -listState.dispatchRawDelta(-delta) },
+            initialCollapsed = initialCollapsed,
+            sheetBackgroundColor = sheetBackgroundColor,
+            bottomBar = bottomBar,
+            floatingAction = floatingAction,
+            includeNavBarBottomPadding = includeNavBarBottomPadding
+        ) { bottomAreaPadding ->
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .then(if (listTestTag != null) Modifier.testTag(listTestTag) else Modifier),
+                contentPadding = PaddingValues(bottom = bottomAreaPadding),
+                content = sheetContent
+            )
+        }
     }
 }
 
@@ -1165,6 +1202,7 @@ private fun GreenCollapsingShell(
     sheetBackgroundColor: Color,
     bottomBar: (@Composable () -> Unit)?,
     floatingAction: (@Composable (isCollapsed: Boolean) -> Unit)?,
+    includeNavBarBottomPadding: Boolean = true,
     sheetBody: @Composable ColumnScope.(bottomAreaPadding: Dp) -> Unit
 ) {
     OwnerLightStatusBarIcons()
@@ -1175,8 +1213,12 @@ private fun GreenCollapsingShell(
     val pinnedTotalDp = statusBarTopDp + pinnedBarHeightDp
     val sheetOverlapDp = 24.dp
 
-    val navBarBottomDp = with(density) {
-        WindowInsets.navigationBars.getBottom(density).toDp()
+    val navBarBottomDp = if (includeNavBarBottomPadding) {
+        with(density) {
+            WindowInsets.navigationBars.getBottom(density).toDp()
+        }
+    } else {
+        0.dp
     }
     val bottomAreaPadding = when {
         bottomBar != null && floatingAction != null -> 152.dp
@@ -1692,36 +1734,140 @@ internal fun GreenTabletSplitScaffold(
 ) {
     OwnerDarkStatusBarIcons()
 
+    val cashierChrome = LocalCashierScreenChrome.current
+    if (cashierChrome == null) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color.White)
+        ) {
+            navRail()
+            GreenTabletSplitBody(
+                heroPanelWidth = 400.dp,
+                includeNavBarBottomPadding = true,
+                title = title,
+                avatar = avatar,
+                summaryContent = summaryContent,
+                titleFontSize = titleFontSize,
+                trailingAction = trailingAction,
+                customTopBar = customTopBar,
+                heroTopContent = heroTopContent,
+                summaryAtBottom = summaryAtBottom,
+                statsContent = statsContent,
+                bottomHeroContent = bottomHeroContent,
+                sheetBackgroundColor = sheetBackgroundColor,
+                sheetTopPadding = sheetTopPadding,
+                sheetFillViewportContent = sheetFillViewportContent,
+                customSheetContent = customSheetContent,
+                sheetContent = sheetContent,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+        }
+        return
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.White)
+    ) {
+        val showSidebar = maxWidth >= CashierExpandedBreakpoint
+        val showBottomBar = !showSidebar && cashierChrome.showPhoneBottomBar
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (showSidebar) {
+                    cashierChrome.tabletSidebar()
+                }
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    val heroPanelWidth = if (maxWidth < 760.dp) {
+                        (maxWidth * 0.43f).coerceIn(250.dp, 360.dp)
+                    } else {
+                        400.dp
+                    }
+                    GreenTabletSplitBody(
+                        heroPanelWidth = heroPanelWidth,
+                        includeNavBarBottomPadding = !showBottomBar,
+                        title = title,
+                        avatar = avatar,
+                        summaryContent = summaryContent,
+                        titleFontSize = titleFontSize,
+                        trailingAction = trailingAction,
+                        customTopBar = customTopBar,
+                        heroTopContent = heroTopContent,
+                        summaryAtBottom = summaryAtBottom,
+                        statsContent = statsContent,
+                        bottomHeroContent = bottomHeroContent,
+                        sheetBackgroundColor = sheetBackgroundColor,
+                        sheetTopPadding = sheetTopPadding,
+                        sheetFillViewportContent = sheetFillViewportContent,
+                        customSheetContent = customSheetContent,
+                        sheetContent = sheetContent,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            if (showBottomBar) {
+                cashierChrome.phoneBottomBar()
+            }
+        }
+    }
+}
+
+@Composable
+private fun GreenTabletSplitBody(
+    heroPanelWidth: Dp,
+    includeNavBarBottomPadding: Boolean,
+    title: String,
+    avatar: @Composable () -> Unit,
+    summaryContent: @Composable () -> Unit,
+    titleFontSize: TextUnit,
+    trailingAction: (@Composable () -> Unit)?,
+    customTopBar: (@Composable () -> Unit)?,
+    heroTopContent: (@Composable () -> Unit)?,
+    summaryAtBottom: Boolean,
+    statsContent: (@Composable () -> Unit)?,
+    bottomHeroContent: (@Composable () -> Unit)?,
+    sheetBackgroundColor: Color,
+    sheetTopPadding: Dp?,
+    sheetFillViewportContent: (@Composable ColumnScope.(minContentHeight: Dp) -> Unit)?,
+    customSheetContent: (@Composable BoxScope.(contentPadding: PaddingValues) -> Unit)?,
+    sheetContent: @Composable ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier
+) {
     val density = LocalDensity.current
     val statusBarTopDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val topPaddingDp = (statusBarTopDp + 16.dp).coerceAtLeast(40.dp)
-    val navBarBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    val navBarBottomDp = if (includeNavBarBottomPadding) {
+        with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    } else {
+        0.dp
+    }
     val resolvedSheetTopPadding = sheetTopPadding?.let {
         (statusBarTopDp + 8.dp).coerceAtLeast(it)
     } ?: topPaddingDp
     val resolvedSheetBottomPadding = 32.dp + navBarBottomDp
 
     Row(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.White)
+        modifier = modifier.background(OwnerHeroGreen)
     ) {
-        navRail()
-
-        Row(
+        // Panel hijau hero
+        BoxWithConstraints(
             modifier = Modifier
-                .weight(1f)
+                .width(heroPanelWidth)
                 .fillMaxHeight()
                 .background(OwnerHeroGreen)
+                .clipToBounds()
         ) {
-            // Panel hijau tetap lebar 400dp
-            BoxWithConstraints(
-                modifier = Modifier
-                    .width(400.dp)
-                    .fillMaxHeight()
-                    .background(OwnerHeroGreen)
-                    .clipToBounds()
-            ) {
                 val panelMinHeight = maxHeight
                 RingsPattern(
                     radii = listOf(50.dp, 95.dp, 140.dp),
@@ -1868,5 +2014,4 @@ internal fun GreenTabletSplitScaffold(
                 }
             }
         }
-    }
 }

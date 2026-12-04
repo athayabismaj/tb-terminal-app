@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerAmberWarning
 import com.tbterminal.app.ui.theme.OwnerHeroGreen
@@ -384,13 +385,15 @@ internal fun OwnerSecondaryFloatingAddPill(
     bottomPadding: Dp = 24.dp
 ) {
     val enterEasing = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
+    val hasCashierBottomBar = LocalCashierScreenChrome.current?.showPhoneBottomBar == true
+    val resolvedBottomPadding = if (hasCashierBottomBar) 16.dp else bottomPadding
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 20.dp, bottom = bottomPadding),
+                .then(if (hasCashierBottomBar) Modifier else Modifier.navigationBarsPadding())
+                .padding(end = 20.dp, bottom = resolvedBottomPadding),
             enter = slideInVertically(
                 animationSpec = tween(durationMillis = 380, easing = enterEasing)
             ) { it + it / 2 } +
@@ -486,6 +489,9 @@ internal fun OwnerSecondarySpeedDial(
         label = "ownerSpeedDialFabRotation"
     )
 
+    val hasCashierBottomBar = LocalCashierScreenChrome.current?.showPhoneBottomBar == true
+    val resolvedBottomPadding = if (hasCashierBottomBar) 16.dp else bottomPadding
+
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible && expanded,
@@ -511,8 +517,8 @@ internal fun OwnerSecondarySpeedDial(
             visible = visible,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 20.dp, bottom = bottomPadding),
+                .then(if (hasCashierBottomBar) Modifier else Modifier.navigationBarsPadding())
+                .padding(end = 20.dp, bottom = resolvedBottomPadding),
             enter = slideInVertically(
                 animationSpec = tween(durationMillis = 380, easing = enterEasing)
             ) { it + it / 2 } +

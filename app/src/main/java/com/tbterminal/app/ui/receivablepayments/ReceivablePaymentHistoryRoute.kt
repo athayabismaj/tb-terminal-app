@@ -16,6 +16,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.ReceivableRepository
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.OwnerPembayaranPiutangRoute
 import com.tbterminal.app.ui.components.RefreshableContent
@@ -38,17 +40,18 @@ fun AdminReceivablePaymentHistoryScreen(
     onReportsClick: () -> Unit,
     onOperationalAuditClick: () -> Unit,
     onLogout: () -> Unit,
+    onBack: (() -> Unit)? = null,
     viewModel: ReceivablePaymentHistoryViewModel = viewModel(
         factory = ReceivablePaymentHistoryViewModel.factory(receivableRepository)
     )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val canReverse = AppAccessPolicy.can(role, AppCapability.REVERSE_RECEIVABLE_PAYMENTS)
+    var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var showFilterPopup by remember { mutableStateOf(false) }
+    val isCashier = !isOwnerPersona(role)
 
-    if (isOwnerPersona(role)) {
-        var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
-        var showFilterPopup by remember { mutableStateOf(false) }
-
+    val renderPaymentHistory: @Composable () -> Unit = {
         OwnerPembayaranPiutangRoute(
             uiState = uiState,
             canReverse = canReverse,
@@ -77,13 +80,33 @@ fun AdminReceivablePaymentHistoryScreen(
             onDismissReversal = viewModel::dismissReversal,
             onSubmitReversal = viewModel::submitReversal,
             onDismissReversalReceipt = viewModel::dismissReversalReceipt,
-            onBack = null,
+            onBack = if (isCashier) (onBack ?: onReceivablesClick) else null,
             onDashboardClick = onDashboardClick,
             onFinanceClick = onReceivablesClick,
             onDismissFeedback = viewModel::clearFeedback
         )
+    }
+
+    if (!isCashier) {
+        renderPaymentHistory()
         return
     }
+
+    CashierOwnerScreenHost(
+        userName = name,
+        role = role,
+        activeDestination = CashierDestination.ReceivablePayments,
+        showPhoneBottomBar = true,
+        onBack = onBack ?: onReceivablesClick,
+        onLogout = onLogout,
+        onDashboardClick = onDashboardClick,
+        onReceivablesClick = onReceivablesClick,
+        onCustomersClick = onCustomersClick,
+        onReceivablePaymentsClick = {},
+    ) {
+        renderPaymentHistory()
+    }
+    return
 
     AdminDashboardShell(
         userName = name,

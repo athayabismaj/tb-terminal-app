@@ -41,6 +41,8 @@ import com.tbterminal.app.data.model.ReceivablePaymentHistory
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.data.repository.ReceivableRepository
 import com.tbterminal.app.ui.components.SkeletonBox
+import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.OwnerDetailPiutangRoute
 import java.math.BigDecimal
@@ -135,7 +137,7 @@ internal fun AdminReceivableCustomerDetailScreen(
         return
     }
 
-    if (isOwnerPersona(role)) {
+    val renderDetail: @Composable () -> Unit = {
         OwnerDetailPiutangRoute(
             uiState = uiState,
             onRetry = viewModel::load,
@@ -156,8 +158,27 @@ internal fun AdminReceivableCustomerDetailScreen(
                 onDismiss = { showQuickBillSheet = false }
             )
         }
+    }
+
+    if (isOwnerPersona(role)) {
+        renderDetail()
         return
     }
+
+    CashierOwnerScreenHost(
+        userName = name,
+        role = role,
+        activeDestination = CashierDestination.Receivables,
+        showPhoneBottomBar = false,
+        onBack = onBack,
+        onLogout = onLogout,
+        onDashboardClick = onDashboardClick,
+        onReceivablesClick = onReceivablesClick,
+        onCustomersClick = onCustomersClick,
+    ) {
+        renderDetail()
+    }
+    return
 
     val isAnyPopupOpen = showQuickBillSheet || showPaymentHistory
     val popupBlurRadius by animateDpAsState(
