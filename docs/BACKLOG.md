@@ -115,3 +115,7 @@ Temuan berikut diidentifikasi saat pengerjaan Fase B2c-min namun tidak diubah pa
 
 - [RENDAH] Setelah redesain masuk main: hapus cabang legacy non-owner (unreachable) di `AdminPriceManagementScreen`, `Product*Route`, `PurchaseHistoryRoute`, `AdminReceiptDetailScreen`, `AdminTransactionHistoryScreen`.
 
+## Catatan Reliabilitas Pengujian
+
+- [RENDAH] `BackendHealthMonitorTest` flaky (timing) — ganti ke clock palsu/deterministik (`BackendHealthMonitorTest.kt:62`).
+
