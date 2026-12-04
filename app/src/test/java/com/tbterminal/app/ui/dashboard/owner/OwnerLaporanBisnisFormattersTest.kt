@@ -117,4 +117,13 @@ class OwnerLaporanBisnisFormattersTest {
         assertEquals(BigDecimal("2486667"), computeLaporanAverageDailyRevenue(daily))
         assertEquals(BigDecimal.ZERO, computeLaporanAverageDailyRevenue(emptyList()))
     }
+
+    @Test
+    fun `computeLaporanBarFraction computes bounded proportions`() {
+        assertEquals(0.25f, computeLaporanBarFraction(BigDecimal("250"), BigDecimal("1000")), 0.0001f)
+        assertEquals(1f, computeLaporanBarFraction(BigDecimal("1500"), BigDecimal("1000")), 0.0001f)
+        assertEquals(0f, computeLaporanBarFraction(BigDecimal.ZERO, BigDecimal("1000")), 0.0001f)
+        assertEquals(0f, computeLaporanBarFraction(BigDecimal("100"), BigDecimal.ZERO), 0.0001f)
+        assertEquals(0f, computeLaporanBarFraction(BigDecimal("-50"), BigDecimal("1000")), 0.0001f)
+    }
 }

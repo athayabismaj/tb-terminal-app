@@ -39,7 +39,8 @@ data class AdminReportsUiState(
     val isLoadingSalesReport: Boolean = false,
     val salesReportError: String? = null,
     val isExporting: Boolean = false,
-    val exportMessage: String? = null
+    val exportMessage: String? = null,
+    val cachedDataTimestampMillis: Long? = null,
 )
 
 class AdminReportsViewModel(

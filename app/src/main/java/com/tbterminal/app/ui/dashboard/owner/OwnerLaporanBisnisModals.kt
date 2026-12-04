@@ -421,6 +421,61 @@ internal fun csvTypeDescription(type: ReportCsvType): String = when (type) {
 }
 
 @Composable
+internal fun OwnerLaporanMetricInfoModal(
+    isTablet: Boolean,
+    onDismiss: () -> Unit,
+) {
+    LaporanAdaptiveModal(
+        title = "Cara hitung laporan",
+        subtitle = "Ringkasan definisi angka utama pada periode terpilih",
+        isTablet = isTablet,
+        onDismiss = onDismiss,
+        scrimTag = "reports-metric-info-scrim",
+        sheetTag = "reports-metric-info-sheet",
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            listOf(
+                "Penjualan bersih" to "Total penjualan kotor dikurangi potongan/diskon dan retur/refund pada periode terpilih.",
+                "Laba kotor" to "Selisih penjualan terhadap harga pokok (HPP), sebelum biaya operasional seperti listrik, gaji, atau sewa.",
+                "Diterima" to "Total pembayaran yang sudah masuk (tunai, QRIS, transfer, dan uang muka/pelunasan).",
+                "Piutang" to "Sisa tagihan penjualan pada periode terpilih yang belum dilunasi.",
+            ).forEach { (term, description) ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChipBg)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = term,
+                        style = ownerTextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink,
+                        ),
+                    )
+                    Text(
+                        text = description,
+                        style = ownerTextStyle(
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Muted,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun LaporanAdaptiveModal(
     title: String,
     subtitle: String,

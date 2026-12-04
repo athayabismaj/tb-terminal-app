@@ -14,8 +14,9 @@ import java.time.ZoneId
 import java.util.Locale
 
 internal enum class LaporanBisnisTab(val label: String) {
-    RINGKASAN("Ringkasan bisnis"),
-    PENJUALAN("Penjualan")
+    RINGKASAN("Ringkasan"),
+    PRODUK_KASIR("Produk & Kasir"),
+    TRANSAKSI("Transaksi")
 }
 
 internal enum class LaporanPeriodPreset(
@@ -185,6 +186,11 @@ internal fun formatLaporanPercent(part: BigDecimal, whole: BigDecimal): String {
         .toPlainString()
         .replace('.', ',')
     return "$pct%"
+}
+
+internal fun computeLaporanBarFraction(part: BigDecimal, whole: BigDecimal): Float {
+    if (whole.signum() <= 0 || part.signum() <= 0) return 0f
+    return part.divide(whole, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
 }
 
 internal fun formatLaporanGrossMarginText(report: SalesReportResponseDto): String {
