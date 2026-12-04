@@ -165,15 +165,15 @@ internal fun buildOwnerMenuGroups(
                 )
             )
         }
-        if (AppAccessPolicy.can(role, AppCapability.SERVER_BACKUP)) {
+        if (AppAccessPolicy.can(role, AppCapability.FINANCIAL_ANALYTICS)) {
             add(
                 OwnerPlainMenuItem(
-                    tag = "owner-menu-item-backup",
-                    title = "Cadangan data",
-                    subtitle = "Cadangkan & pulihkan data",
-                    icon = OwnerIcons.BackupCloud,
+                    tag = "owner-menu-item-export",
+                    title = "Ekspor data",
+                    subtitle = "Unduh laporan dalam format CSV",
+                    icon = OwnerIcons.Download,
                     iconTint = OwnerGreenInk,
-                    onClick = { onDestinationClick(AdminDestination.BackupRestore) }
+                    onClick = { onDestinationClick(AdminDestination.ExportData) }
                 )
             )
         }
@@ -186,18 +186,6 @@ internal fun buildOwnerMenuGroups(
                     icon = OwnerIcons.ActivityClock,
                     iconTint = OwnerGreenInk,
                     onClick = { onDestinationClick(AdminDestination.OperationalAudit) }
-                )
-            )
-        }
-        if (AppAccessPolicy.can(role, AppCapability.SECURITY_SETTINGS)) {
-            add(
-                OwnerPlainMenuItem(
-                    tag = "owner-menu-item-security",
-                    title = "Log keamanan",
-                    subtitle = "Login & percobaan PIN",
-                    icon = OwnerIcons.SecurityShieldCheck,
-                    iconTint = OwnerGreenInk,
-                    onClick = { onDestinationClick(AdminDestination.SecurityLog) }
                 )
             )
         }

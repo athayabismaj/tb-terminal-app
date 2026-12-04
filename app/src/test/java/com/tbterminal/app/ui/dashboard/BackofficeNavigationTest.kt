@@ -68,7 +68,7 @@ class BackofficeNavigationTest {
         assertEquals(BackofficeSection.FINANCE, AdminDestination.Reports.backofficeSection("OWNER"))
         assertEquals(BackofficeSection.STOCK, AdminDestination.StockOpname.backofficeSection())
         assertEquals(BackofficeSection.STOCK, AdminDestination.ProductUnits.backofficeSection())
-        assertEquals(BackofficeSection.MENU, AdminDestination.BackupRestore.backofficeSection("OWNER"))
+        assertEquals(BackofficeSection.MENU, AdminDestination.ExportData.backofficeSection("OWNER"))
         assertEquals(BackofficeSection.MENU, AdminDestination.Profile.backofficeSection("OWNER"))
         assertEquals(BackofficeSection.MENU, AdminDestination.Quotations.backofficeSection("OWNER"))
     }
@@ -102,7 +102,7 @@ class BackofficeNavigationTest {
             AdminDestination.MoreHub, AdminDestination.Customers, AdminDestination.Suppliers,
             AdminDestination.SupplierForm,
             AdminDestination.UserManagement, AdminDestination.LocalReports,
-            AdminDestination.BackupRestore, AdminDestination.Settings, AdminDestination.SyncCenter,
+            AdminDestination.ExportData, AdminDestination.Settings, AdminDestination.SyncCenter,
             AdminDestination.OperationalAudit, AdminDestination.SecurityLog, AdminDestination.Profile,
         ).forEach { assertEquals(BackofficeSection.MENU, it.backofficeSection("OWNER")) }
     }

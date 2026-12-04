@@ -384,25 +384,6 @@ class LocalAppSettingsDataSource(
         )
     }
 
-    suspend fun isReceiptCounterRecoveryRequired(): Boolean {
-        return appSettingDao.getValue(AppSettingKeys.RECEIPT_COUNTER_REQUIRES_SERVER_RECOVERY)
-            ?.trim()
-            ?.equals("true", ignoreCase = true) == true
-    }
-
-    suspend fun setReceiptCounterRecoveryRequired(
-        required: Boolean,
-        updatedAtMillis: Long,
-    ) {
-        appSettingDao.upsert(
-            AppSettingEntity(
-                key = AppSettingKeys.RECEIPT_COUNTER_REQUIRES_SERVER_RECOVERY,
-                value = if (required) "true" else "false",
-                updatedAt = updatedAtMillis,
-            )
-        )
-    }
-
     suspend fun getOwnerBalanceHidden(): Boolean {
         return appSettingDao.getValue(AppSettingKeys.OWNER_BALANCE_HIDDEN)
             ?.toBooleanStrictOrNull() ?: false

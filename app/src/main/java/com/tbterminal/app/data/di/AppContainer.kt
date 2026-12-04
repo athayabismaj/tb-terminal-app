@@ -37,7 +37,6 @@ import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.CheckoutRepository
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.data.repository.InventoryRepository
-import com.tbterminal.app.data.repository.LocalBackupRepository
 import com.tbterminal.app.data.repository.ManagerApprovalRepository
 import com.tbterminal.app.data.repository.OfflineDashboardRepository
 import com.tbterminal.app.data.repository.OfflineReportRepository
@@ -52,7 +51,6 @@ import com.tbterminal.app.data.repository.RemoteReceivableRepository
 import com.tbterminal.app.data.repository.RemoteSecurityLogRepository
 import com.tbterminal.app.data.repository.RemoteUserRepository
 import com.tbterminal.app.data.repository.SecurityLogRepository
-import com.tbterminal.app.data.repository.ServerBackupRepository
 import com.tbterminal.app.data.repository.SyncMonitoringRepository
 import com.tbterminal.app.data.repository.PurchasingRepository
 import com.tbterminal.app.data.repository.ReceivableRepository
@@ -106,8 +104,6 @@ interface AppContainer {
     val syncMonitoringRepository: SyncMonitoringRepository
     val offlineDashboardRepository: OfflineDashboardRepository
     val offlineReportRepository: OfflineReportRepository
-    val localBackupRepository: LocalBackupRepository
-    val serverBackupRepository: ServerBackupRepository
     val syncManager: SyncManager
     val offlineSyncScheduler: OfflineSyncScheduler
     val pinUnlockService: PinUnlockService
@@ -418,18 +414,6 @@ class DefaultAppContainer(
             receivableReportDao = localDatabase.offlineReceivableReportDao(),
             expenseReportDao = localDatabase.offlineExpenseReportDao()
         )
-    }
-
-    override val localBackupRepository: LocalBackupRepository by lazy {
-        LocalBackupRepository(
-            context = appContext,
-            database = localDatabase,
-            deviceIdProvider = deviceIdProvider
-        )
-    }
-
-    override val serverBackupRepository: ServerBackupRepository by lazy {
-        ServerBackupRepository(appContext.contentResolver, networkModule.databaseBackupApi)
     }
 
     override val syncManager: SyncManager by lazy {

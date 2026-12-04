@@ -37,6 +37,5 @@ object AppSettingKeys {
     const val TERMINAL_CODE = "device_terminal_code"
     const val TERMINAL_LABEL = "device_terminal_label"
     const val TERMINAL_SYNCED_AT = "device_terminal_synced_at"
-    const val RECEIPT_COUNTER_REQUIRES_SERVER_RECOVERY = "receipt_counter_requires_server_recovery"
     const val OWNER_BALANCE_HIDDEN = "owner_balance_hidden"
 }

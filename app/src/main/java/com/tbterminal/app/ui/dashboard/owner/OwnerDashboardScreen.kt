@@ -84,7 +84,6 @@ fun OwnerDashboardScreen(
     onProductsClick: () -> Unit = onStockReportClick,
     onOperationalAuditClick: () -> Unit = {},
     onSyncCenterClick: () -> Unit = {},
-    onBackupRestoreClick: () -> Unit = onSyncCenterClick,
     onUserManagementClick: () -> Unit,
     onSecurityLogClick: () -> Unit,
     onSettingsClick: () -> Unit = {},

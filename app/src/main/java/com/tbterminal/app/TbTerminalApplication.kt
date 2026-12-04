@@ -6,8 +6,8 @@ import android.os.StrictMode
 import coil.Coil
 import com.tbterminal.app.data.di.AppContainer
 import com.tbterminal.app.data.di.DefaultAppContainer
+import com.tbterminal.app.data.local.retention.LocalTempFileCleaner
 import com.tbterminal.app.data.media.CoilImageLoaderFactory
-import com.tbterminal.app.data.repository.LocalBackupRepository
 import com.tbterminal.app.data.worker.StockAlertScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,9 +21,11 @@ class TbTerminalApplication : Application() {
         super.onCreate()
         enableDebugStrictModeIfApplicable()
         Coil.setImageLoader(CoilImageLoaderFactory.create(this))
-        LocalBackupRepository.applyPendingRestoreIfAny(this)
         appContainer = DefaultAppContainer(this)
         CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                LocalTempFileCleaner.cleanLegacyBackupArtifacts(this@TbTerminalApplication)
+            }
             runCatching {
                 StockAlertScheduler.schedulePeriodic(this@TbTerminalApplication)
             }

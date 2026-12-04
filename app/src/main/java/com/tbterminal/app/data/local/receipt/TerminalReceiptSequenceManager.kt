@@ -29,7 +29,6 @@ data class AllocatedReceiptNumber(
 sealed interface ReceiptAllocationResult {
     data class Success(val allocation: AllocatedReceiptNumber) : ReceiptAllocationResult
     data class TerminalNotRegistered(val message: String) : ReceiptAllocationResult
-    data class RecoveryRequiredAfterRestore(val message: String) : ReceiptAllocationResult
     data class Failed(val message: String) : ReceiptAllocationResult
 }
 
@@ -65,21 +64,12 @@ class TerminalReceiptSequenceManager(
         return localAppSettingsDataSource.getTerminalConfig()
     }
 
-    suspend fun isRecoveryRequiredAfterRestore(): Boolean {
-        return localAppSettingsDataSource.isReceiptCounterRecoveryRequired()
-    }
-
     /**
      * Allocates the next receipt number inside an already-open Room transaction.
      * Used by [com.tbterminal.app.data.local.checkout.LocalCheckoutService] so transaction insert,
      * stock decrement, sync queue insert, and counter increment commit atomically.
      */
     suspend fun allocateInsideCurrentTransaction(occurredAtMillis: Long): ReceiptAllocationResult {
-        if (localAppSettingsDataSource.isReceiptCounterRecoveryRequired()) {
-            return ReceiptAllocationResult.RecoveryRequiredAfterRestore(
-                RECOVERY_REQUIRED_MESSAGE
-            )
-        }
         val terminalCode = localAppSettingsDataSource.getTerminalCode()
         if (!ReceiptNumberFormatter.isValidTerminalCode(terminalCode)) {
             return ReceiptAllocationResult.TerminalNotRegistered(
@@ -120,21 +110,16 @@ class TerminalReceiptSequenceManager(
 
     /**
      * Allocates the next receipt number in its own Room transaction right before online checkout POST.
-     * If recovery after backup restore is required or local terminal code is empty, tries syncing
-     * with the server first.
+     * If local terminal code is empty, tries syncing with the server first.
      */
     suspend fun allocateForOnlineCheckout(): ReceiptAllocationResult {
-        val needsSync = localAppSettingsDataSource.isReceiptCounterRecoveryRequired() ||
-            !ReceiptNumberFormatter.isValidTerminalCode(localAppSettingsDataSource.getTerminalCode())
+        val needsSync = !ReceiptNumberFormatter.isValidTerminalCode(localAppSettingsDataSource.getTerminalCode())
         if (needsSync) {
             when (val syncResult = syncFromServer()) {
                 is TerminalSyncResult.Unregistered -> {
                     return ReceiptAllocationResult.TerminalNotRegistered(TERMINAL_NOT_REGISTERED_MESSAGE)
                 }
                 is TerminalSyncResult.Failed -> {
-                    if (localAppSettingsDataSource.isReceiptCounterRecoveryRequired()) {
-                        return ReceiptAllocationResult.RecoveryRequiredAfterRestore(RECOVERY_REQUIRED_MESSAGE)
-                    }
                     if (!ReceiptNumberFormatter.isValidTerminalCode(localAppSettingsDataSource.getTerminalCode())) {
                         return ReceiptAllocationResult.TerminalNotRegistered(TERMINAL_NOT_REGISTERED_MESSAGE)
                     }
@@ -265,10 +250,6 @@ class TerminalReceiptSequenceManager(
                             )
                         )
                     }
-                    localAppSettingsDataSource.setReceiptCounterRecoveryRequired(
-                        required = false,
-                        updatedAtMillis = now,
-                    )
                     TerminalSyncResult.Synced(
                         terminal = terminal,
                         serverMaxSequence = dto.maxSequence,
@@ -416,7 +397,5 @@ class TerminalReceiptSequenceManager(
         const val MAX_DAILY_SEQUENCE = 999_999
         const val TERMINAL_NOT_REGISTERED_MESSAGE =
             "Perangkat belum terdaftar ke kode terminal. Buka Pengaturan Perangkat untuk mendaftarkan terminal terlebih dahulu."
-        const val RECOVERY_REQUIRED_MESSAGE =
-            "Database baru dipulihkan dari backup. Hubungkan ke server terlebih dahulu untuk menyinkronkan nomor nota sebelum bertransaksi."
     }
 }

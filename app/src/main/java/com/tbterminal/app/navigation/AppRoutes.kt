@@ -62,7 +62,17 @@ sealed interface AppRoute {
     }
 
     data object Reports : AppRoute {
+        const val OPEN_EXPORT_ARG = "openExport"
         override val route = "admin/reports"
+        const val ROUTE_PATTERN = "admin/reports?$OPEN_EXPORT_ARG={$OPEN_EXPORT_ARG}"
+
+        fun createRoute(openExport: Boolean = false): String {
+            return if (openExport) {
+                "$route?$OPEN_EXPORT_ARG=true"
+            } else {
+                route
+            }
+        }
     }
 
     data object OfflineReports : AppRoute {
@@ -83,10 +93,6 @@ sealed interface AppRoute {
 
     data object SyncCenter : AppRoute {
         override val route = "admin/sync-center"
-    }
-
-    data object BackupRestore : AppRoute {
-        override val route = "admin/backup-restore"
     }
 
     data object CashierProfile : AppRoute { override val route = "cashier_profile" }

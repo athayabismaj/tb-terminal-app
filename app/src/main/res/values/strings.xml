@@ -22,7 +22,7 @@
     <string name="owner_menu_users">Pengguna &amp; akses</string>
     <string name="owner_menu_reports">Laporan bisnis</string>
     <string name="owner_menu_device_reports">Laporan perangkat</string>
-    <string name="owner_menu_backup">Cadangan data</string>
+    <string name="owner_menu_export_data">Ekspor data</string>
     <string name="owner_menu_settings">Pengaturan aplikasi</string>
     <string name="owner_menu_store_settings">Identitas toko</string>
     <string name="owner_menu_device_settings">Perangkat &amp; struk</string>

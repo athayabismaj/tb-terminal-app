@@ -263,4 +263,30 @@ class OwnerLaporanBisnisBehaviorTest {
         composeRule.onNodeWithTag("reports-retry-btn").performClick()
         assertTrue(retried)
     }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp")
+    fun initialOpenExportOpensCsvExportModalImmediatelyWithoutTappingTopBar() {
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerLaporanBisnisScreen(
+                    uiState = sampleReferenceLaporanBisnisState(),
+                    onDateRangeChanged = { _, _ -> },
+                    onRefresh = {},
+                    onRetry = {},
+                    onSalesReportRetry = {},
+                    onTransactionsRetry = {},
+                    onPreviousTransactionPage = {},
+                    onNextTransactionPage = {},
+                    onExportCsv = {},
+                    onDashboardClick = {},
+                    onSalesTransactionsClick = {},
+                    initialOpenExport = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("reports-export-sheet").assertIsDisplayed()
+        composeRule.onNodeWithText("Ekspor CSV").assertIsDisplayed()
+    }
 }

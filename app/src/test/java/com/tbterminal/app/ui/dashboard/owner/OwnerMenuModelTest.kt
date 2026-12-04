@@ -15,11 +15,13 @@ class OwnerMenuModelTest {
         val destinations = actions.mapNotNull { it.destination }
 
         assertEquals(2, groups.size)
-        assertEquals(8, actions.size)
-        assertEquals(8, destinations.size)
+        assertEquals(7, actions.size)
+        assertEquals(7, destinations.size)
         assertEquals(destinations.size, destinations.distinct().size)
         assertTrue(OwnerMenuAction.QUOTATIONS in actions)
         assertTrue(AdminDestination.Quotations in destinations)
+        assertTrue(OwnerMenuAction.EXPORT_DATA in actions)
+        assertTrue(AdminDestination.ExportData in destinations)
         assertFalse(OwnerMenuAction.STORE_SETTINGS in actions)
         assertFalse(OwnerMenuAction.DEVICE_SETTINGS in actions)
         assertFalse(OwnerMenuAction.LOGOUT in actions)
@@ -42,8 +44,8 @@ class OwnerMenuModelTest {
     fun `policy filters every owner action`() {
         val destinations = ownerMenuGroups("OWNER").flatMap { it.actions }.mapNotNull { it.destination }
         assertTrue(AdminDestination.UserManagement in destinations)
-        assertTrue(AdminDestination.SecurityLog in destinations)
-        assertTrue(AdminDestination.BackupRestore in destinations)
+        assertTrue(AdminDestination.ExportData in destinations)
+        assertFalse(AdminDestination.SecurityLog in destinations)
         assertFalse(destinations.contains(AdminDestination.Profile))
         assertTrue(ownerMenuGroups("OWNER").flatMap { it.actions }.all {
             AppAccessPolicy.can("OWNER", it.capability)

@@ -112,7 +112,8 @@ internal fun OwnerLaporanBisnisScreen(
     onBackToPrevious: (() -> Unit)? = null,
     onTransactionClick: ((String) -> Unit)? = null,
     onDismissFeedback: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialOpenExport: Boolean = false,
 ) {
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val pageNavigation = LocalBackofficePageNavigation.current
@@ -122,7 +123,7 @@ internal fun OwnerLaporanBisnisScreen(
 
     var selectedTab by rememberSaveable { mutableStateOf(LaporanBisnisTab.RINGKASAN) }
     var showFilterModal by rememberSaveable { mutableStateOf(false) }
-    var showExportModal by rememberSaveable { mutableStateOf(false) }
+    var showExportModal by rememberSaveable { mutableStateOf(initialOpenExport) }
 
     val rangeKey = remember(uiState.startDate, uiState.endDate) {
         uiState.startDate to uiState.endDate

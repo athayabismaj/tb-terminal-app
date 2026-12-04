@@ -357,17 +357,6 @@ internal object OwnerIcons {
         )
     }
 
-    val BackupCloud: ImageVector by lazy {
-        strokeIcon(
-            name = "OwnerBackupCloud",
-            paths = listOf(
-                "M7 18a4.5 4.5 0 0 1 -0.6 -9A6 6 0 0 1 18 9.5a4 4 0 0 1 -0.5 8.5z",
-                "M12 15v-5",
-                "M9.5 12.5L12 10l2.5 2.5"
-            )
-        )
-    }
-
     val ActivityClock: ImageVector by lazy {
         strokeIcon(
             name = "OwnerActivityClock",

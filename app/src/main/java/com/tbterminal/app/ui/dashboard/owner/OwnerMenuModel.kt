@@ -17,7 +17,7 @@ internal enum class OwnerMenuAction(
     QUOTATIONS(R.string.owner_menu_quotations, "Daftar penawaran harga pelanggan", AppCapability.ALL_TRANSACTIONS, AdminDestination.Quotations),
     SUPPLIERS(R.string.owner_menu_suppliers, "Kontak supplier toko", AppCapability.SUPPLIERS, AdminDestination.Suppliers),
     USERS(R.string.owner_menu_users, "Kelola akun dan hak akses", AppCapability.USER_MANAGEMENT, AdminDestination.UserManagement),
-    BACKUP(R.string.owner_menu_backup, "Cadangan data server & lokal", AppCapability.SERVER_BACKUP, AdminDestination.BackupRestore),
+    EXPORT_DATA(R.string.owner_menu_export_data, "Unduh laporan dalam format CSV", AppCapability.FINANCIAL_ANALYTICS, AdminDestination.ExportData),
     STORE_SETTINGS(R.string.owner_menu_store_settings, "Nama, alamat, dan header struk", AppCapability.STORE_SETTINGS, AdminDestination.StoreSettings),
     DEVICE_SETTINGS(R.string.owner_menu_device_settings, "Printer thermal dan nota kasir", AppCapability.DEVICE_SETTINGS, AdminDestination.DeviceSettings),
     SETTINGS(R.string.owner_menu_settings, "Printer, toko, dan perangkat", AppCapability.DEVICE_SETTINGS, AdminDestination.Settings),
@@ -44,9 +44,8 @@ internal fun ownerMenuGroups(role: String?): List<OwnerMenuGroup> {
             R.string.owner_menu_group_system,
             listOf(
                 OwnerMenuAction.SYNC,
-                OwnerMenuAction.BACKUP,
+                OwnerMenuAction.EXPORT_DATA,
                 OwnerMenuAction.ACTIVITY,
-                OwnerMenuAction.SECURITY_LOG,
             ),
         ),
     ).map { group ->
