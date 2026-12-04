@@ -95,7 +95,7 @@ class OwnerMenuBehaviorTest {
         val rowBounds = composeRule.onNodeWithTag("owner-menu-item-customers").getBoundsInRoot()
         assertTrue((rowBounds.bottom - rowBounds.top) >= 78.dp)
 
-        // Two menu groups & 8 rows
+        // Two menu groups & 7 rows
         composeRule.onNodeWithText("Kelola toko").assertIsDisplayed()
         composeRule.onNodeWithText("Pelanggan").assertIsDisplayed()
         composeRule.onNodeWithText("Supplier").assertIsDisplayed()
@@ -105,11 +105,12 @@ class OwnerMenuBehaviorTest {
         composeRule.onNodeWithText("Sistem & keamanan").assertIsDisplayed()
         composeRule.onNodeWithText("Sinkronisasi").assertIsDisplayed()
         composeRule.onNodeWithText("Status sinkronisasi aktif").assertIsDisplayed()
-        composeRule.onNodeWithText("Cadangan data").assertIsDisplayed()
+        composeRule.onNodeWithTag("owner-menu-item-export").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Ekspor data").assertIsDisplayed()
         composeRule.onNodeWithTag("owner-menu-item-activity").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Riwayat aktivitas").assertIsDisplayed()
-        composeRule.onNodeWithTag("owner-menu-item-security").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Log keamanan").assertIsDisplayed()
+        composeRule.onNodeWithText("Cadangan data").assertDoesNotExist()
+        composeRule.onNodeWithText("Log keamanan").assertDoesNotExist()
 
         // Click interactions
         composeRule.onNodeWithTag("owner-menu-notification-btn").performClick()
@@ -120,9 +121,9 @@ class OwnerMenuBehaviorTest {
 
         composeRule.onNodeWithTag("owner-menu-item-customers").performScrollTo().performClick()
         composeRule.onNodeWithTag("owner-menu-item-quotations").performScrollTo().performClick()
-        composeRule.onNodeWithTag("owner-menu-item-security").performScrollTo().performClick()
+        composeRule.onNodeWithTag("owner-menu-item-export").performScrollTo().performClick()
         assertEquals(
-            listOf(AdminDestination.Customers, AdminDestination.Quotations, AdminDestination.SecurityLog),
+            listOf(AdminDestination.Customers, AdminDestination.Quotations, AdminDestination.ExportData),
             clickedDestinations
         )
 
@@ -252,6 +253,7 @@ class OwnerMenuBehaviorTest {
         composeRule.onNodeWithText("Pengguna & akses").assertDoesNotExist()
         composeRule.onNodeWithText("Cadangan data").assertDoesNotExist()
         composeRule.onNodeWithText("Log keamanan").assertDoesNotExist()
+        composeRule.onNodeWithText("Ekspor data").assertDoesNotExist()
     }
 
     @Test

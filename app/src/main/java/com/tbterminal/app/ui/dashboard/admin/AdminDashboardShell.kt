@@ -36,7 +36,6 @@ fun AdminDashboardShell(
     onReportsClick: () -> Unit = {},
     onLocalReportsClick: () -> Unit = onReportsClick,
     onSyncCenterClick: () -> Unit = {},
-    onBackupRestoreClick: () -> Unit = onSyncCenterClick,
     onPriceManagementClick: () -> Unit = {},
     onStockOpnameClick: () -> Unit = {},
     onStockOpnameFormClick: () -> Unit = onStockOpnameClick,
@@ -190,6 +189,7 @@ enum class AdminDestination {
     CashReconciliation,
     SalesTransactions,
     Reports,
+    ExportData,
     LocalReports,
     Products,
     AddProduct,
@@ -219,7 +219,6 @@ enum class AdminDestination {
     Quotations,
     OperationalAudit,
     SyncCenter,
-    BackupRestore,
     UserManagement,
     SecurityLog,
     Profile,
@@ -237,7 +236,7 @@ private val ownerMenuDestinations = setOf(
     AdminDestination.Suppliers,
     AdminDestination.SupplierForm,
     AdminDestination.LocalReports,
-    AdminDestination.BackupRestore,
+    AdminDestination.ExportData,
     AdminDestination.Settings,
     AdminDestination.StoreSettings,
     AdminDestination.DeviceSettings,
@@ -317,12 +316,12 @@ internal fun AdminDestination.backofficePageTitle(): String? = when (this) {
     AdminDestination.CashSessionHistory -> "Riwayat kas"
     AdminDestination.CashExpenses -> "Pengeluaran kas"
     AdminDestination.Reports -> "Laporan"
+    AdminDestination.ExportData -> "Ekspor data"
     AdminDestination.LocalReports -> "Laporan lokal"
     AdminDestination.OperationalAudit -> "Riwayat aktivitas"
     AdminDestination.UserManagement -> "Pengguna & akses"
     AdminDestination.SecurityLog -> "Log keamanan"
     AdminDestination.SyncCenter -> "Sinkronisasi"
-    AdminDestination.BackupRestore -> "Cadangan data"
     AdminDestination.Settings -> "Pengaturan aplikasi"
     AdminDestination.StoreSettings -> "Identitas toko"
     AdminDestination.DeviceSettings -> "Perangkat & printer"
@@ -335,8 +334,8 @@ internal fun AdminDestination.backofficePageTitleRes(): Int? = when (this) {
     AdminDestination.Profile -> R.string.profile_title
     AdminDestination.UserManagement -> R.string.owner_menu_users
     AdminDestination.Reports -> R.string.owner_menu_reports
+    AdminDestination.ExportData -> R.string.owner_menu_export_data
     AdminDestination.LocalReports -> R.string.owner_menu_device_reports
-    AdminDestination.BackupRestore -> R.string.owner_menu_backup
     AdminDestination.Settings -> R.string.owner_menu_settings
     AdminDestination.StoreSettings -> R.string.owner_menu_store_settings
     AdminDestination.DeviceSettings -> R.string.owner_menu_device_settings

@@ -65,6 +65,10 @@ sealed interface AppRoute {
         override val route = "admin/reports"
     }
 
+    data object DataExport : AppRoute {
+        override val route = "admin/data-export"
+    }
+
     data object OfflineReports : AppRoute {
         override val route = "admin/reports/local"
     }
@@ -83,10 +87,6 @@ sealed interface AppRoute {
 
     data object SyncCenter : AppRoute {
         override val route = "admin/sync-center"
-    }
-
-    data object BackupRestore : AppRoute {
-        override val route = "admin/backup-restore"
     }
 
     data object CashierProfile : AppRoute { override val route = "cashier_profile" }

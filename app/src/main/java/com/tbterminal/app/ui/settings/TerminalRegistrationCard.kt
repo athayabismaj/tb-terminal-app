@@ -127,11 +127,6 @@ fun TerminalRegistrationCard(
     val badgeBg: androidx.compose.ui.graphics.Color
     val badgeFg: androidx.compose.ui.graphics.Color
     when {
-        uiState.requiresPostRestoreRecovery -> {
-            badgeText = "Perlu Sinkronisasi"
-            badgeBg = TbAmberLight
-            badgeFg = TbAmber
-        }
         !uiState.terminalCode.isNullOrBlank() -> {
             badgeText = "Aktif • Kode ${uiState.terminalCode}"
             badgeBg = TbGreenLight
@@ -284,32 +279,6 @@ fun TerminalRegistrationCard(
                     fontSize = 11.sp,
                     color = TbTextMuted,
                 )
-            }
-
-            if (uiState.requiresPostRestoreRecovery) {
-                Surface(
-                    color = TbAmberLight,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WarningAmber,
-                            contentDescription = null,
-                            tint = TbAmber,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "Database baru dipulihkan dari backup. Tekan Sinkron Status saat terhubung ke server sebelum transaksi pertama.",
-                            fontSize = 12.sp,
-                            color = TbAmber,
-                        )
-                    }
-                }
             }
 
             uiState.reassignWarningMessage?.let { warning ->

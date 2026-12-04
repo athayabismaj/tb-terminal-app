@@ -510,10 +510,10 @@ class ReceiptTerminalSequenceTest {
     }
 
     @Test
-    fun reinstallAndPostRestoreRecovery_handles4DigitsAndNeverLowersCounterWithLocalQueue() = runTest(dispatcher) {
+    fun reinstallRecovery_handles4DigitsAndNeverLowersCounterWithLocalQueue() = runTest(dispatcher) {
         trustedClock.recordServerSample("2026-11-29T15:00:00+07:00", elapsedMillis, elapsedMillis)
         val manager = buildSequenceManager()
-        val prodId = database.productDao().upsert(
+        database.productDao().upsert(
             LocalProductEntity(
                 serverId = "prod-1",
                 clientGeneratedId = "srv-prod-1",
@@ -546,34 +546,6 @@ class ReceiptTerminalSequenceTest {
         val alloc1000 = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
         assertEquals("TRX-29112026-01-1000", alloc1000.allocation.receiptNumber)
 
-        // Part B: Post-restore flag blocks offline checkout without creating receipt number
-        settingsDataSource.setReceiptCounterRecoveryRequired(true, trustedClock.nowMillis())
-        val localCheckoutService = LocalCheckoutService(database, "android-test-device", trustedOfflineClock = trustedClock, receiptSequenceManager = manager)
-        val blockedOffline = localCheckoutService.saveCheckout(
-            LocalCheckoutCommand(
-                cashierUserId = "kasir-A",
-                cashSessionLocalId = sessId,
-                cashSessionServerId = "sess-1",
-                paymentMethod = "tunai",
-                subtotal = BigDecimal("70000"),
-                total = BigDecimal("70000"),
-                paidAmount = BigDecimal("70000"),
-                items = listOf(
-                    LocalCheckoutItemCommand(
-                        productLocalId = prodId,
-                        productServerId = "prod-1",
-                        productNameSnapshot = "Semen",
-                        quantity = BigDecimal.ONE,
-                        priceAtTransaction = BigDecimal("70000"),
-                        subtotal = BigDecimal("70000"),
-                    )
-                ),
-            )
-        )
-        assertTrue(blockedOffline is LocalCheckoutResult.Failed)
-        assertTrue((blockedOffline as LocalCheckoutResult.Failed).reason.contains("dipulihkan", ignoreCase = true))
-        assertEquals(1000, database.receiptCounterDao().get("01", "2026-11-29")?.lastSequence)
-
         // Seed a higher pending local tx (1005) while server only knows 1002 -> recovery must keep 1005!
         database.transactionDao().upsert(
             LocalTransactionEntity(
@@ -595,7 +567,6 @@ class ReceiptTerminalSequenceTest {
         fakeSalesApi.serverTimeIso = "2026-11-29T15:05:00+07:00"
         val recovered = manager.syncFromServer() as TerminalSyncResult.Synced
         assertEquals(1005, recovered.effectiveLocalSequence)
-        assertFalse(settingsDataSource.isReceiptCounterRecoveryRequired())
     }
 
     @Test

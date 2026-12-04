@@ -132,11 +132,6 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                                     launchSingleTop = true
                                 }
                             },
-                            onBackupRestoreClick = {
-                                navController.navigate(AppRoute.BackupRestore.route) {
-                                    launchSingleTop = true
-                                }
-                            },
                             onStockReportClick = {
                                 navController.navigate(AppRoute.StockReport.route) {
                                     launchSingleTop = true

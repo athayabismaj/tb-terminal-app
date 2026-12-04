@@ -32,7 +32,7 @@ class LocalTempFileCleanerTest {
     }
 
     @Test
-    fun cleanExpiredTempFiles_deletesOnlyExpiredTempFilesAndPreservesImageCacheAndPendingRestore() {
+    fun cleanExpiredTempFiles_deletesOnlyExpiredTempFilesAndPreservesImageCache() {
         val oldTime = nowMillis - (4L * dayMillis)
         val freshTime = nowMillis - (2L * dayMillis)
 
@@ -52,11 +52,6 @@ class LocalTempFileCleanerTest {
             400,
             nowMillis - (30L * dayMillis),
         )
-        val pendingRestoreFile = createSizedFile(
-            File(File(filesDir, "pending_local_restore").apply { mkdirs() }, "tb_terminal_local.db"),
-            1024,
-            nowMillis - (30L * dayMillis),
-        )
 
         val cleaner = LocalTempFileCleaner(
             cacheDirProvider = { cacheDir },
@@ -74,7 +69,35 @@ class LocalTempFileCleanerTest {
         assertFalse(oldPdf.exists())
         assertFalse(oldExtTmp.exists())
         assertTrue(imageCacheFile.exists())
-        assertTrue(pendingRestoreFile.exists())
+    }
+
+    @Test
+    fun cleanLegacyBackupArtifacts_deletesPendingRestoreAndStagingFilesAndPreservesOtherData() {
+        val pendingRestoreDir = File(filesDir, "pending_local_restore").apply { mkdirs() }
+        createSizedFile(File(pendingRestoreDir, "tb_terminal_local.db"), 1024, nowMillis)
+        createSizedFile(File(pendingRestoreDir, "metadata.json"), 64, nowMillis)
+
+        val keepFilesEntry = createSizedFile(File(filesDir, "store_logo.png"), 256, nowMillis)
+
+        val stagingFile = createSizedFile(File(cacheDir, "backup-staging-999.db"), 512, nowMillis)
+        val stagingDir = File(cacheDir, "backup-staging-dir").apply { mkdirs() }
+        createSizedFile(File(stagingDir, "nested.tmp"), 32, nowMillis)
+
+        val imageCacheFile = createSizedFile(
+            File(File(cacheDir, "image_cache").apply { mkdirs() }, "cached_img.0"),
+            400,
+            nowMillis,
+        )
+        val otherCacheFile = createSizedFile(File(cacheDir, "report_export.csv"), 128, nowMillis)
+
+        LocalTempFileCleaner.cleanLegacyBackupArtifacts(filesDir = filesDir, cacheDir = cacheDir)
+
+        assertFalse(pendingRestoreDir.exists())
+        assertFalse(stagingFile.exists())
+        assertFalse(stagingDir.exists())
+        assertTrue(keepFilesEntry.exists())
+        assertTrue(imageCacheFile.exists())
+        assertTrue(otherCacheFile.exists())
     }
 
     private fun createSizedFile(file: File, bytes: Int, lastModifiedMillis: Long): File {

@@ -68,7 +68,6 @@ data class SettingsUiState(
     val terminalCode: String? = null,
     val terminalLabel: String? = null,
     val terminalSyncedAtMillis: Long? = null,
-    val requiresPostRestoreRecovery: Boolean = false,
     val isTerminalSyncing: Boolean = false,
     val isTerminalSubmitting: Boolean = false,
     val terminalCodeInput: String = "",
@@ -325,14 +324,12 @@ class SettingsViewModel(
         val manager = terminalReceiptSequenceManager ?: return
         viewModelScope.launch {
             val cached = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
-            val recoveryRequired = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
             _uiState.update {
                 it.copy(
                     deviceId = manager.getDeviceId(),
                     terminalCode = cached?.terminalCode,
                     terminalLabel = cached?.label,
                     terminalSyncedAtMillis = cached?.syncedAtMillis,
-                    requiresPostRestoreRecovery = recoveryRequired,
                     isTerminalSyncing = syncRemote,
                 )
             }
@@ -340,7 +337,6 @@ class SettingsViewModel(
 
             val syncResult = manager.syncFromServer()
             val refreshed = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
-            val refreshedRecovery = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
             val allTerminals = when (val listRes = manager.listAllTerminals()) {
                 is TerminalActionResult.Success -> listRes.data
                 is TerminalActionResult.Error -> _uiState.value.registeredTerminals
@@ -360,7 +356,6 @@ class SettingsViewModel(
                         terminalCode = syncResult.terminal.terminalCode,
                         terminalLabel = syncResult.terminal.label,
                         terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                        requiresPostRestoreRecovery = refreshedRecovery,
                         isTerminalSyncing = false,
                         registeredTerminals = allTerminals,
                         terminalCodeInput = resolvedCodeInput,
@@ -376,7 +371,6 @@ class SettingsViewModel(
                         terminalCode = null,
                         terminalLabel = null,
                         terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                        requiresPostRestoreRecovery = refreshedRecovery,
                         isTerminalSyncing = false,
                         registeredTerminals = allTerminals,
                         terminalCodeInput = resolvedCodeInput,
@@ -388,7 +382,6 @@ class SettingsViewModel(
                         terminalCode = refreshed?.terminalCode,
                         terminalLabel = refreshed?.label,
                         terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                        requiresPostRestoreRecovery = refreshedRecovery,
                         isTerminalSyncing = false,
                         registeredTerminals = allTerminals,
                         terminalCodeInput = resolvedCodeInput,
@@ -415,7 +408,6 @@ class SettingsViewModel(
             when (val result = manager.registerTerminal(paddedCode, label)) {
                 is TerminalActionResult.Success -> {
                     val refreshed = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
-                    val recovery = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
                     val list = (manager.listAllTerminals() as? TerminalActionResult.Success)?.data
                         ?: _uiState.value.registeredTerminals
                     _uiState.update {
@@ -424,7 +416,6 @@ class SettingsViewModel(
                             terminalCode = result.data.terminalCode,
                             terminalLabel = result.data.label,
                             terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                            requiresPostRestoreRecovery = recovery,
                             terminalCodeInput = result.data.terminalCode,
                             terminalLabelInput = result.data.label.orEmpty(),
                             registeredTerminals = list,
@@ -456,7 +447,6 @@ class SettingsViewModel(
             when (val result = manager.reassignTerminal(paddedCode, label)) {
                 is TerminalActionResult.Success -> {
                     val refreshed = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
-                    val recovery = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
                     val list = (manager.listAllTerminals() as? TerminalActionResult.Success)?.data
                         ?: _uiState.value.registeredTerminals
                     val serverWarning = result.data.warning.trim().ifBlank {
@@ -468,7 +458,6 @@ class SettingsViewModel(
                             terminalCode = result.data.terminal.terminalCode,
                             terminalLabel = result.data.terminal.label,
                             terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                            requiresPostRestoreRecovery = recovery,
                             terminalCodeInput = result.data.terminal.terminalCode,
                             terminalLabelInput = result.data.terminal.label.orEmpty(),
                             registeredTerminals = list,

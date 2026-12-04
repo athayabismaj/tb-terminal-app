@@ -850,7 +850,7 @@ fun BackofficeSystemInfoModalSheet(
                                     .background(Color(0xFF10B981)),
                             )
                             Text(
-                                text = "Keamanan & Backup",
+                                text = "Keamanan",
                                 fontSize = 12.sp,
                                 color = TopBarSlate500,
                                 fontWeight = FontWeight.Medium,

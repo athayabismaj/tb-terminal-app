@@ -27,7 +27,6 @@ internal enum class AppCapability {
     FINANCIAL_ANALYTICS,
     AUDIT,
     USER_MANAGEMENT,
-    SERVER_BACKUP,
     STORE_SETTINGS,
     SECURITY_SETTINGS,
     DEVICE_SETTINGS,
@@ -54,7 +53,6 @@ internal enum class AppMenuFeature(val capability: AppCapability) {
     REPORTS(AppCapability.REPORTS),
     USER_MANAGEMENT(AppCapability.USER_MANAGEMENT),
     AUDIT(AppCapability.AUDIT),
-    SERVER_BACKUP(AppCapability.SERVER_BACKUP),
     STORE_SETTINGS(AppCapability.STORE_SETTINGS),
     SECURITY_SETTINGS(AppCapability.SECURITY_SETTINGS),
     DEVICE_SETTINGS(AppCapability.DEVICE_SETTINGS),
@@ -181,11 +179,11 @@ internal object AppRouteAccessPolicy {
                 value.matchesRoute(AppRoute.CashReconciliationDetail.route) ||
                 value == AppRoute.CashExpenses.route -> AppCapability.CASH_SESSIONS
 
-            value == AppRoute.Reports.route -> AppCapability.FINANCIAL_ANALYTICS
+            value == AppRoute.Reports.route ||
+                value == AppRoute.DataExport.route -> AppCapability.FINANCIAL_ANALYTICS
             value == AppRoute.OfflineReports.route -> AppCapability.REPORTS
             value == AppRoute.OperationalAudit.route -> AppCapability.AUDIT
             value == AppRoute.SyncCenter.route -> AppCapability.SYNC
-            value == AppRoute.BackupRestore.route -> AppCapability.SERVER_BACKUP
 
             value == AppRoute.UserManagement.route || value == AppRoute.AddUser.route ||
                 value.matchesRoute(AppRoute.UserDetail.route) ||

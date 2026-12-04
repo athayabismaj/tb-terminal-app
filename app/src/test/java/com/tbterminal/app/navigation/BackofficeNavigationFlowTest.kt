@@ -22,6 +22,7 @@ class BackofficeNavigationFlowTest {
             AppRoute.AdminDeviceSettings,
             AppRoute.AdminReceiptSettings,
             AppRoute.SecurityLog,
+            AppRoute.DataExport,
         ).forEach {
             assertFalse(isBackofficePrimaryRoute(it.route, "OWNER"))
             assertEquals(AppRoute.BackofficeMore.route, ownerMenuParentRoute(it.route, "OWNER"))
@@ -39,6 +40,7 @@ class BackofficeNavigationFlowTest {
     @Test fun childHeadersDescribeActualPageAndNotOtherMenu() {
         assertNull(backofficeRouteTitle(null, "OWNER"))
         assertEquals("Pengguna & akses", backofficeRouteTitle(AppRoute.UserManagement.route, "OWNER"))
+        assertEquals("Ekspor data", backofficeRouteTitle(AppRoute.DataExport.route, "OWNER"))
         assertEquals("Log keamanan", backofficeRouteTitle(AppRoute.SecurityLog.route, "OWNER"))
         assertEquals("Kartu stok", backofficeRouteTitle(AppRoute.StockReport.route, "OWNER"))
         assertEquals("Pelanggan", backofficeRouteTitle(AppRoute.Customers.route, "OWNER"))
@@ -57,8 +59,8 @@ class BackofficeNavigationFlowTest {
         assertEquals(R.string.profile_title, backofficeRouteTitleRes(AppRoute.AdminProfile.route, "OWNER"))
         assertEquals(R.string.owner_menu_users, backofficeRouteTitleRes(AppRoute.UserManagement.route, "OWNER"))
         assertEquals(R.string.owner_menu_reports, backofficeRouteTitleRes(AppRoute.Reports.route, "OWNER"))
+        assertEquals(R.string.owner_menu_export_data, backofficeRouteTitleRes(AppRoute.DataExport.route, "OWNER"))
         assertEquals(R.string.owner_menu_device_reports, backofficeRouteTitleRes(AppRoute.OfflineReports.route, "OWNER"))
-        assertEquals(R.string.owner_menu_backup, backofficeRouteTitleRes(AppRoute.BackupRestore.route, "OWNER"))
         assertEquals(R.string.owner_menu_settings, backofficeRouteTitleRes(AppRoute.AdminSettings.route, "OWNER"))
         assertEquals(R.string.owner_menu_store_settings, backofficeRouteTitleRes(AppRoute.AdminStoreSettings.route, "OWNER"))
         assertEquals(R.string.owner_menu_device_settings, backofficeRouteTitleRes(AppRoute.AdminDeviceSettings.route, "OWNER"))

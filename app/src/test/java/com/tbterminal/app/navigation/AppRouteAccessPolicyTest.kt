@@ -36,8 +36,8 @@ class AppRouteAccessPolicyTest {
             AppRoute.OfflineReports.route,
             AppRoute.UserManagement.route,
             AppRoute.SecurityLog.route,
-            AppRoute.BackupRestore.route,
             AppRoute.Reports.route,
+            AppRoute.DataExport.route,
             AppRoute.Quotations.route,
             AppRoute.CashierPos.route,
             AppRoute.CashierSync.route,
@@ -61,9 +61,10 @@ class AppRouteAccessPolicyTest {
     fun ownerHasOwnerCapabilitiesButCannotEnterCashierPos() {
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.UserManagement.route, "owner"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.SupplierForm.route, "owner"))
-        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.BackupRestore.route, "owner"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminStoreSettings.route, "owner"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.Reports.route, "owner"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.DataExport.route, "OWNER"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.DataExport.route, "KASIR"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierPos.route, "owner"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.Dashboard.route, "guest"))
     }
@@ -108,7 +109,6 @@ class AppRouteAccessPolicyTest {
                 AppMenuFeature.REPORTS,
                 AppMenuFeature.USER_MANAGEMENT,
                 AppMenuFeature.AUDIT,
-                AppMenuFeature.SERVER_BACKUP,
                 AppMenuFeature.STORE_SETTINGS,
                 AppMenuFeature.SECURITY_SETTINGS,
                 AppMenuFeature.DEVICE_SETTINGS,

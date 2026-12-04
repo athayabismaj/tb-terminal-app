@@ -19,8 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lock
@@ -199,7 +199,7 @@ private fun OwnerMenuAction.icon(): ImageVector = when (this) {
     OwnerMenuAction.SUPPLIERS -> Icons.Outlined.Group
     OwnerMenuAction.QUOTATIONS -> Icons.Outlined.Description
     OwnerMenuAction.USERS -> Icons.Outlined.Person
-    OwnerMenuAction.BACKUP -> Icons.Outlined.Backup
+    OwnerMenuAction.EXPORT_DATA -> Icons.Outlined.Download
     OwnerMenuAction.STORE_SETTINGS -> Icons.Outlined.Storefront
     OwnerMenuAction.DEVICE_SETTINGS -> Icons.Outlined.Print
     OwnerMenuAction.SETTINGS -> Icons.Outlined.Settings

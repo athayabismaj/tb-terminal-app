@@ -2461,16 +2461,6 @@ class CheckoutViewModel(
                     }
                     return
                 }
-                is ReceiptAllocationResult.RecoveryRequiredAfterRestore -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isPreviewLoading = false,
-                            errorEvent = UiText.DynamicString(res.message),
-                        )
-                    }
-                    return
-                }
                 is ReceiptAllocationResult.Failed -> {
                     _uiState.update {
                         it.copy(
@@ -3044,27 +3034,20 @@ class CheckoutViewModel(
 
     private suspend fun ensureTerminalReadyForCheckout(isOffline: Boolean): String? {
         val manager = terminalReceiptSequenceManager ?: return null
-        val needsRecovery = manager.isRecoveryRequiredAfterRestore()
         val hasValidTerminal = ReceiptNumberFormatter.isValidTerminalCode(
             manager.getCachedTerminalConfig().terminalCode
         )
-        if (!needsRecovery && hasValidTerminal) {
+        if (hasValidTerminal) {
             return null
         }
         if (isOffline) {
-            return if (needsRecovery) {
-                TerminalReceiptSequenceManager.RECOVERY_REQUIRED_MESSAGE
-            } else {
-                TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
-            }
+            return TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
         }
         return when (manager.syncFromServer()) {
             is TerminalSyncResult.Synced -> null
             is TerminalSyncResult.Unregistered -> TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
             is TerminalSyncResult.Failed -> {
-                if (manager.isRecoveryRequiredAfterRestore()) {
-                    TerminalReceiptSequenceManager.RECOVERY_REQUIRED_MESSAGE
-                } else if (!ReceiptNumberFormatter.isValidTerminalCode(manager.getCachedTerminalConfig().terminalCode)) {
+                if (!ReceiptNumberFormatter.isValidTerminalCode(manager.getCachedTerminalConfig().terminalCode)) {
                     TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
                 } else {
                     null

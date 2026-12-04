@@ -37,19 +37,23 @@ internal fun NavHostController.returnToBackofficePage(route: String, role: Strin
     navigate(route) { launchSingleTop = true }
 }
 
-internal fun backofficeRouteTitle(route: String?, role: String?): String? = when (route) {
-    null -> null
-    else -> AdminDestination.entries.firstOrNull { it.adminRouteOrNull(role) == route }?.backofficePageTitle()
+private fun resolveBackofficeDestination(route: String?, role: String?): AdminDestination? {
+    if (route == null) return null
+    return AdminDestination.entries.firstOrNull { it.adminRouteOrNull(role) == route }
+        ?: AdminDestination.entries.firstOrNull {
+            it.adminRouteOrNull(role)?.substringBefore('?') == route.substringBefore('?')
+        }
 }
 
-internal fun backofficeRouteTitleRes(route: String?, role: String?): Int? {
-    if (route == null) return null
-    return AdminDestination.entries.firstOrNull { it.adminRouteOrNull(role) == route }?.backofficePageTitleRes()
-}
+internal fun backofficeRouteTitle(route: String?, role: String?): String? =
+    resolveBackofficeDestination(route, role)?.backofficePageTitle()
+
+internal fun backofficeRouteTitleRes(route: String?, role: String?): Int? =
+    resolveBackofficeDestination(route, role)?.backofficePageTitleRes()
 
 internal fun ownerMenuParentRoute(route: String?, role: String?): String? {
     if (!isOwnerPersona(role) || route == null || route == AppRoute.BackofficeMore.route) return null
-    val destination = AdminDestination.entries.firstOrNull { it.adminRouteOrNull(role) == route } ?: return null
+    val destination = resolveBackofficeDestination(route, role) ?: return null
     return if (destination.backofficeSection(role) == com.tbterminal.app.ui.dashboard.BackofficeSection.MENU) {
         AppRoute.BackofficeMore.route
     } else null
