@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
@@ -26,7 +27,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,13 +84,15 @@ import com.tbterminal.app.ui.auth.AppAlert
 import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.components.RefreshableContent
+import com.tbterminal.app.ui.components.offline.OfflineDataTimestampLabel
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.reports.AdminReportsUiState
 import com.tbterminal.app.ui.theme.OnBrand
-import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerLine
 import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
+import com.tbterminal.app.ui.theme.OwnerOnGreenStatLabel
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
@@ -122,7 +127,7 @@ internal fun OwnerLaporanBisnisScreen(
 
     var selectedTab by rememberSaveable { mutableStateOf(LaporanBisnisTab.RINGKASAN) }
     var showFilterModal by rememberSaveable { mutableStateOf(false) }
-    var showExportModal by rememberSaveable { mutableStateOf(false) }
+    var showMetricInfoModal by rememberSaveable { mutableStateOf(false) }
 
     val rangeKey = remember(uiState.startDate, uiState.endDate) {
         uiState.startDate to uiState.endDate
@@ -215,6 +220,14 @@ internal fun OwnerLaporanBisnisScreen(
     ) {
         val isTablet = maxWidth >= OWNER_LAPORAN_TABLET_BREAKPOINT
         val activeListState = if (isTablet) tabletListState else phoneListState
+        var previousTab by remember { mutableStateOf(selectedTab) }
+
+        LaunchedEffect(selectedTab) {
+            if (selectedTab != previousTab) {
+                previousTab = selectedTab
+                activeListState.scrollToItem(0)
+            }
+        }
 
         LaunchedEffect(
             activeListState,
@@ -223,7 +236,7 @@ internal fun OwnerLaporanBisnisScreen(
             hasMoreTransactionPages,
             transactionFooterStatus
         ) {
-            if (selectedTab != LaporanBisnisTab.PENJUALAN) return@LaunchedEffect
+            if (selectedTab != LaporanBisnisTab.TRANSAKSI) return@LaunchedEffect
             snapshotFlow {
                 val lastVisible = activeListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
                 val totalItems = activeListState.layoutInfo.totalItemsCount
@@ -243,8 +256,12 @@ internal fun OwnerLaporanBisnisScreen(
             formatLaporanPeriodChipLabel(uiState.startDate, uiState.endDate)
         }
 
+        val hasAnyReportData = uiState.salesReport != null ||
+            uiState.dailySales.isNotEmpty() ||
+            uiState.dashboardMetrics != null
+
         RefreshableContent(
-            isRefreshing = uiState.isLoading && !isLoadingNextTransactionPage && uiState.dashboardMetrics != null,
+            isRefreshing = uiState.isLoading && !isLoadingNextTransactionPage && hasAnyReportData,
             onRefresh = {
                 pendingLoadMorePage = 0
                 onRefresh()
@@ -258,14 +275,38 @@ internal fun OwnerLaporanBisnisScreen(
                     LaporanTopBar(
                         periodLabel = periodLabel,
                         filterExpanded = showFilterModal,
-                        isExporting = uiState.isExporting,
                         onBack = navigateBack,
-                        onOpenFilter = { showFilterModal = true },
-                        onOpenExport = { showExportModal = true }
+                        onOpenFilter = { showFilterModal = true }
                     )
                 },
+                heroTopContent = {
+                    OwnerLaporanSegmentedTabs(
+                        selectedTab = selectedTab,
+                        transactionTotal = uiState.transactionTotal,
+                        onSelectTab = { selectedTab = it }
+                    )
+                },
+                pinnedSubHeader = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, top = 8.dp, end = 16.dp)
+                    ) {
+                        OwnerLaporanSegmentedTabs(
+                            selectedTab = selectedTab,
+                            transactionTotal = uiState.transactionTotal,
+                            onSelectTab = { selectedTab = it }
+                        )
+                    }
+                },
+                pinnedBottomPaddingCollapsed = 12.dp,
+                heroTopPadding = 20.dp,
                 summaryContent = { heroIsTablet ->
-                    LaporanHeroContent(uiState = uiState, isTablet = heroIsTablet)
+                    LaporanHeroContent(
+                        uiState = uiState,
+                        isTablet = heroIsTablet,
+                        onOpenMetricInfo = { showMetricInfoModal = true }
+                    )
                 },
                 onNavSelect = handleNavSelect,
                 listState = activeListState,
@@ -276,26 +317,10 @@ internal fun OwnerLaporanBisnisScreen(
                     pendingLoadMorePage = (uiState.transactionPage + 1).coerceAtLeast(lastLoadedPage + 1)
                     onTransactionsRetry()
                 }
-                item(key = if (heroIsTablet) "reports-tabs-tablet" else "reports-tabs-phone") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = sidePad,
-                                end = sidePad,
-                                bottom = if (heroIsTablet) 20.dp else 16.dp
-                            )
-                    ) {
-                        OwnerLaporanSegmentedTabs(
-                            selectedTab = selectedTab,
-                            transactionTotal = uiState.transactionTotal,
-                            onSelectTab = { selectedTab = it }
-                        )
-                    }
-                }
 
                 laporanBodyItems(
                     uiState = uiState,
+                    isTablet = heroIsTablet,
                     accumulatedTransactions = accumulatedTransactions,
                     transactionFooterStatus = transactionFooterStatus,
                     selectedTab = selectedTab,
@@ -304,12 +329,13 @@ internal fun OwnerLaporanBisnisScreen(
                     onSalesReportRetry = onSalesReportRetry,
                     onTransactionsRetry = onTransactionsRetry,
                     onRetryLoadMoreTransactions = handleRetryLoadMoreTransactions,
+                    onOpenFilter = { showFilterModal = true },
                     onTransactionClick = onTransactionClick
                 )
             }
         }
 
-        val toastMessage = uiState.exportMessage ?: if (uiState.dashboardMetrics != null) uiState.error else null
+        val toastMessage = uiState.exportMessage ?: if (hasAnyReportData) uiState.error else null
         AppAlert(
             type = if (uiState.exportMessage != null) AlertType.Success else AlertType.Error,
             title = toastMessage.orEmpty(),
@@ -332,14 +358,10 @@ internal fun OwnerLaporanBisnisScreen(
             )
         }
 
-        if (showExportModal) {
-            OwnerLaporanExportModal(
-                startDate = uiState.startDate,
-                endDate = uiState.endDate,
-                isExporting = uiState.isExporting,
+        if (showMetricInfoModal) {
+            OwnerLaporanMetricInfoModal(
                 isTablet = isTablet,
-                onExport = onExportCsv,
-                onDismiss = { showExportModal = false }
+                onDismiss = { showMetricInfoModal = false }
             )
         }
     }
@@ -347,6 +369,7 @@ internal fun OwnerLaporanBisnisScreen(
 
 private fun LazyListScope.laporanBodyItems(
     uiState: AdminReportsUiState,
+    isTablet: Boolean,
     accumulatedTransactions: List<CashTransaction>,
     transactionFooterStatus: PelangganFooterStatus,
     selectedTab: LaporanBisnisTab,
@@ -355,17 +378,22 @@ private fun LazyListScope.laporanBodyItems(
     onSalesReportRetry: () -> Unit,
     onTransactionsRetry: () -> Unit,
     onRetryLoadMoreTransactions: () -> Unit,
+    onOpenFilter: () -> Unit,
     onTransactionClick: ((String) -> Unit)?
 ) {
+    val hasAnyReportData = uiState.salesReport != null ||
+        uiState.dailySales.isNotEmpty() ||
+        uiState.dashboardMetrics != null
+
     when {
-        uiState.isLoading && uiState.dashboardMetrics == null -> {
+        uiState.isLoading && !hasAnyReportData -> {
             item(key = "reports-loading") {
                 Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                     LaporanLoadingSkeletons()
                 }
             }
         }
-        uiState.error != null && uiState.dashboardMetrics == null -> {
+        uiState.error != null && !hasAnyReportData -> {
             item(key = "reports-error") {
                 Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                     LaporanErrorCard(message = uiState.error, onRetry = onRetry)
@@ -374,83 +402,121 @@ private fun LazyListScope.laporanBodyItems(
         }
         selectedTab == LaporanBisnisTab.RINGKASAN -> {
             val report = uiState.salesReport
-            if (uiState.salesReportError != null && report == null) {
-                item(key = "reports-sales-error") {
-                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                        LaporanErrorCard(
-                            message = uiState.salesReportError,
-                            onRetry = onSalesReportRetry,
-                            retryTag = "reports-sales-retry-btn"
-                        )
-                        Spacer(modifier = Modifier.height(28.dp))
+            when {
+                uiState.salesReportError != null && report == null -> {
+                    item(key = "reports-sales-error") {
+                        Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            LaporanErrorCard(
+                                message = uiState.salesReportError,
+                                onRetry = onSalesReportRetry,
+                                retryTag = "reports-sales-retry-btn"
+                            )
+                            Spacer(modifier = Modifier.height(24.dp))
+                        }
                     }
                 }
-            } else if (uiState.isLoadingSalesReport && report == null) {
-                item(key = "reports-sales-loading") {
-                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                        LaporanLoadingSkeletons()
-                        Spacer(modifier = Modifier.height(28.dp))
+                uiState.isLoadingSalesReport && report == null -> {
+                    item(key = "reports-sales-loading") {
+                        Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            LaporanLoadingSkeletons()
+                            Spacer(modifier = Modifier.height(24.dp))
+                        }
                     }
                 }
-            } else if (report != null) {
-                item(key = "reports-financial-summary") {
-                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                        LaporanFinancialSummarySection(
-                            report = report,
-                            startDate = uiState.startDate,
-                            endDate = uiState.endDate
-                        )
-                        Spacer(modifier = Modifier.height(28.dp))
+                report != null && report.totals.transactionCount == 0L && uiState.dailySales.isEmpty() -> {
+                    item(key = "reports-period-empty") {
+                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            LaporanEmptyCard(
+                                title = "Belum ada transaksi pada periode ini",
+                                subtitle = "Tidak ada penjualan tercatat pada ${formatLaporanRangeText(uiState.startDate, uiState.endDate)}. Pilih rentang tanggal lain untuk melihat laporan.",
+                                modifier = Modifier.testTag("reports-period-empty"),
+                                actionLabel = "Ubah periode",
+                                actionTag = "reports-empty-change-period",
+                                onAction = onOpenFilter
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    if (report != null) {
+                        item(key = "reports-financial-summary") {
+                            Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                                LaporanPeriodHighlightsSection(
+                                    report = report,
+                                    startDate = uiState.startDate,
+                                    endDate = uiState.endDate,
+                                    isTablet = isTablet
+                                )
+                                Spacer(modifier = Modifier.height(26.dp))
+                            }
+                        }
+
+                        item(key = "reports-payment-methods") {
+                            Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                                LaporanPaymentMethodsSection(paymentMethods = report.paymentMethods)
+                                Spacer(modifier = Modifier.height(26.dp))
+                            }
+                        }
+                    }
+
+                    item(key = "reports-daily-sales") {
+                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            LaporanDailySalesSection(
+                                startDate = uiState.startDate,
+                                endDate = uiState.endDate,
+                                dailySales = uiState.dailySales
+                            )
+                        }
                     }
                 }
             }
-
-            item(key = "reports-daily-sales") {
-                Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                    LaporanDailySalesSection(
-                        startDate = uiState.startDate,
-                        endDate = uiState.endDate,
-                        dailySales = uiState.dailySales
-                    )
-                }
-            }
-
-            if (report != null) {
-                item(key = "reports-payment-methods") {
-                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                        Spacer(modifier = Modifier.height(28.dp))
-                        LaporanPaymentMethodsSection(paymentMethods = report.paymentMethods)
+        }
+        selectedTab == LaporanBisnisTab.PRODUK_KASIR -> {
+            val report = uiState.salesReport
+            when {
+                uiState.salesReportError != null && report == null -> {
+                    item(key = "reports-products-error") {
+                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            LaporanErrorCard(
+                                message = uiState.salesReportError,
+                                onRetry = onSalesReportRetry,
+                                retryTag = "reports-sales-retry-btn"
+                            )
+                        }
                     }
                 }
-                item(key = "reports-top-products") {
-                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                        Spacer(modifier = Modifier.height(28.dp))
-                        LaporanTopProductsSection(products = report.topProducts)
+                uiState.isLoadingSalesReport && report == null -> {
+                    item(key = "reports-products-loading") {
+                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            LaporanLoadingSkeletons()
+                        }
                     }
                 }
-                item(key = "reports-cashiers") {
-                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                        Spacer(modifier = Modifier.height(28.dp))
-                        LaporanCashierPerformanceSection(cashiers = report.cashiers)
+                report == null || (report.topProducts.isEmpty() && report.cashiers.isEmpty()) -> {
+                    item(key = "reports-products-cashiers-empty") {
+                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            LaporanEmptyCard(
+                                title = "Belum ada data produk atau kasir",
+                                subtitle = "Belum ada produk terjual atau aktivitas kasir pada ${formatLaporanRangeText(uiState.startDate, uiState.endDate)}.",
+                                modifier = Modifier.testTag("reports-products-cashiers-empty"),
+                                actionLabel = "Ubah periode",
+                                actionTag = "reports-products-empty-change-period",
+                                onAction = onOpenFilter
+                            )
+                        }
                     }
                 }
-                item(key = "reports-status-receivables") {
-                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                        Spacer(modifier = Modifier.height(28.dp))
-                        LaporanStatusAndReceivablesSection(
-                            statuses = report.transactionStatuses,
-                            receivables = report.receivables,
-                            voided = report.voided
-                        )
+                else -> {
+                    item(key = "reports-top-products") {
+                        Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            LaporanTopProductsSection(products = report.topProducts)
+                            Spacer(modifier = Modifier.height(26.dp))
+                        }
                     }
-                }
-            }
-
-            if (uiState.dashboardMetrics != null) {
-                item(key = "reports-store-health") {
-                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
-                        Spacer(modifier = Modifier.height(28.dp))
-                        LaporanStoreHealthSection(metrics = uiState.dashboardMetrics)
+                    item(key = "reports-cashiers") {
+                        Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+                            LaporanCashierPerformanceSection(cashiers = report.cashiers)
+                        }
                     }
                 }
             }
@@ -480,7 +546,10 @@ private fun LazyListScope.laporanBodyItems(
                         Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                             LaporanEmptyCard(
                                 title = "Belum ada transaksi penjualan",
-                                subtitle = "Transaksi pada rentang ${formatLaporanRangeText(uiState.startDate, uiState.endDate)} akan muncul di sini."
+                                subtitle = "Transaksi pada rentang ${formatLaporanRangeText(uiState.startDate, uiState.endDate)} akan muncul di sini.",
+                                actionLabel = "Ubah periode",
+                                actionTag = "reports-tx-empty-change-period",
+                                onAction = onOpenFilter
                             )
                         }
                     }
@@ -505,9 +574,9 @@ private fun LazyListScope.laporanBodyItems(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 52.dp)
+                                        .padding(start = 42.dp)
                                         .height(1.dp)
-                                        .background(OwnerDivider)
+                                        .background(OwnerLine)
                                 )
                             }
                             LaporanSalesTransactionRow(
@@ -538,10 +607,8 @@ private fun LazyListScope.laporanBodyItems(
 private fun LaporanTopBar(
     periodLabel: String,
     filterExpanded: Boolean,
-    isExporting: Boolean,
     onBack: () -> Unit,
-    onOpenFilter: () -> Unit,
-    onOpenExport: () -> Unit
+    onOpenFilter: () -> Unit
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -551,9 +618,8 @@ private fun LaporanTopBar(
             .fillMaxWidth()
             .layout { measurable, constraints ->
                 val startOutsetPx = 12.dp.roundToPx()
-                val endOutsetPx = 10.dp.roundToPx()
                 val expandedWidth = if (constraints.hasBoundedWidth) {
-                    constraints.maxWidth + startOutsetPx + endOutsetPx
+                    constraints.maxWidth + startOutsetPx
                 } else {
                     constraints.maxWidth
                 }
@@ -649,76 +715,70 @@ private fun LaporanTopBar(
             testTag = "reports-open-filter",
             onClick = onOpenFilter
         )
-
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clickable(
-                    enabled = !isExporting,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onOpenExport
-                )
-                .semantics { contentDescription = "Ekspor CSV" }
-                .testTag("reports-open-export"),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isExporting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = OnBrand
-                )
-            } else {
-                OwnerVectorIcon(
-                    imageVector = OwnerIcons.Download,
-                    tint = OnBrand,
-                    size = 22.dp
-                )
-            }
-        }
     }
 }
 
 @Composable
 private fun LaporanHeroContent(
     uiState: AdminReportsUiState,
-    isTablet: Boolean
+    isTablet: Boolean,
+    onOpenMetricInfo: () -> Unit,
 ) {
     val report = uiState.salesReport
     val isLoadingHero = report == null && (uiState.isLoading || uiState.isLoadingSalesReport)
-    val hasDeductions = report != null &&
-        (report.totals.discountAmount.signum() > 0 || report.totals.refundAmount.signum() > 0)
-    val totalLabel = when {
-        isLoadingHero -> "Memuat laporan..."
-        hasDeductions -> "Penjualan bersih"
-        else -> "Omzet penjualan"
-    }
-    val totalAmount = when {
-        report == null -> BigDecimal.ZERO
-        hasDeductions -> report.totals.netRevenue
-        else -> report.totals.grossRevenue
-    }
+    val totalLabel = if (isLoadingHero) "Memuat laporan..." else "Penjualan bersih"
+    val totalAmount = report?.totals?.netRevenue ?: BigDecimal.ZERO
 
     val heroAmountText = remember(totalAmount) { formatSalesHeroAmount(totalAmount) }
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = totalLabel,
-            style = ownerTextStyle(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = OwnerOnGreenMuted
-            ),
-            maxLines = 1,
-            modifier = Modifier.cssLineBoxHeight(20.dp)
-        )
+        Row(
+            modifier = Modifier.height(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = totalLabel,
+                style = ownerTextStyle(
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = OwnerOnGreenMuted
+                ),
+                maxLines = 1,
+                modifier = Modifier.cssLineBoxHeight(20.dp)
+            )
+            if (!isLoadingHero) {
+                Box(
+                    modifier = Modifier.size(width = 36.dp, height = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(44.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onOpenMetricInfo
+                            )
+                            .semantics { contentDescription = "Cara hitung penjualan bersih" }
+                            .testTag("reports-net-revenue-info-btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = OwnerOnGreenMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         if (isLoadingHero) {
             Box(
@@ -836,6 +896,27 @@ private fun LaporanHeroContent(
             verticalPadding = if (isTablet) 14.dp else 16.dp,
             columnHorizontalPadding = 12.dp
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "Laba kotor dihitung sebelum biaya operasional",
+            style = ownerTextStyle(
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Normal,
+                color = OwnerOnGreenStatLabel
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        uiState.cachedDataTimestampMillis?.let { cachedAt ->
+            Spacer(modifier = Modifier.height(6.dp))
+            OfflineDataTimestampLabel(
+                timestampMillis = cachedAt,
+                color = OwnerOnGreenStatLabel,
+                modifier = Modifier.testTag("reports-cached-timestamp")
+            )
+        }
     }
 }
 

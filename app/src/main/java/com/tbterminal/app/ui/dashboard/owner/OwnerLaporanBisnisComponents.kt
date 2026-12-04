@@ -9,14 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +33,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,34 +40,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.remote.CashierSalesSummaryDto
 import com.tbterminal.app.data.remote.DailySalesSummaryDto
-import com.tbterminal.app.data.remote.DashboardMetricsDto
 import com.tbterminal.app.data.remote.PaymentMethodSummaryDto
-import com.tbterminal.app.data.remote.SalesReceivableSummaryDto
 import com.tbterminal.app.data.remote.SalesReportResponseDto
 import com.tbterminal.app.data.remote.TopProductSalesDto
-import com.tbterminal.app.data.remote.TransactionStatusSummaryDto
-import com.tbterminal.app.data.remote.VoidedSalesSummaryDto
 import com.tbterminal.app.ui.components.SkeletonBox
-import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandTint
-import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.FieldErrorColor
-import com.tbterminal.app.ui.theme.Ink
-import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerAmberInk
-import com.tbterminal.app.ui.theme.OwnerBorder
-import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerCardBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerQuickActionSurface
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 
 private val LaporanErrorBg = Color(0xFFFDF0F3)
 private val LaporanErrorBorder = Color(0xFFF5C6D3)
-private val LaporanVoidGray = Color(0xFF94A3B8)
+private val LaporanSecondaryBarColor = Color(0xFF8BB5A3)
+private val LaporanTabletCardBorder = Color(0xFFE0E1DF)
 
 @Composable
 internal fun OwnerLaporanSegmentedTabs(
@@ -79,58 +75,49 @@ internal fun OwnerLaporanSegmentedTabs(
     modifier: Modifier = Modifier
 ) {
     val salesLabel = if (transactionTotal > 0L) {
-        "Penjualan (${formatLaporanNumber(transactionTotal)})"
+        "Transaksi (${formatLaporanNumber(transactionTotal)})"
     } else {
-        "Penjualan"
+        LaporanBisnisTab.TRANSAKSI.label
+    }
+    val options = remember(salesLabel) {
+        listOf(
+            GreenSegmentedOption(
+                value = LaporanBisnisTab.RINGKASAN,
+                label = LaporanBisnisTab.RINGKASAN.label,
+                icon = null,
+                testTag = "reports-tab-ringkasan"
+            ),
+            GreenSegmentedOption(
+                value = LaporanBisnisTab.PRODUK_KASIR,
+                label = LaporanBisnisTab.PRODUK_KASIR.label,
+                icon = null,
+                testTag = "reports-tab-produk-kasir"
+            ),
+            GreenSegmentedOption(
+                value = LaporanBisnisTab.TRANSAKSI,
+                label = salesLabel,
+                icon = null,
+                testTag = "reports-tab-transaksi"
+            )
+        )
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ChipBg)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        listOf(
-            Triple(LaporanBisnisTab.RINGKASAN, LaporanBisnisTab.RINGKASAN.label, "reports-tab-ringkasan"),
-            Triple(LaporanBisnisTab.PENJUALAN, salesLabel, "reports-tab-penjualan")
-        ).forEach { (tab, text, tag) ->
-            val isSelected = selectedTab == tab
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) SurfaceWhite else Color.Transparent)
-                    .then(
-                        if (isSelected) Modifier.border(1.dp, OwnerBorder, RoundedCornerShape(10.dp))
-                        else Modifier
-                    )
-                    .semantics {
-                        selected = isSelected
-                        contentDescription = text
-                    }
-                    .clickable(role = Role.Tab, onClick = { onSelectTab(tab) })
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .testTag(tag),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = text,
-                    style = ownerTextStyle(
-                        fontSize = 13.5.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isSelected) Ink else Muted,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+    GreenHeaderSegmentedControl(
+        options = options,
+        selectedValue = selectedTab,
+        onSelect = { tab ->
+            if (tab != selectedTab) {
+                onSelectTab(tab)
             }
-        }
-    }
+        },
+        groupContentDescription = "Bagian laporan bisnis",
+        modifier = modifier,
+        testTag = "reports-segmented-control",
+        labelFontSize = 13.sp,
+        minLabelFontSize = 11.sp,
+        optionHorizontalPadding = 6.dp,
+        tabularNumbers = true
+    )
 }
 
 @Composable
@@ -138,7 +125,7 @@ internal fun LaporanSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     trailingText: String? = null,
-    trailingColor: Color = Muted
+    trailingColor: Color = OwnerTextMuted
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -151,7 +138,7 @@ internal fun LaporanSectionHeader(
                 fontSize = 16.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Ink
+                color = OwnerTextPrimary
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -181,13 +168,42 @@ internal fun LaporanSectionHeader(
 }
 
 @Composable
-internal fun LaporanFinancialSummarySection(
+internal fun LaporanProportionBar(
+    fraction: Float,
+    fillColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(5.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(OwnerQuickActionSurface)
+    ) {
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(fillColor)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun LaporanPeriodHighlightsSection(
     report: SalesReportResponseDto,
     startDate: String,
     endDate: String,
+    isTablet: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val totals = report.totals
+    val receivables = report.receivables
+    val voided = report.voided
     val revenueBase = if (totals.netRevenue.signum() > 0) totals.netRevenue else totals.grossRevenue
     val aov = remember(revenueBase, totals.transactionCount) {
         computeLaporanAverageOrderValue(revenueBase, totals.transactionCount)
@@ -195,88 +211,195 @@ internal fun LaporanFinancialSummarySection(
     val marginPct = remember(totals.grossProfit, revenueBase) {
         formatLaporanPercent(totals.grossProfit, revenueBase)
     }
+    val totalStatusCount = remember(report.transactionStatuses, voided) {
+        report.transactionStatuses.sumOf { it.transactionCount } + voided.transactionCount
+    }
+    val lunasCount = remember(report.transactionStatuses) {
+        report.transactionStatuses
+            .filter { it.status.lowercase() in setOf("paid", "lunas", "completed", "success") }
+            .sumOf { it.transactionCount }
+    }
+    val txSubtext = if (totalStatusCount > 0L) {
+        "${formatLaporanPercent(BigDecimal.valueOf(lunasCount), BigDecimal.valueOf(totalStatusCount))} lunas"
+    } else {
+        "Periode terpilih"
+    }
     val hasDeductions = totals.discountAmount.signum() > 0 || totals.refundAmount.signum() > 0
+    val showAdjustments = hasDeductions || voided.transactionCount > 0L
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LaporanSectionHeader(
-            title = "Ringkasan keuangan",
+            title = "Sorotan periode",
             trailingText = formatLaporanRangeText(startDate, endDate)
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        LaporanSummaryRow(
-            label = "Total transaksi",
-            value = formatLaporanCount(totals.transactionCount, "transaksi"),
-            valueWeight = FontWeight.Medium
-        )
-        LaporanRowDivider()
-        LaporanSummaryRow(
-            label = "Penjualan kotor",
-            value = formatRupiahWhole(totals.grossRevenue)
-        )
-        if (totals.discountAmount.signum() > 0) {
-            LaporanRowDivider()
-            LaporanSummaryRow(
-                label = "Potongan / diskon",
-                value = "-${formatRupiahWhole(totals.discountAmount)}",
-                valueColor = OwnerAmberInk
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LaporanKpiCard(
+                    label = "Total transaksi",
+                    value = formatLaporanCount(totals.transactionCount, "nota"),
+                    subtext = txSubtext,
+                    isTablet = isTablet,
+                    modifier = Modifier.weight(1f).testTag("reports-kpi-tx-count")
+                )
+                LaporanKpiCard(
+                    label = "Rata-rata nota",
+                    value = formatRupiahWhole(aov),
+                    subtext = "Per transaksi",
+                    isTablet = isTablet,
+                    modifier = Modifier.weight(1f).testTag("reports-kpi-aov")
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LaporanKpiCard(
+                    label = "Margin laba kotor",
+                    value = marginPct,
+                    subtext = "Sebelum biaya operasional",
+                    valueColor = OwnerGreenInk,
+                    isTablet = isTablet,
+                    modifier = Modifier.weight(1f).testTag("reports-kpi-profit")
+                )
+                LaporanKpiCard(
+                    label = "Piutang periode",
+                    value = if (totals.outstandingAmount.signum() > 0) {
+                        formatRupiahWhole(totals.outstandingAmount)
+                    } else {
+                        "Rp 0"
+                    },
+                    subtext = if (receivables.receivableCount > 0L) {
+                        formatLaporanCount(receivables.receivableCount, "nota belum lunas")
+                    } else {
+                        "Semua lunas"
+                    },
+                    valueColor = if (totals.outstandingAmount.signum() > 0) OwnerAmberInk else OwnerGreenInk,
+                    isTablet = isTablet,
+                    modifier = Modifier.weight(1f).testTag("reports-kpi-receivables")
+                )
+            }
         }
-        if (totals.refundAmount.signum() > 0) {
-            LaporanRowDivider()
-            LaporanSummaryRow(
-                label = "Retur / refund",
-                value = "-${formatRupiahWhole(totals.refundAmount)}",
-                valueColor = FieldErrorColor
-            )
-        }
-        if (hasDeductions) {
-            LaporanRowDivider()
-            LaporanSummaryRow(
-                label = "Penjualan bersih",
-                value = formatRupiahWhole(totals.netRevenue),
-                labelWeight = FontWeight.Medium,
-                labelColor = Ink,
-                valueWeight = FontWeight.SemiBold,
-                rowModifier = Modifier.testTag("reports-net-revenue-row")
-            )
-        }
-        LaporanRowDivider()
-        LaporanSummaryRow(
-            label = "Rata-rata transaksi",
-            value = formatRupiahWhole(aov),
-            rowModifier = Modifier.testTag("reports-kpi-aov")
-        )
-        LaporanRowDivider()
-        LaporanSummaryRow(
-            label = "Pembayaran diterima",
-            value = formatRupiahWhole(totals.paidAmount),
-            valueColor = Brand
-        )
-        LaporanRowDivider()
-        LaporanSummaryRow(
-            label = "Belum terbayar",
-            value = formatRupiahWhole(totals.outstandingAmount),
-            valueColor = if (totals.outstandingAmount.signum() > 0) FieldErrorColor else Ink
-        )
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(OwnerBorder)
-        )
+        if (showAdjustments) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .testTag("reports-adjustments-card")
+            ) {
+                LaporanRowDivider()
+                if (hasDeductions) {
+                    LaporanSummaryRow(
+                        label = "Penjualan kotor",
+                        value = formatRupiahWhole(totals.grossRevenue),
+                        verticalPadding = 10.dp
+                    )
+                    if (totals.discountAmount.signum() > 0) {
+                        LaporanRowDivider()
+                        LaporanSummaryRow(
+                            label = "Potongan / diskon",
+                            value = "-${formatRupiahWhole(totals.discountAmount)}",
+                            valueColor = OwnerAmberInk,
+                            verticalPadding = 10.dp
+                        )
+                    }
+                    if (totals.refundAmount.signum() > 0) {
+                        LaporanRowDivider()
+                        LaporanSummaryRow(
+                            label = "Retur / refund",
+                            value = "-${formatRupiahWhole(totals.refundAmount)}",
+                            valueColor = FieldErrorColor,
+                            verticalPadding = 10.dp
+                        )
+                    }
+                    LaporanRowDivider()
+                    LaporanSummaryRow(
+                        label = "Penjualan bersih",
+                        value = formatRupiahWhole(totals.netRevenue),
+                        labelWeight = FontWeight.Medium,
+                        labelColor = OwnerTextPrimary,
+                        valueColor = OwnerTextPrimary,
+                        valueWeight = FontWeight.SemiBold,
+                        verticalPadding = 10.dp,
+                        rowModifier = Modifier.testTag("reports-net-revenue-row")
+                    )
+                }
+                if (voided.transactionCount > 0L) {
+                    if (hasDeductions) {
+                        LaporanRowDivider()
+                    }
+                    LaporanSummaryRow(
+                        label = "Transaksi dibatalkan",
+                        value = "${formatLaporanCount(voided.transactionCount, "nota")} \u00B7 ${formatRupiahWhole(voided.amount)}",
+                        valueColor = FieldErrorColor,
+                        verticalPadding = 10.dp,
+                        rowModifier = Modifier.testTag("reports-voided-row")
+                    )
+                }
+                LaporanRowDivider()
+            }
+        }
+    }
+}
 
-        LaporanSummaryRow(
-            label = if (revenueBase.signum() > 0) "Laba kotor ($marginPct)" else "Laba kotor",
-            value = formatRupiahWhole(totals.grossProfit),
-            labelWeight = FontWeight.SemiBold,
-            labelColor = Ink,
-            valueColor = Brand,
-            valueWeight = FontWeight.Bold,
-            valueSize = 16.sp,
-            rowModifier = Modifier.testTag("reports-kpi-profit")
+@Composable
+private fun LaporanKpiCard(
+    label: String,
+    value: String,
+    subtext: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = OwnerTextPrimary,
+    isTablet: Boolean = false,
+) {
+    val cardBg = if (isTablet) SurfaceWhite else Color.Transparent
+    val cardBorder = if (isTablet) LaporanTabletCardBorder else OwnerCardBorder
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            text = label,
+            style = ownerTextStyle(
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Normal,
+                color = OwnerTextMuted
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = ownerTextStyle(
+                fontSize = 18.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = valueColor,
+                letterSpacing = (-0.01).em,
+                tabularNumbers = true
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = subtext,
+            style = ownerTextStyle(
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Normal,
+                color = OwnerTextMuted,
+                tabularNumbers = true
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -290,103 +413,118 @@ internal fun LaporanDailySalesSection(
 ) {
     var showAllDays by rememberSaveable(startDate, endDate) { mutableStateOf(false) }
     val sortedDesc = remember(dailySales) { dailySales.sortedByDescending { it.date } }
-    val visibleDays = if (showAllDays) sortedDesc else sortedDesc.take(7)
+    val visibleDays = if (showAllDays) sortedDesc else sortedDesc.take(5)
+    val totalRevenue = remember(sortedDesc) {
+        sortedDesc.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.totalRevenue) }
+    }
+    val maxDayRevenue = remember(sortedDesc) {
+        sortedDesc.maxOfOrNull { it.totalRevenue } ?: BigDecimal.ZERO
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         LaporanSectionHeader(
-            title = "Rekap penjualan harian",
+            title = "Tren penjualan harian",
             trailingText = if (dailySales.isNotEmpty()) "${dailySales.size} hari" else null
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         if (dailySales.isEmpty()) {
             LaporanEmptyInlineText("Belum ada penjualan pada rentang tanggal ini.")
         } else {
-            visibleDays.forEachIndexed { index, sale ->
-                if (index > 0) {
-                    LaporanIndentedDivider()
-                }
-                val hasVoid = sale.voidedTransactionCount > 0L
-                val subtitleText = buildString {
-                    append(formatLaporanCount(sale.transactionCount, "transaksi"))
-                    if (hasVoid) {
-                        append(" \u00B7 ${sale.voidedTransactionCount} batal")
+            Column(modifier = Modifier.fillMaxWidth()) {
+                visibleDays.forEachIndexed { index, sale ->
+                    if (index > 0) {
+                        LaporanRowDivider()
                     }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp)
-                        .padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    LaporanRoundedIconBadge(
-                        icon = OwnerIcons.CalendarRange,
-                        iconTint = if (hasVoid) OwnerAmberInk else Brand,
-                        dotColor = if (hasVoid) OwnerHistoryAmberDotColor else null
-                    )
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = formatLaporanWeekdayShortDate(sale.date),
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Ink
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = subtitleText,
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = if (hasVoid) OwnerAmberInk else Muted,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = formatRupiahWhole(sale.totalRevenue),
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        if (sale.totalDp.signum() > 0) {
-                            Text(
-                                text = "DP ${formatRupiahWhole(sale.totalDp)}",
-                                style = ownerTextStyle(
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = Muted,
-                                    tabularNumbers = true
-                                ),
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                    val hasVoid = sale.voidedTransactionCount > 0L
+                    val sharePct = formatLaporanPercent(sale.totalRevenue, totalRevenue)
+                    val barFraction = computeLaporanBarFraction(sale.totalRevenue, maxDayRevenue)
+                    val isPeak = maxDayRevenue.signum() > 0 && sale.totalRevenue.compareTo(maxDayRevenue) == 0
+                    val subtitleText = buildString {
+                        append(formatLaporanCount(sale.transactionCount, "transaksi"))
+                        if (hasVoid) {
+                            append(" \u00B7 ${sale.voidedTransactionCount} batal")
                         }
+                        if (sale.totalDp.signum() > 0) {
+                            append(" \u00B7 DP ${formatLaporanShortCurrency(sale.totalDp)}")
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = formatLaporanWeekdayShortDate(sale.date),
+                                    style = ownerTextStyle(
+                                        fontSize = 15.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = OwnerTextPrimary
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = subtitleText,
+                                    style = ownerTextStyle(
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = OwnerTextMuted,
+                                        tabularNumbers = true
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = formatRupiahWhole(sale.totalRevenue),
+                                    style = ownerTextStyle(
+                                        fontSize = 15.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = OwnerTextPrimary,
+                                        tabularNumbers = true
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    text = sharePct,
+                                    style = ownerTextStyle(
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isPeak) OwnerGreenInk else OwnerTextMuted,
+                                        tabularNumbers = true
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        LaporanProportionBar(
+                            fraction = barFraction,
+                            fillColor = if (isPeak) OwnerHeroGreen else LaporanSecondaryBarColor
+                        )
                     }
                 }
             }
 
-            if (sortedDesc.size > 7) {
+            if (sortedDesc.size > 5) {
                 LaporanExpandTextButton(
                     expanded = showAllDays,
                     collapsedLabel = "Lihat semua (${sortedDesc.size} hari)",
@@ -397,6 +535,20 @@ internal fun LaporanDailySalesSection(
             }
         }
     }
+}
+
+internal fun laporanPaymentMethodIcon(method: String): ImageVector = when (method.trim().lowercase()) {
+    "cash", "tunai" -> OwnerIcons.Banknote
+    "qris", "qr" -> OwnerIcons.Qris
+    "transfer", "bank_transfer", "bank", "transfer bank" -> OwnerIcons.BankTransfer
+    "dp", "partial", "ewallet", "e-wallet", "gopay", "ovo", "dana", "shopeepay", "linkaja" -> OwnerIcons.Wallet
+    "debt", "hutang", "credit", "piutang" -> OwnerIcons.Receipt
+    else -> OwnerIcons.CreditCard
+}
+
+internal fun laporanPaymentMethodIconTint(method: String): Color = when (method.trim().lowercase()) {
+    "debt", "hutang", "credit", "piutang", "dp", "partial" -> OwnerAmberInk
+    else -> OwnerGreenInk
 }
 
 @Composable
@@ -415,88 +567,111 @@ internal fun LaporanPaymentMethodsSection(
             trailingText = if (total.signum() > 0) formatRupiahWhole(total) else null
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         if (sorted.isEmpty()) {
             LaporanEmptyInlineText("Belum ada pembayaran pada rentang tanggal ini.")
         } else {
-            sorted.forEachIndexed { index, item ->
-                if (index > 0) {
-                    LaporanIndentedDivider()
-                }
-                val shareText = formatLaporanPercent(item.amount, total)
-                val icon = if (item.method.equals("cash", ignoreCase = true) ||
-                    item.method.equals("tunai", ignoreCase = true)
-                ) {
-                    OwnerIcons.Banknote
-                } else {
-                    OwnerIcons.CreditCard
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp)
-                        .padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    LaporanRoundedIconBadge(
-                        icon = icon,
-                        iconTint = Brand
-                    )
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = toLaporanPaymentMethodLabel(item.method),
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Ink
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${formatLaporanCount(item.paymentCount, "pembayaran")}",
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Muted,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                sorted.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        LaporanIndentedDivider(startPadding = 42.dp)
                     }
+                    val shareText = formatLaporanPercent(item.amount, total)
+                    val barFraction = computeLaporanBarFraction(item.amount, total)
 
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = formatRupiahWhole(item.amount),
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Text(
-                            text = shareText,
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (index == 0) Brand else Muted,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(width = 28.dp, height = 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OwnerVectorIcon(
+                                imageVector = laporanPaymentMethodIcon(item.method),
+                                tint = laporanPaymentMethodIconTint(item.method),
+                                size = 24.dp
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = toLaporanPaymentMethodLabel(item.method),
+                                        style = ownerTextStyle(
+                                            fontSize = 15.sp,
+                                            lineHeight = 20.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = OwnerTextPrimary
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = formatLaporanCount(item.paymentCount, "pembayaran"),
+                                        style = ownerTextStyle(
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 17.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            color = OwnerTextMuted,
+                                            tabularNumbers = true
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = formatRupiahWhole(item.amount),
+                                        style = ownerTextStyle(
+                                            fontSize = 15.sp,
+                                            lineHeight = 20.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = OwnerTextPrimary,
+                                            tabularNumbers = true
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = shareText,
+                                        style = ownerTextStyle(
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 17.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (index == 0) OwnerGreenInk else OwnerTextMuted,
+                                            tabularNumbers = true
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+
+                            LaporanProportionBar(
+                                fraction = barFraction,
+                                fillColor = if (index == 0) OwnerHeroGreen else LaporanSecondaryBarColor
+                            )
+                        }
                     }
                 }
             }
@@ -511,6 +686,9 @@ internal fun LaporanTopProductsSection(
 ) {
     var showAllProducts by rememberSaveable(products.size) { mutableStateOf(false) }
     val visibleProducts = if (showAllProducts) products else products.take(5)
+    val maxRevenue = remember(products) {
+        products.maxOfOrNull { it.revenue } ?: BigDecimal.ZERO
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         LaporanSectionHeader(
@@ -518,106 +696,122 @@ internal fun LaporanTopProductsSection(
             trailingText = if (products.isEmpty()) null else "Top ${visibleProducts.size}"
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         if (products.isEmpty()) {
             LaporanEmptyInlineText("Belum ada produk terjual pada rentang tanggal ini.")
         } else {
-            visibleProducts.forEachIndexed { index, product ->
-                if (index > 0) {
-                    LaporanIndentedDivider()
-                }
-                val isFirst = index == 0
-                val marginPct = formatLaporanPercent(product.grossProfit, product.revenue)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                visibleProducts.forEachIndexed { index, product ->
+                    if (index > 0) {
+                        LaporanIndentedDivider(startPadding = 42.dp)
+                    }
+                    val isFirst = index == 0
+                    val marginPct = formatLaporanPercent(product.grossProfit, product.revenue)
+                    val barFraction = computeLaporanBarFraction(product.revenue, maxRevenue)
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp)
-                        .padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isFirst) BrandTint else SurfaceWhite)
-                            .border(
-                                1.dp,
-                                if (isFirst) Brand.copy(alpha = 0.25f) else OwnerBorder,
-                                RoundedCornerShape(12.dp)
-                            ),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text(
-                            text = "${index + 1}",
-                            style = ownerTextStyle(
-                                fontSize = 14.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isFirst) Brand else Ink,
-                                tabularNumbers = true
-                            )
-                        )
-                    }
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = product.productName,
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Ink
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val detailText = if (product.grossProfit.signum() != 0) {
-                            "${product.qtySold.stripTrailingZeros().toPlainString()} terjual \u00B7 Laba ${formatLaporanShortCurrency(product.grossProfit)}"
-                        } else {
-                            "${product.qtySold.stripTrailingZeros().toPlainString()} terjual"
-                        }
-                        Text(
-                            text = detailText,
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Muted,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = formatRupiahWhole(product.revenue),
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        if (product.grossProfit.signum() != 0) {
+                        Box(
+                            modifier = Modifier.size(width = 28.dp, height = 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = "$marginPct margin",
+                                text = "${index + 1}",
                                 style = ownerTextStyle(
-                                    fontSize = 13.sp,
+                                    fontSize = if (isFirst) 15.sp else 14.sp,
                                     lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Brand,
+                                    fontWeight = if (isFirst) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isFirst) OwnerGreenInk else OwnerTextMuted,
                                     tabularNumbers = true
-                                ),
-                                maxLines = 1,
-                                softWrap = false
+                                )
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = product.productName,
+                                        style = ownerTextStyle(
+                                            fontSize = 15.sp,
+                                            lineHeight = 20.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = OwnerTextPrimary
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val detailText = if (product.grossProfit.signum() != 0) {
+                                        "${product.qtySold.stripTrailingZeros().toPlainString()} terjual \u00B7 Laba ${formatLaporanShortCurrency(product.grossProfit)}"
+                                    } else {
+                                        "${product.qtySold.stripTrailingZeros().toPlainString()} terjual"
+                                    }
+                                    Text(
+                                        text = detailText,
+                                        style = ownerTextStyle(
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 17.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            color = OwnerTextMuted,
+                                            tabularNumbers = true
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = formatRupiahWhole(product.revenue),
+                                        style = ownerTextStyle(
+                                            fontSize = 15.sp,
+                                            lineHeight = 20.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = OwnerTextPrimary,
+                                            tabularNumbers = true
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    if (product.grossProfit.signum() != 0) {
+                                        Text(
+                                            text = "$marginPct margin",
+                                            style = ownerTextStyle(
+                                                fontSize = 12.5.sp,
+                                                lineHeight = 17.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (isFirst) OwnerGreenInk else OwnerTextMuted,
+                                                tabularNumbers = true
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+
+                            LaporanProportionBar(
+                                fraction = barFraction,
+                                fillColor = if (isFirst) OwnerHeroGreen else LaporanSecondaryBarColor
                             )
                         }
                     }
@@ -653,462 +847,121 @@ internal fun LaporanCashierPerformanceSection(
             trailingText = if (sortedCashiers.isNotEmpty()) "${sortedCashiers.size} kasir" else null
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         if (sortedCashiers.isEmpty()) {
             LaporanEmptyInlineText("Belum ada transaksi kasir pada rentang tanggal ini.")
         } else {
-            sortedCashiers.forEachIndexed { index, cashier ->
-                if (index > 0) {
-                    LaporanIndentedDivider()
-                }
-                val initials = remember(cashier.cashierName) {
-                    cashier.cashierName.trim()
-                        .split(Regex("\\s+"))
-                        .filter { it.isNotBlank() }
-                        .take(2)
-                        .joinToString("") { it.first().uppercase() }
-                        .ifBlank { "-" }
-                }
-                val sharePct = remember(cashier.revenue, totalCashierRevenue) {
-                    formatLaporanPercent(cashier.revenue, totalCashierRevenue)
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                sortedCashiers.forEachIndexed { index, cashier ->
+                    if (index > 0) {
+                        LaporanIndentedDivider(startPadding = 42.dp)
+                    }
+                    val isFirst = index == 0
+                    val sharePct = remember(cashier.revenue, totalCashierRevenue) {
+                        formatLaporanPercent(cashier.revenue, totalCashierRevenue)
+                    }
+                    val barFraction = computeLaporanBarFraction(cashier.revenue, totalCashierRevenue)
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp)
-                        .padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(SurfaceWhite)
-                            .border(1.dp, OwnerBorder, CircleShape),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text(
-                            text = initials,
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Brand
-                            )
-                        )
-                    }
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = cashier.cashierName,
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Ink
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val subtitleText = if (cashier.transactionCount > 0L) {
-                            "${formatLaporanCount(cashier.transactionCount, "transaksi")} \u00B7 $sharePct"
-                        } else {
-                            "0 transaksi"
-                        }
-                        Text(
-                            text = subtitleText,
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Muted,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = formatRupiahWhole(cashier.revenue),
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        if (cashier.grossProfit.signum() > 0) {
-                            Text(
-                                text = "Laba ${formatLaporanShortCurrency(cashier.grossProfit)}",
-                                style = ownerTextStyle(
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Brand,
-                                    tabularNumbers = true
-                                ),
-                                maxLines = 1,
-                                softWrap = false
+                        Box(
+                            modifier = Modifier.size(width = 28.dp, height = 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OwnerVectorIcon(
+                                imageVector = OwnerIcons.UserSingle,
+                                tint = if (isFirst) OwnerGreenInk else OwnerTextMuted,
+                                size = 24.dp
                             )
                         }
-                    }
-                }
-            }
-        }
-    }
-}
 
-@Composable
-internal fun LaporanStatusAndReceivablesSection(
-    statuses: List<TransactionStatusSummaryDto>,
-    receivables: SalesReceivableSummaryDto,
-    voided: VoidedSalesSummaryDto,
-    modifier: Modifier = Modifier
-) {
-    val totalCount = remember(statuses, voided) {
-        statuses.sumOf { it.transactionCount } + voided.transactionCount
-    }
-    val totalCountBd = remember(totalCount) { BigDecimal.valueOf(totalCount.coerceAtLeast(1L)) }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = cashier.cashierName,
+                                        style = ownerTextStyle(
+                                            fontSize = 15.sp,
+                                            lineHeight = 20.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = OwnerTextPrimary
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val subtitleText = if (cashier.transactionCount > 0L) {
+                                        "${formatLaporanCount(cashier.transactionCount, "transaksi")} \u00B7 $sharePct"
+                                    } else {
+                                        "0 transaksi"
+                                    }
+                                    Text(
+                                        text = subtitleText,
+                                        style = ownerTextStyle(
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 17.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            color = OwnerTextMuted,
+                                            tabularNumbers = true
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        LaporanSectionHeader(
-            title = "Status & piutang periode",
-            trailingText = if (totalCount > 0L) formatLaporanCount(totalCount, "transaksi") else null
-        )
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = formatRupiahWhole(cashier.revenue),
+                                        style = ownerTextStyle(
+                                            fontSize = 15.sp,
+                                            lineHeight = 20.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = OwnerTextPrimary,
+                                            tabularNumbers = true
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    if (cashier.grossProfit.signum() > 0) {
+                                        Text(
+                                            text = "Laba ${formatLaporanShortCurrency(cashier.grossProfit)}",
+                                            style = ownerTextStyle(
+                                                fontSize = 12.5.sp,
+                                                lineHeight = 17.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (isFirst) OwnerGreenInk else OwnerTextMuted,
+                                                tabularNumbers = true
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        if (statuses.isEmpty() && receivables.receivableCount == 0L && voided.transactionCount == 0L) {
-            LaporanEmptyInlineText("Belum ada ringkasan status transaksi.")
-        } else {
-            statuses.forEachIndexed { index, item ->
-                if (index > 0) {
-                    LaporanIndentedDivider()
-                }
-                val dotColor = statusIndicatorColor(item.status)
-                val iconTint = statusIconColor(item.status)
-                val sharePct = formatLaporanPercent(BigDecimal.valueOf(item.transactionCount), totalCountBd)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp)
-                        .padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    LaporanRoundedIconBadge(
-                        icon = OwnerIcons.Receipt,
-                        iconTint = iconTint,
-                        dotColor = dotColor
-                    )
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = toLaporanStatusLabel(item.status),
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Ink
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${formatLaporanCount(item.transactionCount, "transaksi")} \u00B7 $sharePct",
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Muted,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = formatRupiahWhole(item.revenue),
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        if (item.paidAmount.signum() > 0 && item.paidAmount < item.revenue) {
-                            Text(
-                                text = "Diterima ${formatLaporanShortCurrency(item.paidAmount)}",
-                                style = ownerTextStyle(
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Brand,
-                                    tabularNumbers = true
-                                ),
-                                maxLines = 1,
-                                softWrap = false
+                            LaporanProportionBar(
+                                fraction = barFraction,
+                                fillColor = if (isFirst) OwnerHeroGreen else LaporanSecondaryBarColor
                             )
                         }
-                    }
-                }
-            }
-
-            if (voided.transactionCount > 0L) {
-                if (statuses.isNotEmpty()) {
-                    LaporanIndentedDivider()
-                }
-                val voidSharePct = formatLaporanPercent(BigDecimal.valueOf(voided.transactionCount), totalCountBd)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp)
-                        .padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    LaporanRoundedIconBadge(
-                        icon = OwnerIcons.Receipt,
-                        iconTint = Muted,
-                        dotColor = LaporanVoidGray
-                    )
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Dibatalkan",
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Muted
-                            )
-                        )
-                        Text(
-                            text = "${formatLaporanCount(voided.transactionCount, "transaksi")} \u00B7 $voidSharePct",
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Muted,
-                                tabularNumbers = true
-                            )
-                        )
-                    }
-
-                    Text(
-                        text = formatRupiahWhole(voided.amount),
-                        style = ownerTextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = FieldErrorColor,
-                            tabularNumbers = true
-                        ),
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-
-            if (receivables.receivableCount > 0L || receivables.createdReceivableAmount.signum() > 0) {
-                Spacer(modifier = Modifier.height(12.dp))
-                LaporanRowDivider()
-                LaporanSummaryRow(
-                    label = "Piutang terbentuk (${formatLaporanCount(receivables.receivableCount, "nota")})",
-                    value = formatRupiahWhole(receivables.createdReceivableAmount)
-                )
-                LaporanRowDivider()
-                LaporanSummaryRow(
-                    label = "Piutang terbayar",
-                    value = formatRupiahWhole(receivables.paidAmount),
-                    valueColor = Brand
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(OwnerBorder)
-                )
-                LaporanSummaryRow(
-                    label = "Sisa piutang periode",
-                    value = formatRupiahWhole(receivables.remainingAmount),
-                    labelWeight = FontWeight.SemiBold,
-                    labelColor = Ink,
-                    valueColor = if (receivables.remainingAmount.signum() > 0) FieldErrorColor else Brand,
-                    valueWeight = FontWeight.Bold,
-                    valueSize = 16.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun LaporanStoreHealthSection(
-    metrics: DashboardMetricsDto?,
-    modifier: Modifier = Modifier
-) {
-    if (metrics == null) return
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        LaporanSectionHeader(
-            title = "Kondisi toko saat ini",
-            trailingText = "Data terkini"
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        LaporanSummaryRow(
-            label = "Omzet hari ini",
-            value = formatRupiahWhole(metrics.totalRevenueToday)
-        )
-        LaporanRowDivider()
-        LaporanSummaryRow(
-            label = "Omzet bulan ini",
-            value = formatRupiahWhole(metrics.totalRevenueThisMonth),
-            valueColor = Brand
-        )
-        LaporanRowDivider()
-        LaporanSummaryRow(
-            label = "Total piutang aktif (${formatLaporanCount(metrics.activeReceivableCount, "nota")})",
-            value = formatRupiahWhole(metrics.totalActiveReceivables),
-            valueColor = if (metrics.totalActiveReceivables.signum() > 0) FieldErrorColor else Ink
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (metrics.lowStockItems.isEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                LaporanRoundedIconBadge(
-                    icon = OwnerIcons.CheckCircle,
-                    iconTint = Brand,
-                    dotColor = OwnerHistoryLunasDotColor
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Stok semua produk aman",
-                        style = ownerTextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Ink
-                        )
-                    )
-                    Text(
-                        text = "Tidak ada produk di bawah batas minimum",
-                        style = ownerTextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Muted
-                        )
-                    )
-                }
-            }
-        } else {
-            Text(
-                text = "Perhatian stok menipis (${formatLaporanNumber(metrics.lowStockCount)})",
-                style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OwnerAmberInk,
-                    tabularNumbers = true
-                ),
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-            )
-
-            metrics.lowStockItems.forEachIndexed { index, item ->
-                if (index > 0) {
-                    LaporanIndentedDivider()
-                }
-                val isOutOfStock = item.quantity.signum() <= 0
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp)
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    LaporanRoundedIconBadge(
-                        icon = OwnerIcons.Box,
-                        iconTint = if (isOutOfStock) FieldErrorColor else OwnerAmberInk,
-                        dotColor = if (isOutOfStock) FieldErrorColor else OwnerHistoryAmberDotColor
-                    )
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = item.productName,
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Ink
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (item.sku.isNotBlank()) {
-                            Text(
-                                text = item.sku,
-                                style = ownerTextStyle(
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = Muted
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Sisa ${item.quantity.stripTrailingZeros().toPlainString()}",
-                            style = ownerTextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isOutOfStock) FieldErrorColor else OwnerAmberInk,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Text(
-                            text = "Min ${item.minStock.stripTrailingZeros().toPlainString()}",
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Muted,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        )
                     }
                 }
             }
@@ -1133,15 +986,10 @@ internal fun LaporanSalesTransactionRow(
     } else {
         toLaporanStatusLabel(transaction.status)
     }
-    val dotColor = when {
-        isVoided -> LaporanVoidGray
-        remaining.signum() > 0 -> OwnerHistoryAmberDotColor
-        else -> OwnerHistoryLunasDotColor
-    }
     val statusIconTint = when {
-        isVoided -> Muted
+        isVoided -> OwnerTextMuted
         remaining.signum() > 0 -> OwnerAmberInk
-        else -> Brand
+        else -> OwnerGreenInk
     }
     val customerLabel = transaction.customerName?.takeIf { it.isNotBlank() } ?: "Pelanggan umum"
     val timeLabel = formatLaporanTimestamp(transaction.createdAt)
@@ -1171,14 +1019,20 @@ internal fun LaporanSalesTransactionRow(
             .padding(vertical = 14.dp)
             .testTag("reports-tx-row-${transaction.id}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        LaporanRoundedIconBadge(
-            icon = OwnerIcons.Receipt,
-            iconTint = statusIconTint,
-            dotColor = dotColor,
-            statusDescription = displayStatus
-        )
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .semantics { contentDescription = displayStatus },
+            contentAlignment = Alignment.Center
+        ) {
+            OwnerVectorIcon(
+                imageVector = OwnerIcons.Receipt,
+                tint = statusIconTint,
+                size = 24.dp
+            )
+        }
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -1187,7 +1041,7 @@ internal fun LaporanSalesTransactionRow(
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium,
-                    color = if (isVoided) Muted else Ink
+                    color = if (isVoided) OwnerTextMuted else OwnerTextPrimary
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1198,7 +1052,7 @@ internal fun LaporanSalesTransactionRow(
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Normal,
-                    color = Muted,
+                    color = OwnerTextMuted,
                     tabularNumbers = true
                 ),
                 maxLines = 1,
@@ -1210,7 +1064,7 @@ internal fun LaporanSalesTransactionRow(
                     fontSize = 12.5.sp,
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Normal,
-                    color = Muted,
+                    color = OwnerTextMuted,
                     tabularNumbers = true
                 ),
                 maxLines = 1,
@@ -1225,7 +1079,7 @@ internal fun LaporanSalesTransactionRow(
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isVoided) Muted else Ink,
+                    color = if (isVoided) OwnerTextMuted else OwnerTextPrimary,
                     tabularNumbers = true
                 ),
                 maxLines = 1,
@@ -1242,9 +1096,9 @@ internal fun LaporanSalesTransactionRow(
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium,
                     color = when {
-                        isVoided -> Muted
-                        remaining.signum() > 0 -> FieldErrorColor
-                        else -> Brand
+                        isVoided -> OwnerTextMuted
+                        remaining.signum() > 0 -> OwnerAmberInk
+                        else -> OwnerGreenInk
                     },
                     tabularNumbers = true
                 ),
@@ -1256,7 +1110,7 @@ internal fun LaporanSalesTransactionRow(
         if (onClick != null) {
             OwnerVectorIcon(
                 imageVector = OwnerIcons.ChevronRight,
-                tint = Muted,
+                tint = OwnerTextMuted,
                 size = 20.dp
             )
         }
@@ -1267,7 +1121,10 @@ internal fun LaporanSalesTransactionRow(
 internal fun LaporanEmptyCard(
     title: String,
     subtitle: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    actionTag: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -1276,19 +1133,11 @@ internal fun LaporanEmptyCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(ChipBg),
-            contentAlignment = Alignment.Center
-        ) {
-            OwnerVectorIcon(
-                imageVector = OwnerIcons.DocumentReport,
-                tint = Muted,
-                size = 28.dp
-            )
-        }
+        OwnerVectorIcon(
+            imageVector = OwnerIcons.DocumentReport,
+            tint = OwnerTextMuted,
+            size = 30.dp
+        )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = title,
@@ -1296,7 +1145,7 @@ internal fun LaporanEmptyCard(
                 fontSize = 15.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Ink
+                color = OwnerTextPrimary
             ),
             textAlign = TextAlign.Center
         )
@@ -1306,10 +1155,34 @@ internal fun LaporanEmptyCard(
                 fontSize = 13.5.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.Normal,
-                color = Muted
+                color = OwnerTextMuted
             ),
             textAlign = TextAlign.Center
         )
+        if (!actionLabel.isNullOrBlank() && onAction != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(SurfaceWhite)
+                    .border(1.dp, OwnerGreenInk, RoundedCornerShape(14.dp))
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .padding(horizontal = 20.dp)
+                    .then(if (actionTag != null) Modifier.testTag(actionTag) else Modifier),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OwnerGreenInk
+                    )
+                )
+            }
+        }
     }
 }
 
@@ -1350,7 +1223,7 @@ internal fun LaporanErrorCard(
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Brand)
+                .background(OwnerHeroGreen)
                 .clickable(role = Role.Button, onClick = onRetry)
                 .padding(horizontal = 20.dp)
                 .testTag(retryTag),
@@ -1378,13 +1251,18 @@ internal fun LaporanLoadingSkeletons(modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                SkeletonBox(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
+                Box(
+                    modifier = Modifier.width(28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SkeletonBox(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                    )
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1394,49 +1272,6 @@ internal fun LaporanLoadingSkeletons(modifier: Modifier = Modifier) {
                 }
                 SkeletonBox(modifier = Modifier.width(80.dp).height(15.dp))
             }
-        }
-    }
-}
-
-@Composable
-private fun LaporanRoundedIconBadge(
-    icon: ImageVector,
-    iconTint: Color,
-    dotColor: Color? = null,
-    statusDescription: String? = null
-) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .let {
-                if (statusDescription != null) {
-                    it.semantics { contentDescription = statusDescription }
-                } else {
-                    it
-                }
-            }
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceWhite)
-                .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            OwnerVectorIcon(
-                imageVector = icon,
-                tint = iconTint,
-                size = 20.dp
-            )
-        }
-        if (dotColor != null) {
-            OwnerHistoryStatusDot(
-                color = dotColor,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 1.dp, y = 1.dp)
-            )
         }
     }
 }
@@ -1468,7 +1303,7 @@ private fun LaporanExpandTextButton(
                 fontSize = 13.5.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.Medium,
-                color = Brand,
+                color = OwnerGreenInk,
                 tabularNumbers = true
             )
         )
@@ -1481,18 +1316,21 @@ private fun LaporanRowDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(OwnerDivider)
+            .background(OwnerLine)
     )
 }
 
 @Composable
-private fun LaporanIndentedDivider() {
+private fun LaporanIndentedDivider(
+    startPadding: Dp = 52.dp,
+    endPadding: Dp = 0.dp,
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 52.dp)
+            .padding(start = startPadding, end = endPadding)
             .height(1.dp)
-            .background(OwnerDivider)
+            .background(OwnerLine)
     )
 }
 
@@ -1501,8 +1339,8 @@ private fun LaporanSummaryRow(
     label: String,
     value: String,
     labelWeight: FontWeight = FontWeight.Normal,
-    labelColor: Color = Muted,
-    valueColor: Color = Ink,
+    labelColor: Color = OwnerTextMuted,
+    valueColor: Color = OwnerTextPrimary,
     valueWeight: FontWeight = FontWeight.Medium,
     valueSize: TextUnit = 15.sp,
     verticalPadding: Dp = 12.dp,
@@ -1511,7 +1349,7 @@ private fun LaporanSummaryRow(
     Row(
         modifier = rowModifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 42.dp)
             .padding(vertical = verticalPadding),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1555,24 +1393,10 @@ private fun LaporanEmptyInlineText(message: String) {
             fontSize = 14.sp,
             lineHeight = 20.sp,
             fontWeight = FontWeight.Normal,
-            color = Muted
+            color = OwnerTextMuted
         ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 14.dp)
     )
-}
-
-private fun statusIndicatorColor(status: String): Color = when (status.lowercase()) {
-    "paid", "lunas", "completed", "success" -> OwnerHistoryLunasDotColor
-    "dp", "partial" -> OwnerHistoryAmberDotColor
-    "debt", "hutang", "unpaid" -> FieldErrorColor
-    else -> LaporanVoidGray
-}
-
-private fun statusIconColor(status: String): Color = when (status.lowercase()) {
-    "paid", "lunas", "completed", "success" -> Brand
-    "dp", "partial" -> OwnerAmberInk
-    "debt", "hutang", "unpaid" -> FieldErrorColor
-    else -> Muted
 }

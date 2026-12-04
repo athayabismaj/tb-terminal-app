@@ -101,9 +101,38 @@ class OwnerLaporanBisnisScreenshotTest {
                 )
             }
         }
-        composeRule.onNodeWithTag("reports-tab-penjualan").performClick()
+        composeRule.onNodeWithTag("reports-tab-transaksi").performClick()
         composeRule.waitForIdle()
         val output = File("build/roborazzi/owner_laporan_bisnis_phone_sales.png").apply { parentFile?.mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            file = output,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun captureLaporanBisnisPhoneProductsCashiersTab() {
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerLaporanBisnisScreen(
+                    uiState = sampleReferenceLaporanBisnisState(),
+                    onDateRangeChanged = { _, _ -> },
+                    onRefresh = {},
+                    onRetry = {},
+                    onSalesReportRetry = {},
+                    onTransactionsRetry = {},
+                    onPreviousTransactionPage = {},
+                    onNextTransactionPage = {},
+                    onExportCsv = {},
+                    onDashboardClick = {},
+                    onSalesTransactionsClick = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag("reports-tab-produk-kasir").performClick()
+        composeRule.waitForIdle()
+        val output = File("build/roborazzi/owner_laporan_bisnis_phone_products_cashiers.png").apply { parentFile?.mkdirs() }
         composeRule.onRoot().captureRoboImage(
             file = output,
             roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)

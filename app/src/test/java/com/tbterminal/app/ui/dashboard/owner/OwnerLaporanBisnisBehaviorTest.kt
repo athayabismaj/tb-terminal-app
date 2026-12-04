@@ -4,21 +4,26 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.remote.SalesReportTotalsDto
 import com.tbterminal.app.data.remote.TopProductSalesDto
-import com.tbterminal.app.data.repository.ReportCsvType
 import com.tbterminal.app.ui.reports.AdminReportsUiState
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
@@ -73,15 +78,47 @@ class OwnerLaporanBisnisBehaviorTest {
 
         composeRule.onNodeWithTag("owner-laporan-bisnis-screen").assertIsDisplayed()
         composeRule.onNodeWithTag("reports-hero-amount").assertIsDisplayed()
+        composeRule.onNodeWithText("Penjualan bersih").assertIsDisplayed()
+        composeRule.onNodeWithText("Laba kotor dihitung sebelum biaya operasional").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-cached-timestamp").assertDoesNotExist()
+        composeRule.onNodeWithText("Kondisi toko saat ini").assertDoesNotExist()
         composeRule.onNodeWithTag("reports-tab-ringkasan").assertIsDisplayed()
-        composeRule.onNodeWithTag("reports-tab-penjualan").assertIsDisplayed()
-        composeRule.onNodeWithText("Ringkasan keuangan").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-tab-produk-kasir").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-tab-transaksi").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-segmented-control").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Bagian laporan bisnis").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-tab-ringkasan")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsSelected()
+        composeRule.onNodeWithTag("reports-tab-produk-kasir")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsNotSelected()
+        composeRule.onNodeWithTag("reports-tab-transaksi")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsNotSelected()
+        composeRule.onNodeWithText("Sorotan periode").assertIsDisplayed()
         composeRule.onNodeWithTag("reports-kpi-profit").assertIsDisplayed()
         composeRule.onNodeWithTag("reports-kpi-aov").assertIsDisplayed()
-        composeRule.onNodeWithText("Rekap penjualan harian").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-lazy-list")
+            .performScrollToNode(hasText("Metode pembayaran"))
+        composeRule.onNodeWithText("Metode pembayaran").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-lazy-list")
+            .performScrollToNode(hasText("Tren penjualan harian"))
+        composeRule.onNodeWithText("Tren penjualan harian").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("reports-tab-penjualan").performClick()
+        composeRule.onNodeWithTag("reports-tab-produk-kasir").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-tab-produk-kasir").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reports-tab-produk-kasir").assertIsSelected()
+        composeRule.onNodeWithText("Produk terlaris").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-lazy-list")
+            .performScrollToNode(hasText("Performa kasir"))
+        composeRule.onNodeWithText("Performa kasir").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("reports-tab-transaksi").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-tab-transaksi").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reports-tab-transaksi").assertIsSelected()
 
         composeRule.onNodeWithText("Daftar transaksi").assertIsDisplayed()
         composeRule.onNodeWithTag("reports-tx-row-tx-1").assertIsDisplayed()
@@ -116,7 +153,14 @@ class OwnerLaporanBisnisBehaviorTest {
         composeRule.onNodeWithTag("reports-tx-row-tx-3").assertIsDisplayed()
         composeRule.onNodeWithText("Semua transaksi sudah ditampilkan").assertIsDisplayed()
 
-        listOf("reports-back-btn", "reports-open-export", "reports-tab-ringkasan", "reports-tab-penjualan").forEach { tag ->
+        composeRule.onNodeWithTag("reports-open-export").assertDoesNotExist()
+
+        listOf(
+            "reports-back-btn",
+            "reports-tab-ringkasan",
+            "reports-tab-produk-kasir",
+            "reports-tab-transaksi"
+        ).forEach { tag ->
             val bounds = composeRule.onNodeWithTag(tag).getBoundsInRoot()
             assertTrue(
                 "Expected $tag height >= 48.dp, got ${bounds.bottom - bounds.top}",
@@ -172,10 +216,14 @@ class OwnerLaporanBisnisBehaviorTest {
             }
         }
 
+        composeRule.onNodeWithTag("reports-lazy-list")
+            .performScrollToNode(hasTestTag("reports-net-revenue-row"))
         composeRule.onNodeWithTag("reports-net-revenue-row").assertIsDisplayed()
         composeRule.onNodeWithText("Potongan / diskon").assertIsDisplayed()
         composeRule.onNodeWithText("Retur / refund").assertIsDisplayed()
 
+        composeRule.onNodeWithTag("reports-tab-produk-kasir").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("reports-lazy-list")
             .performScrollToNode(hasTestTag("reports-products-expand-btn"))
         composeRule.onNodeWithTag("reports-products-expand-btn").performClick()
@@ -187,9 +235,8 @@ class OwnerLaporanBisnisBehaviorTest {
 
     @Test
     @Config(qualifiers = "w390dp-h844dp")
-    fun filterAndExportModalsInvokeCallbacksIncludingCustomRangeDialog() {
+    fun filterModalInvokesCallbacksIncludingCustomRangeDialogWithoutExportAction() {
         var pickedRange: Pair<LocalDate, LocalDate>? = null
-        var exportedType: ReportCsvType? = null
 
         composeRule.setContent {
             TbterminalappTheme {
@@ -202,12 +249,14 @@ class OwnerLaporanBisnisBehaviorTest {
                     onTransactionsRetry = {},
                     onPreviousTransactionPage = {},
                     onNextTransactionPage = {},
-                    onExportCsv = { exportedType = it },
+                    onExportCsv = {},
                     onDashboardClick = {},
                     onSalesTransactionsClick = {}
                 )
             }
         }
+
+        composeRule.onNodeWithTag("reports-open-export").assertDoesNotExist()
 
         composeRule.onNodeWithTag("reports-open-filter").performClick()
         composeRule.waitForIdle()
@@ -225,12 +274,6 @@ class OwnerLaporanBisnisBehaviorTest {
         composeRule.onNodeWithTag("reports-custom-range-apply").performClick()
         composeRule.waitForIdle()
         assertEquals(LocalDate.of(2026, 11, 14) to LocalDate.of(2026, 11, 20), pickedRange)
-
-        composeRule.onNodeWithTag("reports-open-export").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("reports-export-sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("reports-export-sales-details").performClick()
-        assertEquals(ReportCsvType.SALES_DETAILS, exportedType)
     }
 
     @Test
@@ -259,8 +302,128 @@ class OwnerLaporanBisnisBehaviorTest {
             }
         }
 
-        composeRule.onNodeWithTag("reports-open-export").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-open-export").assertDoesNotExist()
         composeRule.onNodeWithTag("reports-retry-btn").performClick()
         assertTrue(retried)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp")
+    fun tabletRendersSegmentedTabsInGreenPanelAndSwitchesContent() {
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerLaporanBisnisScreen(
+                    uiState = sampleReferenceLaporanBisnisState(),
+                    onDateRangeChanged = { _, _ -> },
+                    onRefresh = {},
+                    onRetry = {},
+                    onSalesReportRetry = {},
+                    onTransactionsRetry = {},
+                    onPreviousTransactionPage = {},
+                    onNextTransactionPage = {},
+                    onExportCsv = {},
+                    onDashboardClick = {},
+                    onSalesTransactionsClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("reports-segmented-control").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-tab-ringkasan").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("reports-tab-produk-kasir").assertIsDisplayed().assertIsNotSelected()
+        composeRule.onNodeWithTag("reports-tab-transaksi").assertIsDisplayed().assertIsNotSelected()
+        composeRule.onNodeWithText("Sorotan periode").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("reports-tab-produk-kasir").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reports-tab-produk-kasir").assertIsSelected()
+        composeRule.onNodeWithText("Produk terlaris").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("reports-tab-transaksi").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reports-tab-transaksi").assertIsSelected()
+        composeRule.onNodeWithText("Daftar transaksi").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-tx-row-tx-1").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp")
+    fun heroMetricInfoModalAndCachedTimestampDisplayCorrectly() {
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerLaporanBisnisScreen(
+                    uiState = sampleReferenceLaporanBisnisState().copy(
+                        cachedDataTimestampMillis = System.currentTimeMillis() - 120_000L
+                    ),
+                    onDateRangeChanged = { _, _ -> },
+                    onRefresh = {},
+                    onRetry = {},
+                    onSalesReportRetry = {},
+                    onTransactionsRetry = {},
+                    onPreviousTransactionPage = {},
+                    onNextTransactionPage = {},
+                    onExportCsv = {},
+                    onDashboardClick = {},
+                    onSalesTransactionsClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("reports-cached-timestamp").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-net-revenue-info-btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reports-metric-info-sheet").assertIsDisplayed()
+        composeRule.onNodeWithText("Cara hitung laporan").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp")
+    fun emptyPeriodRendersClearEmptyStateWithChangePeriodCta() {
+        val base = sampleReferenceLaporanBisnisState()
+        val emptyState = base.copy(
+            salesReport = base.salesReport?.copy(
+                totals = SalesReportTotalsDto(
+                    transactionCount = 0,
+                    grossRevenue = BigDecimal.ZERO,
+                    discountAmount = BigDecimal.ZERO,
+                    paidAmount = BigDecimal.ZERO,
+                    outstandingAmount = BigDecimal.ZERO,
+                    grossProfit = BigDecimal.ZERO,
+                    refundAmount = BigDecimal.ZERO,
+                    netRevenue = BigDecimal.ZERO
+                ),
+                paymentMethods = emptyList(),
+                topProducts = emptyList(),
+                cashiers = emptyList()
+            ),
+            dailySales = emptyList(),
+            transactions = emptyList(),
+            transactionTotal = 0L
+        )
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerLaporanBisnisScreen(
+                    uiState = emptyState,
+                    onDateRangeChanged = { _, _ -> },
+                    onRefresh = {},
+                    onRetry = {},
+                    onSalesReportRetry = {},
+                    onTransactionsRetry = {},
+                    onPreviousTransactionPage = {},
+                    onNextTransactionPage = {},
+                    onExportCsv = {},
+                    onDashboardClick = {},
+                    onSalesTransactionsClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("reports-period-empty").assertIsDisplayed()
+        composeRule.onNodeWithText("Belum ada transaksi pada periode ini").assertIsDisplayed()
+        composeRule.onNodeWithTag("reports-kpi-profit").assertDoesNotExist()
+        composeRule.onNodeWithTag("reports-empty-change-period").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reports-control-sheet").assertIsDisplayed()
     }
 }

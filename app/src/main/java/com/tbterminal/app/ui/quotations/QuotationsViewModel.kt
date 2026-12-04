@@ -9,7 +9,10 @@ import com.tbterminal.app.data.model.QuotationSummary
 import com.tbterminal.app.data.repository.QuotationRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.ui.common.viewModelFactory
+import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+private val QuotationWibZone = ZoneId.of("Asia/Jakarta")
 
 data class QuotationsUiState(
     val quotations: List<QuotationSummary> = emptyList(),
@@ -29,10 +34,12 @@ data class QuotationsUiState(
     val totalPages: Int = 1,
     val total: Long = 0,
     val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
     val isDetailLoading: Boolean = false,
     val isMutating: Boolean = false,
     val selectedDetail: QuotationDetail? = null,
     val errorMessage: String? = null,
+    val loadMoreError: String? = null,
     val actionMessage: String? = null,
 )
 
@@ -50,6 +57,26 @@ class QuotationsViewModel(
     }
 
     fun loadQuotations(page: Int = _uiState.value.page) {
+        fetchQuotations(page = page.coerceAtLeast(1), append = false)
+    }
+
+    fun refresh() {
+        fetchQuotations(page = 1, append = false)
+    }
+
+    fun loadNextPage() {
+        val s = _uiState.value
+        if (s.isLoading || s.isLoadingMore || s.page >= s.totalPages) return
+        fetchQuotations(page = s.page + 1, append = true)
+    }
+
+    fun retryLoadMore(page: Int) {
+        val s = _uiState.value
+        if (s.isLoading || s.isLoadingMore) return
+        fetchQuotations(page = page.coerceAtLeast(2), append = true)
+    }
+
+    private fun fetchQuotations(page: Int, append: Boolean) {
         viewModelScope.launch {
             val state = _uiState.value
             val statusParam = state.selectedStatus
@@ -57,7 +84,19 @@ class QuotationsViewModel(
             val searchParam = state.searchQuery.trim().takeIf { it.isNotBlank() }
             val startParam = state.startDate?.toString()
             val endParam = state.endDate?.toString()
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, page = page) }
+            _uiState.update {
+                if (append) {
+                    it.copy(isLoadingMore = true, loadMoreError = null)
+                } else {
+                    it.copy(
+                        isLoading = true,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                        loadMoreError = null,
+                        page = page
+                    )
+                }
+            }
 
             when (
                 val result = quotationRepository.getQuotations(
@@ -73,7 +112,7 @@ class QuotationsViewModel(
                     val rawData = result.data.data
                     val filteredData = if (state.startDate != null || state.endDate != null) {
                         rawData.filter { q ->
-                            val date = runCatching { LocalDate.parse(q.createdAt.take(10)) }.getOrNull()
+                            val date = parseQuotationLocalDate(q.createdAt)
                             if (date == null) true
                             else {
                                 val afterStart = state.startDate == null || !date.isBefore(state.startDate)
@@ -85,24 +124,48 @@ class QuotationsViewModel(
                         rawData
                     }
                     val isClientFiltered = (state.startDate != null || state.endDate != null) && filteredData.size < rawData.size
-                    val finalTotal = if (isClientFiltered) filteredData.size.toLong() else result.data.total
 
-                    _uiState.update {
-                        it.copy(
-                            quotations = filteredData,
-                            page = result.data.page,
+                    _uiState.update { current ->
+                        val merged = if (append) {
+                            (current.quotations + filteredData).distinctBy { it.id }
+                        } else {
+                            filteredData
+                        }
+                        val finalTotal = if (isClientFiltered && !append) {
+                            merged.size.toLong()
+                        } else {
+                            maxOf(result.data.total, merged.size.toLong())
+                        }
+                        current.copy(
+                            quotations = merged,
+                            page = result.data.page.coerceAtLeast(1),
                             totalPages = result.data.totalPages.coerceAtLeast(1),
-                            total = finalTotal,
+                            total = if (merged.isEmpty()) 0L else finalTotal,
                             isLoading = false,
+                            isLoadingMore = false,
                             errorMessage = null,
+                            loadMoreError = null,
                         )
                     }
                 }
                 is RepositoryResult.Error -> {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+                    _uiState.update {
+                        if (append) {
+                            it.copy(isLoadingMore = false, loadMoreError = result.message)
+                        } else {
+                            it.copy(isLoading = false, isLoadingMore = false, errorMessage = result.message)
+                        }
+                    }
                 }
                 is RepositoryResult.Exception -> {
-                    _uiState.update { it.copy(isLoading = false, errorMessage = "Koneksi bermasalah. Penawaran gagal dimuat.") }
+                    val message = "Koneksi bermasalah. Penawaran gagal dimuat."
+                    _uiState.update {
+                        if (append) {
+                            it.copy(isLoadingMore = false, loadMoreError = message)
+                        } else {
+                            it.copy(isLoading = false, isLoadingMore = false, errorMessage = message)
+                        }
+                    }
                 }
             }
         }
@@ -225,7 +288,15 @@ class QuotationsViewModel(
     }
 
     fun clearActionMessage() {
-        _uiState.update { it.copy(actionMessage = null) }
+        _uiState.update { it.copy(actionMessage = null, errorMessage = null, loadMoreError = null) }
+    }
+
+    private fun parseQuotationLocalDate(raw: String): LocalDate? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching { OffsetDateTime.parse(trimmed).atZoneSameInstant(QuotationWibZone).toLocalDate() }.getOrNull()
+            ?: runCatching { Instant.parse(trimmed).atZone(QuotationWibZone).toLocalDate() }.getOrNull()
+            ?: runCatching { LocalDate.parse(trimmed.take(10)) }.getOrNull()
     }
 
     companion object {

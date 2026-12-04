@@ -14,8 +14,9 @@ import java.time.ZoneId
 import java.util.Locale
 
 internal enum class LaporanBisnisTab(val label: String) {
-    RINGKASAN("Ringkasan bisnis"),
-    PENJUALAN("Penjualan")
+    RINGKASAN("Ringkasan"),
+    PRODUK_KASIR("Produk & Kasir"),
+    TRANSAKSI("Transaksi")
 }
 
 internal enum class LaporanPeriodPreset(
@@ -187,6 +188,11 @@ internal fun formatLaporanPercent(part: BigDecimal, whole: BigDecimal): String {
     return "$pct%"
 }
 
+internal fun computeLaporanBarFraction(part: BigDecimal, whole: BigDecimal): Float {
+    if (whole.signum() <= 0 || part.signum() <= 0) return 0f
+    return part.divide(whole, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
+}
+
 internal fun formatLaporanGrossMarginText(report: SalesReportResponseDto): String {
     val denominator = if (report.totals.netRevenue.signum() > 0) {
         report.totals.netRevenue
@@ -229,13 +235,13 @@ internal fun toLaporanStatusLabel(status: String): String = when (status.lowerca
     else -> status.replaceFirstChar { it.uppercase() }
 }
 
-internal fun toLaporanPaymentMethodLabel(method: String): String = when (method.lowercase()) {
+internal fun toLaporanPaymentMethodLabel(method: String): String = when (method.trim().lowercase()) {
     "cash", "tunai" -> "Tunai"
-    "transfer" -> "Transfer bank"
-    "qris" -> "QRIS"
-    "debt", "hutang" -> "Hutang"
-    "dp" -> "DP"
-    else -> method.replaceFirstChar { it.uppercase() }
+    "transfer", "bank_transfer", "bank", "transfer bank" -> "Transfer bank"
+    "qris", "qr" -> "QRIS"
+    "debt", "hutang", "credit", "piutang" -> "Hutang"
+    "dp", "partial" -> "DP"
+    else -> method.trim().replaceFirstChar { it.uppercase() }
 }
 
 internal fun parseIsoLocalDateOrNull(raw: String): LocalDate? =

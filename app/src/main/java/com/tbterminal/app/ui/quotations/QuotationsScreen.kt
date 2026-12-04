@@ -95,6 +95,8 @@ import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.components.HistoryDatePickerDialog
 import com.tbterminal.app.ui.components.TopFloatingCapsule
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerPenawaranRoute
 import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.Instant
@@ -187,6 +189,40 @@ fun QuotationsScreen(
 
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showFilterPopup by remember { mutableStateOf(false) }
+
+    if (isOwnerPersona(role)) {
+        OwnerPenawaranRoute(
+            uiState = uiState,
+            storeName = storeName,
+            canConvertToPos = canConvertToPos,
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.onSearchChanged("")
+                }
+            },
+            onSearchChanged = viewModel::onSearchChanged,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onApplyFilter = { status, preset, start, end ->
+                viewModel.applyFilters(status, preset, start, end)
+            },
+            onResetFilters = viewModel::resetFilters,
+            onOpenDetail = viewModel::openDetail,
+            onDismissDetail = viewModel::dismissDetail,
+            onUpdateStatus = viewModel::updateStatus,
+            onConvertToTransaction = onConvertToTransaction,
+            onRefresh = viewModel::refresh,
+            onLoadNextPage = viewModel::loadNextPage,
+            onRetryLoadMore = viewModel::retryLoadMore,
+            onBack = onBackClick,
+            onDismissMessage = viewModel::clearActionMessage
+        )
+        return
+    }
 
     val isSearchActive = isSearchExpanded || uiState.searchQuery.isNotEmpty()
     val isDateFiltered = uiState.selectedPeriodPreset != "Semua" || uiState.startDate != null || uiState.endDate != null

@@ -175,4 +175,61 @@ class QuotationsFilterPeriodTest {
         assertEquals(1, vm.uiState.value.quotations.size)
         assertEquals("2", vm.uiState.value.quotations[0].id)
     }
+
+    @Test
+    fun `loadNextPage appends quotations and recovers after loadMoreError`() = runTest {
+        var failPage2 = true
+        val repo = object : QuotationRepository {
+            override suspend fun getQuotations(
+                page: Int,
+                limit: Int,
+                status: String?,
+                search: String?,
+                startDate: String?,
+                endDate: String?,
+            ): RepositoryResult<QuotationPage> {
+                if (page == 2 && failPage2) {
+                    return RepositoryResult.Error("SERVER_ERROR", "Gagal memuat halaman berikutnya")
+                }
+                return RepositoryResult.Success(
+                    QuotationPage(
+                        data = listOf(summary(id = "$page", date = "2026-12-04")),
+                        total = 2L,
+                        page = page,
+                        limit = limit,
+                        totalPages = 2,
+                    )
+                )
+            }
+
+            override suspend fun createQuotation(command: CreateQuotationCommand): RepositoryResult<QuotationDetail> =
+                error("Not needed")
+
+            override suspend fun getQuotationById(id: String): RepositoryResult<QuotationDetail> =
+                error("Not needed")
+
+            override suspend fun updateQuotationStatus(
+                id: String,
+                status: QuotationStatus,
+                convertedTransactionId: String?,
+            ): RepositoryResult<QuotationDetail> =
+                error("Not needed")
+        }
+
+        val vm = QuotationsViewModel(repo)
+        advanceUntilIdle()
+        assertEquals(listOf("1"), vm.uiState.value.quotations.map { it.id })
+
+        vm.loadNextPage()
+        advanceUntilIdle()
+        assertEquals(listOf("1"), vm.uiState.value.quotations.map { it.id })
+        assertEquals("Gagal memuat halaman berikutnya", vm.uiState.value.loadMoreError)
+
+        failPage2 = false
+        vm.retryLoadMore(2)
+        advanceUntilIdle()
+        assertEquals(listOf("1", "2"), vm.uiState.value.quotations.map { it.id })
+        assertEquals(null, vm.uiState.value.loadMoreError)
+        assertEquals(2, vm.uiState.value.page)
+    }
 }

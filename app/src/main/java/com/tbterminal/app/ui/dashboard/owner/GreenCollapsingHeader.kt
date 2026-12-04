@@ -455,7 +455,7 @@ internal fun GreenHeaderAvatar(
 internal data class GreenSegmentedOption<T>(
     val value: T,
     val label: String,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
     val testTag: String
 )
 
@@ -470,11 +470,71 @@ internal fun <T> GreenHeaderSegmentedControl(
     onSelect: (T) -> Unit,
     groupContentDescription: String,
     modifier: Modifier = Modifier,
-    testTag: String? = null
+    testTag: String? = null,
+    labelFontSize: TextUnit = 14.sp,
+    minLabelFontSize: TextUnit = labelFontSize,
+    optionHorizontalPadding: Dp = 12.dp,
+    tabularNumbers: Boolean = false
 ) {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    var containerWidthPx by remember { mutableIntStateOf(0) }
+    val resolvedLabelFontSize = remember(
+        options,
+        containerWidthPx,
+        labelFontSize,
+        minLabelFontSize,
+        optionHorizontalPadding,
+        tabularNumbers,
+        density.fontScale
+    ) {
+        if (options.isEmpty() || minLabelFontSize.value >= labelFontSize.value || containerWidthPx <= 0) {
+            labelFontSize
+        } else {
+            val outerPaddingPx = with(density) { 8.dp.roundToPx() }
+            val gapPx = with(density) { 4.dp.roundToPx() }
+            val totalGapPx = gapPx * (options.size - 1).coerceAtLeast(0)
+            val slotWidthPx = ((containerWidthPx - outerPaddingPx - totalGapPx) / options.size)
+                .coerceAtLeast(1)
+            val optionPaddingPx = with(density) { (optionHorizontalPadding * 2).roundToPx() }
+            val iconChromePx = with(density) { (18.dp + 8.dp).roundToPx() }
+            val candidatesSp = buildList {
+                var current = labelFontSize.value
+                val min = minLabelFontSize.value
+                while (current > min + 0.01f) {
+                    add(current)
+                    current -= 0.5f
+                }
+                add(min)
+            }
+            pickFittingSingleLineFontSize(
+                candidatesSp = candidatesSp,
+                maxWidthPx = slotWidthPx
+            ) { candidate ->
+                options.maxOf { option ->
+                    val textWidth = textMeasurer.measure(
+                        text = option.label,
+                        style = ownerTextStyle(
+                            fontSize = candidate,
+                            lineHeight = (candidate.value + 4f).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = OnBrand,
+                            tabularNumbers = tabularNumbers
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    ).size.width
+                    val chrome = optionPaddingPx + if (option.icon != null) iconChromePx else 0
+                    textWidth + chrome
+                }
+            }
+        }
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .onSizeChanged { containerWidthPx = it.width }
             .height(48.dp)
             .background(Color.White.copy(alpha = 0.12f), CircleShape)
             .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
@@ -536,22 +596,25 @@ internal fun <T> GreenHeaderSegmentedControl(
                             )
                             .clip(CircleShape)
                             .background(bgColor)
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = optionHorizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OwnerVectorIcon(
-                            imageVector = option.icon,
-                            tint = contentColor,
-                            size = 18.dp
-                        )
+                        if (option.icon != null) {
+                            OwnerVectorIcon(
+                                imageVector = option.icon,
+                                tint = contentColor,
+                                size = 18.dp
+                            )
+                        }
                         Text(
                             text = option.label,
                             style = ownerTextStyle(
-                                fontSize = 14.sp,
-                                lineHeight = 18.sp,
+                                fontSize = resolvedLabelFontSize,
+                                lineHeight = (resolvedLabelFontSize.value + 4f).sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = contentColor
+                                color = contentColor,
+                                tabularNumbers = tabularNumbers
                             ),
                             maxLines = 1,
                             softWrap = false,

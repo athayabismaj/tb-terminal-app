@@ -26,6 +26,8 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerRiwayatAktivitasRoute
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 
@@ -59,9 +61,45 @@ fun AdminOperationalAuditRoute(
     viewModel: AdminOperationalAuditViewModel
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val isFiltered = uiState.selectedAction != null || uiState.selectedPreset != "today"
+    var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showFilterPopup by rememberSaveable { mutableStateOf(false) }
     var showSummaryPopup by rememberSaveable { mutableStateOf(false) }
+
+    if (isOwnerPersona(role)) {
+        OwnerRiwayatAktivitasRoute(
+            uiState = uiState,
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.setSearchQuery("")
+                }
+            },
+            onSearchChanged = viewModel::setSearchQuery,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onApplyFilter = { action, startDate, endDate, preset ->
+                viewModel.applyFilter(action, startDate, endDate, preset)
+            },
+            onRefresh = viewModel::refresh,
+            onLoadNextPage = viewModel::loadNextPage,
+            onRetryLoadMore = viewModel::retryLoadMore,
+            onBack = onBackToPrevious,
+            onDashboardClick = onDashboardClick,
+            onSalesTransactionsClick = onSalesTransactionsClick,
+            onFinanceClick = onReceivablesClick,
+            onStockClick = onProductsClick,
+            onDismissError = viewModel::clearError
+        )
+        return
+    }
+
+    val isFiltered = uiState.selectedAction != null ||
+        (uiState.selectedPreset != null &&
+            !uiState.selectedPreset.equals("Hari ini", ignoreCase = true) &&
+            !uiState.selectedPreset.equals("today", ignoreCase = true))
 
     AdminDashboardShell(
         userName = name,

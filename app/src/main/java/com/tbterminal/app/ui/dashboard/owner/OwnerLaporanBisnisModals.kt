@@ -54,11 +54,14 @@ import androidx.compose.ui.window.DialogProperties
 import com.tbterminal.app.data.repository.ReportCsvType
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.BrandTint
-import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.time.Instant
 import java.time.LocalDate
@@ -418,6 +421,62 @@ internal fun csvTypeDescription(type: ReportCsvType): String = when (type) {
     ReportCsvType.STOCK_CARD -> "Riwayat keluar masuk stok pada periode terpilih"
     ReportCsvType.RECEIVABLES -> "Daftar tagihan piutang pelanggan"
     ReportCsvType.PAYMENTS -> "Riwayat pembayaran dan pelunasan masuk"
+}
+
+@Composable
+internal fun OwnerLaporanMetricInfoModal(
+    isTablet: Boolean,
+    onDismiss: () -> Unit,
+) {
+    LaporanAdaptiveModal(
+        title = "Cara hitung laporan",
+        subtitle = "Ringkasan definisi angka utama pada periode terpilih",
+        isTablet = isTablet,
+        onDismiss = onDismiss,
+        scrimTag = "reports-metric-info-scrim",
+        sheetTag = "reports-metric-info-sheet",
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            listOf(
+                "Penjualan bersih" to "Total penjualan kotor dikurangi potongan/diskon dan retur/refund pada periode terpilih.",
+                "Laba kotor" to "Selisih penjualan terhadap harga pokok (HPP), sebelum biaya operasional seperti listrik, gaji, atau sewa.",
+                "Diterima" to "Total pembayaran yang sudah masuk (tunai, QRIS, transfer, dan uang muka/pelunasan).",
+                "Piutang" to "Sisa tagihan penjualan pada periode terpilih yang belum dilunasi.",
+            ).forEach { (term, description) ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(OwnerPageBg)
+                        .border(1.dp, OwnerLine, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = term,
+                        style = ownerTextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = OwnerTextPrimary,
+                        ),
+                    )
+                    Text(
+                        text = description,
+                        style = ownerTextStyle(
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = OwnerTextMuted,
+                        ),
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
