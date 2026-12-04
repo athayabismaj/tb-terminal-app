@@ -14,6 +14,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.tbterminal.app.data.di.AppContainer
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.ui.auth.AuthViewModel
+import com.tbterminal.app.ui.auth.LocalPinUnlockService
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.dashboard.BackofficePageNavigation
@@ -76,6 +77,7 @@ fun AppNavGraph(
         LocalBackofficeSidebarState provides backofficeSidebarState,
         LocalPendingProductSearch provides pendingProductSearch,
         LocalCashierSyncNavigator provides cashierSyncNavigator,
+        LocalPinUnlockService provides appContainer.pinUnlockService,
         LocalBackofficePageNavigation provides BackofficePageNavigation(
             title = if (isOwnerPersona(sessionRole)) {
                 backofficeRouteTitleRes(currentRoute, sessionRole)?.let { stringResource(it) }
