@@ -50,11 +50,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,11 +69,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.TbTerminalApplication
+import com.tbterminal.app.data.auth.PinUnlockService
 import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.navigation.LocalCashierSyncNavigator
+import com.tbterminal.app.ui.auth.LocalPinUnlockService
+import com.tbterminal.app.ui.auth.LocalQuickPinLockClockConfig
+import com.tbterminal.app.ui.auth.QuickPinLockController
+import com.tbterminal.app.ui.auth.QuickPinLockUiState
+import com.tbterminal.app.ui.auth.QuickPinLockViewModel
 import com.tbterminal.app.ui.dashboard.BrandedRoleTopBar
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
 import com.tbterminal.app.ui.dashboard.RoleHeaderDropdownItem
@@ -142,6 +156,7 @@ fun CashierDashboardShell(
     onBackClick: (() -> Unit)? = null,
     onLogout: () -> Unit,
     onLockScreen: (() -> Unit)? = null,
+    pinUnlockService: PinUnlockService? = null,
     showHeader: Boolean = true,
     showBottomBar: Boolean = true,
     showProfileMenu: Boolean = false,
@@ -196,17 +211,66 @@ fun CashierDashboardShell(
     }
 
     var showTerminalModal by rememberSaveable { mutableStateOf(false) }
-    var internalIsLocked by rememberSaveable { mutableStateOf(false) }
-    var internalPinInput by rememberSaveable { mutableStateOf("") }
-    var internalPinError by rememberSaveable { mutableStateOf<String?>(null) }
+    val effectivePinUnlockService = pinUnlockService ?: LocalPinUnlockService.current ?: appContainer?.pinUnlockService
+    val clockConfig = LocalQuickPinLockClockConfig.current
+    val viewModelStoreOwner = LocalViewModelStoreOwner.current
+    val lockViewModel = if (onLockScreen == null && viewModelStoreOwner != null) {
+        viewModel<QuickPinLockViewModel>(
+            viewModelStoreOwner = viewModelStoreOwner,
+            key = "cashier_quick_pin_lock_${activeDestination.name}",
+            factory = QuickPinLockViewModel.factory(
+                pinUnlockService = effectivePinUnlockService,
+                clockMillis = clockConfig.clockMillis,
+                elapsedRealtimeMillis = clockConfig.elapsedRealtimeMillis,
+                lockoutTickIntervalMillis = clockConfig.lockoutTickIntervalMillis,
+            ),
+        )
+    } else {
+        null
+    }
+    val fallbackScope = rememberCoroutineScope()
+    val fallbackController = if (onLockScreen == null && lockViewModel == null) {
+        remember(effectivePinUnlockService, clockConfig) {
+            QuickPinLockController(
+                scope = fallbackScope,
+                pinUnlockService = effectivePinUnlockService,
+                clockMillis = clockConfig.clockMillis,
+                elapsedRealtimeMillis = clockConfig.elapsedRealtimeMillis,
+                lockoutTickIntervalMillis = clockConfig.lockoutTickIntervalMillis,
+            )
+        }
+    } else {
+        null
+    }
+    if (fallbackController != null) {
+        DisposableEffect(fallbackController) {
+            onDispose { fallbackController.clear() }
+        }
+    }
+    val quickPinLockState by (
+        lockViewModel?.uiState ?: fallbackController?.uiState
+        )?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(QuickPinLockUiState()) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    if (onLockScreen == null && quickPinLockState.isScreenLocked) {
+        DisposableEffect(lifecycleOwner, lockViewModel, fallbackController) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    lockViewModel?.refreshLockout() ?: fallbackController?.refreshLockout()
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+    }
 
     val handleLock: () -> Unit = {
         if (onLockScreen != null) {
             onLockScreen()
         } else {
-            internalIsLocked = true
-            internalPinInput = ""
-            internalPinError = null
+            lockViewModel?.lockScreen() ?: fallbackController?.lockScreen()
         }
     }
 
@@ -329,24 +393,19 @@ fun CashierDashboardShell(
             )
         }
 
-        if (internalIsLocked) {
+        if (onLockScreen == null && quickPinLockState.isScreenLocked) {
             com.tbterminal.app.ui.checkout.components.QuickPinLockOverlay(
                 cashierName = userName,
-                pinInput = internalPinInput,
-                errorMessage = internalPinError,
+                pinInput = quickPinLockState.pinInput,
+                errorMessage = quickPinLockState.errorMessage,
                 onPinChange = { pin ->
-                    internalPinInput = pin.filter(Char::isDigit).take(6)
-                    internalPinError = null
+                    lockViewModel?.updatePinInput(pin) ?: fallbackController?.updatePinInput(pin)
                 },
                 onUnlock = {
-                    if (internalPinInput.length < 4) {
-                        internalPinError = "PIN minimal 4 angka."
-                    } else {
-                        internalIsLocked = false
-                        internalPinInput = ""
-                        internalPinError = null
-                    }
-                }
+                    lockViewModel?.unlockScreen() ?: fallbackController?.unlockScreen()
+                },
+                isLoading = quickPinLockState.isUnlocking,
+                isLockedOut = quickPinLockState.isLockedOut,
             )
         }
     }

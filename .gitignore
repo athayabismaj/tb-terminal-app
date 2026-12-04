@@ -31,7 +31,7 @@ local.properties
 /improve_profile.py
 /patch_*.py
 /scratch/
-*.xml
+/*dump*.xml
 run.bat
 run.sh
 run.bat.windows_bak

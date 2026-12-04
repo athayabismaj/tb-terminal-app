@@ -1,0 +1,739 @@
+package com.tbterminal.app.ui.dashboard.cashier
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.CoroutineWorker
+import androidx.work.ListenableWorker
+import androidx.work.WorkManager
+import androidx.work.WorkerFactory
+import androidx.work.WorkerParameters
+import com.tbterminal.app.data.auth.DefaultPinUnlockService
+import com.tbterminal.app.data.auth.InMemoryOfflinePinVerifierStore
+import com.tbterminal.app.data.auth.PinUnlockService
+import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
+import com.tbterminal.app.data.local.database.TbTerminalDatabase
+import com.tbterminal.app.data.local.model.AppDataMode
+import com.tbterminal.app.data.model.CashExpense
+import com.tbterminal.app.data.model.CashExpensePage
+import com.tbterminal.app.data.model.CashSession
+import com.tbterminal.app.data.model.CashSessionPage
+import com.tbterminal.app.data.model.CashTransactionDetail
+import com.tbterminal.app.data.model.CashTransactionPage
+import com.tbterminal.app.data.model.CreateManagerApprovalCommand
+import com.tbterminal.app.data.model.CreateProductCommand
+import com.tbterminal.app.data.model.ManagerApprovalGrant
+import com.tbterminal.app.data.model.Product
+import com.tbterminal.app.data.model.ProductCategory
+import com.tbterminal.app.data.model.ProductCategoryPage
+import com.tbterminal.app.data.model.ProductCsvImportResult
+import com.tbterminal.app.data.model.ProductCsvPreview
+import com.tbterminal.app.data.model.ProductDetail
+import com.tbterminal.app.data.model.ProductPage
+import com.tbterminal.app.data.model.ProductStockPage
+import com.tbterminal.app.data.model.ProductUnit
+import com.tbterminal.app.data.model.ProductUnitPage
+import com.tbterminal.app.data.model.RefundDisposition
+import com.tbterminal.app.data.model.StockAdjustmentPage
+import com.tbterminal.app.data.model.StockCard
+import com.tbterminal.app.data.model.TransactionRefundResult
+import com.tbterminal.app.data.model.TransactionVoidResult
+import com.tbterminal.app.data.model.UpdateProductCommand
+import com.tbterminal.app.data.remote.ApiResponse
+import com.tbterminal.app.data.remote.AuthApi
+import com.tbterminal.app.data.remote.ChangePasswordRequestDto
+import com.tbterminal.app.data.remote.ChangePinRequestDto
+import com.tbterminal.app.data.remote.CurrentUserDto
+import com.tbterminal.app.data.remote.HealthApi
+import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.LoginRequest
+import com.tbterminal.app.data.remote.LoginResponse
+import com.tbterminal.app.data.remote.NetworkResult
+import com.tbterminal.app.data.remote.PinUnlockResponse
+import com.tbterminal.app.data.remote.ResetPinRequestDto
+import com.tbterminal.app.data.remote.SalesApi
+import com.tbterminal.app.data.remote.UnlockRequest
+import com.tbterminal.app.data.repository.CashReconciliationRepository
+import com.tbterminal.app.data.repository.CashierSyncRepository
+import com.tbterminal.app.data.repository.InventoryRepository
+import com.tbterminal.app.data.repository.ManagerApprovalRepository
+import com.tbterminal.app.data.repository.PinUnlockResult
+import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.data.session.SessionManager
+import com.tbterminal.app.data.session.SessionUser
+import com.tbterminal.app.data.session.TokenStore
+import com.tbterminal.app.data.sync.BackendHealthMonitor
+import com.tbterminal.app.data.sync.NetworkConnectivity
+import com.tbterminal.app.data.sync.OfflineCashExpenseSyncService
+import com.tbterminal.app.data.sync.OfflineCashSessionSyncService
+import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.OfflineStatusRepository
+import com.tbterminal.app.data.sync.OfflineSyncScheduler
+import com.tbterminal.app.data.sync.SyncManager
+import com.tbterminal.app.data.sync.SyncWorker
+import com.tbterminal.app.ui.auth.LocalPinUnlockService
+import com.tbterminal.app.ui.auth.LocalQuickPinLockClockConfig
+import com.tbterminal.app.ui.auth.QuickPinLockClockConfig
+import com.tbterminal.app.ui.cash.CashierCashReconciliationScreen
+import com.tbterminal.app.ui.cashier.session.CashierCashSessionRoute
+import com.tbterminal.app.ui.cashier.session.CashierCloseShiftScreen
+import com.tbterminal.app.ui.cashier.stock.CashierStockCheckScreen
+import com.tbterminal.app.ui.cashier.sync.CashierSyncRoute
+import com.tbterminal.app.ui.cashier.transactions.CashierReceiptDetailScreen
+import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryScreen
+import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
+import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.theme.TbterminalappTheme
+import java.math.BigDecimal
+import java.net.ConnectException
+import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import retrofit2.Response
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp")
+class CashierShellQuickPinLockTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun cashierDashboardScreen_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    CashierDashboardScreen(
+                        name = "Kasir",
+                        role = "KASIR",
+                        cashReconciliationRepository = fakeCashReconciliationRepository(),
+                        onLogout = {},
+                    )
+                }
+            }
+        }
+        assertQuickPinLockFlow(harness)
+    }
+
+    @Test
+    fun cashierCashSessionRoute_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    CashierCashSessionRoute(
+                        name = "Kasir",
+                        role = "KASIR",
+                        cashReconciliationRepository = fakeCashReconciliationRepository(),
+                        onDashboardClick = {},
+                        onPosClick = {},
+                        onLogout = {},
+                    )
+                }
+            }
+        }
+        assertQuickPinLockFlow(harness)
+    }
+
+    @Test
+    fun cashierCloseShiftScreen_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    CashierCloseShiftScreen(
+                        name = "Kasir",
+                        role = "KASIR",
+                        cashReconciliationRepository = fakeCashReconciliationRepository(),
+                        onDashboardClick = {},
+                        onPosClick = {},
+                        onLogout = {},
+                    )
+                }
+            }
+        }
+        assertQuickPinLockFlow(harness)
+    }
+
+    @Test
+    fun cashierCashReconciliationScreen_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    CashierCashReconciliationScreen(
+                        name = "Kasir",
+                        role = "KASIR",
+                        cashReconciliationRepository = fakeCashReconciliationRepository(),
+                        onDashboardClick = {},
+                        onPosClick = {},
+                        onLogout = {},
+                    )
+                }
+            }
+        }
+        assertQuickPinLockFlow(harness)
+    }
+
+    @Test
+    fun cashierTransactionHistoryScreen_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    CashierTransactionHistoryScreen(
+                        name = "Kasir",
+                        role = "KASIR",
+                        cashReconciliationRepository = fakeCashReconciliationRepository(),
+                        onDashboardClick = {},
+                        onPosClick = {},
+                        onReceiptClick = {},
+                        onLogout = {},
+                    )
+                }
+            }
+        }
+        assertQuickPinLockFlow(harness)
+    }
+
+    @Test
+    fun cashierReceiptDetailScreen_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    CashierReceiptDetailScreen(
+                        name = "Kasir",
+                        role = "KASIR",
+                        transactionId = "tx-1",
+                        cashReconciliationRepository = fakeCashReconciliationRepository(),
+                        managerApprovalRepository = object : ManagerApprovalRepository {
+                            override suspend fun createApproval(
+                                command: CreateManagerApprovalCommand,
+                            ): NetworkResult<ApiResponse<ManagerApprovalGrant>> = error("unused")
+                        },
+                        onBackClick = {},
+                        onDashboardClick = {},
+                        onPosClick = {},
+                        onLogout = {},
+                    )
+                }
+            }
+        }
+        assertQuickPinLockFlow(harness)
+    }
+
+    @Test
+    fun cashierSyncRoute_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        if (!WorkManager.isInitialized()) {
+            val executor = Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "wm-shell-test").apply { isDaemon = true }
+            }
+            WorkManager.initialize(
+                context,
+                Configuration.Builder()
+                    .setExecutor(executor)
+                    .setWorkerFactory(
+                        object : WorkerFactory() {
+                            override fun createWorker(
+                                appContext: Context,
+                                workerClassName: String,
+                                workerParameters: WorkerParameters,
+                            ): ListenableWorker? {
+                                if (workerClassName != SyncWorker::class.java.name) return null
+                                return object : CoroutineWorker(appContext, workerParameters) {
+                                    override suspend fun doWork(): Result = Result.success()
+                                }
+                            }
+                        }
+                    )
+                    .build(),
+            )
+        }
+        val database = Room.inMemoryDatabaseBuilder(context, TbTerminalDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val settings = LocalAppSettingsDataSource(database.appSettingDao())
+        runBlocking { settings.setDataMode(AppDataMode.SYNC_SERVER) }
+        val sessionManager = SessionManager(
+            FakeShellTokenStore(
+                SessionUser(
+                    name = "Kasir",
+                    role = "KASIR",
+                    isActive = true,
+                    joinedAt = "2026-01-01",
+                    lastLoginAt = null,
+                    userId = "kasir-sync",
+                )
+            )
+        )
+        val connectivity = object : NetworkConnectivity {
+            private val flow = MutableStateFlow(true)
+            override fun isOnline(): Boolean = true
+            override fun observeOnline(): Flow<Boolean> = flow
+        }
+        val healthMonitor = BackendHealthMonitor(
+            healthApi = object : HealthApi {
+                override suspend fun getReadiness(): Response<HealthResponseDto> =
+                    Response.success(HealthResponseDto(status = "ready", database = "up"))
+            },
+            networkMonitor = connectivity,
+            throttleMillis = 0L,
+            timeoutMillis = 1_000L,
+        )
+        healthMonitor.markConnected()
+        val offlineStatusRepo = OfflineStatusRepository(
+            networkMonitor = connectivity,
+            backendHealthMonitor = healthMonitor,
+            localAppSettingsDataSource = settings,
+            syncQueueDao = database.syncQueueDao(),
+            cashSessionDao = database.cashSessionDao(),
+            transactionDao = database.transactionDao(),
+            cashExpenseDao = database.cashExpenseDao(),
+            activeUserIdFlow = sessionManager.activeUserIdFlow,
+            pendingSubmissionDao = database.pendingSubmissionDao(),
+        )
+        val cashierSyncRepository = CashierSyncRepository(
+            offlineStatusRepository = offlineStatusRepo,
+            syncQueueDao = database.syncQueueDao(),
+            cashSessionDao = database.cashSessionDao(),
+            transactionDao = database.transactionDao(),
+            cashExpenseDao = database.cashExpenseDao(),
+            pendingSubmissionDao = database.pendingSubmissionDao(),
+            localAppSettingsDataSource = settings,
+            activeUserIdFlow = sessionManager.activeUserIdFlow,
+            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+        )
+        val salesApi = Retrofit.Builder()
+            .baseUrl("http://localhost/")
+            .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(SalesApi::class.java)
+        val cashSessionSync = OfflineCashSessionSyncService(
+            database = database,
+            salesApi = salesApi,
+            deviceId = "android-test",
+            roleProvider = { "KASIR" },
+            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+        )
+        val cashExpenseSync = OfflineCashExpenseSyncService(
+            database = database,
+            salesApi = salesApi,
+            deviceId = "android-test",
+            cashSessionSyncService = cashSessionSync,
+            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+        )
+        val checkoutSync = OfflineCheckoutSyncService(
+            database = database,
+            salesApi = salesApi,
+            deviceId = "android-test",
+            cashSessionSyncService = cashSessionSync,
+            cashExpenseSyncService = cashExpenseSync,
+            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
+        )
+        val syncManager = SyncManager(
+            database = database,
+            networkMonitor = connectivity,
+            backendHealthMonitor = healthMonitor,
+            localAppSettingsDataSource = settings,
+            sessionManager = sessionManager,
+            offlineCashSessionSyncService = cashSessionSync,
+            offlineCheckoutSyncService = checkoutSync,
+            offlineCashExpenseSyncService = cashExpenseSync,
+        )
+        val scheduler = OfflineSyncScheduler(
+            context = context,
+            localAppSettingsDataSource = settings,
+            networkMonitor = connectivity,
+            backendHealthMonitor = healthMonitor,
+        )
+
+        val harness = createPinHarness()
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalPinUnlockService provides harness.service,
+                    LocalQuickPinLockClockConfig provides harness.clockConfig,
+                ) {
+                    TbterminalappTheme {
+                        CashierSyncRoute(
+                            name = "Kasir",
+                            role = "KASIR",
+                            cashierSyncRepository = cashierSyncRepository,
+                            offlineSyncScheduler = scheduler,
+                            syncManager = syncManager,
+                            backendHealthMonitor = healthMonitor,
+                            onBack = {},
+                            onDashboardClick = {},
+                            onPosClick = {},
+                            onCashSessionClick = {},
+                            onTransactionHistoryClick = {},
+                            onProfileClick = {},
+                            onSettingsClick = {},
+                            onLogout = {},
+                        )
+                    }
+                }
+            }
+            assertQuickPinLockFlow(harness)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun cashierStockCheckScreen_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    CashierStockCheckScreen(
+                        name = "Kasir",
+                        role = "KASIR",
+                        inventoryRepository = fakeInventoryRepository(),
+                        onDashboardClick = {},
+                        onPosClick = {},
+                        onLogout = {},
+                    )
+                }
+            }
+        }
+        assertQuickPinLockFlow(harness)
+    }
+
+    @Test
+    fun adminDashboardShellAsCashier_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    AdminDashboardShell(
+                        userName = "Kasir",
+                        role = "kasir",
+                        activeDestination = AdminDestination.Receivables,
+                        onDashboardClick = {},
+                        onProductsClick = {},
+                        onLogout = {},
+                    ) { modifier ->
+                        Box(modifier = modifier.fillMaxSize()) {
+                            Text("Piutang Kasir")
+                        }
+                    }
+                }
+            }
+        }
+        assertQuickPinLockFlow(harness)
+    }
+
+    @Test
+    fun cashierDashboardShell_failsClosedWhenPinUnlockServiceUnavailable() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalPinUnlockService provides null) {
+                TbterminalappTheme {
+                    CashierDashboardShell(
+                        userName = "Kasir",
+                        role = "KASIR",
+                        activeDestination = CashierDestination.CashSession,
+                        onDashboardClick = {},
+                        onPosClick = {},
+                        onLogout = {},
+                        pinUnlockService = null,
+                    ) { modifier ->
+                        Box(modifier = modifier.fillMaxSize()) {
+                            Text("Konten Kasir")
+                        }
+                    }
+                }
+            }
+        }
+
+        triggerShellPinLock()
+        enterPinAndSubmit("123456")
+
+        composeRule.onNodeWithText("Layar Terkunci Sementara").assertIsDisplayed()
+        composeRule.onNodeWithText("Layanan verifikasi PIN tidak tersedia.").assertIsDisplayed()
+    }
+
+    private fun assertQuickPinLockFlow(harness: PinTestHarness) {
+        // 1. Trigger quick lock from CashierDashboardShell
+        triggerShellPinLock()
+
+        // 2. Arbitrary 4-digit wrong PIN must be rejected (online)
+        enterPinAndSubmit("1234")
+        composeRule.onNodeWithText("Layar Terkunci Sementara").assertIsDisplayed()
+        composeRule.onNodeWithText("PIN salah", substring = true).assertIsDisplayed()
+
+        // 3. Switch offline and exhaust attempts (5 wrong PINs) -> triggers 30s monotonic lockout
+        harness.isOnline = false
+        repeat(5) {
+            enterPinDigits("000000")
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Layar Terkunci Sementara").assertIsDisplayed()
+        composeRule.onNodeWithText("00:30", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Buka Kunci Layar").assertIsNotEnabled()
+
+        // Correct PIN must still be blocked while lockout is active
+        enterPinDigits("654321")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Layar Terkunci Sementara").assertIsDisplayed()
+
+        // 4. Advance monotonic clock past 30s -> lockout expires -> valid PIN unlocks
+        harness.elapsedMillis += 30_001L
+        testDispatcher.scheduler.advanceTimeBy(1_100L)
+        testDispatcher.scheduler.runCurrent()
+        composeRule.waitForIdle()
+
+        enterPinDigits("654321")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Layar Terkunci Sementara").assertDoesNotExist()
+    }
+
+    private fun triggerShellPinLock() {
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("KASIR · BAROKAH JAYA").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Kunci Layar (PIN)").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Layar Terkunci Sementara").assertIsDisplayed()
+    }
+
+    private fun enterPinDigits(pin: String) {
+        pin.forEach { ch ->
+            composeRule.onAllNodes(hasText(ch.toString()) and hasClickAction())
+                .onLast()
+                .performClick()
+        }
+    }
+
+    private fun enterPinAndSubmit(pin: String) {
+        enterPinDigits(pin)
+        if (pin.length < 6) {
+            composeRule.onNodeWithText("Buka Kunci Layar").performClick()
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun createPinHarness(): PinTestHarness {
+        val harness = PinTestHarness(testDispatcher)
+        runBlocking {
+            harness.service.recordOnlineVerifiedPin("654321")
+        }
+        return harness
+    }
+
+    private class PinTestHarness(
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+    ) {
+        var wallMillis = 1_800_000_000_000L
+        var elapsedMillis = 20_000L
+        var isOnline = true
+
+        private val sessionManager = SessionManager(
+            FakeShellTokenStore(
+                SessionUser(
+                    name = "Kasir",
+                    role = "KASIR",
+                    isActive = true,
+                    joinedAt = "2026-01-01",
+                    lastLoginAt = null,
+                    userId = "kasir-shell-test",
+                )
+            )
+        )
+        private val verifierStore = InMemoryOfflinePinVerifierStore(pbkdf2Iterations = 100)
+        private val api = object : AuthApi {
+            override suspend fun login(request: LoginRequest): Response<ApiResponse<LoginResponse>> = error("unused")
+            override suspend fun unlock(request: UnlockRequest): Response<ApiResponse<PinUnlockResponse>> {
+                if (!isOnline) throw ConnectException("offline")
+                return if (request.pin == "654321") {
+                    Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+                } else {
+                    val body = """{"success":false,"error":"PIN salah","code":"INVALID_PIN","data":{"valid":false,"attemptsLeft":4}}"""
+                        .toResponseBody("application/json".toMediaType())
+                    Response.error(422, body)
+                }
+            }
+            override suspend fun resetPinWithPassword(request: ResetPinRequestDto): Response<ApiResponse<Unit>> = error("unused")
+            override suspend fun getMe(): Response<ApiResponse<CurrentUserDto>> = error("unused")
+            override suspend fun changeMyPassword(request: ChangePasswordRequestDto): Response<ApiResponse<Unit>> = error("unused")
+            override suspend fun changeMyPin(request: ChangePinRequestDto): Response<ApiResponse<Unit>> = error("unused")
+        }
+
+        val service: PinUnlockService = DefaultPinUnlockService(
+            authApiProvider = { api },
+            sessionManager = sessionManager,
+            verifierStore = verifierStore,
+            ioDispatcher = dispatcher,
+            elapsedRealtimeMillis = { elapsedMillis },
+            bootCountProvider = { 1L },
+            clockMillis = { wallMillis },
+        )
+
+        val clockConfig: QuickPinLockClockConfig = QuickPinLockClockConfig(
+            clockMillis = { wallMillis },
+            elapsedRealtimeMillis = { elapsedMillis },
+            lockoutTickIntervalMillis = 1_000L,
+        )
+    }
+
+    private fun fakeCashReconciliationRepository(): CashReconciliationRepository {
+        val sampleDetail = CashTransactionDetail(
+            id = "tx-1",
+            receiptId = "STRUK-001",
+            sessionId = "sess-1",
+            customerId = null,
+            customerName = "Umum",
+            type = "SALE",
+            status = "COMPLETED",
+            total = BigDecimal("15000"),
+            paidAmount = BigDecimal("15000"),
+            amountTendered = BigDecimal("20000"),
+            changeAmount = BigDecimal("5000"),
+            createdAt = "2026-12-01T10:00:00Z",
+            items = emptyList(),
+        )
+        return object : CashReconciliationRepository {
+            override suspend fun getActiveSession(): RepositoryResult<CashSession?> = RepositoryResult.Success(null)
+            override suspend fun openSession(startingCash: BigDecimal): RepositoryResult<CashSession> = error("unused")
+            override suspend fun getSessions(page: Int, limit: Int, status: String?, startDate: String?, endDate: String?): RepositoryResult<CashSessionPage> =
+                RepositoryResult.Success(CashSessionPage(emptyList(), 0L, page, limit, 1))
+            override suspend fun getSessionById(id: String): RepositoryResult<CashSession> = error("unused")
+            override suspend fun closeSession(endingCashPhysical: BigDecimal, notes: String?): RepositoryResult<CashSession> = error("unused")
+            override suspend fun forceCloseSession(sessionId: String, endingCashPhysical: BigDecimal, notes: String?): RepositoryResult<CashSession> = error("unused")
+            override suspend fun getTransactions(page: Int, limit: Int, sessionId: String?, search: String?, receiptNumber: String?, cashierId: String?, customerId: String?, paymentMethod: String?, status: String?, startDate: String?, endDate: String?): RepositoryResult<CashTransactionPage> =
+                RepositoryResult.Success(CashTransactionPage(emptyList(), 0L, page, limit, 1))
+            override suspend fun getTransactionById(id: String): RepositoryResult<CashTransactionDetail> =
+                RepositoryResult.Success(sampleDetail)
+            override suspend fun voidTransaction(id: String, reason: String, idempotencyKey: String, managerApprovalId: String?): RepositoryResult<TransactionVoidResult> = error("unused")
+            override suspend fun refundTransaction(id: String, reason: String, disposition: RefundDisposition, idempotencyKey: String, managerApprovalId: String?): RepositoryResult<TransactionRefundResult> = error("unused")
+            override suspend fun addExpense(amount: BigDecimal, description: String): RepositoryResult<CashExpense> = error("unused")
+            override suspend fun getExpenses(sessionId: String): RepositoryResult<List<CashExpense>> =
+                RepositoryResult.Success(emptyList())
+            override suspend fun getExpenseHistory(page: Int, limit: Int, sessionId: String?, startDate: String?, endDate: String?): RepositoryResult<CashExpensePage> =
+                RepositoryResult.Success(CashExpensePage(emptyList(), 0L, page, limit, 1))
+            override suspend fun payTransactionDebt(transactionId: String, amount: BigDecimal, method: String, idempotencyKey: String?): RepositoryResult<CashTransactionDetail> = error("unused")
+        }
+    }
+
+    private fun fakeInventoryRepository(): InventoryRepository = object : InventoryRepository {
+        override suspend fun getProductStocks(page: Int, limit: Int, search: String?): RepositoryResult<ProductStockPage> =
+            RepositoryResult.Success(ProductStockPage(emptyList(), 0L, page, limit, 1))
+        override suspend fun getStockAdjustments(page: Int, limit: Int, search: String?, type: String?): RepositoryResult<StockAdjustmentPage> = error("unused")
+        override suspend fun getStockCard(page: Int, limit: Int, productId: String?, search: String?, type: String?, startDate: String?, endDate: String?): RepositoryResult<StockCard> = error("unused")
+        override suspend fun getProduct(id: String): RepositoryResult<Product> = error("unused")
+        override suspend fun getProductDetail(id: String): RepositoryResult<ProductDetail> = error("unused")
+        override suspend fun getProductsPage(page: Int, limit: Int, search: String?): RepositoryResult<ProductPage> = error("unused")
+        override suspend fun createProduct(command: CreateProductCommand): RepositoryResult<Product> = error("unused")
+        override suspend fun updateProduct(id: String, command: UpdateProductCommand): RepositoryResult<Product> = error("unused")
+        override suspend fun deleteProduct(id: String): RepositoryResult<Unit> = error("unused")
+        override suspend fun activateProduct(id: String): RepositoryResult<Product> = error("unused")
+        override suspend fun executeStockOpname(productId: String, adjustmentType: String, actualQty: BigDecimal, notes: String?): RepositoryResult<Unit> = error("unused")
+        override suspend fun previewProductCsv(csv: String): RepositoryResult<ProductCsvPreview> = error("unused")
+        override suspend fun commitProductCsv(csv: String): RepositoryResult<ProductCsvImportResult> = error("unused")
+        override suspend fun createOpeningStock(productId: String, date: String, quantity: BigDecimal, note: String): RepositoryResult<Unit> = error("unused")
+        override suspend fun getCategories(): RepositoryResult<List<ProductCategory>> = error("unused")
+        override suspend fun getCategoryPage(page: Int, limit: Int, search: String?): RepositoryResult<ProductCategoryPage> = error("unused")
+        override suspend fun createCategory(name: String): RepositoryResult<ProductCategory> = error("unused")
+        override suspend fun updateCategory(id: String, name: String): RepositoryResult<ProductCategory> = error("unused")
+        override suspend fun deleteCategory(id: String): RepositoryResult<Unit> = error("unused")
+        override suspend fun getUnits(): RepositoryResult<List<ProductUnit>> = error("unused")
+        override suspend fun getUnitPage(page: Int, limit: Int, search: String?): RepositoryResult<ProductUnitPage> = error("unused")
+        override suspend fun createUnit(name: String, symbol: String): RepositoryResult<ProductUnit> = error("unused")
+        override suspend fun updateUnit(id: String, name: String, symbol: String): RepositoryResult<ProductUnit> = error("unused")
+        override suspend fun deleteUnit(id: String): RepositoryResult<Unit> = error("unused")
+    }
+}
+
+private class FakeShellTokenStore(
+    private var user: SessionUser?,
+) : TokenStore {
+    private var access: String? = "access-token"
+    private var refresh: String? = "refresh-token"
+    override fun readAccessToken(): String? = access
+    override fun readRefreshToken(): String? = refresh
+    override fun saveAccessToken(token: String) { access = token }
+    override fun saveTokens(accessToken: String, refreshToken: String) {
+        access = accessToken
+        refresh = refreshToken
+    }
+    override fun readSessionUser(): SessionUser? = user
+    override fun saveSessionUser(user: SessionUser) { this.user = user }
+    override fun clearAccessToken() {
+        access = null
+        refresh = null
+        user = null
+    }
+}

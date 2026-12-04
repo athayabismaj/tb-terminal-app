@@ -46,7 +46,6 @@ import com.tbterminal.app.data.repository.CheckoutRepository
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.data.repository.InventoryRepository
-import com.tbterminal.app.data.repository.PinUnlockResult
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.repository.SystemRepository
 import com.tbterminal.app.data.sync.BackendStatus
@@ -57,9 +56,8 @@ import com.tbterminal.app.data.sync.defaultElapsedRealtimeMillis
 import com.tbterminal.app.data.sync.runSuspendCatching
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.data.sync.OfflineStatusRepository
-import com.tbterminal.app.data.validation.CredentialValidator
 import com.tbterminal.app.navigation.AppAccessPolicy
-import com.tbterminal.app.ui.auth.formatPinLockoutMessage
+import com.tbterminal.app.ui.auth.QuickPinLockController
 import com.tbterminal.app.ui.common.UiText
 import com.tbterminal.app.ui.common.parseWholeRupiahInput
 import com.tbterminal.app.ui.common.sanitizeWholeRupiahInput
@@ -141,10 +139,25 @@ class CheckoutViewModel(
         .distinctUntilChanged()
     private var searchJob: Job? = null
     private var customerSearchJob: Job? = null
-    private var unlockScreenJob: Job? = null
-    private var lockScreenCountdownJob: Job? = null
-    private var lockScreenDeadlineElapsedMillis: Long = 0L
-    private var restoreQuickLockoutJob: Job? = null
+    private val quickPinLockController = QuickPinLockController(
+        scope = viewModelScope,
+        pinUnlockService = pinUnlockService,
+        clockMillis = clockMillis,
+        elapsedRealtimeMillis = elapsedRealtimeMillis,
+        lockoutTickIntervalMillis = lockoutTickIntervalMillis,
+        onStateChanged = { lockState ->
+            _uiState.update {
+                it.copy(
+                    isScreenLocked = lockState.isScreenLocked,
+                    lockPinInput = lockState.pinInput,
+                    lockPinError = lockState.errorMessage,
+                    isUnlockingScreen = lockState.isUnlocking,
+                    lockScreenLockedUntilEpochMillis = lockState.lockedUntilEpochMillis,
+                    lockScreenRemainingSeconds = lockState.remainingLockSeconds,
+                )
+            }
+        },
+    )
     private var latestOfflineStatus: OfflineStatus = OfflineStatus()
     private var pendingOnlineCheckout: PendingOnlineCheckout? = null
     private var ambiguousOnlineCheckout: CheckoutSubmitCommand? = null
@@ -1936,256 +1949,19 @@ class CheckoutViewModel(
     }
 
     fun lockScreen() {
-        val nowElapsed = elapsedRealtimeMillis()
-        if (lockScreenDeadlineElapsedMillis > nowElapsed) {
-            val remaining = remainingLockSecondsUntilElapsed(lockScreenDeadlineElapsedMillis)
-            if (remaining > 0L) {
-                _uiState.update {
-                    it.copy(
-                        isScreenLocked = true,
-                        lockPinInput = "",
-                        isUnlockingScreen = false,
-                        lockScreenRemainingSeconds = remaining,
-                        lockPinError = formatPinLockoutMessage(it.lockScreenLockedUntilEpochMillis ?: 0L, remaining),
-                    )
-                }
-                return
-            }
-        }
-        lockScreenCountdownJob?.cancel()
-        _uiState.update {
-            it.copy(
-                isScreenLocked = true,
-                lockPinInput = "",
-                lockPinError = null,
-                isUnlockingScreen = false,
-                lockScreenLockedUntilEpochMillis = null,
-                lockScreenRemainingSeconds = 0L,
-            )
-        }
-        refreshQuickPinLockout()
+        quickPinLockController.lockScreen()
     }
 
     fun refreshQuickPinLockout() {
-        val verifierService = pinUnlockService ?: return
-        restoreQuickLockoutJob?.cancel()
-        restoreQuickLockoutJob = viewModelScope.launch {
-            val persisted = runCatching { verifierService.readActiveLockout() }.getOrNull() ?: return@launch
-            if (!persisted.isLocked || !_uiState.value.isScreenLocked || _uiState.value.isUnlockingScreen) {
-                return@launch
-            }
-            val nowWall = clockMillis()
-            val remainingMillis = persisted.remainingLockMillis?.takeIf { it > 0L } ?: DEFAULT_LOCKOUT_FALLBACK_MILLIS
-            val candidateDeadline = elapsedRealtimeMillis() + remainingMillis
-            if (_uiState.value.lockScreenRemainingSeconds <= 0L || candidateDeadline > lockScreenDeadlineElapsedMillis + 1_000L) {
-                startLockScreenCountdown(
-                    displayLockedUntilEpochMillis = persisted.lockedUntilEpochMillis?.takeIf { it > nowWall } ?: 0L,
-                    deadlineElapsedMillis = candidateDeadline,
-                    initialRemainingSeconds = remainingLockSecondsFromMillis(remainingMillis),
-                )
-            }
-        }
+        quickPinLockController.refreshLockout()
     }
 
     fun updateLockPinInput(pin: String) {
-        val currentState = _uiState.value
-        if (currentState.isUnlockingScreen ||
-            currentState.lockScreenRemainingSeconds > 0L ||
-            lockScreenDeadlineElapsedMillis > elapsedRealtimeMillis()
-        ) {
-            return
-        }
-        val cleanPin = pin.filter(Char::isDigit).take(CredentialValidator.PIN_MAX_LENGTH)
-        _uiState.update { it.copy(lockPinInput = cleanPin, lockPinError = null) }
+        quickPinLockController.updatePinInput(pin)
     }
 
     fun unlockScreen() {
-        val currentState = _uiState.value
-        val isLockedOut = currentState.lockScreenRemainingSeconds > 0L ||
-            lockScreenDeadlineElapsedMillis > elapsedRealtimeMillis()
-        if (currentState.isUnlockingScreen || unlockScreenJob?.isActive == true || isLockedOut) {
-            if (isLockedOut) {
-                refreshQuickPinLockout()
-            }
-            return
-        }
-        val input = currentState.lockPinInput
-        if (!CredentialValidator.isValidPin(input)) {
-            _uiState.update {
-                it.copy(
-                    lockPinError = "PIN harus terdiri dari ${CredentialValidator.PIN_MIN_LENGTH} sampai ${CredentialValidator.PIN_MAX_LENGTH} digit angka."
-                )
-            }
-            return
-        }
-        val verifierService = pinUnlockService
-        if (verifierService == null) {
-            _uiState.update {
-                it.copy(
-                    lockPinInput = "",
-                    lockPinError = "Layanan verifikasi PIN tidak tersedia.",
-                )
-            }
-            return
-        }
-        lockScreenCountdownJob?.cancel()
-        _uiState.update { it.copy(isUnlockingScreen = true, lockPinError = null) }
-        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-            val currentJob = kotlin.coroutines.coroutineContext[Job]
-            try {
-                when (val result = verifierService.unlock(input)) {
-                    is RepositoryResult.Success -> handleQuickPinUnlockResult(result.data)
-                    is RepositoryResult.Error -> {
-                        _uiState.update {
-                            it.copy(
-                                isScreenLocked = true,
-                                isUnlockingScreen = false,
-                                lockPinInput = "",
-                                lockPinError = result.message,
-                            )
-                        }
-                    }
-                    is RepositoryResult.Exception -> {
-                        _uiState.update {
-                            it.copy(
-                                isScreenLocked = true,
-                                isUnlockingScreen = false,
-                                lockPinInput = "",
-                                lockPinError = "Terjadi kesalahan saat memverifikasi PIN. Coba lagi.",
-                            )
-                        }
-                    }
-                }
-            } finally {
-                if (unlockScreenJob === currentJob) {
-                    unlockScreenJob = null
-                }
-                if (_uiState.value.isUnlockingScreen) {
-                    _uiState.update {
-                        it.copy(
-                            isUnlockingScreen = false,
-                            lockPinInput = "",
-                        )
-                    }
-                }
-            }
-        }
-        unlockScreenJob = job
-        job.start()
-    }
-
-    private fun handleQuickPinUnlockResult(result: PinUnlockResult) {
-        when (result) {
-            PinUnlockResult.Unlocked -> {
-                lockScreenDeadlineElapsedMillis = 0L
-                restoreQuickLockoutJob?.cancel()
-                lockScreenCountdownJob?.cancel()
-                _uiState.update {
-                    it.copy(
-                        isScreenLocked = false,
-                        lockPinInput = "",
-                        lockPinError = null,
-                        isUnlockingScreen = false,
-                        lockScreenLockedUntilEpochMillis = null,
-                        lockScreenRemainingSeconds = 0L,
-                    )
-                }
-            }
-
-            is PinUnlockResult.ForceLogout -> {
-                lockScreenCountdownJob?.cancel()
-                _uiState.update {
-                    it.copy(
-                        isScreenLocked = true,
-                        lockPinInput = "",
-                        lockPinError = result.message,
-                        isUnlockingScreen = false,
-                    )
-                }
-            }
-
-            is PinUnlockResult.Failed -> {
-                if (result.isLocked) {
-                    val nowWall = clockMillis()
-                    val initialRemainingMillis = result.remainingLockMillis?.takeIf { it > 0L }
-                        ?: result.lockedUntilEpochMillis?.let { (it - nowWall).takeIf { diff -> diff > 0L } }
-                        ?: DEFAULT_LOCKOUT_FALLBACK_MILLIS
-                    val deadlineElapsedMillis = elapsedRealtimeMillis() + initialRemainingMillis
-                    val initialRemainingSeconds = remainingLockSecondsFromMillis(initialRemainingMillis)
-                    val displayLockedUntil = result.lockedUntilEpochMillis?.takeIf { it > nowWall } ?: 0L
-                    startLockScreenCountdown(
-                        displayLockedUntilEpochMillis = displayLockedUntil,
-                        deadlineElapsedMillis = deadlineElapsedMillis,
-                        initialRemainingSeconds = initialRemainingSeconds,
-                    )
-                } else {
-                    val errorText = when {
-                        result.attemptsLeft > 0 -> "PIN salah. Sisa percobaan: ${result.attemptsLeft}."
-                        else -> "PIN salah. Coba lagi."
-                    }
-                    _uiState.update {
-                        it.copy(
-                            isScreenLocked = true,
-                            lockPinInput = "",
-                            lockPinError = errorText,
-                            isUnlockingScreen = false,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun startLockScreenCountdown(
-        displayLockedUntilEpochMillis: Long,
-        deadlineElapsedMillis: Long,
-        initialRemainingSeconds: Long,
-    ) {
-        lockScreenCountdownJob?.cancel()
-        lockScreenDeadlineElapsedMillis = deadlineElapsedMillis
-        val storedLockedUntil = displayLockedUntilEpochMillis.takeIf { it > 0L }
-        _uiState.update {
-            it.copy(
-                isScreenLocked = true,
-                lockPinInput = "",
-                isUnlockingScreen = false,
-                lockScreenLockedUntilEpochMillis = storedLockedUntil,
-                lockScreenRemainingSeconds = initialRemainingSeconds,
-                lockPinError = formatPinLockoutMessage(displayLockedUntilEpochMillis, initialRemainingSeconds),
-            )
-        }
-        lockScreenCountdownJob = viewModelScope.launch {
-            var remaining = initialRemainingSeconds
-            while (remaining > 0L) {
-                delay(lockoutTickIntervalMillis)
-                remaining = remainingLockSecondsUntilElapsed(deadlineElapsedMillis)
-                if (remaining > 0L) {
-                    _uiState.update {
-                        it.copy(
-                            lockScreenRemainingSeconds = remaining,
-                            lockPinError = formatPinLockoutMessage(displayLockedUntilEpochMillis, remaining),
-                        )
-                    }
-                }
-            }
-            lockScreenDeadlineElapsedMillis = 0L
-            _uiState.update {
-                it.copy(
-                    lockScreenLockedUntilEpochMillis = null,
-                    lockScreenRemainingSeconds = 0L,
-                    lockPinError = null,
-                )
-            }
-        }
-    }
-
-    private fun remainingLockSecondsUntilElapsed(deadlineElapsedMillis: Long): Long {
-        return remainingLockSecondsFromMillis(deadlineElapsedMillis - elapsedRealtimeMillis())
-    }
-
-    private fun remainingLockSecondsFromMillis(diffMillis: Long): Long {
-        if (diffMillis <= 0L) return 0L
-        return (diffMillis + 999L) / 1000L
+        quickPinLockController.unlockScreen()
     }
 
     override fun onCleared() {
@@ -2193,9 +1969,7 @@ class CheckoutViewModel(
             sessionManager?.removeBeforeSessionClearedListener(listener)
         }
         beforeSessionClearedListener = null
-        unlockScreenJob?.cancel()
-        unlockScreenJob = null
-        lockScreenCountdownJob?.cancel()
+        quickPinLockController.clear()
         cartDraftCoordinator?.stop()
         super.onCleared()
     }
@@ -3568,7 +3342,6 @@ class CheckoutViewModel(
         }
 
         private const val MAX_CASH_INPUT_LENGTH = 12
-        private const val DEFAULT_LOCKOUT_FALLBACK_MILLIS = 30_000L
     }
 
     private fun CheckoutUiState.withCart(items: List<CartItem>): CheckoutUiState =
