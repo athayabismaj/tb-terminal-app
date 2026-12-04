@@ -1,18 +1,19 @@
 package com.tbterminal.app.ui.products
 
 import android.app.Application
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.tbterminal.app.data.model.Product
 import com.tbterminal.app.data.model.ProductCategory
 import com.tbterminal.app.data.model.ProductDetail
 import com.tbterminal.app.data.model.ProductUnit
+import com.tbterminal.app.ui.dashboard.owner.OwnerDetailProdukRoute
+import com.tbterminal.app.ui.dashboard.owner.OwnerTambahProdukRoute
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -46,21 +47,25 @@ class ProductPhotoUiBehaviorTest {
 
         composeRule.setContent {
             TbterminalappTheme {
-                ProductFormContent(
-                    modifier = Modifier.fillMaxSize(),
+                OwnerTambahProdukRoute(
                     uiState = uiState,
                     onInputChanged = {},
+                    onPhotoPicked = { _, _ -> },
+                    onPhotoSelectionError = {},
+                    onRemovePhoto = {},
                     onRetryPhotoUpload = { retried = true },
                     onSave = {},
-                    onCancel = {}
+                    onBack = {},
+                    onStockClick = {},
+                    onDashboardClick = {}
                 )
             }
         }
 
-        composeRule.onNodeWithTag("product-photo-gallery-btn").assertIsNotEnabled()
-        composeRule.onNodeWithTag("product-photo-camera-btn").assertIsNotEnabled()
-        composeRule.onNodeWithTag("product-photo-offline-hint").assertIsDisplayed()
-        composeRule.onNodeWithTag("product-photo-retry").performClick()
+        composeRule.onNodeWithTag("product-photo-gallery-btn").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("product-photo-camera-btn").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("product-photo-offline-hint").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("product-photo-retry").performScrollTo().performClick()
         assertTrue(retried)
     }
 
@@ -84,20 +89,23 @@ class ProductPhotoUiBehaviorTest {
 
         composeRule.setContent {
             TbterminalappTheme {
-                ProductDetailContent(
-                    modifier = Modifier.fillMaxSize(),
+                OwnerDetailProdukRoute(
                     uiState = ProductDetailUiState(
                         detail = ProductDetail(product = product, stock = null),
                         isLoading = false
                     ),
+                    thermalPrinterManager = null,
+                    onBack = {},
                     onRetry = {},
-                    onEditProductClick = {}
+                    onEditProductClick = {},
+                    onStockClick = {},
+                    onDashboardClick = {}
                 )
             }
         }
 
+        composeRule.onNodeWithText("Semen Gresik").assertIsDisplayed()
         composeRule.onNodeWithTag("product-detail-photo").performClick()
         composeRule.onNodeWithTag("product-detail-photo-zoom").assertIsDisplayed()
-        composeRule.onNodeWithText("Semen Gresik").assertIsDisplayed()
     }
 }

@@ -6,22 +6,12 @@
     <string name="nav_transactions">Transaksi</string>
     <string name="nav_finance">Keuangan</string>
     <string name="nav_stock">Stok</string>
-    <string name="nav_more">Lainnya</string>
     <string name="nav_menu">Menu</string>
 
     <!-- Owner menu -->
-    <string name="owner_menu_title">Menu</string>
-    <string name="owner_menu_group_store">Kelola toko</string>
-    <string name="owner_menu_group_reports">Laporan</string>
-    <string name="owner_menu_group_app">Aplikasi &amp; keamanan</string>
-    <string name="owner_menu_group_system">Sistem &amp; keamanan</string>
-    <string name="owner_menu_group_account">Akun</string>
-    <string name="owner_menu_customers">Pelanggan</string>
     <string name="owner_menu_quotations">Penawaran</string>
-    <string name="owner_menu_suppliers">Supplier</string>
     <string name="owner_menu_users">Pengguna &amp; akses</string>
     <string name="owner_menu_reports">Laporan bisnis</string>
-    <string name="owner_menu_device_reports">Laporan perangkat</string>
     <string name="owner_menu_export_data">Ekspor data</string>
     <string name="owner_menu_settings">Pengaturan aplikasi</string>
     <string name="owner_menu_store_settings">Identitas toko</string>
@@ -29,69 +19,7 @@
     <string name="owner_menu_receipt_settings">Tampilan struk</string>
     <string name="owner_menu_sync">Sinkronisasi</string>
     <string name="owner_menu_activity">Riwayat aktivitas</string>
-    <string name="owner_menu_security_log">Log keamanan</string>
 
     <!-- Account -->
     <string name="profile_title">Profil</string>
-    <string name="profile_change_password">Ubah kata sandi</string>
-    <string name="profile_change_pin">Ubah PIN</string>
-    <string name="profile_logout">Keluar</string>
-    <string name="profile_security">Keamanan akun</string>
-
-    <!-- Backoffice work hubs -->
-    <string name="hub_tab_sales">Penjualan</string>
-    <string name="hub_tab_purchases">Pembelian</string>
-    <string name="hub_group_sales">Aktivitas penjualan</string>
-    <string name="dashboard_today_summary">Ringkasan hari ini</string>
-    <string name="dashboard_new_transaction">+ Transaksi baru</string>
-    <string name="hub_group_purchases">Aktivitas pembelian</string>
-    <string name="hub_group_finance">Kelola keuangan</string>
-    <string name="hub_group_stock">Operasional stok</string>
-    <string name="hub_group_stock_catalog">Katalog &amp; Nilai Jual</string>
-    <string name="hub_group_stock_audit">Audit &amp; Kontrol Stok</string>
-    <string name="hub_group_product_settings">Data produk</string>
-    <string name="hub_sales_history">Riwayat Penjualan</string>
-    <string name="hub_new_sale">Transaksi baru</string>
-    <string name="hub_purchase_history">Riwayat Pembelian</string>
-    <string name="hub_incoming_goods">Barang masuk</string>
-    <string name="hub_sales_history_description">Cari dan periksa transaksi penjualan</string>
-    <string name="hub_new_sale_description">Mulai transaksi penjualan baru</string>
-    <string name="hub_purchase_history_description">Cari dan periksa transaksi pembelian</string>
-    <string name="hub_incoming_goods_description">Catat produk yang diterima dari supplier</string>
-    <string name="hub_receivables">Piutang pelanggan</string>
-    <string name="hub_supplier_debts">Hutang supplier</string>
-    <string name="hub_daily_cash">Kas harian</string>
-    <string name="hub_receivables_description">Tagihan dan pembayaran pelanggan</string>
-    <string name="hub_supplier_debts_description">Kewajiban dan pembayaran supplier</string>
-    <string name="hub_daily_cash_description">Sesi kas dan rekonsiliasi harian</string>
-    <string name="hub_products_stock">Daftar produk</string>
-    <string name="hub_adjust_stock">Sesuaikan stok</string>
-    <string name="hub_stock_card">Kartu stok</string>
-    <string name="hub_product_prices">Harga produk</string>
-    <string name="hub_categories">Kategori produk</string>
-    <string name="hub_units">Satuan produk</string>
-    <string name="hub_group_cash">Kas &amp; Pengeluaran</string>
-    <string name="hub_group_receivables_payables">Piutang &amp; Hutang</string>
-    <string name="hub_group_finance_analytics">Laporan &amp; Analitik</string>
-    <string name="hub_receivable_payments">Pembayaran piutang</string>
-    <string name="hub_receivable_payments_description">Riwayat cicilan dan pelunasan pelanggan</string>
-    <string name="hub_operational_audit">Audit aktivitas</string>
-    <string name="hub_operational_audit_description">Jejak koreksi dan perubahan data toko</string>
-    <string name="hub_suppliers">Daftar supplier</string>
-    <string name="hub_suppliers_description">Kontak pemasok dan riwayat pengadaan</string>
-    <string name="hub_cash_expenses">Pengeluaran kas</string>
-    <string name="hub_cash_expenses_description">Catatan beban operasional &amp; kas kecil</string>
-    <string name="hub_cash_session_history">Riwayat shift kas</string>
-    <string name="hub_cash_session_history_description">Daftar sesi buka-tutup kasir harian</string>
-    <string name="hub_finance_reports">Laporan bisnis &amp; penjualan</string>
-    <string name="hub_finance_reports_description">Ringkasan performa dan ekspor data</string>
-    <string name="hub_add_product">Tambah produk</string>
-    <string name="hub_add_product_description">Daftarkan SKU baru ke katalog toko</string>
-    <string name="hub_products_stock_description">Katalog seluruh produk &amp; stok fisik</string>
-    <string name="hub_product_prices_description">Kelola margin keuntungan &amp; HPP</string>
-    <string name="hub_product_prices_admin_description">Daftar harga jual katalog toko</string>
-    <string name="hub_stock_card_description">Riwayat &amp; log arus keluar-masuk</string>
-    <string name="hub_adjust_stock_description">Pencocokan &amp; selisih stok fisik</string>
-    <string name="hub_categories_description">Kelompok &amp; rak etalase produk</string>
-    <string name="hub_units_description">Pcs, sak, batang, dus, meter</string>
 </resources>

@@ -5,9 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.CashReconciliationRepository
-import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
-import com.tbterminal.app.ui.dashboard.admin.AdminDestination
-import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.OwnerCocokkanKasRoute
 
 @Composable
@@ -34,50 +31,19 @@ fun AdminCashReconciliationDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    if (isOwnerPersona(role)) {
-        OwnerCocokkanKasRoute(
-            uiState = uiState,
-            onOpenHistory = onOpenHistory,
-            onRetry = { viewModel.loadDetail(1) },
-            onLoadMore = viewModel::loadNextPage,
-            onRetryLoadMore = viewModel::retryLoadMore,
-            onOpenCloseDialog = viewModel::openCloseDialog,
-            onDismissCloseDialog = viewModel::dismissCloseDialog,
-            onConfirmForceClose = viewModel::forceCloseSession,
-            onDismissMessage = viewModel::clearCloseMessage,
-            onBack = null,
-            onDashboardClick = onDashboardClick,
-            onFinanceClick = onReceivablesClick
-        )
-        return
-    }
-
-    AdminDashboardShell(
-        userName = name,
-        role = role,
-        activeDestination = AdminDestination.CashReconciliationDetail,
+    OwnerCocokkanKasRoute(
+        uiState = uiState,
+        onOpenHistory = onOpenHistory,
+        onRetry = { viewModel.loadDetail(1) },
+        onLoadMore = viewModel::loadNextPage,
+        onRetryLoadMore = viewModel::retryLoadMore,
+        onOpenCloseDialog = viewModel::openCloseDialog,
+        onDismissCloseDialog = viewModel::dismissCloseDialog,
+        onConfirmForceClose = viewModel::forceCloseSession,
+        onDismissMessage = viewModel::clearCloseMessage,
+        onBack = null,
         onDashboardClick = onDashboardClick,
-        onProductsClick = onProductsClick,
-        onStockOpnameClick = onStockOpnameClick,
-        onIncomingGoodsClick = onIncomingGoodsClick,
-        onSupplierDebtsClick = onSupplierDebtsClick,
-        onReceivablesClick = onReceivablesClick,
-        onCustomersClick = onCustomersClick,
-        onReportsClick = onReportsClick,
-        onOperationalAuditClick = onOperationalAuditClick,
-        onLogout = onLogout
-    ) { modifier ->
-        CashReconciliationDetailScreen(
-            modifier = modifier,
-            uiState = uiState,
-            onOpenHistory = onOpenHistory,
-            onRetry = { viewModel.loadDetail(uiState.page) },
-            onPreviousPage = viewModel::previousPage,
-            onNextPage = viewModel::nextPage,
-            onOpenCloseDialog = viewModel::openCloseDialog,
-            onDismissCloseDialog = viewModel::dismissCloseDialog,
-            onConfirmForceClose = viewModel::forceCloseSession
-        )
-    }
+        onFinanceClick = onReceivablesClick
+    )
 }
 

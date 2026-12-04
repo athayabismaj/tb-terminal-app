@@ -1,10 +1,7 @@
 package com.tbterminal.app.ui.reports
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.tbterminal.app.ui.stockreport.StockReportScreen
-import com.tbterminal.app.ui.stockreport.StockReportUiState
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import com.tbterminal.app.data.remote.DashboardMetricsDto
 import com.tbterminal.app.data.remote.PaymentMethodSummaryDto
@@ -14,7 +11,6 @@ import com.tbterminal.app.data.remote.SalesReportResponseDto
 import com.tbterminal.app.data.remote.SalesReportTotalsDto
 import com.tbterminal.app.data.remote.TransactionStatusSummaryDto
 import java.math.BigDecimal
-import java.time.LocalDate
 
 @Preview(name = "Penjualan & Keuangan - Phone", widthDp = 412, heightDp = 915, showBackground = true)
 @Preview(name = "Penjualan & Keuangan - Tablet", widthDp = 1280, heightDp = 800, showBackground = true)
@@ -69,22 +65,3 @@ private fun businessReportPreviewState() = AdminReportsUiState(
     ),
     isLoading = false,
 )
-
-@Preview(name = "Stok - Phone", widthDp = 412, heightDp = 915, showBackground = true)
-@Preview(name = "Stok - Tablet", widthDp = 1280, heightDp = 800, showBackground = true)
-@Composable
-fun StockReportLayoutPreview() {
-    TbterminalappTheme {
-        StockReportScreen(
-            modifier = Modifier,
-            uiState = StockReportUiState(isLoading = false),
-            onSearchChanged = {},
-            onCategoryFilterChanged = {},
-            onProductSelected = {},
-            onMovementPeriodSelected = {},
-            onMovementDateSelected = {},
-            onPreviousPage = {},
-            onNextPage = {}
-        )
-    }
-}

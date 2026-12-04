@@ -9,9 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.InventoryRepository
-import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
-import com.tbterminal.app.ui.dashboard.admin.AdminDestination
-import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.OwnerDetailProdukRoute
 
 @Composable
@@ -54,58 +51,19 @@ fun AdminProductDetailScreen(
     var wasDisplayed by rememberSaveable(productId) { mutableStateOf(false) }
 
     LaunchedEffect(viewModel, productId) {
-        if (isOwnerPersona(role) && wasDisplayed) {
+        if (wasDisplayed) {
             viewModel.loadDetail()
         }
         wasDisplayed = true
     }
 
-    if (isOwnerPersona(role)) {
-        OwnerDetailProdukRoute(
-            uiState = uiState,
-            thermalPrinterManager = thermalPrinterManager,
-            onBack = onBackToProducts,
-            onRetry = viewModel::loadDetail,
-            onEditProductClick = onEditProductClick,
-            onStockClick = onDashboardClick,
-            onDashboardClick = onDashboardClick
-        )
-        return
-    }
-
-    AdminDashboardShell(
-        userName = name,
-        role = role,
-        activeDestination = AdminDestination.Products,
-        pageTitle = "Detail produk",
+    OwnerDetailProdukRoute(
+        uiState = uiState,
+        thermalPrinterManager = thermalPrinterManager,
         onBack = onBackToProducts,
-        onDashboardClick = onDashboardClick,
-        onProductsClick = onProductsClick,
-        onAddProductClick = onAddProductClick,
-        onProductCategoriesClick = onProductCategoriesClick,
-        onProductUnitsClick = onProductUnitsClick,
-        onCashReconciliationClick = onCashReconciliationClick,
-        onSalesTransactionsClick = onSalesTransactionsClick,
-        onReportsClick = onReportsClick,
-        onPriceManagementClick = onPriceManagementClick,
-        onStockOpnameClick = onStockOpnameClick,
-        onStockOpnameFormClick = onStockOpnameFormClick,
-        onIncomingGoodsClick = onIncomingGoodsClick,
-        onIncomingGoodsFormClick = onIncomingGoodsFormClick,
-        onSupplierDebtsClick = onSupplierDebtsClick,
-        onReceivablesClick = onReceivablesClick,
-        onCustomersClick = onCustomersClick,
-        onOperationalAuditClick = onOperationalAuditClick,
-        onProfileClick = onProfileClick,
-        onSettingsClick = onSettingsClick,
-        onLogout = onLogout
-    ) { contentModifier ->
-        ProductDetailContent(
-            modifier = contentModifier,
-            uiState = uiState,
-            onRetry = viewModel::loadDetail,
-            onEditProductClick = onEditProductClick,
-            thermalPrinterManager = thermalPrinterManager,
-        )
-    }
+        onRetry = viewModel::loadDetail,
+        onEditProductClick = onEditProductClick,
+        onStockClick = onDashboardClick,
+        onDashboardClick = onDashboardClick
+    )
 }

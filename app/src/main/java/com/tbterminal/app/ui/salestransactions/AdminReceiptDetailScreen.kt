@@ -28,13 +28,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,18 +46,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.ReceiptLong
@@ -70,7 +64,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -80,14 +73,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -99,36 +89,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.local.database.CachedStoreConfig
 import com.tbterminal.app.data.model.CashTransactionDetail
-import com.tbterminal.app.data.model.CashTransactionItem
 import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.model.receiptNumber
 import com.tbterminal.app.data.model.remainingAmount
 import com.tbterminal.app.data.printer.DeliveryOrderFormatter
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.ManagerApprovalRepository
-import com.tbterminal.app.ui.cashier.transactions.CashierPayDebtDialog
-import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryUiState
 import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryViewModel
-import com.tbterminal.app.ui.cashier.transactions.TransactionActionDialogs
 import com.tbterminal.app.ui.cashier.transactions.transactionActionAccess
 import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.displayContactLine
 import com.tbterminal.app.ui.common.displayReceiptSubtitle
 import com.tbterminal.app.ui.common.displayReceiptTitle
-import com.tbterminal.app.ui.common.displayStoreName
-import com.tbterminal.app.ui.components.offline.OfflineDataTimestampLabel
-import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
-import com.tbterminal.app.ui.dashboard.admin.AdminDestination
-import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.OwnerDetailStrukRoute
 import com.tbterminal.app.ui.dashboard.owner.formatOwnerReceiptDateTime
-import com.tbterminal.app.ui.components.TopFloatingCapsule
-import androidx.compose.ui.zIndex
 import java.io.FileOutputStream
 import java.math.BigDecimal
 import java.text.DecimalFormat
@@ -387,20 +365,6 @@ internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName
     return sb.toString()
 }
 
-private fun transactionStatusInfo(status: String, remainingAmount: BigDecimal = BigDecimal.ZERO): Pair<String, Color> {
-    val lower = status.lowercase()
-    if (lower in setOf("voided", "void")) return "Void" to Color(0xFFE11D48)
-    if (lower in setOf("refunded", "refund")) return "Refund" to Color(0xFFE11D48)
-    if (remainingAmount <= BigDecimal.ZERO) return "Lunas" to BrandGreen
-    return when (lower) {
-        "completed", "paid", "lunas", "success" -> "Lunas" to BrandGreen
-        "dp", "partial" -> "Sebagian" to Color(0xFFD97706)
-        "pending" -> "Menunggu" to Color(0xFFD97706)
-        "hutang", "unpaid" -> "Hutang" to Color(0xFFE11D48)
-        else -> (status.replaceFirstChar { it.uppercase() }) to Color(0xFFD97706)
-    }
-}
-
 @Composable
 fun AdminReceiptDetailScreen(
     name: String,
@@ -443,124 +407,35 @@ fun AdminReceiptDetailScreen(
         viewModel.loadReceipt(transactionId)
     }
 
-    if (isOwnerPersona(role)) {
-        OwnerDetailStrukRoute(
-            transactionId = transactionId,
-            role = role,
-            uiState = uiState,
-            managerApprovalRepository = managerApprovalRepository,
-            onBack = onBackClick,
-            onRetry = { viewModel.loadReceipt(transactionId) },
-            onCustomerClick = onCustomerClick,
-            onShowPayDebt = viewModel::showPayDebtDialog,
-            onHidePayDebt = viewModel::hidePayDebtDialog,
-            onPayDebtAmountChanged = viewModel::onPayDebtAmountChanged,
-            onPayDebtMethodChanged = viewModel::onPayDebtMethodChanged,
-            onPayDebt = viewModel::payDebt,
-            onShowVoid = viewModel::showVoidDialog,
-            onHideVoid = viewModel::hideVoidDialog,
-            onVoidReasonChanged = viewModel::onVoidReasonChanged,
-            onSubmitVoid = viewModel::submitVoid,
-            onShowRefund = viewModel::showRefundDialog,
-            onHideRefund = viewModel::hideRefundDialog,
-            onRefundReasonChanged = viewModel::onRefundReasonChanged,
-            onRefundDispositionChanged = viewModel::onRefundDispositionChanged,
-            onSubmitRefund = viewModel::submitRefund,
-            onApprovalGranted = viewModel::onManagerApprovalGranted,
-            onApprovalDismissed = viewModel::cancelManagerApproval,
-            onClearFeedback = viewModel::clearFeedback,
-            onDashboardClick = onDashboardClick,
-            onProductsClick = onProductsClick,
-            onReceivablesClick = onReceivablesClick,
-            onSettingsClick = onSettingsClick
-        )
-        return
-    }
-
-    var showDeliveryOrderPage by rememberSaveable { mutableStateOf(false) }
-    val selectedTx = uiState.selectedTransaction
-    val showingDeliveryOrder = showDeliveryOrderPage && selectedTx != null
-
-    AdminDashboardShell(
-        userName = name,
+    OwnerDetailStrukRoute(
+        transactionId = transactionId,
         role = role,
-        activeDestination = AdminDestination.SalesTransactions,
-        pageTitle = if (showingDeliveryOrder) "Surat Jalan" else "Detail Struk",
-        onBack = {
-            if (showingDeliveryOrder) {
-                showDeliveryOrderPage = false
-            } else {
-                onBackClick()
-            }
-        },
-        showPageHeader = !showingDeliveryOrder,
-        showBottomBar = !showingDeliveryOrder,
-        onDashboardClick = onDashboardClick,
-        onProductsClick = onProductsClick,
-        onAddProductClick = onAddProductClick,
-        onProductCategoriesClick = onProductCategoriesClick,
-        onProductUnitsClick = onProductUnitsClick,
-        onCashReconciliationClick = onCashReconciliationClick,
-        onSalesTransactionsClick = onSalesTransactionsClick,
-        onReportsClick = onReportsClick,
-        onPriceManagementClick = onPriceManagementClick,
-        onStockOpnameClick = onStockOpnameClick,
-        onStockOpnameFormClick = onStockOpnameFormClick,
-        onIncomingGoodsClick = onIncomingGoodsClick,
-        onIncomingGoodsFormClick = onIncomingGoodsFormClick,
-        onSupplierDebtsClick = onSupplierDebtsClick,
-        onReceivablesClick = onReceivablesClick,
-        onCustomersClick = onCustomersClick,
-        onOperationalAuditClick = onOperationalAuditClick,
-        onProfileClick = onProfileClick,
-        onSettingsClick = onSettingsClick,
-        onLogout = onLogout
-    ) { contentModifier ->
-        Box(modifier = contentModifier.fillMaxSize()) {
-            if (showDeliveryOrderPage && selectedTx != null) {
-                DeliveryOrderScreen(
-                    transaction = selectedTx,
-                    role = role,
-                    onBack = { showDeliveryOrderPage = false },
-                    showOwnerNavRail = false,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                ReceiptDetailContent(
-                    state = uiState,
-                    transactionId = transactionId,
-                    role = role,
-                    onShowPayDebt = viewModel::showPayDebtDialog,
-                    onHidePayDebt = viewModel::hidePayDebtDialog,
-                    onPayDebtAmountChanged = viewModel::onPayDebtAmountChanged,
-                    onPayDebtMethodChanged = viewModel::onPayDebtMethodChanged,
-                    onPayDebt = viewModel::payDebt,
-                    onShowVoid = viewModel::showVoidDialog,
-                    onShowRefund = viewModel::showRefundDialog,
-                    onDeliveryOrderClick = { showDeliveryOrderPage = true },
-                    modifier = Modifier.fillMaxSize()
-                )
-                TopFloatingCapsule(
-                    message = uiState.receiptMessage,
-                    error = if (uiState.selectedTransaction != null) uiState.errorMessage else null,
-                    onDismiss = viewModel::clearFeedback,
-                    modifier = Modifier.align(Alignment.TopCenter).zIndex(99f)
-                )
-            }
-        }
-    }
-    TransactionActionDialogs(
-        state = uiState,
+        uiState = uiState,
         managerApprovalRepository = managerApprovalRepository,
-        onDismissVoid = viewModel::hideVoidDialog,
+        onBack = onBackClick,
+        onRetry = { viewModel.loadReceipt(transactionId) },
+        onCustomerClick = onCustomerClick,
+        onShowPayDebt = viewModel::showPayDebtDialog,
+        onHidePayDebt = viewModel::hidePayDebtDialog,
+        onPayDebtAmountChanged = viewModel::onPayDebtAmountChanged,
+        onPayDebtMethodChanged = viewModel::onPayDebtMethodChanged,
+        onPayDebt = viewModel::payDebt,
+        onShowVoid = viewModel::showVoidDialog,
+        onHideVoid = viewModel::hideVoidDialog,
         onVoidReasonChanged = viewModel::onVoidReasonChanged,
-        onConfirmVoid = viewModel::submitVoid,
-        onDismissRefund = viewModel::hideRefundDialog,
+        onSubmitVoid = viewModel::submitVoid,
+        onShowRefund = viewModel::showRefundDialog,
+        onHideRefund = viewModel::hideRefundDialog,
         onRefundReasonChanged = viewModel::onRefundReasonChanged,
         onRefundDispositionChanged = viewModel::onRefundDispositionChanged,
-        onConfirmRefund = viewModel::submitRefund,
+        onSubmitRefund = viewModel::submitRefund,
         onApprovalGranted = viewModel::onManagerApprovalGranted,
         onApprovalDismissed = viewModel::cancelManagerApproval,
+        onClearFeedback = viewModel::clearFeedback,
+        onDashboardClick = onDashboardClick,
+        onProductsClick = onProductsClick,
+        onReceivablesClick = onReceivablesClick,
+        onSettingsClick = onSettingsClick
     )
 }
 
@@ -591,112 +466,6 @@ private fun DashedDivider(
             end = Offset(size.width, size.height / 2),
             strokeWidth = strokeWidthPx,
             pathEffect = pathEffect
-        )
-    }
-}
-
-@Composable
-private fun ReceiptDetailContent(
-    state: CashierTransactionHistoryUiState,
-    transactionId: String,
-    role: String,
-    onShowPayDebt: () -> Unit,
-    onHidePayDebt: () -> Unit,
-    onPayDebtAmountChanged: (String) -> Unit,
-    onPayDebtMethodChanged: (String) -> Unit,
-    onPayDebt: () -> Unit,
-    onShowVoid: () -> Unit,
-    onShowRefund: () -> Unit,
-    onDeliveryOrderClick: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    var showPrintDialog by remember { mutableStateOf(false) }
-    var showWhatsAppDialog by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceBackground),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 440.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-                when {
-                    state.isReceiptLoading -> ReceiptLoadingCard()
-                    state.errorMessage != null -> ReceiptMessageCard(state.errorMessage)
-                    state.selectedTransaction == null -> ReceiptMessageCard("Struk $transactionId belum dapat dimuat.")
-                    else -> {
-                        val context = LocalContext.current
-                        val storeIdentity = LocalStoreIdentity.current
-                        if (!state.offlineDataLabel.isNullOrBlank()) {
-                            OfflineDataTimestampLabel(
-                                label = state.offlineDataLabel,
-                                color = TextSecondary,
-                                modifier = Modifier.testTag("receipt-offline-label"),
-                            )
-                        }
-                        ReceiptSummaryCard(
-                            transaction = state.selectedTransaction,
-                            refundResult = state.refundResult
-                        )
-                        ReceiptActions(
-                            transaction = state.selectedTransaction,
-                            role = role,
-                            onPrintClick = { showPrintDialog = true },
-                            onPrintPdfClick = {
-                                printTransactionReceiptPdf(context, state.selectedTransaction, storeIdentity)
-                            },
-                            onShareClick = {
-                                shareReceiptText(context, state.selectedTransaction, storeIdentity.displayStoreName())
-                            },
-                            onWhatsAppClick = { showWhatsAppDialog = true },
-                            onDeliveryOrderClick = onDeliveryOrderClick,
-                            onShowPayDebt = onShowPayDebt,
-                            onShowVoid = onShowVoid,
-                            onShowRefund = onShowRefund,
-                            isServerActionsDisabled = state.isServerActionsDisabled,
-                            serverActionsDisabledMessage = state.serverActionsDisabledMessage,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-        }
-
-    if (showPrintDialog && state.selectedTransaction != null) {
-        CetakStrukPreviewDialog(
-            transaction = state.selectedTransaction,
-            onDismiss = { showPrintDialog = false }
-        )
-    }
-
-    if (showWhatsAppDialog && state.selectedTransaction != null) {
-        val context = LocalContext.current
-        val storeName = LocalStoreIdentity.current.displayStoreName()
-        WhatsAppReceiptDialog(
-            transaction = state.selectedTransaction,
-            storeName = storeName,
-            onDismissRequest = { showWhatsAppDialog = false },
-            onSend = { phone ->
-                showWhatsAppDialog = false
-                WhatsAppReceiptHelper.sendViaWhatsApp(context, state.selectedTransaction, phone, storeName)
-            }
-        )
-    }
-
-    if (state.isPayDebtDialogOpen) {
-        CashierPayDebtDialog(
-            state = state,
-            onDismiss = onHidePayDebt,
-            onAmountChanged = onPayDebtAmountChanged,
-            onMethodChanged = onPayDebtMethodChanged,
-            onConfirm = onPayDebt
         )
     }
 }
