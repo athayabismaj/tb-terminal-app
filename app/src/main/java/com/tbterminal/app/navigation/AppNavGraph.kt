@@ -188,7 +188,7 @@ internal fun AdminDestination.adminRouteOrNull(role: String?): String? {
         AdminDestination.OpeningReceivableForm -> AppRoute.OpeningReceivableForm.createRoute()
         AdminDestination.AdjustmentReceivableForm -> AppRoute.AdjustmentReceivableForm.createRoute()
         AdminDestination.Reports -> AppRoute.Reports.route
-        AdminDestination.ExportData -> AppRoute.Reports.createRoute(openExport = true)
+        AdminDestination.ExportData -> AppRoute.DataExport.route
         AdminDestination.LocalReports -> AppRoute.OfflineReports.route
         AdminDestination.OperationalAudit -> AppRoute.OperationalAudit.route
         AdminDestination.SyncCenter -> AppRoute.SyncCenter.route

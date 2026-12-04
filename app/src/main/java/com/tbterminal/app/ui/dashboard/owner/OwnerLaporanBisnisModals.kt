@@ -411,7 +411,7 @@ internal fun OwnerLaporanExportModal(
     }
 }
 
-private fun csvTypeDescription(type: ReportCsvType): String = when (type) {
+internal fun csvTypeDescription(type: ReportCsvType): String = when (type) {
     ReportCsvType.TRANSACTIONS -> "Ringkasan nota penjualan pada periode terpilih"
     ReportCsvType.SALES_DETAILS -> "Rincian barang terjual, jumlah, dan margin"
     ReportCsvType.STOCK -> "Posisi stok dan nilai persediaan saat ini"

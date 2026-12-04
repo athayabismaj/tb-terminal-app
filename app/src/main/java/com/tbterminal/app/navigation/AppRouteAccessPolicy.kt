@@ -179,7 +179,8 @@ internal object AppRouteAccessPolicy {
                 value.matchesRoute(AppRoute.CashReconciliationDetail.route) ||
                 value == AppRoute.CashExpenses.route -> AppCapability.CASH_SESSIONS
 
-            value == AppRoute.Reports.route -> AppCapability.FINANCIAL_ANALYTICS
+            value == AppRoute.Reports.route ||
+                value == AppRoute.DataExport.route -> AppCapability.FINANCIAL_ANALYTICS
             value == AppRoute.OfflineReports.route -> AppCapability.REPORTS
             value == AppRoute.OperationalAudit.route -> AppCapability.AUDIT
             value == AppRoute.SyncCenter.route -> AppCapability.SYNC

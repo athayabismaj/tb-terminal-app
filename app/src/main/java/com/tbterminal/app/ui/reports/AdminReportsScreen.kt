@@ -45,7 +45,6 @@ fun AdminReportsScreen(
     onLogout: () -> Unit,
     onDismissFeedback: () -> Unit = {},
     onTransactionClick: ((String) -> Unit)? = null,
-    initialOpenExport: Boolean = false,
 ) {
     OwnerLaporanBisnisScreen(
         uiState = uiState,
@@ -62,7 +61,6 @@ fun AdminReportsScreen(
         onBackToPrevious = onBackToPrevious,
         onTransactionClick = onTransactionClick,
         onDismissFeedback = onDismissFeedback,
-        initialOpenExport = initialOpenExport,
     )
 }
 

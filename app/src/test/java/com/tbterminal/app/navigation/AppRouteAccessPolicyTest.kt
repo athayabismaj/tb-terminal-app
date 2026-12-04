@@ -37,6 +37,7 @@ class AppRouteAccessPolicyTest {
             AppRoute.UserManagement.route,
             AppRoute.SecurityLog.route,
             AppRoute.Reports.route,
+            AppRoute.DataExport.route,
             AppRoute.Quotations.route,
             AppRoute.CashierPos.route,
             AppRoute.CashierSync.route,
@@ -62,8 +63,8 @@ class AppRouteAccessPolicyTest {
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.SupplierForm.route, "owner"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminStoreSettings.route, "owner"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.Reports.route, "owner"))
-        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.Reports.createRoute(openExport = true), "OWNER"))
-        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.Reports.createRoute(openExport = true), "KASIR"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.DataExport.route, "OWNER"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.DataExport.route, "KASIR"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierPos.route, "owner"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.Dashboard.route, "guest"))
     }

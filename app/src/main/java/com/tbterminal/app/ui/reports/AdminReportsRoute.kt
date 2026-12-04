@@ -44,7 +44,6 @@ fun AdminReportsRoute(
     onBackToPrevious: (() -> Unit)? = null,
     onLogout: () -> Unit,
     onTransactionClick: ((String) -> Unit)? = null,
-    initialOpenExport: Boolean = false,
 ) {
     val viewModel: AdminReportsViewModel = viewModel(
         factory = AdminReportsViewModel.factory(
@@ -106,6 +105,5 @@ fun AdminReportsRoute(
         onLogout = onLogout,
         onDismissFeedback = viewModel::clearErrors,
         onTransactionClick = onTransactionClick,
-        initialOpenExport = initialOpenExport,
     )
 }
