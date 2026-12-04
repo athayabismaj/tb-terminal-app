@@ -46,6 +46,31 @@ val OwnerOkBg = Color(0xFFDCEBE3)      // --ok-bg
 val OwnerSyncDot = Color(0xFF5FD3A1)   // --sync-dot
 val OwnerBarColor = Color(0xFFD5E7DD)  // --bar
 
+// Token redesain header & Beranda Owner (disamakan dengan warna hijau asli Brand/Menu)
+val OwnerHeroGreen = Brand                     // #1F6B52 (sama dengan halaman Menu)
+val OwnerGreenInk = Color(0xFF1F6B4E)          // --green-ink
+val OwnerNavActiveTint = Color(0xFFD3EADC)     // --tint
+val OwnerIconTintSoft = Color(0xFFE4F1E9)      // --tint-soft
+val OwnerPageBg = Color(0xFFF2F2F0)            // --bg
+val OwnerTabletSheetBg = Color(0xFFF5F5F3)     // tablet .sheet bg
+val OwnerTextPrimary = Color(0xFF1A1C1A)       // --text
+val OwnerTextMuted = Color(0xFF5F6461)         // --muted
+val OwnerLine = Color(0xFFE2E3E1)              // --line
+val OwnerCardBorder = Color(0xFFDCDDDB)        // alert card border
+val OwnerQuickActionSurface = Color(0xFFE5E6E4) // quick action non-primary bg
+val OwnerAmberWarning = Color(0xFFF6C453)      // --amber
+val OwnerAmberMenuInk = Color(0xFF9A6410)      // --amber-ink (Keuangan HP)
+val OwnerAmberSoft = Color(0xFFF6E7C4)         // --amber-soft (lingkaran ikon tablet)
+val OwnerAmberDeep = Color(0xFF8A5A0E)         // --amber-deep (ikon kuning tablet)
+val OwnerPositiveGreen = Color(0xFF9BE7B5)     // --positive ("Kas hari ini")
+val OwnerTabletLine = Color(0xFFE4E5E3)        // garis pemisah panel isi tablet
+val OwnerOnlineDot = Color(0xFF4ADE80)         // --online
+val OwnerHeaderGlass = Color(0x1AFFFFFF)       // putih 10%
+val OwnerHeaderGlassBorder = Color(0x1FFFFFFF) // putih 12%
+val OwnerHeaderShade = Color(0x29000000)       // hitam 16%
+val OwnerOnGreenMuted = Color(0xCCFFFFFF)      // putih 80%
+val OwnerOnGreenStatLabel = Color(0xC7FFFFFF)  // putih 78%
+
 // Warna STATE Alert & Error kolom
 val FieldErrorColor = Color(0xFFB3123F)
 val AlertSurface = Color(0xFF1B2A24)

@@ -93,7 +93,6 @@ import com.tbterminal.app.ui.products.generateSku
 import com.tbterminal.app.ui.products.marginText
 import com.tbterminal.app.ui.products.validateProductFormInput
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.BrandTint
 import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.FieldErrorColor
@@ -106,9 +105,6 @@ import com.tbterminal.app.ui.theme.Placeholder
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.io.File
-
-private val OWNER_TAMBAH_PRODUK_TABLET_BREAKPOINT = 840.dp
-private val ProductFormCheckAccent = Color(0xFFA9DCC4)
 
 internal enum class TambahProdukErrorTarget {
     NONE,
@@ -403,210 +399,6 @@ internal fun OwnerTambahProdukScreen(
         uiState.input.name.isNotBlank() &&
         (!isEditMode || hasChanges)
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .testTag("owner-product-form-screen")
-    ) {
-        val isTablet = maxWidth >= OWNER_TAMBAH_PRODUK_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletTambahProdukLayout(
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                uiState = uiState,
-                isLoadingInitial = isLoadingInitial,
-                initialLoadError = initialLoadError,
-                errorTarget = errorTarget,
-                errorText = errorText,
-                isBusy = isBusy,
-                isSaveEnabled = isSaveEnabled,
-                onInputChanged = onInputChanged,
-                onOpenCategoryPicker = onOpenCategoryPicker,
-                onOpenBaseUnitPicker = onOpenBaseUnitPicker,
-                onOpenSecondaryUnitPicker = onOpenSecondaryUnitPicker,
-                onPhotoPicked = onPhotoPicked,
-                onPhotoSelectionError = onPhotoSelectionError,
-                onRemovePhoto = onRemovePhoto,
-                onRetryPhotoUpload = onRetryPhotoUpload,
-                onBack = onBack,
-                onSave = onSave,
-                onNavSelect = onNavSelect
-            )
-        } else {
-            PhoneTambahProdukLayout(
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                uiState = uiState,
-                isLoadingInitial = isLoadingInitial,
-                initialLoadError = initialLoadError,
-                errorTarget = errorTarget,
-                errorText = errorText,
-                isBusy = isBusy,
-                isSaveEnabled = isSaveEnabled,
-                onInputChanged = onInputChanged,
-                onOpenCategoryPicker = onOpenCategoryPicker,
-                onOpenBaseUnitPicker = onOpenBaseUnitPicker,
-                onOpenSecondaryUnitPicker = onOpenSecondaryUnitPicker,
-                onPhotoPicked = onPhotoPicked,
-                onPhotoSelectionError = onPhotoSelectionError,
-                onRemovePhoto = onRemovePhoto,
-                onRetryPhotoUpload = onRetryPhotoUpload,
-                onBack = onBack,
-                onSave = onSave
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneTambahProdukLayout(
-    pageTitle: String,
-    buttonLabel: String,
-    uiState: ProductFormUiState,
-    isLoadingInitial: Boolean,
-    initialLoadError: String?,
-    errorTarget: TambahProdukErrorTarget,
-    errorText: String?,
-    isBusy: Boolean,
-    isSaveEnabled: Boolean,
-    onInputChanged: (ProductFormInput) -> Unit,
-    onOpenCategoryPicker: () -> Unit,
-    onOpenBaseUnitPicker: () -> Unit,
-    onOpenSecondaryUnitPicker: () -> Unit,
-    onPhotoPicked: (Uri, File?) -> Unit,
-    onPhotoSelectionError: (String) -> Unit,
-    onRemovePhoto: () -> Unit,
-    onRetryPhotoUpload: () -> Unit,
-    onBack: () -> Unit,
-    onSave: () -> Unit
-) {
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Layout(
-                    content = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .background(Brand)
-                                .clipToBounds()
-                        ) {
-                            RingsPattern(
-                                radii = listOf(50.dp, 95.dp, 140.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                                    .offset(x = 90.dp, y = (-90).dp)
-                                    .size(300.dp)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, top = 56.dp, end = 20.dp)
-                            ) {
-                                TambahPelangganTopBar(
-                                    title = pageTitle,
-                                    onBack = onBack,
-                                    backTestTag = "product-form-back-btn"
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                                .background(SurfaceWhite)
-                                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 28.dp)
-                        ) {
-                            when {
-                                isLoadingInitial -> ProductFormSkeleton()
-                                initialLoadError != null -> InitialProductLoadErrorBlock(initialLoadError)
-                                else -> OwnerProductFormFields(
-                                    uiState = uiState,
-                                    errorTarget = errorTarget,
-                                    errorText = errorText,
-                                    isBusy = isBusy,
-                                    isTablet = false,
-                                    onInputChanged = onInputChanged,
-                                    onOpenCategoryPicker = onOpenCategoryPicker,
-                                    onOpenBaseUnitPicker = onOpenBaseUnitPicker,
-                                    onOpenSecondaryUnitPicker = onOpenSecondaryUnitPicker,
-                                    onPhotoPicked = onPhotoPicked,
-                                    onPhotoSelectionError = onPhotoSelectionError,
-                                    onRemovePhoto = onRemovePhoto,
-                                    onRetryPhotoUpload = onRetryPhotoUpload
-                                )
-                            }
-                        }
-                    }
-                ) { measurables, constraints ->
-                    val loose = constraints.copy(minHeight = 0)
-                    val header = measurables[0].measure(loose)
-                    val sheet = measurables[1].measure(loose)
-                    val totalHeight = (header.height + sheet.height - overlapPx).coerceAtLeast(0)
-                    layout(constraints.maxWidth, totalHeight) {
-                        header.placeRelative(0, 0)
-                        sheet.placeRelative(0, header.height - overlapPx)
-                    }
-                }
-            }
-        }
-
-        StickyActionBar(
-            enabled = isSaveEnabled,
-            isSaving = isBusy,
-            onSaveClick = onSave,
-            buttonLabel = buttonLabel,
-            buttonTestTag = "product-form-save",
-            loadingTestTag = "product-form-loading",
-            modifier = Modifier.navigationBarsPadding()
-        )
-    }
-}
-
-@Composable
-private fun TabletTambahProdukLayout(
-    pageTitle: String,
-    buttonLabel: String,
-    uiState: ProductFormUiState,
-    isLoadingInitial: Boolean,
-    initialLoadError: String?,
-    errorTarget: TambahProdukErrorTarget,
-    errorText: String?,
-    isBusy: Boolean,
-    isSaveEnabled: Boolean,
-    onInputChanged: (ProductFormInput) -> Unit,
-    onOpenCategoryPicker: () -> Unit,
-    onOpenBaseUnitPicker: () -> Unit,
-    onOpenSecondaryUnitPicker: () -> Unit,
-    onPhotoPicked: (Uri, File?) -> Unit,
-    onPhotoSelectionError: (String) -> Unit,
-    onRemovePhoto: () -> Unit,
-    onRetryPhotoUpload: () -> Unit,
-    onBack: () -> Unit,
-    onSave: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    val isEditMode = uiState.isEditMode
     val heroTitle = if (isEditMode) "Perbarui data produk" else "Produk baru"
     val heroSubtitle = if (isEditMode) {
         "Perbarui info, satuan, dan harga jual."
@@ -627,173 +419,60 @@ private fun TabletTambahProdukLayout(
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.STOK,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(400.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    TambahPelangganTopBar(
-                        title = pageTitle,
-                        onBack = onBack,
-                        backTestTag = "product-form-back-btn"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            OwnerVectorIcon(
-                                imageVector = OwnerIcons.Box,
-                                tint = OnBrand,
-                                size = 36.dp,
-                                modifier = Modifier.offset(x = (-2).dp)
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Text(
-                                text = heroTitle,
-                                style = ownerTextStyle(
-                                    fontSize = 24.sp,
-                                    lineHeight = 30.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OnBrand,
-                                    letterSpacing = (-0.02).em
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = heroSubtitle,
-                                style = ownerTextStyle(
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = BrandSoftText
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(24.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(Color.White.copy(alpha = 0.18f))
-                            )
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                heroChecks.forEach { bullet ->
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        OwnerVectorIcon(
-                                            imageVector = OwnerIcons.CheckPlain,
-                                            tint = ProductFormCheckAccent,
-                                            size = 18.dp
-                                        )
-                                        Text(
-                                            text = bullet,
-                                            style = ownerTextStyle(
-                                                fontSize = 14.sp,
-                                                lineHeight = 20.sp,
-                                                fontWeight = FontWeight.Normal,
-                                                color = OnBrand
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+    OwnerSecondaryFormScaffold(
+        title = pageTitle,
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = pageTitle,
+                onBack = onBack,
+                backTestTag = "product-form-back-btn"
+            )
+        },
+        tabletHeroContent = {
+            OwnerSecondaryFormHeroPanel(
+                icon = OwnerIcons.Box,
+                heroTitle = heroTitle,
+                heroSubtitle = heroSubtitle,
+                heroChecks = heroChecks
+            )
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.STOK,
+        modifier = modifier.testTag("owner-product-form-screen"),
+        bottomBar = { isTablet ->
+            StickyActionBar(
+                enabled = isSaveEnabled,
+                isSaving = isBusy,
+                onSaveClick = onSave,
+                buttonLabel = buttonLabel,
+                buttonTestTag = "product-form-save",
+                loadingTestTag = "product-form-loading",
+                modifier = if (isTablet) {
+                    Modifier.padding(start = 36.dp, end = 12.dp)
+                } else {
+                    Modifier.navigationBarsPadding()
                 }
-            }
-
-            Column(
-                modifier = Modifier
-                    .padding(start = 368.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 56.dp, top = 40.dp, end = 32.dp, bottom = 32.dp)
-                ) {
-                    when {
-                        isLoadingInitial -> ProductFormSkeleton()
-                        initialLoadError != null -> InitialProductLoadErrorBlock(initialLoadError)
-                        else -> OwnerProductFormFields(
-                            uiState = uiState,
-                            errorTarget = errorTarget,
-                            errorText = errorText,
-                            isBusy = isBusy,
-                            isTablet = true,
-                            onInputChanged = onInputChanged,
-                            onOpenCategoryPicker = onOpenCategoryPicker,
-                            onOpenBaseUnitPicker = onOpenBaseUnitPicker,
-                            onOpenSecondaryUnitPicker = onOpenSecondaryUnitPicker,
-                            onPhotoPicked = onPhotoPicked,
-                            onPhotoSelectionError = onPhotoSelectionError,
-                            onRemovePhoto = onRemovePhoto,
-                            onRetryPhotoUpload = onRetryPhotoUpload
-                        )
-                    }
-                }
-
-                StickyActionBar(
-                    enabled = isSaveEnabled,
-                    isSaving = isBusy,
-                    onSaveClick = onSave,
-                    buttonLabel = buttonLabel,
-                    buttonTestTag = "product-form-save",
-                    loadingTestTag = "product-form-loading",
-                    modifier = Modifier.padding(start = 36.dp, end = 12.dp)
-                )
-            }
+            )
+        }
+    ) { isTablet ->
+        when {
+            isLoadingInitial -> ProductFormSkeleton()
+            initialLoadError != null -> InitialProductLoadErrorBlock(initialLoadError)
+            else -> OwnerProductFormFields(
+                uiState = uiState,
+                errorTarget = errorTarget,
+                errorText = errorText,
+                isBusy = isBusy,
+                isTablet = isTablet,
+                onInputChanged = onInputChanged,
+                onOpenCategoryPicker = onOpenCategoryPicker,
+                onOpenBaseUnitPicker = onOpenBaseUnitPicker,
+                onOpenSecondaryUnitPicker = onOpenSecondaryUnitPicker,
+                onPhotoPicked = onPhotoPicked,
+                onPhotoSelectionError = onPhotoSelectionError,
+                onRemovePhoto = onRemovePhoto,
+                onRetryPhotoUpload = onRetryPhotoUpload
+            )
         }
     }
 }

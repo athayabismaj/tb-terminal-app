@@ -41,41 +41,116 @@ class ReceivableViewModel(
     }
 
     fun loadReceivables(page: Int = _uiState.value.page) {
+        fetchReceivables(page = page, append = false)
+    }
+
+    fun loadNextPage() {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore || state.page >= state.totalPages) return
+        fetchReceivables(page = state.page + 1, append = true)
+    }
+
+    fun retryLoadMore(page: Int) {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore) return
+        fetchReceivables(page = page.coerceAtLeast(2), append = true)
+    }
+
+    private fun fetchReceivables(page: Int, append: Boolean) {
         viewModelScope.launch {
+            val safePage = page.coerceAtLeast(1)
+            _uiState.update {
+                if (append) {
+                    it.copy(isLoadingMore = true, loadMoreError = null)
+                } else {
+                    it.copy(
+                        isLoading = true,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                        loadMoreError = null,
+                        page = safePage
+                    )
+                }
+            }
             val state = _uiState.value
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             when (
                 val result = receivableRepository.getReceivables(
-                    page = page,
+                    page = safePage,
                     limit = state.limit,
                     status = state.statusFilter.apiValue,
                     dueFilter = state.dueFilter.apiValue
                 )
             ) {
                 is RepositoryResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            receivables = result.data.data,
-                            page = result.data.page,
+                    _uiState.update { current ->
+                        val merged = if (append) {
+                            (current.receivables + result.data.data).distinctBy { it.id }
+                        } else {
+                            result.data.data
+                        }
+                        current.copy(
+                            receivables = merged,
+                            page = result.data.page.coerceAtLeast(1),
                             limit = result.data.limit,
-                            total = result.data.total,
+                            total = maxOf(result.data.total, merged.size.toLong()),
                             totalPages = result.data.totalPages.coerceAtLeast(1),
                             isLoading = false,
-                            errorMessage = null
+                            isLoadingMore = false,
+                            errorMessage = null,
+                            loadMoreError = null
                         )
                     }
                 }
 
-                is RepositoryResult.Error -> setLoadError(result.message)
-                is RepositoryResult.Exception -> setLoadError("Koneksi bermasalah. Piutang pelanggan gagal dimuat.")
+                is RepositoryResult.Error -> {
+                    if (append) {
+                        _uiState.update { it.copy(isLoadingMore = false, loadMoreError = result.message) }
+                    } else {
+                        setLoadError(result.message)
+                    }
+                }
+
+                is RepositoryResult.Exception -> {
+                    val err = "Koneksi bermasalah. Piutang pelanggan gagal dimuat."
+                    if (append) {
+                        _uiState.update { it.copy(isLoadingMore = false, loadMoreError = err) }
+                    } else {
+                        setLoadError(err)
+                    }
+                }
             }
         }
     }
 
-    fun refresh() = loadReceivables(_uiState.value.page)
+    fun refresh() {
+        fetchReceivables(page = 1, append = false)
+        loadCustomerSummaries()
+    }
 
     fun onSearchChanged(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun applyFilters(
+        status: ReceivableStatusFilter,
+        due: ReceivableDueFilter,
+        sort: ReceivableSortOrder
+    ) {
+        val current = _uiState.value
+        val dueChanged = current.dueFilter != due
+        val needsReload = current.statusFilter != status || dueChanged
+        _uiState.update {
+            it.copy(
+                statusFilter = status,
+                dueFilter = due,
+                sortOrder = sort,
+                page = if (needsReload) 1 else it.page
+            )
+        }
+        if (needsReload) {
+            fetchReceivables(page = 1, append = false)
+            if (dueChanged) loadCustomerSummaries()
+        }
     }
 
     fun onStatusFilterChanged(filter: ReceivableStatusFilter) {
@@ -449,11 +524,11 @@ class ReceivableViewModel(
     }
 
     fun clearMessage() {
-        _uiState.update { it.copy(errorMessage = null, message = null) }
+        _uiState.update { it.copy(errorMessage = null, loadMoreError = null, message = null) }
     }
 
     private fun setLoadError(message: String) {
-        _uiState.update { it.copy(isLoading = false, errorMessage = message) }
+        _uiState.update { it.copy(isLoading = false, isLoadingMore = false, errorMessage = message) }
     }
 
     private fun setActionError(message: String) {

@@ -4,50 +4,34 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.tbterminal.app.ui.auth.DotsPattern
-import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.SkeletonBox
 import com.tbterminal.app.ui.components.TopFloatingCapsule
@@ -55,17 +39,16 @@ import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
-import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerQuickActionSurface
+import com.tbterminal.app.ui.theme.OwnerTextMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import com.tbterminal.app.ui.users.StaffStatus
 import com.tbterminal.app.ui.users.UserManagementUiState
-
-private val OWNER_USER_TABLET_BREAKPOINT = 840.dp
 
 internal object OwnerUserToastBridge {
     private var pendingMessage: String? = null
@@ -115,22 +98,22 @@ internal fun userEmptyStateSpecFor(
     return when {
         trimmedQuery.isNotEmpty() -> UserEmptySpec(
             icon = OwnerIcons.Search,
-            iconContainerColor = ChipBg,
-            iconTint = Muted,
+            iconContainerColor = OwnerQuickActionSurface,
+            iconTint = OwnerTextMuted,
             title = "\"$trimmedQuery\" tidak ditemukan",
             description = "Periksa ejaan atau cari dengan username maupun email."
         )
         isFiltered -> UserEmptySpec(
             icon = OwnerIcons.Search,
-            iconContainerColor = ChipBg,
-            iconTint = Muted,
+            iconContainerColor = OwnerQuickActionSurface,
+            iconTint = OwnerTextMuted,
             title = "Pengguna tidak ditemukan",
             description = "Ubah pilihan filter atau tambahkan pengguna baru."
         )
         else -> UserEmptySpec(
             icon = OwnerIcons.CustomersEmptyGroup,
             iconContainerColor = SurfaceWhite,
-            iconTint = Brand,
+            iconTint = OwnerGreenInk,
             title = "Belum ada pengguna",
             description = "Tambahkan akun admin atau kasir untuk mengelola operasional dan hak akses."
         )
@@ -204,6 +187,7 @@ internal fun OwnerUserEmptyRoute(
                 onSearchChanged = onSearchChanged,
                 onOpenFilter = onOpenFilter,
                 onNavSelect = ::handleNavSelect,
+                centerPanelContent = !(uiState.isLoading && uiState.staffMembers.isEmpty()),
                 panelContent = { isTablet ->
                     when {
                         uiState.isLoading && uiState.staffMembers.isEmpty() -> loadingContent(isTablet)
@@ -253,194 +237,82 @@ internal fun OwnerUserEmptyScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     panelContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    centerPanelContent: Boolean = true,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
-    BoxWithConstraints(
+    OwnerSecondaryEmptyScaffold(
+        title = "Pengguna & akses",
+        topBar = {
+            UserTopBar(
+                isSearchExpanded = isSearchExpanded,
+                searchQuery = searchQuery,
+                isFiltered = isFiltered,
+                showCollapsedAddCta = false,
+                onBack = onBack,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                onSearchChanged = onSearchChanged,
+                onOpenFilter = onOpenFilter,
+                onAddUserClick = {},
+                autoFocusSearch = autoFocusSearch
+            )
+        },
+        summaryContent = { isTablet ->
+            UserSummaryStats(summary = summary, isTablet = isTablet)
+        },
+        statsContent = { isTablet ->
+            UserBreakdownCard(summary = summary, isTablet = isTablet)
+        },
+        onNavSelect = onNavSelect,
+        centerPanelContent = centerPanelContent,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed,
+        panelContent = panelContent,
         modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_USER_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletUserEmptyLayout(
-                summary = summary,
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = searchQuery,
-                isFiltered = isFiltered,
-                onBack = onBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                onNavSelect = onNavSelect,
-                autoFocusSearch = autoFocusSearch,
-                panelContent = { panelContent(true) }
-            )
-        } else {
-            PhoneUserEmptyLayout(
-                summary = summary,
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = searchQuery,
-                isFiltered = isFiltered,
-                onBack = onBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                autoFocusSearch = autoFocusSearch,
-                panelContent = { panelContent(false) }
-            )
-        }
-    }
+    )
 }
 
 @Composable
-internal fun UserPhoneGreenHeader(
-    summary: UserEmptySummaryUiState,
+internal fun UserTopBar(
     isSearchExpanded: Boolean,
     searchQuery: String,
     isFiltered: Boolean,
+    showCollapsedAddCta: Boolean,
     onBack: () -> Unit,
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    autoFocusSearch: Boolean
+    onAddUserClick: () -> Unit,
+    autoFocusSearch: Boolean,
+    modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Brand)
-            .clipToBounds()
-    ) {
-        Box(modifier = Modifier.matchParentSize()) {
-            RingsPattern(
-                radii = listOf(50.dp, 95.dp, 140.dp),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                    .offset(x = 90.dp, y = (-90).dp)
-                    .size(300.dp)
-            )
-
-            DotsPattern(
-                dotRadius = 1.5.dp,
-                step = 20.dp,
-                maskAtBottomRight = true,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(width = 190.dp, height = 110.dp)
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 56.dp)
-        ) {
-            if (isSearchExpanded) {
-                SearchTopBar(
-                    query = searchQuery,
-                    onQueryChanged = onSearchChanged,
-                    onCloseSearch = onCloseSearch,
-                    autoFocus = autoFocusSearch,
-                    placeholder = "Cari nama, username, atau email...",
-                    backTestTag = "user-search-back",
-                    inputTestTag = "user-search-input",
-                    clearTestTag = "user-search-clear"
-                )
-            } else {
-                SecondaryHeader(
-                    title = "Pengguna & akses",
-                    isFiltered = isFiltered,
-                    onBack = onBack,
-                    onSearchClick = onOpenSearch,
-                    onFilterClick = onOpenFilter,
-                    backTestTag = "user-back-btn",
-                    searchTestTag = "user-toggle-search",
-                    filterTestTag = "user-open-filter",
-                    searchContentDescription = "Cari pengguna",
-                    filterContentDescription = "Filter pengguna"
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            UserSummaryStats(summary = summary)
-        }
-    }
-}
-
-@Composable
-internal fun UserTabletGreenPanel(
-    summary: UserEmptySummaryUiState,
-    isSearchExpanded: Boolean,
-    searchQuery: String,
-    isFiltered: Boolean,
-    onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onCloseSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenFilter: () -> Unit,
-    autoFocusSearch: Boolean
-) {
-    Box(
-        modifier = Modifier
-            .width(432.dp)
-            .fillMaxHeight()
-            .background(Brand)
-            .clipToBounds()
-    ) {
-        RingsPattern(
-            radii = listOf(50.dp, 95.dp, 140.dp),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                .offset(x = 90.dp, y = (-90).dp)
-                .size(300.dp)
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-        ) {
-            if (isSearchExpanded) {
-                SearchTopBar(
-                    query = searchQuery,
-                    onQueryChanged = onSearchChanged,
-                    onCloseSearch = onCloseSearch,
-                    autoFocus = autoFocusSearch,
-                    placeholder = "Cari nama, username, atau email...",
-                    backTestTag = "user-search-back",
-                    inputTestTag = "user-search-input",
-                    clearTestTag = "user-search-clear"
-                )
-            } else {
-                SecondaryHeader(
-                    title = "Pengguna & akses",
-                    isFiltered = isFiltered,
-                    onBack = onBack,
-                    onSearchClick = onOpenSearch,
-                    onFilterClick = onOpenFilter,
-                    backTestTag = "user-back-btn",
-                    searchTestTag = "user-toggle-search",
-                    filterTestTag = "user-open-filter",
-                    searchContentDescription = "Cari pengguna",
-                    filterContentDescription = "Filter pengguna"
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                UserSummaryStats(summary = summary, isTablet = true)
-            }
-        }
-    }
+    OwnerSecondaryTopBar(
+        title = "Pengguna & akses",
+        isSearchExpanded = isSearchExpanded,
+        searchQuery = searchQuery,
+        isFiltered = isFiltered,
+        showCollapsedAddCta = showCollapsedAddCta,
+        onBack = onBack,
+        onOpenSearch = onOpenSearch,
+        onCloseSearch = onCloseSearch,
+        onSearchChanged = onSearchChanged,
+        onOpenFilter = onOpenFilter,
+        onAddClick = onAddUserClick,
+        autoFocusSearch = autoFocusSearch,
+        backTestTag = "user-back-btn",
+        searchTestTag = "user-toggle-search",
+        filterTestTag = "user-open-filter",
+        searchBackTestTag = "user-search-back",
+        searchInputTestTag = "user-search-input",
+        searchClearTestTag = "user-search-clear",
+        searchPlaceholder = "Cari nama, username, atau email...",
+        searchContentDescription = "Cari pengguna",
+        filterContentDescription = "Filter pengguna",
+        collapsedAddTestTag = "user-collapsed-cta",
+        collapsedAddContentDescription = "Tambah pengguna",
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -449,238 +321,45 @@ internal fun UserSummaryStats(
     modifier: Modifier = Modifier,
     isTablet: Boolean = false
 ) {
-    val lineColor = Color.White.copy(alpha = 0.18f)
-    val countFontSize = if (isTablet) 48.sp else 40.sp
-    val countLineHeight = if (isTablet) 54.sp else 46.sp
-    val countBoxHeight = if (isTablet) 54.dp else 46.dp
+    OwnerSecondaryHeroSummary(
+        label = "Total pengguna",
+        totalCount = summary.totalUsers,
+        unitLabel = "orang",
+        totalCountTestTag = "user-total-count",
+        activePillLabel = if (summary.totalUsers > 0L) "${summary.activeCount} aktif" else null,
+        activePillTestTag = "user-active-pill",
+        isTablet = isTablet,
+        modifier = modifier
+    )
+}
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "Total pengguna",
-            style = ownerTextStyle(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = BrandSoftText
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.cssLineBoxHeight(20.dp)
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = summary.totalUsers.toString(),
-                style = ownerTextStyle(
-                    fontSize = countFontSize,
-                    lineHeight = countLineHeight,
-                    fontWeight = FontWeight.Bold,
-                    color = OnBrand,
-                    letterSpacing = (-0.03).em,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(countBoxHeight)
-                    .alignByBaseline()
-                    .testTag("user-total-count")
-            )
-
-            Text(
-                text = "orang",
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = BrandSoftText
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(20.dp)
-                    .alignByBaseline()
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(lineColor)
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-        ) {
-            PelangganStatColumn(
+@Composable
+internal fun UserBreakdownCard(
+    summary: UserEmptySummaryUiState,
+    modifier: Modifier = Modifier,
+    isTablet: Boolean = false
+) {
+    val statsItems = remember(summary.activeCount, summary.inactiveCount) {
+        listOf(
+            GreenHeaderStatSpec(
                 label = "Aktif",
-                value = "${summary.activeCount} orang",
-                modifier = Modifier.weight(1f)
-            )
-            PelangganStatColumn(
+                value = summary.activeCount.toString(),
+                testTag = "user-stat-active"
+            ),
+            GreenHeaderStatSpec(
                 label = "Nonaktif",
-                value = "${summary.inactiveCount} orang",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .ownerHeroLeftDivider(lineColor)
+                value = summary.inactiveCount.toString(),
+                testTag = "user-stat-inactive"
             )
-        }
-    }
-}
-
-@Composable
-private fun PhoneUserEmptyLayout(
-    summary: UserEmptySummaryUiState,
-    isSearchExpanded: Boolean,
-    searchQuery: String,
-    isFiltered: Boolean,
-    onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onCloseSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenFilter: () -> Unit,
-    autoFocusSearch: Boolean,
-    panelContent: @Composable () -> Unit
-) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val viewportHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
-        val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            Layout(
-                content = {
-                    UserPhoneGreenHeader(
-                        summary = summary,
-                        isSearchExpanded = isSearchExpanded,
-                        searchQuery = searchQuery,
-                        isFiltered = isFiltered,
-                        onBack = onBack,
-                        onOpenSearch = onOpenSearch,
-                        onCloseSearch = onCloseSearch,
-                        onSearchChanged = onSearchChanged,
-                        onOpenFilter = onOpenFilter,
-                        autoFocusSearch = autoFocusSearch
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                            .background(SurfaceWhite)
-                            .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        panelContent()
-                    }
-                }
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val minPanelHeight = (viewportHeightPx - (headerPlaceable.height - overlapPx)).coerceAtLeast(0)
-                val panelPlaceable = measurables[1].measure(
-                    constraints.copy(minHeight = minPanelHeight, maxHeight = Constraints.Infinity)
-                )
-                val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                    .coerceAtLeast(headerPlaceable.height)
-
-                layout(constraints.maxWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabletUserEmptyLayout(
-    summary: UserEmptySummaryUiState,
-    isSearchExpanded: Boolean,
-    searchQuery: String,
-    isFiltered: Boolean,
-    onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onCloseSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenFilter: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit,
-    autoFocusSearch: Boolean,
-    panelContent: @Composable () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
         )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            UserTabletGreenPanel(
-                summary = summary,
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = searchQuery,
-                isFiltered = isFiltered,
-                onBack = onBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                autoFocusSearch = autoFocusSearch
-            )
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                val panelViewportHeight = maxHeight
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = panelViewportHeight)
-                            .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        panelContent()
-                    }
-                }
-            }
-        }
     }
+
+    GreenHeaderStatsCard(
+        items = statsItems,
+        modifier = modifier,
+        verticalPadding = if (isTablet) 14.dp else 16.dp,
+        columnHorizontalPadding = 16.dp
+    )
 }
 
 @Composable

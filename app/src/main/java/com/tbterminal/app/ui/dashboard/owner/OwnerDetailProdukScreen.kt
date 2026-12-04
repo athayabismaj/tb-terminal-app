@@ -67,7 +67,6 @@ import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.products.ProductDetailUiState
 import com.tbterminal.app.ui.products.components.ProductPhotoThumbnail
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.FieldErrorColor
 import com.tbterminal.app.ui.theme.Ink
@@ -76,11 +75,12 @@ import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerAmberInk
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
 
-private val OWNER_DETAIL_PRODUK_TABLET_BREAKPOINT = 840.dp
 private val ProductActiveDotColor = Color(0xFF1F9D63)
 private val ProductLowStockDotColor = Color(0xFFF2C14E)
 private val ProductInactiveDotColor = Color(0xFFE11D48)
@@ -208,304 +208,40 @@ internal fun OwnerDetailProdukScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .testTag("product-detail-screen")
-    ) {
-        val isTablet = maxWidth >= OWNER_DETAIL_PRODUK_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletDetailProdukLayout(
-                uiState = uiState,
+    OwnerSecondaryDetailScaffold(
+        title = "Detail produk",
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = "Detail produk",
                 onBack = onBack,
-                onRetry = onRetry,
-                onEditClick = onEditClick,
-                onPrintTagClick = onPrintTagClick,
-                onPhotoClick = onPhotoClick,
-                onNavSelect = onNavSelect
-            )
-        } else {
-            PhoneDetailProdukLayout(
-                uiState = uiState,
-                onBack = onBack,
-                onRetry = onRetry,
-                onEditClick = onEditClick,
-                onPrintTagClick = onPrintTagClick,
-                onPhotoClick = onPhotoClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneDetailProdukLayout(
-    uiState: ProductDetailUiState,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onEditClick: () -> Unit,
-    onPrintTagClick: () -> Unit,
-    onPhotoClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brand)
-                .clipToBounds()
-        ) {
-            Box(modifier = Modifier.matchParentSize()) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                DotsPattern(
-                    dotRadius = 1.5.dp,
-                    step = 20.dp,
-                    maskAtBottomRight = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(width = 190.dp, height = 110.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, top = 56.dp, end = 20.dp, bottom = 44.dp)
-            ) {
-                ProductDetailTopBar(
-                    canEdit = uiState.detail != null,
-                    onBack = onBack,
-                    onEditClick = onEditClick
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                ProductIdentityHero(
-                    detail = uiState.detail,
-                    isLoading = uiState.isLoading,
-                    onPhotoClick = onPhotoClick
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val overlapPx = 28.dp.roundToPx()
-                    layout(placeable.width, (placeable.height - overlapPx).coerceAtLeast(0)) {
-                        placeable.placeRelative(0, -overlapPx)
-                    }
-                }
-                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                .background(SurfaceWhite)
-                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 24.dp)
-        ) {
-            DetailProdukSheetContent(
-                uiState = uiState,
-                onRetry = onRetry,
-                onPrintTagClick = onPrintTagClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun TabletDetailProdukLayout(
-    uiState: ProductDetailUiState,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onEditClick: () -> Unit,
-    onPrintTagClick: () -> Unit,
-    onPhotoClick: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.STOK,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    ProductDetailTopBar(
-                        canEdit = uiState.detail != null,
-                        onBack = onBack,
-                        onEditClick = onEditClick
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        ProductIdentityHero(
-                            detail = uiState.detail,
-                            isLoading = uiState.isLoading,
-                            onPhotoClick = onPhotoClick
+                backTestTag = "product-detail-back-btn",
+                trailingContent = if (uiState.detail != null) {
+                    {
+                        OwnerSecondaryHeaderEditPill(
+                            onClick = onEditClick,
+                            contentDescription = "Edit produk",
+                            testTag = "product-detail-edit"
                         )
                     }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp)
-            ) {
-                DetailProdukSheetContent(
-                    uiState = uiState,
-                    onRetry = onRetry,
-                    onPrintTagClick = onPrintTagClick
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProductDetailTopBar(
-    canEdit: Boolean,
-    onBack: () -> Unit,
-    onEditClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                } else null
+            )
+        },
+        summaryContent = {
+            ProductIdentityHero(
+                detail = uiState.detail,
+                isLoading = uiState.isLoading,
+                onPhotoClick = onPhotoClick
+            )
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.STOK,
+        modifier = modifier.testTag("product-detail-screen")
     ) {
-        Box(modifier = Modifier.size(width = 36.dp, height = 48.dp)) {
-            Box(
-                modifier = Modifier
-                    .wrapContentSize(align = Alignment.CenterEnd, unbounded = true)
-                    .size(48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onBack
-                    )
-                    .semantics { contentDescription = "Kembali" }
-                    .testTag("product-detail-back-btn"),
-                contentAlignment = Alignment.Center
-            ) {
-                OwnerVectorIcon(
-                    imageVector = OwnerIcons.ChevronLeft,
-                    tint = OnBrand,
-                    size = 24.dp
-                )
-            }
-        }
-
-        Text(
-            text = "Detail produk",
-            style = ownerTextStyle(
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = OnBrand,
-                letterSpacing = (-0.01).em
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .cssLineBoxHeight(22.dp)
-                .semantics { heading() }
+        DetailProdukSheetContent(
+            uiState = uiState,
+            onRetry = onRetry,
+            onPrintTagClick = onPrintTagClick
         )
-
-        if (canEdit) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onEditClick
-                    )
-                    .semantics { contentDescription = "Edit produk" }
-                    .testTag("product-detail-edit"),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OwnerVectorIcon(
-                        imageVector = OwnerIcons.EditPencil,
-                        tint = OnBrand,
-                        size = 15.dp
-                    )
-                    Text(
-                        text = "Edit",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        ),
-                        maxLines = 1,
-                        modifier = Modifier.cssLineBoxHeight(20.dp)
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -552,7 +288,7 @@ private fun ProductIdentityHero(
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.Normal,
-                        color = BrandSoftText
+                        color = OwnerOnGreenMuted
                     )
                 )
             }
@@ -616,7 +352,7 @@ private fun ProductIdentityHero(
                     .size(14.dp)
                     .clip(CircleShape)
                     .background(dotColor)
-                    .border(width = 2.dp, color = Brand, shape = CircleShape)
+                    .border(width = 2.dp, color = OwnerHeroGreen, shape = CircleShape)
                     .testTag("detail-produk-status-dot")
             )
         }
@@ -647,7 +383,7 @@ private fun ProductIdentityHero(
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.Normal,
-                        color = BrandSoftText,
+                        color = OwnerOnGreenMuted,
                         tabularNumbers = true
                     ),
                     maxLines = 1,

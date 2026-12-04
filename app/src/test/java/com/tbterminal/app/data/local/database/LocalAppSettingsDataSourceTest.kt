@@ -4,9 +4,11 @@ import com.tbterminal.app.data.local.dao.AppSettingDao
 import com.tbterminal.app.data.local.entity.AppSettingEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalAppSettingsDataSourceTest {
@@ -26,6 +28,25 @@ class LocalAppSettingsDataSourceTest {
         assertEquals(1, dao.batchWrites)
         assertEquals(expected, source.getDevicePreferences())
         assertFalse(source.getDevicePreferences().autoPrintReceipt)
+    }
+
+    @Test
+    fun ownerBalanceHiddenPreferencePersistsAndEmitsUpdates() = runBlocking {
+        val dao = FakeAppSettingDao()
+        val source = LocalAppSettingsDataSource(dao)
+
+        assertFalse(source.getOwnerBalanceHidden())
+        assertFalse(source.observeOwnerBalanceHidden().first())
+
+        source.setOwnerBalanceHidden(true)
+
+        assertTrue(source.getOwnerBalanceHidden())
+        assertTrue(source.observeOwnerBalanceHidden().first())
+
+        source.setOwnerBalanceHidden(false)
+
+        assertFalse(source.getOwnerBalanceHidden())
+        assertFalse(source.observeOwnerBalanceHidden().first())
     }
 }
 

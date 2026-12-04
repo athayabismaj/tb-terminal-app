@@ -66,20 +66,15 @@ import com.tbterminal.app.data.model.UserRole
 import com.tbterminal.app.data.validation.CredentialValidator
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
-import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
-import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
-import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import com.tbterminal.app.ui.users.AddUserUiState
 import com.tbterminal.app.ui.users.EditUserUiState
 
-private val OWNER_TAMBAH_USER_TABLET_BREAKPOINT = 840.dp
 private val EMAIL_PATTERN = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
 
 internal enum class TambahUserServerTarget {
@@ -652,86 +647,105 @@ internal fun OwnerUserFormScreen(
         !isSaving &&
         (!isEditMode || hasChanges)
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_TAMBAH_USER_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletOwnerUserFormLayout(
-                isEditMode = isEditMode,
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                isLoadingInitial = isLoadingInitial,
-                initialLoadError = initialLoadError,
-                roles = roles,
-                selectedRoleId = selectedRoleId,
-                fullName = fullName,
-                username = username,
-                email = email,
-                password = password,
-                pin = pin,
-                fullNameError = fullNameError,
-                usernameError = usernameError,
-                emailError = emailError,
-                passwordError = passwordError,
-                pinError = pinError,
-                isSaveEnabled = isSaveEnabled,
-                isSaving = isSaving,
-                onRoleSelected = onRoleSelected,
-                onFullNameChange = onFullNameChange,
-                onFullNameBlur = onFullNameBlur,
-                onUsernameChange = onUsernameChange,
-                onUsernameBlur = onUsernameBlur,
-                onEmailChange = onEmailChange,
-                onEmailBlur = onEmailBlur,
-                onPasswordChange = onPasswordChange,
-                onPasswordBlur = onPasswordBlur,
-                onPinChange = onPinChange,
-                onPinBlur = onPinBlur,
-                onRetryInitialLoad = onRetryInitialLoad,
+    val heroTitle = if (isEditMode) "Edit pengguna" else "Pengguna baru"
+    val heroSubtitle = if (isEditMode) {
+        "Perbarui nama, username, email, atau peran akses akun staf."
+    } else {
+        "Tambahkan akun admin atau kasir dengan hak akses dan PIN kasir."
+    }
+    val heroChecks = if (isEditMode) {
+        listOf(
+            "Perubahan peran langsung berlaku",
+            "Password dan PIN bisa diubah dari halaman detail",
+            "Akun bisa dinonaktifkan kapan saja"
+        )
+    } else {
+        listOf(
+            "Pilih peran Admin atau Kasir",
+            "Password 8–72 karakter",
+            "PIN 4–6 digit dipakai untuk buka layar kasir"
+        )
+    }
+
+    OwnerSecondaryFormScaffold(
+        title = pageTitle,
+        modifier = modifier,
+        activeNavDestination = DashboardNavDestination.MENU,
+        onNavSelect = onNavSelect,
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = pageTitle,
                 onBack = onBack,
-                onSubmit = onSubmit,
-                onNavSelect = onNavSelect
+                backTestTag = "tambah-user-back-btn"
             )
-        } else {
-            PhoneOwnerUserFormLayout(
-                isEditMode = isEditMode,
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                isLoadingInitial = isLoadingInitial,
-                initialLoadError = initialLoadError,
-                roles = roles,
-                selectedRoleId = selectedRoleId,
-                fullName = fullName,
-                username = username,
-                email = email,
-                password = password,
-                pin = pin,
-                fullNameError = fullNameError,
-                usernameError = usernameError,
-                emailError = emailError,
-                passwordError = passwordError,
-                pinError = pinError,
-                isSaveEnabled = isSaveEnabled,
-                isSaving = isSaving,
-                onRoleSelected = onRoleSelected,
-                onFullNameChange = onFullNameChange,
-                onFullNameBlur = onFullNameBlur,
-                onUsernameChange = onUsernameChange,
-                onUsernameBlur = onUsernameBlur,
-                onEmailChange = onEmailChange,
-                onEmailBlur = onEmailBlur,
-                onPasswordChange = onPasswordChange,
-                onPasswordBlur = onPasswordBlur,
-                onPinChange = onPinChange,
-                onPinBlur = onPinBlur,
-                onRetryInitialLoad = onRetryInitialLoad,
-                onBack = onBack,
-                onSubmit = onSubmit
+        },
+        tabletHeroContent = {
+            OwnerSecondaryFormHeroPanel(
+                icon = OwnerIcons.UserSingle,
+                heroTitle = heroTitle,
+                heroSubtitle = heroSubtitle,
+                heroChecks = heroChecks
             )
+        },
+        bottomBar = { isTablet ->
+            if (isTablet) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 32.dp, top = 12.dp, end = 32.dp, bottom = 24.dp)
+                ) {
+                    SaveCustomerButton(
+                        enabled = isSaveEnabled,
+                        isSaving = isSaving,
+                        onClick = onSubmit,
+                        label = buttonLabel,
+                        buttonTestTag = "tambah-user-save",
+                        loadingTestTag = "tambah-user-loading"
+                    )
+                }
+            } else {
+                StickyActionBar(
+                    enabled = isSaveEnabled,
+                    isSaving = isSaving,
+                    onSaveClick = onSubmit,
+                    buttonLabel = buttonLabel,
+                    buttonTestTag = "tambah-user-save",
+                    loadingTestTag = "tambah-user-loading"
+                )
+            }
         }
+    ) { isTablet ->
+        UserFormFieldsColumn(
+            isEditMode = isEditMode,
+            isLoadingInitial = isLoadingInitial,
+            initialLoadError = initialLoadError,
+            roles = roles,
+            selectedRoleId = selectedRoleId,
+            fullName = fullName,
+            username = username,
+            email = email,
+            password = password,
+            pin = pin,
+            fullNameError = fullNameError,
+            usernameError = usernameError,
+            emailError = emailError,
+            passwordError = passwordError,
+            pinError = pinError,
+            isSaving = isSaving,
+            onRoleSelected = onRoleSelected,
+            onFullNameChange = onFullNameChange,
+            onFullNameBlur = onFullNameBlur,
+            onUsernameChange = onUsernameChange,
+            onUsernameBlur = onUsernameBlur,
+            onEmailChange = onEmailChange,
+            onEmailBlur = onEmailBlur,
+            onPasswordChange = onPasswordChange,
+            onPasswordBlur = onPasswordBlur,
+            onPinChange = onPinChange,
+            onPinBlur = onPinBlur,
+            onRetryInitialLoad = onRetryInitialLoad,
+            isTablet = isTablet
+        )
     }
 }
 
@@ -1089,384 +1103,6 @@ private fun PasswordFormField(
         modifier = modifier,
         testTag = testTag
     )
-}
-
-@Composable
-private fun PhoneOwnerUserFormLayout(
-    isEditMode: Boolean,
-    pageTitle: String,
-    buttonLabel: String,
-    isLoadingInitial: Boolean,
-    initialLoadError: String?,
-    roles: List<UserRole>,
-    selectedRoleId: String?,
-    fullName: String,
-    username: String,
-    email: String,
-    password: String,
-    pin: String,
-    fullNameError: String?,
-    usernameError: String?,
-    emailError: String?,
-    passwordError: String?,
-    pinError: String?,
-    isSaveEnabled: Boolean,
-    isSaving: Boolean,
-    onRoleSelected: (String) -> Unit,
-    onFullNameChange: (String) -> Unit,
-    onFullNameBlur: () -> Unit,
-    onUsernameChange: (String) -> Unit,
-    onUsernameBlur: () -> Unit,
-    onEmailChange: (String) -> Unit,
-    onEmailBlur: () -> Unit,
-    onPasswordChange: (String) -> Unit,
-    onPasswordBlur: () -> Unit,
-    onPinChange: (String) -> Unit,
-    onPinBlur: () -> Unit,
-    onRetryInitialLoad: () -> Unit,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit
-) {
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            val scrollViewportHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Layout(
-                    content = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .background(Brand)
-                                .clipToBounds()
-                        ) {
-                            RingsPattern(
-                                radii = listOf(50.dp, 95.dp, 140.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                                    .offset(x = 90.dp, y = (-90).dp)
-                                    .size(300.dp)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, top = 56.dp, end = 20.dp)
-                            ) {
-                                TambahPelangganTopBar(
-                                    title = pageTitle,
-                                    onBack = onBack,
-                                    backTestTag = "tambah-user-back-btn"
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                                .background(SurfaceWhite)
-                                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 24.dp)
-                        ) {
-                            UserFormFieldsColumn(
-                                isEditMode = isEditMode,
-                                isLoadingInitial = isLoadingInitial,
-                                initialLoadError = initialLoadError,
-                                roles = roles,
-                                selectedRoleId = selectedRoleId,
-                                fullName = fullName,
-                                username = username,
-                                email = email,
-                                password = password,
-                                pin = pin,
-                                fullNameError = fullNameError,
-                                usernameError = usernameError,
-                                emailError = emailError,
-                                passwordError = passwordError,
-                                pinError = pinError,
-                                isSaving = isSaving,
-                                onRoleSelected = onRoleSelected,
-                                onFullNameChange = onFullNameChange,
-                                onFullNameBlur = onFullNameBlur,
-                                onUsernameChange = onUsernameChange,
-                                onUsernameBlur = onUsernameBlur,
-                                onEmailChange = onEmailChange,
-                                onEmailBlur = onEmailBlur,
-                                onPasswordChange = onPasswordChange,
-                                onPasswordBlur = onPasswordBlur,
-                                onPinChange = onPinChange,
-                                onPinBlur = onPinBlur,
-                                onRetryInitialLoad = onRetryInitialLoad,
-                                isTablet = false
-                            )
-                        }
-                    }
-                ) { measurables, constraints ->
-                    val headerPlaceable = measurables[0].measure(
-                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                    )
-                    val minPanelHeight = (scrollViewportHeightPx - (headerPlaceable.height - overlapPx))
-                        .coerceAtLeast(0)
-                    val panelPlaceable = measurables[1].measure(
-                        constraints.copy(minHeight = minPanelHeight, maxHeight = Constraints.Infinity)
-                    )
-                    val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                        .coerceAtLeast(headerPlaceable.height)
-
-                    layout(constraints.maxWidth, totalHeight) {
-                        headerPlaceable.placeRelative(0, 0)
-                        panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                    }
-                }
-            }
-        }
-
-        StickyActionBar(
-            enabled = isSaveEnabled,
-            isSaving = isSaving,
-            onSaveClick = onSubmit,
-            buttonLabel = buttonLabel,
-            buttonTestTag = "tambah-user-save",
-            loadingTestTag = "tambah-user-loading"
-        )
-    }
-}
-
-@Composable
-private fun TabletOwnerUserFormLayout(
-    isEditMode: Boolean,
-    pageTitle: String,
-    buttonLabel: String,
-    isLoadingInitial: Boolean,
-    initialLoadError: String?,
-    roles: List<UserRole>,
-    selectedRoleId: String?,
-    fullName: String,
-    username: String,
-    email: String,
-    password: String,
-    pin: String,
-    fullNameError: String?,
-    usernameError: String?,
-    emailError: String?,
-    passwordError: String?,
-    pinError: String?,
-    isSaveEnabled: Boolean,
-    isSaving: Boolean,
-    onRoleSelected: (String) -> Unit,
-    onFullNameChange: (String) -> Unit,
-    onFullNameBlur: () -> Unit,
-    onUsernameChange: (String) -> Unit,
-    onUsernameBlur: () -> Unit,
-    onEmailChange: (String) -> Unit,
-    onEmailBlur: () -> Unit,
-    onPasswordChange: (String) -> Unit,
-    onPasswordBlur: () -> Unit,
-    onPinChange: (String) -> Unit,
-    onPinBlur: () -> Unit,
-    onRetryInitialLoad: () -> Unit,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    val density = LocalDensity.current
-    val heroTitle = if (isEditMode) "Edit pengguna" else "Pengguna baru"
-    val heroSubtitle = if (isEditMode) {
-        "Perbarui nama, username, email, atau peran akses akun staf."
-    } else {
-        "Tambahkan akun admin atau kasir dengan hak akses dan PIN kasir."
-    }
-    val heroChecks = if (isEditMode) {
-        listOf(
-            "Perubahan peran langsung berlaku",
-            "Password dan PIN bisa diubah dari halaman detail",
-            "Akun bisa dinonaktifkan kapan saja"
-        )
-    } else {
-        listOf(
-            "Pilih peran Admin atau Kasir",
-            "Password 8–72 karakter",
-            "PIN 4–6 digit dipakai untuk buka layar kasir"
-        )
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    TambahPelangganTopBar(
-                        title = pageTitle,
-                        onBack = onBack,
-                        backTestTag = "tambah-user-back-btn"
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    Text(
-                        text = heroTitle,
-                        style = ownerTextStyle(
-                            fontSize = 28.sp,
-                            lineHeight = 34.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = OnBrand,
-                            letterSpacing = (-0.02).em
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = heroSubtitle,
-                        style = ownerTextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = BrandSoftText
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        heroChecks.forEach { checkText ->
-                            TabletHighlightCheckRow(checkText)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                val panelViewportHeightPx = with(density) { maxHeight.roundToPx() }
-                val verticalPaddingPx = with(density) { 80.dp.roundToPx() }
-                val minButtonGapPx = with(density) { 32.dp.roundToPx() }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp)
-                ) {
-                    Layout(
-                        content = {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                UserFormFieldsColumn(
-                                    isEditMode = isEditMode,
-                                    isLoadingInitial = isLoadingInitial,
-                                    initialLoadError = initialLoadError,
-                                    roles = roles,
-                                    selectedRoleId = selectedRoleId,
-                                    fullName = fullName,
-                                    username = username,
-                                    email = email,
-                                    password = password,
-                                    pin = pin,
-                                    fullNameError = fullNameError,
-                                    usernameError = usernameError,
-                                    emailError = emailError,
-                                    passwordError = passwordError,
-                                    pinError = pinError,
-                                    isSaving = isSaving,
-                                    onRoleSelected = onRoleSelected,
-                                    onFullNameChange = onFullNameChange,
-                                    onFullNameBlur = onFullNameBlur,
-                                    onUsernameChange = onUsernameChange,
-                                    onUsernameBlur = onUsernameBlur,
-                                    onEmailChange = onEmailChange,
-                                    onEmailBlur = onEmailBlur,
-                                    onPasswordChange = onPasswordChange,
-                                    onPasswordBlur = onPasswordBlur,
-                                    onPinChange = onPinChange,
-                                    onPinBlur = onPinBlur,
-                                    onRetryInitialLoad = onRetryInitialLoad,
-                                    isTablet = true
-                                )
-                            }
-
-                            SaveCustomerButton(
-                                enabled = isSaveEnabled,
-                                isSaving = isSaving,
-                                onClick = onSubmit,
-                                label = buttonLabel,
-                                buttonTestTag = "tambah-user-save",
-                                loadingTestTag = "tambah-user-loading"
-                            )
-                        }
-                    ) { measurables, constraints ->
-                        val formPlaceable = measurables[0].measure(
-                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                        )
-                        val buttonPlaceable = measurables[1].measure(
-                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                        )
-                        val innerAvailable = (panelViewportHeightPx - verticalPaddingPx).coerceAtLeast(0)
-                        val naturalTotal = formPlaceable.height + minButtonGapPx + buttonPlaceable.height
-                        val totalHeight = maxOf(innerAvailable, naturalTotal)
-                        val buttonY = totalHeight - buttonPlaceable.height
-
-                        layout(constraints.maxWidth, totalHeight) {
-                            formPlaceable.placeRelative(0, 0)
-                            buttonPlaceable.placeRelative(0, buttonY)
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 private fun sampleUserRoles(): List<UserRole> = listOf(

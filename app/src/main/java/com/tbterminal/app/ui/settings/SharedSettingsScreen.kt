@@ -48,7 +48,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -83,10 +82,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,7 +133,7 @@ private val Slate100 = Color(0xFFF1F5F9)
 enum class SettingsPage(val key: String, val title: String, val subtitle: String) {
     STORE("store", "Identitas toko", "Nama dan informasi kontak toko"),
     RECEIPT("receipt", "Tampilan struk", "Teks pembuka dan penutup struk"),
-    DEVICE("device", "Perangkat & Struk", "Printer thermal, laci kasir, dan desain nota"),
+    DEVICE("device", "Perangkat & printer", "Printer thermal, laci kasir, dan terminal"),
 }
 
 internal fun visibleSettingsPages(role: String): List<SettingsPage> = buildList {
@@ -147,8 +143,12 @@ internal fun visibleSettingsPages(role: String): List<SettingsPage> = buildList 
     if (AppAccessPolicy.can(role, AppCapability.DEVICE_SETTINGS) || AppAccessPolicy.can(role, AppCapability.STORE_SETTINGS)) {
         add(SettingsPage.DEVICE)
     }
+    if (AppAccessPolicy.can(role, AppCapability.STORE_SETTINGS)) {
+        add(SettingsPage.RECEIPT)
+    }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SharedSettingsScreen(
     role: String,
@@ -194,15 +194,11 @@ fun SharedSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val pages = visibleSettingsPages(role)
-    val currentPage = selectedPage?.takeIf { it in pages }
+    val currentPage = (selectedPage ?: pages.firstOrNull())?.takeIf { it in pages }
     val handleBack: () -> Unit = {
-        if (currentPage != null && pages.size > 1) {
-            onPageBack()
-        } else {
-            onBack?.invoke() ?: onPageBack()
-        }
+        onBack?.invoke() ?: onPageBack()
     }
-    BackHandler(enabled = (currentPage != null && pages.size > 1) || onBack != null, onBack = handleBack)
+    BackHandler(enabled = onBack != null, onBack = handleBack)
 
     Column(
         modifier = modifier
@@ -212,8 +208,8 @@ fun SharedSettingsScreen(
     ) {
         if (showHeader) {
             SettingsScreenHeader(
-                title = headerTitle,
-                onBack = if (onBack != null || (currentPage != null && pages.size > 1)) handleBack else null,
+                title = currentPage?.title ?: headerTitle,
+                onBack = if (onBack != null) handleBack else null,
             )
         }
 
@@ -251,9 +247,6 @@ fun SharedSettingsScreen(
                         }
                     }
                 }
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    SettingsMenu(pages = pages, wide = wide, onPageSelected = onPageSelected)
-                }
             } else {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Column(
@@ -279,13 +272,17 @@ fun SharedSettingsScreen(
                                 onCashRoundingRuleChanged = onCashRoundingRuleChanged,
                                 onSave = onSaveStoreSettings,
                             )
-                            SettingsPage.RECEIPT, SettingsPage.DEVICE -> DeviceAndReceiptPanel(
-                                role = role,
-                                initialTab = if (currentPage == SettingsPage.RECEIPT) DeviceReceiptTab.RECEIPT else DeviceReceiptTab.DEVICE,
+                            SettingsPage.RECEIPT -> ReceiptPanel(
                                 uiState = uiState,
                                 wide = wide,
                                 onReceiptHeaderChanged = onReceiptHeaderChanged,
                                 onReceiptFooterChanged = onReceiptFooterChanged,
+                                onSave = onSaveStoreSettings,
+                            )
+                            SettingsPage.DEVICE -> DevicePanel(
+                                role = role,
+                                uiState = uiState,
+                                wide = wide,
                                 onPrinterSizeChanged = onPrinterSizeChanged,
                                 onCashToleranceChanged = onCashToleranceChanged,
                                 onAutoLockMinutesChanged = onAutoLockMinutesChanged,
@@ -300,8 +297,7 @@ fun SharedSettingsScreen(
                                 onTestPrint = onTestPrint,
                                 onTestCashDrawer = onTestCashDrawer,
                                 onSelectPrinter = onSelectPrinter,
-                                onSaveStoreSettings = onSaveStoreSettings,
-                                onSaveLocalPreferences = onSaveLocalPreferences,
+                                onSave = onSaveLocalPreferences,
                                 terminalActions = terminalActions,
                             )
                         }
@@ -369,123 +365,6 @@ private fun SettingsScreenHeader(
             HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
         }
     }
-}
-
-@Composable
-private fun SettingsMenu(
-    pages: List<SettingsPage>,
-    wide: Boolean,
-    onPageSelected: (SettingsPage) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (wide) Modifier.widthIn(max = 720.dp) else Modifier)
-            .testTag("settings-menu"),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text(
-            text = "Pilih pengaturan yang ingin diubah.",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Normal,
-            color = Slate500,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Slate200),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                pages.forEachIndexed { index, page ->
-                    SettingsMenuItem(
-                        page = page,
-                        onPageSelected = onPageSelected,
-                    )
-                    if (index < pages.lastIndex) {
-                        HorizontalDivider(
-                            color = Slate100,
-                            thickness = 1.dp,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsMenuItem(
-    page: SettingsPage,
-    onPageSelected: (SettingsPage) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("settings-menu-${page.key}")
-            .clickable { onPageSelected(page) }
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brand100),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = page.icon(),
-                    contentDescription = null,
-                    tint = Brand500,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = page.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Slate900,
-                    lineHeight = 18.sp,
-                )
-                Text(
-                    text = page.subtitle,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Slate500,
-                )
-            }
-        }
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = "Buka ${page.title}",
-            tint = Slate400,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-private fun SettingsPage.icon(): ImageVector = when (this) {
-    SettingsPage.STORE -> Icons.Outlined.Storefront
-    SettingsPage.RECEIPT -> Icons.AutoMirrored.Outlined.ReceiptLong
-    SettingsPage.DEVICE -> Icons.Outlined.Print
 }
 
 @Composable
@@ -1265,7 +1144,7 @@ private fun ReceiptEditorCard(
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
-                    text = "Lebar kertas struk: ${uiState.printerSize} (dapat disesuaikan di tab Perangkat)",
+                    text = "Lebar kertas struk: ${uiState.printerSize} (dapat disesuaikan di Perangkat & printer)",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Normal,
                     color = Slate500,
@@ -1557,205 +1436,7 @@ private fun ReceiptSaveActionSection(
     }
 }
 
-enum class DeviceReceiptTab {
-    DEVICE,
-    RECEIPT,
-}
-
-@Composable
-private fun DeviceAndReceiptPanel(
-    role: String,
-    initialTab: DeviceReceiptTab,
-    uiState: SettingsUiState,
-    wide: Boolean,
-    onReceiptHeaderChanged: (String) -> Unit,
-    onReceiptFooterChanged: (String) -> Unit,
-    onTaxEnabledChanged: (Boolean) -> Unit = {},
-    onTaxRateChanged: (String) -> Unit = {},
-    onTaxModeChanged: (String) -> Unit = {},
-    onTaxLabelChanged: (String) -> Unit = {},
-    onStoreNpwpChanged: (String) -> Unit = {},
-    onCashierDiscountLimitChanged: (String) -> Unit = {},
-    onCashRoundingUnitChanged: (Int) -> Unit = {},
-    onCashRoundingRuleChanged: (String) -> Unit = {},
-    onPrinterSizeChanged: (String) -> Unit,
-    onCashToleranceChanged: (String) -> Unit,
-    onAutoLockMinutesChanged: (String) -> Unit,
-    onAutoPrintReceiptChanged: (Boolean) -> Unit,
-    onPrinterConnectionTypeChanged: (PrinterConnectionType) -> Unit,
-    onPrinterDeviceSelected: (PrinterDeviceItem) -> Unit,
-    onAutoCutPaperChanged: (Boolean) -> Unit,
-    onOpenCashDrawerChanged: (Boolean) -> Unit,
-    onScannerSoundFeedbackChanged: (Boolean) -> Unit = {},
-    onScannerVibrateFeedbackChanged: (Boolean) -> Unit = {},
-    onScanPrinters: () -> Unit,
-    onTestPrint: () -> Unit,
-    onTestCashDrawer: () -> Unit,
-    onSelectPrinter: () -> Unit,
-    onSaveStoreSettings: () -> Unit,
-    onSaveLocalPreferences: () -> Unit,
-    terminalActions: TerminalCardActions? = null,
-) {
-    val canEditReceipt = AppAccessPolicy.can(role, AppCapability.STORE_SETTINGS)
-    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (canEditReceipt) {
-            DeviceReceiptSegmentedTab(
-                selectedTab = selectedTab,
-                onTabSelected = { selectedTab = it },
-            )
-        }
-
-        AnimatedContent(
-            targetState = if (canEditReceipt) selectedTab else DeviceReceiptTab.DEVICE,
-            transitionSpec = {
-                if (targetState == DeviceReceiptTab.RECEIPT) {
-                    (fadeIn(animationSpec = tween(220)) + slideInHorizontally(animationSpec = tween(220)) { width -> width / 12 })
-                        .togetherWith(fadeOut(animationSpec = tween(150)) + slideOutHorizontally(animationSpec = tween(150)) { width -> -width / 12 })
-                } else {
-                    (fadeIn(animationSpec = tween(220)) + slideInHorizontally(animationSpec = tween(220)) { width -> -width / 12 })
-                        .togetherWith(fadeOut(animationSpec = tween(150)) + slideOutHorizontally(animationSpec = tween(150)) { width -> width / 12 })
-                }
-            },
-            label = "DeviceReceiptTabTransition",
-        ) { currentTab ->
-            if (currentTab == DeviceReceiptTab.RECEIPT && canEditReceipt) {
-                ReceiptPanel(
-                    uiState = uiState,
-                    wide = wide,
-                    onReceiptHeaderChanged = onReceiptHeaderChanged,
-                    onReceiptFooterChanged = onReceiptFooterChanged,
-                    onSave = onSaveStoreSettings,
-                )
-            } else {
-                DevicePanel(
-                    role = role,
-                    uiState = uiState,
-                    wide = wide,
-                    onPrinterSizeChanged = onPrinterSizeChanged,
-                    onCashToleranceChanged = onCashToleranceChanged,
-                    onAutoLockMinutesChanged = onAutoLockMinutesChanged,
-                    onAutoPrintReceiptChanged = onAutoPrintReceiptChanged,
-                    onPrinterConnectionTypeChanged = onPrinterConnectionTypeChanged,
-                    onPrinterDeviceSelected = onPrinterDeviceSelected,
-                    onAutoCutPaperChanged = onAutoCutPaperChanged,
-                    onOpenCashDrawerChanged = onOpenCashDrawerChanged,
-                    onScannerSoundFeedbackChanged = onScannerSoundFeedbackChanged,
-                    onScannerVibrateFeedbackChanged = onScannerVibrateFeedbackChanged,
-                    onScanPrinters = onScanPrinters,
-                    onTestPrint = onTestPrint,
-                    onTestCashDrawer = onTestCashDrawer,
-                    onSelectPrinter = onSelectPrinter,
-                    onSave = onSaveLocalPreferences,
-                    terminalActions = terminalActions,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DeviceReceiptSegmentedTab(
-    selectedTab: DeviceReceiptTab,
-    onTabSelected: (DeviceReceiptTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFF1F5F9),
-        border = BorderStroke(1.dp, Slate200.copy(alpha = 0.5f)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val isDevice = selectedTab == DeviceReceiptTab.DEVICE
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .then(
-                        if (isDevice) {
-                            Modifier
-                                .shadow(elevation = 1.dp, shape = RoundedCornerShape(9.dp))
-                                .background(Color.White)
-                        } else {
-                            Modifier.background(Color.Transparent)
-                        }
-                    )
-                    .clickable { onTabSelected(DeviceReceiptTab.DEVICE) }
-                    .testTag("tab-device"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Print,
-                        contentDescription = null,
-                        tint = if (isDevice) Brand500 else Slate400,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Perangkat",
-                        fontSize = 13.sp,
-                        fontWeight = if (isDevice) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isDevice) Slate900 else Slate500,
-                    )
-                }
-            }
-
-            val isReceipt = selectedTab == DeviceReceiptTab.RECEIPT
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .then(
-                        if (isReceipt) {
-                            Modifier
-                                .shadow(elevation = 1.dp, shape = RoundedCornerShape(9.dp))
-                                .background(Color.White)
-                        } else {
-                            Modifier.background(Color.Transparent)
-                        }
-                    )
-                    .clickable { onTabSelected(DeviceReceiptTab.RECEIPT) }
-                    .testTag("tab-receipt"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
-                        contentDescription = null,
-                        tint = if (isReceipt) Brand500 else Slate400,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Tampilan Struk",
-                        fontSize = 13.sp,
-                        fontWeight = if (isReceipt) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isReceipt) Slate900 else Slate500,
-                    )
-                }
-            }
-        }
-    }
-}
-
+@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun DevicePanel(
     role: String,

@@ -7,20 +7,17 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -35,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -46,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.tbterminal.app.data.model.Product
@@ -59,13 +54,14 @@ import com.tbterminal.app.ui.pricemanagement.PriceManagementUiState
 import com.tbterminal.app.ui.pricemanagement.computePriceMarginPercent
 import com.tbterminal.app.ui.pricemanagement.formatSignedMarginPercent
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
-import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.FieldErrorColor
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerQuickActionSurface
+import com.tbterminal.app.ui.theme.OwnerTextMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
@@ -462,8 +458,8 @@ internal fun OwnerHargaProdukRoute(
                             )
                             else -> EmptyState(
                                 icon = emptySpec.icon,
-                                iconContainerColor = ChipBg,
-                                iconTint = Muted,
+                                iconContainerColor = OwnerQuickActionSurface,
+                                iconTint = OwnerTextMuted,
                                 title = emptySpec.title,
                                 description = emptySpec.description,
                                 showAddButton = emptySpec.showResetFilterAction,
@@ -564,43 +560,32 @@ internal fun OwnerHargaProdukEmptyScreen(
     centerPanelContent: Boolean,
     panelContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     OwnerCatalogEmptyScreen(
+        title = "Harga produk",
         headerBar = {
-            if (isSearchExpanded) {
-                SearchTopBar(
-                    query = searchQuery,
-                    onQueryChanged = onSearchChanged,
-                    onCloseSearch = onCloseSearch,
-                    autoFocus = autoFocusSearch,
-                    placeholder = "Cari nama atau SKU...",
-                    backTestTag = "price-search-back",
-                    inputTestTag = "price-product-search",
-                    clearTestTag = "price-search-clear"
-                )
-            } else {
-                SecondaryHeader(
-                    title = "Harga produk",
-                    onBack = onBack,
-                    onSearchClick = onOpenSearch,
-                    onFilterClick = onOpenFilter,
-                    isFiltered = isFiltered,
-                    backTestTag = "price-back-btn",
-                    searchTestTag = "price-toggle-search",
-                    filterTestTag = "price-open-filters",
-                    searchContentDescription = "Cari produk",
-                    filterContentDescription = "Filter harga",
-                    showFilterAction = true
-                )
-            }
+            OwnerHargaProdukTopBar(
+                isSearchExpanded = isSearchExpanded,
+                searchQuery = searchQuery,
+                isFiltered = isFiltered,
+                onBack = onBack,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                onSearchChanged = onSearchChanged,
+                onOpenFilter = onOpenFilter,
+                autoFocusSearch = autoFocusSearch
+            )
         },
-        summaryStats = { isTablet -> PriceSummaryHero(summary = summary, isTablet = isTablet) },
+        summaryStats = { isTablet -> PriceHeroKpi(summary = summary, isTablet = isTablet) },
+        statsContent = { isTablet -> PriceBreakdownCard(summary = summary, isTablet = isTablet) },
         onNavSelect = onNavSelect,
         centerPanelContent = centerPanelContent,
         panelContent = panelContent,
         modifier = modifier.testTag("owner-price-screen"),
-        activeNavDestination = DashboardNavDestination.STOK
+        activeNavDestination = DashboardNavDestination.STOK,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed
     )
 }
 
@@ -626,56 +611,161 @@ internal fun OwnerHargaProdukDataScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
     autoFocusSearch: Boolean = true,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
-    OwnerHistoryDataLayout(
+    OwnerSecondaryLazyListScaffold(
+        title = "Harga produk",
         items = products,
         itemKey = { it.productId },
+        footerStatus = footerStatus,
+        hasMorePages = hasMorePages,
+        listTestTag = "owner-price-lazy-list",
+        topBar = { _ ->
+            OwnerHargaProdukTopBar(
+                isSearchExpanded = isSearchExpanded,
+                searchQuery = searchQuery,
+                isFiltered = isFiltered,
+                onBack = onBack,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                onSearchChanged = onSearchChanged,
+                onOpenFilter = onOpenFilter,
+                autoFocusSearch = autoFocusSearch
+            )
+        },
+        summaryContent = { isTablet -> PriceHeroKpi(summary = summary, isTablet = isTablet) },
+        statsContent = { isTablet -> PriceBreakdownCard(summary = summary, isTablet = isTablet) },
+        sectionHeaderContent = { isTablet ->
+            OwnerSecondarySectionHeaderRow(
+                sectionTitle = panelTitle,
+                sortLabel = sortLabel,
+                sortTestTag = "price-sort-label",
+                isTablet = isTablet
+            )
+        },
+        itemContent = { product, dotBorderColor ->
+            OwnerHargaProdukRow(
+                product = product,
+                onClick = { onProductClick(product) },
+                dotBorderColor = dotBorderColor
+            )
+        },
+        footerContent = {
+            ListFooterState(
+                status = footerStatus,
+                onRetry = onRetryLoadMore,
+                loadingText = "Memuat daftar harga lainnya\u2026",
+                endText = "Semua harga produk sudah ditampilkan",
+                footerTestTag = "price-list-footer",
+                retryTestTag = "price-footer-retry"
+            )
+        },
+        onLoadMore = onLoadMore,
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.STOK,
+        listState = listState,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed,
+        dividerStartPadding = 60.dp,
+        modifier = modifier.testTag("owner-price-screen")
+    )
+}
+
+@Composable
+private fun OwnerHargaProdukTopBar(
+    isSearchExpanded: Boolean,
+    searchQuery: String,
+    isFiltered: Boolean,
+    onBack: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onSearchChanged: (String) -> Unit,
+    onOpenFilter: () -> Unit,
+    autoFocusSearch: Boolean
+) {
+    OwnerSecondaryTopBar(
         title = "Harga produk",
-        panelTitle = panelTitle,
-        sortLabel = sortLabel,
-        sortLabelTestTag = "price-sort-label",
-        searchPlaceholder = "Cari nama atau SKU...",
+        isSearchExpanded = isSearchExpanded,
+        searchQuery = searchQuery,
+        isFiltered = isFiltered,
+        showCollapsedAddCta = false,
+        onBack = onBack,
+        onOpenSearch = onOpenSearch,
+        onCloseSearch = onCloseSearch,
+        onSearchChanged = onSearchChanged,
+        autoFocusSearch = autoFocusSearch,
         backTestTag = "price-back-btn",
         searchTestTag = "price-toggle-search",
         filterTestTag = "price-open-filters",
         searchBackTestTag = "price-search-back",
         searchInputTestTag = "price-product-search",
         searchClearTestTag = "price-search-clear",
+        searchPlaceholder = "Cari nama atau SKU...",
         searchContentDescription = "Cari produk",
         filterContentDescription = "Filter harga",
-        listTestTag = "owner-price-lazy-list",
-        headerCapKey = "price-header-cap",
-        topControlsKey = "price-top-controls",
-        footerKey = "price-footer",
-        loadingText = "Memuat daftar harga lainnya\u2026",
-        endText = "Semua harga produk sudah ditampilkan",
-        footerTestTag = "price-list-footer",
-        retryTestTag = "price-footer-retry",
-        footerStatus = footerStatus,
-        hasMorePages = hasMorePages,
-        isSearchExpanded = isSearchExpanded,
-        searchQuery = searchQuery,
-        onBack = onBack,
-        onOpenSearch = onOpenSearch,
-        onCloseSearch = onCloseSearch,
-        onSearchChanged = onSearchChanged,
-        onOpenFilter = onOpenFilter,
-        onLoadMore = onLoadMore,
-        onRetryLoadMore = onRetryLoadMore,
-        onNavSelect = onNavSelect,
-        heroSummary = { isTablet -> PriceSummaryHero(summary = summary, isTablet = isTablet) },
-        itemContent = { product ->
-            OwnerHargaProdukRow(
-                product = product,
-                onClick = { onProductClick(product) }
+        onOpenFilter = onOpenFilter
+    )
+}
+
+@Composable
+private fun PriceHeroKpi(
+    summary: OwnerPriceSummaryUiState,
+    isTablet: Boolean = false
+) {
+    OwnerSecondaryHeroSummary(
+        label = "Total produk",
+        totalCount = summary.totalProducts,
+        unitLabel = "produk",
+        totalCountTestTag = "price-total-count",
+        isTablet = isTablet
+    )
+}
+
+@Composable
+private fun PriceBreakdownCard(
+    summary: OwnerPriceSummaryUiState,
+    isTablet: Boolean = false
+) {
+    val hasWithoutHpp = summary.withoutHppCount > 0
+    val avgMarginText = summary.averageMarginPercent?.let(::formatSignedMarginPercent) ?: "\u2014"
+    val avgColor = when {
+        summary.averageMarginPercent == null -> OnBrand
+        summary.averageMarginPercent <= 0 -> PriceWarningHeroText
+        else -> OnBrand
+    }
+
+    val statsItems = remember(
+        summary.withHppCount,
+        summary.withoutHppCount,
+        hasWithoutHpp,
+        avgMarginText,
+        avgColor
+    ) {
+        listOf(
+            GreenHeaderStatSpec(
+                label = "HPP terisi",
+                value = "${summary.withHppCount} item",
+                testTag = "price-summary-with-hpp"
+            ),
+            GreenHeaderStatSpec(
+                label = "Tanpa HPP",
+                value = "${summary.withoutHppCount} item",
+                valueColor = if (hasWithoutHpp) PriceWarningHeroText else OnBrand,
+                testTag = "price-summary-without-hpp"
+            ),
+            GreenHeaderStatSpec(
+                label = "Margin rata\u00B2",
+                value = avgMarginText,
+                valueColor = avgColor,
+                testTag = "price-summary-avg-margin"
             )
-        },
-        modifier = modifier.testTag("owner-price-screen"),
-        autoFocusSearch = autoFocusSearch,
-        listState = listState,
-        activeNavDestination = DashboardNavDestination.STOK,
-        isFiltered = isFiltered
+        )
+    }
+
+    GreenHeaderStatsCard(
+        items = statsItems,
+        verticalPadding = if (isTablet) 14.dp else 16.dp,
+        columnHorizontalPadding = 12.dp
     )
 }
 
@@ -685,153 +775,10 @@ internal fun PriceSummaryHero(
     modifier: Modifier = Modifier,
     isTablet: Boolean = false
 ) {
-    val lineColor = Color.White.copy(alpha = 0.18f)
-    val countFontSize = if (isTablet) 48.sp else 40.sp
-    val countLineHeight = if (isTablet) 54.sp else 46.sp
-    val countBoxHeight = if (isTablet) 54.dp else 46.dp
-    val hasWithoutHpp = summary.withoutHppCount > 0
-
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "Total produk",
-            style = ownerTextStyle(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = BrandSoftText
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.cssLineBoxHeight(20.dp)
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = summary.totalProducts.toString(),
-                style = ownerTextStyle(
-                    fontSize = countFontSize,
-                    lineHeight = countLineHeight,
-                    fontWeight = FontWeight.Bold,
-                    color = OnBrand,
-                    letterSpacing = (-0.03).em,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(countBoxHeight)
-                    .alignByBaseline()
-                    .testTag("price-total-count")
-            )
-
-            Text(
-                text = "produk",
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = BrandSoftText
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(20.dp)
-                    .alignByBaseline()
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(lineColor)
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-        ) {
-            PelangganStatColumn(
-                label = "HPP terisi",
-                value = "${summary.withHppCount} item",
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("price-summary-with-hpp")
-            )
-
-            PriceHeroStatColumn(
-                label = "Tanpa HPP",
-                value = "${summary.withoutHppCount} item",
-                valueColor = if (hasWithoutHpp) PriceWarningHeroText else OnBrand,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .ownerHeroLeftDivider(lineColor)
-                    .testTag("price-summary-without-hpp")
-            )
-
-            val avgMarginText = summary.averageMarginPercent?.let(::formatSignedMarginPercent) ?: "\u2014"
-            val avgColor = when {
-                summary.averageMarginPercent == null -> OnBrand
-                summary.averageMarginPercent <= 0 -> PriceWarningHeroText
-                else -> OnBrand
-            }
-            PriceHeroStatColumn(
-                label = "Margin rata\u00B2",
-                value = avgMarginText,
-                valueColor = avgColor,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .ownerHeroLeftDivider(lineColor)
-                    .testTag("price-summary-avg-margin")
-            )
-        }
-    }
-}
-
-@Composable
-private fun PriceHeroStatColumn(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = ownerTextStyle(
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Normal,
-                color = BrandSoftText
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.cssLineBoxHeight(16.dp)
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            style = ownerTextStyle(
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = valueColor,
-                tabularNumbers = true
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.cssLineBoxHeight(20.dp)
-        )
+        PriceHeroKpi(summary = summary, isTablet = isTablet)
+        Spacer(modifier = Modifier.height(20.dp))
+        PriceBreakdownCard(summary = summary, isTablet = isTablet)
     }
 }
 
@@ -839,7 +786,8 @@ private fun PriceHeroStatColumn(
 internal fun OwnerHargaProdukRow(
     product: ProductStock,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dotBorderColor: Color = SurfaceWhite
 ) {
     val marginPct = computePriceMarginPercent(product.priceBuy, product.priceRetail)
     val hasHpp = marginPct != null
@@ -926,7 +874,7 @@ internal fun OwnerHargaProdukRow(
                 role = Role.Button,
                 onClick = onClick
             )
-            .padding(vertical = 14.dp)
+            .padding(vertical = 16.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = "${product.productName}, $skuLabel, $categoryLabel, $retailPriceLabel, $marginLabel, beli $buyPriceLabel, kontraktor $contractorPriceLabel"
             }
@@ -935,8 +883,7 @@ internal fun OwnerHargaProdukRow(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
             OwnerProductThumbnail(
                 productId = product.productId,
@@ -949,64 +896,84 @@ internal fun OwnerHargaProdukRow(
                 size = 48.dp,
                 cornerRadius = 12.dp,
                 iconSize = 22.dp,
-                showStatusDot = true
+                showStatusDot = true,
+                dotBorderColor = dotBorderColor
             )
 
+            Spacer(modifier = Modifier.width(12.dp))
+
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = product.productName,
-                    style = ownerTextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (product.isActive) Ink else Muted
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "$skuLabel \u00B7 $categoryLabel",
-                    style = ownerTextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = Muted,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.cssLineBoxHeight(18.dp)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = product.productName,
+                        style = ownerTextStyle(
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (product.isActive) Ink else Muted
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Text(
+                        text = retailPriceLabel,
+                        style = ownerTextStyle(
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (product.isActive) Ink else Muted,
+                            tabularNumbers = true
+                        ),
+                        maxLines = 1,
+                        modifier = Modifier.cssLineBoxHeight(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$skuLabel \u00B7 $categoryLabel",
+                        style = ownerTextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Muted,
+                            tabularNumbers = true
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .cssLineBoxHeight(18.dp)
+                    )
+
+                    Text(
+                        text = marginLabel,
+                        style = ownerTextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = if (hasHpp) FontWeight.SemiBold else FontWeight.Normal,
+                            color = marginColor,
+                            tabularNumbers = true
+                        ),
+                        maxLines = 1,
+                        modifier = Modifier.cssLineBoxHeight(18.dp)
+                    )
+                }
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = retailPriceLabel,
-                    style = ownerTextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (product.isActive) Ink else Muted,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    modifier = Modifier.cssLineBoxHeight(20.dp)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = marginLabel,
-                    style = ownerTextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = if (hasHpp) FontWeight.SemiBold else FontWeight.Normal,
-                        color = marginColor,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    modifier = Modifier.cssLineBoxHeight(18.dp)
-                )
-            }
+            Spacer(modifier = Modifier.width(8.dp))
 
             Box(
                 modifier = Modifier.size(20.dp),
@@ -1020,36 +987,48 @@ internal fun OwnerHargaProdukRow(
             }
         }
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(ChipBg)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 60.dp, end = 28.dp)
+                .testTag("price-product-specs-${product.productId}")
         ) {
-            PriceSpecColumn(
-                label = "Harga beli",
-                value = buyPriceLabel,
-                valueColor = if (hasHpp) Ink else OwnerAmberInk,
-                valueWeight = if (hasHpp) FontWeight.Medium else FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-            PriceSpecColumn(
-                label = "Kontraktor",
-                value = contractorPriceLabel,
-                valueColor = if (product.priceContractor.compareTo(BigDecimal.ZERO) > 0) Ink else Muted,
-                valueWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
-            )
-            PriceSpecColumn(
-                label = promoLabel,
-                value = promoValue,
-                valueColor = promoColor,
-                valueWeight = if (hasTiers || hasDiscount) FontWeight.SemiBold else FontWeight.Normal,
-                alignment = Alignment.End,
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                PriceSpecColumn(
+                    label = "Harga beli",
+                    value = buyPriceLabel,
+                    valueColor = if (hasHpp) Ink else OwnerAmberInk,
+                    valueWeight = if (hasHpp) FontWeight.Medium else FontWeight.SemiBold,
+                    alignment = Alignment.Start,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("price-spec-buy-${product.productId}")
+                )
+                PriceSpecColumn(
+                    label = "Kontraktor",
+                    value = contractorPriceLabel,
+                    valueColor = if (product.priceContractor.compareTo(BigDecimal.ZERO) > 0) Ink else Muted,
+                    valueWeight = FontWeight.Medium,
+                    alignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("price-spec-contractor-${product.productId}")
+                )
+                PriceSpecColumn(
+                    label = promoLabel,
+                    value = promoValue,
+                    valueColor = promoColor,
+                    valueWeight = if (hasTiers || hasDiscount) FontWeight.SemiBold else FontWeight.Normal,
+                    alignment = Alignment.End,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("price-spec-promo-${product.productId}")
+                )
+            }
         }
     }
 }

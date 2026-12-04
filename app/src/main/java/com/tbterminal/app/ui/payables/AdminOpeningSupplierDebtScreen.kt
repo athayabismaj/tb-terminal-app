@@ -41,6 +41,8 @@ import com.tbterminal.app.ui.common.parseWholeRupiahInput
 import com.tbterminal.app.ui.components.AppDatePickerDialog
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerSaldoAwalHutangRoute
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -184,6 +186,24 @@ fun AdminOpeningSupplierDebtScreen(
             },
             onDismiss = { showSupplierPickerDialog = false }
         )
+    }
+
+    if (isOwnerPersona(role)) {
+        OwnerSaldoAwalHutangRoute(
+            uiState = uiState,
+            onOpenSupplierPicker = { showSupplierPickerDialog = true },
+            onAmountChanged = viewModel::onOpeningAmountChanged,
+            onLegacyInvoiceChanged = viewModel::onOpeningLegacyInvoiceChanged,
+            onPickDebtDate = { showDebtDatePicker = true },
+            onPickDueDate = { showDueDatePicker = true },
+            onNotesChanged = viewModel::onOpeningNotesChanged,
+            onSubmit = viewModel::submitOpeningBalance,
+            onDismissError = viewModel::clearMessage,
+            onBack = onBackToSupplierDebts,
+            onDashboardClick = onDashboardClick,
+            onSupplierDebtsClick = onSupplierDebtsClick
+        )
+        return
     }
 
     AdminDashboardShell(

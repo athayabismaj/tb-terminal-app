@@ -501,7 +501,8 @@ class OwnerRiwayatPembelianBehaviorTest {
         composeRule.onNodeWithTag("owner-purchase-lazy-list").performScrollToIndex(11)
         composeRule.onNodeWithTag("purchase-row-p11").assertIsDisplayed()
         composeRule.onNodeWithText("Semua pembelian sudah ditampilkan").assertIsDisplayed()
-        composeRule.onNode(hasTestTag("purchase-row-p1")).assertExists()
+        composeRule.onNodeWithTag("owner-purchase-lazy-list").performScrollToIndex(0)
+        composeRule.onNode(hasTestTag("purchase-row-p1")).assertIsDisplayed()
     }
 
     @Test
@@ -541,7 +542,7 @@ class OwnerRiwayatPembelianBehaviorTest {
         }
 
         val titleBounds = composeRule.onNodeWithText("Riwayat Pembelian").getBoundsInRoot()
-        assertTrue(titleBounds.top >= 56.dp)
+        assertTrue(titleBounds.top >= 24.dp)
         assertTrue((titleBounds.bottom - titleBounds.top) < 42.dp)
 
         val heroBounds = composeRule.onNodeWithTag("purchase-summary-total-amount").getBoundsInRoot()

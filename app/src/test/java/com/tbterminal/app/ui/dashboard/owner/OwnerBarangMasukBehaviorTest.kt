@@ -216,10 +216,12 @@ class OwnerBarangMasukBehaviorTest {
         composeRule.onNodeWithText("Habis").assertIsDisplayed()
         composeRule.onNodeWithText("Stok sekarang").assertDoesNotExist()
         composeRule.onNodeWithText("Nomor nota dibuat otomatis dan tetap dapat diubah.").assertDoesNotExist()
-        composeRule.onNodeWithText("Jatuh tempo wajib dipilih").assertIsDisplayed()
+        composeRule.onNodeWithText("Jatuh tempo wajib dipilih").performScrollTo().assertIsDisplayed()
 
         // Tap + Tambah supplier baru
-        composeRule.onNodeWithTag("barang-masuk-add-supplier").performClick()
+        composeRule.onNodeWithTag("barang-masuk-add-supplier")
+            .performScrollTo()
+            .performClick()
         assertEquals(1, addSupplierClicks)
     }
 }

@@ -1,5 +1,6 @@
 package com.tbterminal.app.ui.stockreport
 
+import com.tbterminal.app.data.model.ProductCategory
 import com.tbterminal.app.data.model.ProductStock
 import com.tbterminal.app.data.model.StockMovement
 import java.math.BigDecimal
@@ -11,7 +12,7 @@ data class StockReportUiState(
     val page: Int = 1,
     val totalPages: Int = 1,
     val totalProducts: Long = 0,
-    val pageSize: Int = 10,
+    val pageSize: Int = 20,
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
     val selectedProductId: String? = null,
@@ -20,10 +21,15 @@ data class StockReportUiState(
     val stockMovements: List<StockMovement> = emptyList(),
     val isCardLoading: Boolean = false,
     val cardErrorMessage: String? = null,
-    val cardReconciled: Boolean? = null
+    val cardReconciled: Boolean? = null,
+    val categories: List<ProductCategory> = emptyList()
 ) {
     val categoryOptions: List<String>
-        get() = stocks.map(ProductStock::categoryName).distinct().sorted()
+        get() = (categories.map(ProductCategory::name) + stocks.map(ProductStock::categoryName))
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .distinct()
+            .sorted()
 
     val visibleStocks: List<ProductStock>
         get() = stocks.filter { stock ->

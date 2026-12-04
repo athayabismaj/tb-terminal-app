@@ -70,7 +70,6 @@ import com.tbterminal.app.ui.salestransactions.hasVisibleTax
 import com.tbterminal.app.ui.salestransactions.resolveSummaryTotalUnitLabel
 import com.tbterminal.app.ui.salestransactions.taxRateLabel
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.FieldErrorColor
 import com.tbterminal.app.ui.theme.Ink
@@ -79,6 +78,7 @@ import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerAmberInk
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 import java.time.Instant
@@ -621,7 +621,7 @@ internal fun OwnerReceiptStatusLine(
                         fontSize = sizeSp.sp,
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.Normal,
-                        color = BrandSoftText,
+                        color = OwnerOnGreenMuted,
                         tabularNumbers = true
                     ),
                     maxLines = 1,
@@ -664,7 +664,7 @@ internal fun OwnerReceiptStatusLine(
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Normal,
-                color = BrandSoftText
+                color = OwnerOnGreenMuted
             ),
             maxLines = 1,
             modifier = Modifier.cssLineBoxHeight(20.dp)
@@ -675,7 +675,7 @@ internal fun OwnerReceiptStatusLine(
                 fontSize = receiptTextSize,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Normal,
-                color = BrandSoftText,
+                color = OwnerOnGreenMuted,
                 tabularNumbers = true
             ),
             maxLines = 1,
@@ -703,7 +703,7 @@ internal fun OwnerReceiptStatusLine(
             ) {
                 OwnerVectorIcon(
                     imageVector = OwnerIcons.Copy,
-                    tint = BrandSoftText,
+                    tint = OwnerOnGreenMuted,
                     size = 18.dp
                 )
             }

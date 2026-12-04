@@ -1,16 +1,25 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import android.app.Application
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasParent
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.data.model.Supplier
 import com.tbterminal.app.ui.suppliers.SupplierFilterSheet
@@ -69,8 +78,18 @@ class OwnerSupplierDataBehaviorTest {
             }
         }
 
-        // Section header & CTA
-        composeRule.onNodeWithText("Tambah supplier").assertIsDisplayed()
+        // Hero & 2-column stats + section header & CTA
+        composeRule.onNodeWithText("Total supplier").assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-total-count").assertTextEquals("3")
+        composeRule.onNodeWithText("2 aktif").assertIsDisplayed()
+        composeRule.onNodeWithText("Aktif").assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-stat-active").assertIsDisplayed()
+        composeRule.onNode(hasText("2") and hasParent(hasTestTag("supplier-stat-active"))).assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-stat-inactive").assertIsDisplayed()
+        composeRule.onNode(hasText("Nonaktif") and hasParent(hasTestTag("supplier-stat-inactive"))).assertIsDisplayed()
+        composeRule.onNode(hasText("1") and hasParent(hasTestTag("supplier-stat-inactive"))).assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("supplier-floating-cta").assertIsDisplayed()
         composeRule.onNodeWithText("Semua supplier").assertIsDisplayed()
         composeRule.onNodeWithText("Urut: Nama A\u2013Z").assertIsDisplayed()
 
@@ -188,5 +207,95 @@ class OwnerSupplierDataBehaviorTest {
         assertEquals(SupplierStatusFilter.ALL, appliedStatus)
         assertEquals(SupplierSortOrder.NAME_ASC, appliedSort)
         assertEquals(2, dismissCount)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun phoneScrollCollapsesHeroAndMovesAddButtonIntoPinnedBar() {
+        var addClicks = 0
+        val base = sampleReferenceSuppliers()
+        val suppliers = base + (4..9).map { idx ->
+            base.first().copy(
+                id = "s$idx",
+                name = "Supplier Mitra $idx"
+            )
+        }
+
+        composeRule.setContent {
+            val listState = rememberLazyListState()
+            TbterminalappTheme {
+                OwnerSupplierDataScreen(
+                    summary = SupplierEmptySummaryUiState(
+                        totalSuppliers = suppliers.size.toLong(),
+                        activeCount = 8,
+                        inactiveCount = 1
+                    ),
+                    suppliers = suppliers,
+                    sortLabel = SupplierSortOrder.NAME_ASC.label,
+                    footerStatus = PelangganFooterStatus.END_OF_LIST,
+                    hasMorePages = false,
+                    canManage = true,
+                    isSearchExpanded = false,
+                    searchQuery = "",
+                    isFiltered = false,
+                    onBack = {},
+                    onOpenSearch = {},
+                    onCloseSearch = {},
+                    onSearchChanged = {},
+                    onOpenFilter = {},
+                    onAddSupplierClick = { addClicks++ },
+                    onSupplierClick = {},
+                    onLoadMore = {},
+                    onRetryLoadMore = {},
+                    onNavSelect = {},
+                    listState = listState
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Total supplier").assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-stat-active").assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("supplier-collapsed-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("supplier-floating-cta").assertIsDisplayed()
+
+        val rootBounds = composeRule.onRoot().getBoundsInRoot()
+        val expandedSearchBounds = composeRule.onNodeWithTag("supplier-toggle-search").getBoundsInRoot()
+        val expandedFilterBounds = composeRule.onNodeWithTag("supplier-open-filter").getBoundsInRoot()
+
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = 640f, endY = 360f, durationMillis = 120)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Total supplier").assertDoesNotExist()
+        composeRule.onNodeWithTag("supplier-stat-active").assertDoesNotExist()
+        composeRule.onNodeWithTag("supplier-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("supplier-collapsed-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("supplier-floating-cta").assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-toggle-search").assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-open-filter").assertIsDisplayed()
+
+        val ctaBounds = composeRule.onNodeWithTag("supplier-floating-cta").getBoundsInRoot()
+        val collapsedSearchBounds = composeRule.onNodeWithTag("supplier-toggle-search").getBoundsInRoot()
+        val collapsedFilterBounds = composeRule.onNodeWithTag("supplier-open-filter").getBoundsInRoot()
+        assertEquals(expandedSearchBounds.left.value, collapsedSearchBounds.left.value, 0.5f)
+        assertEquals(expandedFilterBounds.left.value, collapsedFilterBounds.left.value, 0.5f)
+        assertTrue(ctaBounds.left >= (rootBounds.right - rootBounds.left) / 2f)
+        assertTrue(ctaBounds.top >= (rootBounds.bottom - rootBounds.top) / 2f)
+        assertTrue((ctaBounds.bottom - ctaBounds.top) >= 48.dp)
+
+        composeRule.onNodeWithTag("supplier-floating-cta").performClick()
+        assertEquals(1, addClicks)
+
+        composeRule.onRoot().performTouchInput {
+            swipeDown(startY = 420f, endY = 720f, durationMillis = 150)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Total supplier").assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("supplier-floating-cta").assertIsDisplayed()
     }
 }

@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
-import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.customers.CUSTOMER_FIELD_ADDRESS
 import com.tbterminal.app.ui.customers.CUSTOMER_FIELD_CREDIT_LIMIT
 import com.tbterminal.app.ui.customers.CUSTOMER_FIELD_NAME
@@ -66,18 +65,12 @@ import com.tbterminal.app.ui.customers.CustomerFormInput
 import com.tbterminal.app.ui.customers.CustomerFormUiState
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
-import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.FieldErrorColor
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
-import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
-
-private val OWNER_TAMBAH_PELANGGAN_TABLET_BREAKPOINT = 840.dp
-private val TabletCheckColor = Color(0xFFA9DCC4)
 
 private val customerTypeOptions = listOf(
     RadioCardOption(
@@ -475,76 +468,296 @@ internal fun OwnerTambahPelangganScreen(
         !isSaving &&
         (!isEditMode || hasChanges)
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_TAMBAH_PELANGGAN_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletTambahPelangganLayout(
-                isEditMode = isEditMode,
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                isLoadingInitial = isLoadingInitial,
-                initialLoadError = initialLoadError,
-                isContractor = isContractor,
-                name = name,
-                phone = phone,
-                creditLimitDigits = creditLimitDigits,
-                paymentTermDigits = paymentTermDigits,
-                address = address,
-                nameError = nameError,
-                phoneError = phoneError,
-                creditLimitError = creditLimitError,
-                paymentTermError = paymentTermError,
-                addressError = addressError,
-                isSaveEnabled = isSaveEnabled,
-                isSaving = isSaving,
-                onContractorChange = onContractorChange,
-                onNameChange = onNameChange,
-                onNameBlur = onNameBlur,
-                onPhoneChange = onPhoneChange,
-                onPhoneBlur = onPhoneBlur,
-                onCreditLimitChange = onCreditLimitChange,
-                onPaymentTermChange = onPaymentTermChange,
-                onAddressChange = onAddressChange,
+    val focusManager = LocalFocusManager.current
+    val heroTitle = if (isEditMode) "Edit pelanggan" else "Pelanggan baru"
+    val heroSubtitle = if (isEditMode) {
+        "Perbarui informasi kontak, tipe pelanggan, atau batas kredit."
+    } else {
+        "Dipakai untuk mencatat piutang, limit kredit, dan nama di struk."
+    }
+    val heroChecks = if (isEditMode) {
+        listOf(
+            "Nama pelanggan wajib terisi",
+            "Perubahan limit & termin langsung berlaku",
+            "Tipe kontraktor mengatur harga khusus"
+        )
+    } else {
+        listOf(
+            "Hanya nama yang wajib diisi",
+            "Limit dan termin bisa diubah nanti",
+            "Kontraktor otomatis dapat harga khusus"
+        )
+    }
+
+    OwnerSecondaryFormScaffold(
+        title = pageTitle,
+        modifier = modifier,
+        activeNavDestination = DashboardNavDestination.MENU,
+        onNavSelect = onNavSelect,
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = pageTitle,
                 onBack = onBack,
-                onSubmit = onSubmit,
-                onNavSelect = onNavSelect,
-                forceNameFocusBorderForPreview = forceNameFocusBorderForPreview
+                backTestTag = "tambah-pelanggan-back-btn"
             )
-        } else {
-            PhoneTambahPelangganLayout(
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                isLoadingInitial = isLoadingInitial,
-                initialLoadError = initialLoadError,
-                isContractor = isContractor,
-                name = name,
-                phone = phone,
-                creditLimitDigits = creditLimitDigits,
-                paymentTermDigits = paymentTermDigits,
-                address = address,
-                nameError = nameError,
-                phoneError = phoneError,
-                creditLimitError = creditLimitError,
-                paymentTermError = paymentTermError,
-                addressError = addressError,
-                isSaveEnabled = isSaveEnabled,
-                isSaving = isSaving,
-                onContractorChange = onContractorChange,
-                onNameChange = onNameChange,
-                onNameBlur = onNameBlur,
-                onPhoneChange = onPhoneChange,
-                onPhoneBlur = onPhoneBlur,
-                onCreditLimitChange = onCreditLimitChange,
-                onPaymentTermChange = onPaymentTermChange,
-                onAddressChange = onAddressChange,
-                onBack = onBack,
-                onSubmit = onSubmit,
-                forceNameFocusBorderForPreview = forceNameFocusBorderForPreview
+        },
+        tabletHeroContent = {
+            OwnerSecondaryFormHeroPanel(
+                icon = OwnerIcons.CustomersEmptyGroup,
+                heroTitle = heroTitle,
+                heroSubtitle = heroSubtitle,
+                heroChecks = heroChecks
             )
+        },
+        bottomBar = { isTablet ->
+            if (isTablet) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 32.dp, top = 12.dp, end = 32.dp, bottom = 24.dp)
+                ) {
+                    SaveCustomerButton(
+                        enabled = isSaveEnabled,
+                        isSaving = isSaving,
+                        onClick = onSubmit,
+                        label = buttonLabel
+                    )
+                }
+            } else {
+                StickyActionBar(
+                    enabled = isSaveEnabled,
+                    isSaving = isSaving,
+                    onSaveClick = onSubmit,
+                    buttonLabel = buttonLabel
+                )
+            }
+        }
+    ) { isTablet ->
+        when {
+            isLoadingInitial -> CustomerFormSkeleton()
+            initialLoadError != null -> InitialCustomerLoadErrorBlock(initialLoadError)
+            else -> {
+                Text(
+                    text = "Jenis pelanggan",
+                    style = ownerTextStyle(
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    ),
+                    modifier = Modifier
+                        .padding(bottom = 12.dp)
+                        .cssLineBoxHeight(20.dp)
+                        .semantics { heading() }
+                )
+
+                RadioCardGroup(
+                    options = customerTypeOptions,
+                    selected = isContractor,
+                    onSelect = onContractorChange,
+                    enabled = !isSaving
+                )
+
+                Spacer(modifier = Modifier.height(if (isTablet) 28.dp else 20.dp))
+
+                if (isTablet) {
+                    Text(
+                        text = "Data pelanggan",
+                        style = ownerTextStyle(
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink
+                        ),
+                        modifier = Modifier
+                            .padding(bottom = 12.dp)
+                            .cssLineBoxHeight(20.dp)
+                            .semantics { heading() }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        FormField(
+                            label = "Nama pelanggan",
+                            value = name,
+                            onValueChange = onNameChange,
+                            placeholder = "Contoh: CV Perkasa Mulia",
+                            errorText = nameError,
+                            enabled = !isSaving,
+                            forceFocusedBorder = forceNameFocusBorderForPreview,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Words,
+                                imeAction = ImeAction.Next
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { focusManager.moveFocus(FocusDirection.Right) }
+                            ),
+                            onBlur = onNameBlur,
+                            modifier = Modifier.weight(1f),
+                            testTag = "tambah-pelanggan-name"
+                        )
+
+                        FormField(
+                            label = "Nomor HP",
+                            optional = true,
+                            value = phone,
+                            onValueChange = onPhoneChange,
+                            placeholder = "0812 3456 7890",
+                            errorText = phoneError,
+                            enabled = !isSaving,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Phone,
+                                imeAction = ImeAction.Next
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                            ),
+                            onBlur = onPhoneBlur,
+                            modifier = Modifier.weight(1f),
+                            testTag = "tambah-pelanggan-phone"
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(28.dp))
+                } else {
+                    FormField(
+                        label = "Nama pelanggan",
+                        value = name,
+                        onValueChange = onNameChange,
+                        placeholder = "Contoh: CV Perkasa Mulia",
+                        errorText = nameError,
+                        enabled = !isSaving,
+                        forceFocusedBorder = forceNameFocusBorderForPreview,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
+                        onBlur = onNameBlur,
+                        testTag = "tambah-pelanggan-name"
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    FormField(
+                        label = "Nomor HP",
+                        optional = true,
+                        value = phone,
+                        onValueChange = onPhoneChange,
+                        placeholder = "0812 3456 7890",
+                        errorText = phoneError,
+                        enabled = !isSaving,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Phone,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
+                        onBlur = onPhoneBlur,
+                        testTag = "tambah-pelanggan-phone"
+                    )
+
+                    Spacer(modifier = Modifier.height(32.dp))
+                }
+
+                Text(
+                    text = "Kredit",
+                    style = ownerTextStyle(
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    ),
+                    modifier = Modifier
+                        .padding(bottom = 12.dp)
+                        .cssLineBoxHeight(20.dp)
+                        .semantics { heading() }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    FormField(
+                        label = "Limit kredit",
+                        value = creditLimitDigits,
+                        onValueChange = onCreditLimitChange,
+                        placeholder = "0",
+                        prefixText = "Rp",
+                        errorText = creditLimitError,
+                        enabled = !isSaving,
+                        tabularNumbers = true,
+                        visualTransformation = ThousandSeparatorVisualTransformation,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Right) }
+                        ),
+                        modifier = Modifier.weight(1.6f),
+                        testTag = "tambah-pelanggan-credit-limit"
+                    )
+
+                    FormField(
+                        label = "Termin",
+                        value = paymentTermDigits,
+                        onValueChange = onPaymentTermChange,
+                        placeholder = "0",
+                        suffixText = "hari",
+                        errorText = paymentTermError,
+                        enabled = !isSaving,
+                        tabularNumbers = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
+                        modifier = Modifier.weight(1f),
+                        testTag = "tambah-pelanggan-payment-term"
+                    )
+                }
+
+                Text(
+                    text = "Biarkan 0 jika pelanggan selalu bayar tunai.",
+                    style = ownerTextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Muted
+                    ),
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                FormField(
+                    label = "Alamat",
+                    optional = true,
+                    value = address,
+                    onValueChange = onAddressChange,
+                    placeholder = "Jalan, nomor, kecamatan",
+                    errorText = addressError,
+                    enabled = !isSaving,
+                    singleLine = false,
+                    fieldHeight = if (isTablet) 72.dp else 96.dp,
+                    multilineTopPadding = if (isTablet) 14.dp else 16.dp,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Default
+                    ),
+                    testTag = "tambah-pelanggan-address"
+                )
+            }
         }
     }
 }
@@ -578,709 +791,6 @@ private fun InitialCustomerLoadErrorBlock(message: String) {
                 color = Muted
             ),
             textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun PhoneTambahPelangganLayout(
-    pageTitle: String,
-    buttonLabel: String,
-    isLoadingInitial: Boolean,
-    initialLoadError: String?,
-    isContractor: Boolean,
-    name: String,
-    phone: String,
-    creditLimitDigits: String,
-    paymentTermDigits: String,
-    address: String,
-    nameError: String?,
-    phoneError: String?,
-    creditLimitError: String?,
-    paymentTermError: String?,
-    addressError: String?,
-    isSaveEnabled: Boolean,
-    isSaving: Boolean,
-    onContractorChange: (Boolean) -> Unit,
-    onNameChange: (String) -> Unit,
-    onNameBlur: () -> Unit,
-    onPhoneChange: (String) -> Unit,
-    onPhoneBlur: () -> Unit,
-    onCreditLimitChange: (String) -> Unit,
-    onPaymentTermChange: (String) -> Unit,
-    onAddressChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
-    forceNameFocusBorderForPreview: Boolean
-) {
-    val focusManager = LocalFocusManager.current
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            val scrollViewportHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Layout(
-                    content = {
-                        // 1. Header hijau ringkas 160dp (top 56dp agar sejajar judul halaman utama)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .background(Brand)
-                                .clipToBounds()
-                        ) {
-                            RingsPattern(
-                                radii = listOf(50.dp, 95.dp, 140.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                                    .offset(x = 90.dp, y = (-90).dp)
-                                    .size(300.dp)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, top = 56.dp, end = 20.dp)
-                            ) {
-                                TambahPelangganTopBar(
-                                    title = pageTitle,
-                                    onBack = onBack
-                                )
-                            }
-                        }
-
-                        // 2. Panel putih menumpuk 28dp ke atas header hijau (sudut atas 32dp)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                                .background(SurfaceWhite)
-                                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 24.dp)
-                        ) {
-                            when {
-                                isLoadingInitial -> CustomerFormSkeleton()
-                                initialLoadError != null -> InitialCustomerLoadErrorBlock(initialLoadError)
-                                else -> {
-                                    Text(
-                                        text = "Jenis pelanggan",
-                                        style = ownerTextStyle(
-                                            fontSize = 16.sp,
-                                            lineHeight = 20.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Ink
-                                        ),
-                                        modifier = Modifier
-                                            .padding(bottom = 12.dp)
-                                            .cssLineBoxHeight(20.dp)
-                                            .semantics { heading() }
-                                    )
-
-                                    RadioCardGroup(
-                                        options = customerTypeOptions,
-                                        selected = isContractor,
-                                        onSelect = onContractorChange,
-                                        enabled = !isSaving
-                                    )
-
-                                    Spacer(modifier = Modifier.height(20.dp))
-
-                                    FormField(
-                                        label = "Nama pelanggan",
-                                        value = name,
-                                        onValueChange = onNameChange,
-                                        placeholder = "Contoh: CV Perkasa Mulia",
-                                        errorText = nameError,
-                                        enabled = !isSaving,
-                                        forceFocusedBorder = forceNameFocusBorderForPreview,
-                                        keyboardOptions = KeyboardOptions(
-                                            capitalization = KeyboardCapitalization.Words,
-                                            imeAction = ImeAction.Next
-                                        ),
-                                        keyboardActions = KeyboardActions(
-                                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                        ),
-                                        onBlur = onNameBlur,
-                                        testTag = "tambah-pelanggan-name"
-                                    )
-
-                                    Spacer(modifier = Modifier.height(20.dp))
-
-                                    FormField(
-                                        label = "Nomor HP",
-                                        optional = true,
-                                        value = phone,
-                                        onValueChange = onPhoneChange,
-                                        placeholder = "0812 3456 7890",
-                                        errorText = phoneError,
-                                        enabled = !isSaving,
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Phone,
-                                            imeAction = ImeAction.Next
-                                        ),
-                                        keyboardActions = KeyboardActions(
-                                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                        ),
-                                        onBlur = onPhoneBlur,
-                                        testTag = "tambah-pelanggan-phone"
-                                    )
-
-                                    Text(
-                                        text = "Kredit",
-                                        style = ownerTextStyle(
-                                            fontSize = 16.sp,
-                                            lineHeight = 20.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Ink
-                                        ),
-                                        modifier = Modifier
-                                            .padding(top = 32.dp, bottom = 12.dp)
-                                            .cssLineBoxHeight(20.dp)
-                                            .semantics { heading() }
-                                    )
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        FormField(
-                                            label = "Limit kredit",
-                                            value = creditLimitDigits,
-                                            onValueChange = onCreditLimitChange,
-                                            placeholder = "0",
-                                            prefixText = "Rp",
-                                            errorText = creditLimitError,
-                                            enabled = !isSaving,
-                                            tabularNumbers = true,
-                                            visualTransformation = ThousandSeparatorVisualTransformation,
-                                            keyboardOptions = KeyboardOptions(
-                                                keyboardType = KeyboardType.Number,
-                                                imeAction = ImeAction.Next
-                                            ),
-                                            keyboardActions = KeyboardActions(
-                                                onNext = { focusManager.moveFocus(FocusDirection.Right) }
-                                            ),
-                                            modifier = Modifier.weight(1.6f),
-                                            testTag = "tambah-pelanggan-credit-limit"
-                                        )
-
-                                        FormField(
-                                            label = "Termin",
-                                            value = paymentTermDigits,
-                                            onValueChange = onPaymentTermChange,
-                                            placeholder = "0",
-                                            suffixText = "hari",
-                                            errorText = paymentTermError,
-                                            enabled = !isSaving,
-                                            tabularNumbers = true,
-                                            keyboardOptions = KeyboardOptions(
-                                                keyboardType = KeyboardType.Number,
-                                                imeAction = ImeAction.Next
-                                            ),
-                                            keyboardActions = KeyboardActions(
-                                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                            ),
-                                            modifier = Modifier.weight(1f),
-                                            testTag = "tambah-pelanggan-payment-term"
-                                        )
-                                    }
-
-                                    Text(
-                                        text = "Biarkan 0 jika pelanggan selalu bayar tunai.",
-                                        style = ownerTextStyle(
-                                            fontSize = 13.sp,
-                                            lineHeight = 18.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = Muted
-                                        ),
-                                        modifier = Modifier.padding(top = 6.dp)
-                                    )
-
-                                    Spacer(modifier = Modifier.height(20.dp))
-
-                                    FormField(
-                                        label = "Alamat",
-                                        optional = true,
-                                        value = address,
-                                        onValueChange = onAddressChange,
-                                        placeholder = "Jalan, nomor, kecamatan",
-                                        errorText = addressError,
-                                        enabled = !isSaving,
-                                        singleLine = false,
-                                        fieldHeight = 96.dp,
-                                        multilineTopPadding = 16.dp,
-                                        keyboardOptions = KeyboardOptions(
-                                            capitalization = KeyboardCapitalization.Sentences,
-                                            imeAction = ImeAction.Default
-                                        ),
-                                        testTag = "tambah-pelanggan-address"
-                                    )
-                                }
-                            }
-                        }
-                    }
-                ) { measurables, constraints ->
-                    val headerPlaceable = measurables[0].measure(
-                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                    )
-                    val minPanelHeight = (scrollViewportHeightPx - (headerPlaceable.height - overlapPx))
-                        .coerceAtLeast(0)
-                    val panelPlaceable = measurables[1].measure(
-                        constraints.copy(minHeight = minPanelHeight, maxHeight = Constraints.Infinity)
-                    )
-                    val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                        .coerceAtLeast(headerPlaceable.height)
-
-                    layout(constraints.maxWidth, totalHeight) {
-                        headerPlaceable.placeRelative(0, 0)
-                        panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                    }
-                }
-            }
-        }
-
-        // 3. Bar bawah menempel di dasar layar dan naik di atas keyboard
-        StickyActionBar(
-            enabled = isSaveEnabled,
-            isSaving = isSaving,
-            onSaveClick = onSubmit,
-            buttonLabel = buttonLabel
-        )
-    }
-}
-
-@Composable
-private fun TabletTambahPelangganLayout(
-    isEditMode: Boolean,
-    pageTitle: String,
-    buttonLabel: String,
-    isLoadingInitial: Boolean,
-    initialLoadError: String?,
-    isContractor: Boolean,
-    name: String,
-    phone: String,
-    creditLimitDigits: String,
-    paymentTermDigits: String,
-    address: String,
-    nameError: String?,
-    phoneError: String?,
-    creditLimitError: String?,
-    paymentTermError: String?,
-    addressError: String?,
-    isSaveEnabled: Boolean,
-    isSaving: Boolean,
-    onContractorChange: (Boolean) -> Unit,
-    onNameChange: (String) -> Unit,
-    onNameBlur: () -> Unit,
-    onPhoneChange: (String) -> Unit,
-    onPhoneBlur: () -> Unit,
-    onCreditLimitChange: (String) -> Unit,
-    onPaymentTermChange: (String) -> Unit,
-    onAddressChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit,
-    forceNameFocusBorderForPreview: Boolean
-) {
-    val focusManager = LocalFocusManager.current
-    val density = LocalDensity.current
-
-    val heroTitle = if (isEditMode) "Edit pelanggan" else "Pelanggan baru"
-    val heroSubtitle = if (isEditMode) {
-        "Perbarui informasi kontak, tipe pelanggan, atau batas kredit."
-    } else {
-        "Dipakai untuk mencatat piutang, limit kredit, dan nama di struk."
-    }
-    val heroChecks = if (isEditMode) {
-        listOf(
-            "Nama pelanggan wajib terisi",
-            "Perubahan limit & termin langsung berlaku",
-            "Tipe kontraktor mengatur harga khusus"
-        )
-    } else {
-        listOf(
-            "Hanya nama yang wajib diisi",
-            "Limit dan termin bisa diubah nanti",
-            "Kontraktor otomatis dapat harga khusus"
-        )
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        // 1. Rel navigasi 88dp TETAP tampil, Menu aktif
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
-        )
-
-        // 2 & 3. Panel hijau 400dp + Panel putih menumpuk 32dp ke kiri
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(400.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    TambahPelangganTopBar(
-                        title = pageTitle,
-                        onBack = onBack
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            OwnerVectorIcon(
-                                imageVector = OwnerIcons.CustomersEmptyGroup,
-                                tint = OnBrand,
-                                size = 36.dp,
-                                modifier = Modifier.offset(x = (-2).dp)
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Text(
-                                text = heroTitle,
-                                style = ownerTextStyle(
-                                    fontSize = 24.sp,
-                                    lineHeight = 30.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OnBrand,
-                                    letterSpacing = (-0.02).em
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = heroSubtitle,
-                                style = ownerTextStyle(
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = BrandSoftText
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(24.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(Color.White.copy(alpha = 0.18f))
-                            )
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                heroChecks.forEach { check ->
-                                    TabletHighlightCheckRow(check)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Panel putih (menumpuk 32dp ke kiri di atas panel hijau, sudut kiri 32dp)
-            BoxWithConstraints(
-                modifier = Modifier
-                    .padding(start = 368.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                val panelViewportHeightPx = with(density) { maxHeight.roundToPx() }
-                val verticalPaddingPx = with(density) { 64.dp.roundToPx() } // top 32 + bottom 32
-                val minButtonGapPx = with(density) { 20.dp.roundToPx() }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 64.dp, top = 32.dp, end = 40.dp, bottom = 32.dp)
-                ) {
-                    Layout(
-                        content = {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                when {
-                                    isLoadingInitial -> CustomerFormSkeleton()
-                                    initialLoadError != null -> InitialCustomerLoadErrorBlock(initialLoadError)
-                                    else -> {
-                                        Text(
-                                            text = "Jenis pelanggan",
-                                            style = ownerTextStyle(
-                                                fontSize = 16.sp,
-                                                lineHeight = 20.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Ink
-                                            ),
-                                            modifier = Modifier
-                                                .padding(bottom = 12.dp)
-                                                .cssLineBoxHeight(20.dp)
-                                                .semantics { heading() }
-                                        )
-
-                                        RadioCardGroup(
-                                            options = customerTypeOptions,
-                                            selected = isContractor,
-                                            onSelect = onContractorChange,
-                                            enabled = !isSaving
-                                        )
-
-                                        Spacer(modifier = Modifier.height(28.dp))
-
-                                        Text(
-                                            text = "Data pelanggan",
-                                            style = ownerTextStyle(
-                                                fontSize = 16.sp,
-                                                lineHeight = 20.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Ink
-                                            ),
-                                            modifier = Modifier
-                                                .padding(bottom = 12.dp)
-                                                .cssLineBoxHeight(20.dp)
-                                                .semantics { heading() }
-                                        )
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            FormField(
-                                                label = "Nama pelanggan",
-                                                value = name,
-                                                onValueChange = onNameChange,
-                                                placeholder = "Contoh: CV Perkasa Mulia",
-                                                errorText = nameError,
-                                                enabled = !isSaving,
-                                                forceFocusedBorder = forceNameFocusBorderForPreview,
-                                                keyboardOptions = KeyboardOptions(
-                                                    capitalization = KeyboardCapitalization.Words,
-                                                    imeAction = ImeAction.Next
-                                                ),
-                                                keyboardActions = KeyboardActions(
-                                                    onNext = { focusManager.moveFocus(FocusDirection.Right) }
-                                                ),
-                                                onBlur = onNameBlur,
-                                                modifier = Modifier.weight(1f),
-                                                testTag = "tambah-pelanggan-name"
-                                            )
-
-                                            FormField(
-                                                label = "Nomor HP",
-                                                optional = true,
-                                                value = phone,
-                                                onValueChange = onPhoneChange,
-                                                placeholder = "0812 3456 7890",
-                                                errorText = phoneError,
-                                                enabled = !isSaving,
-                                                keyboardOptions = KeyboardOptions(
-                                                    keyboardType = KeyboardType.Phone,
-                                                    imeAction = ImeAction.Next
-                                                ),
-                                                keyboardActions = KeyboardActions(
-                                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                                ),
-                                                onBlur = onPhoneBlur,
-                                                modifier = Modifier.weight(1f),
-                                                testTag = "tambah-pelanggan-phone"
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.height(28.dp))
-
-                                        Text(
-                                            text = "Kredit",
-                                            style = ownerTextStyle(
-                                                fontSize = 16.sp,
-                                                lineHeight = 20.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Ink
-                                            ),
-                                            modifier = Modifier
-                                                .padding(bottom = 12.dp)
-                                                .cssLineBoxHeight(20.dp)
-                                                .semantics { heading() }
-                                        )
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            FormField(
-                                                label = "Limit kredit",
-                                                value = creditLimitDigits,
-                                                onValueChange = onCreditLimitChange,
-                                                placeholder = "0",
-                                                prefixText = "Rp",
-                                                errorText = creditLimitError,
-                                                enabled = !isSaving,
-                                                tabularNumbers = true,
-                                                visualTransformation = ThousandSeparatorVisualTransformation,
-                                                keyboardOptions = KeyboardOptions(
-                                                    keyboardType = KeyboardType.Number,
-                                                    imeAction = ImeAction.Next
-                                                ),
-                                                keyboardActions = KeyboardActions(
-                                                    onNext = { focusManager.moveFocus(FocusDirection.Right) }
-                                                ),
-                                                modifier = Modifier.weight(1.6f),
-                                                testTag = "tambah-pelanggan-credit-limit"
-                                            )
-
-                                            FormField(
-                                                label = "Termin",
-                                                value = paymentTermDigits,
-                                                onValueChange = onPaymentTermChange,
-                                                placeholder = "0",
-                                                suffixText = "hari",
-                                                errorText = paymentTermError,
-                                                enabled = !isSaving,
-                                                tabularNumbers = true,
-                                                keyboardOptions = KeyboardOptions(
-                                                    keyboardType = KeyboardType.Number,
-                                                    imeAction = ImeAction.Next
-                                                ),
-                                                keyboardActions = KeyboardActions(
-                                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                                ),
-                                                modifier = Modifier.weight(1f),
-                                                testTag = "tambah-pelanggan-payment-term"
-                                            )
-                                        }
-
-                                        Text(
-                                            text = "Biarkan 0 jika pelanggan selalu bayar tunai.",
-                                            style = ownerTextStyle(
-                                                fontSize = 13.sp,
-                                                lineHeight = 18.sp,
-                                                fontWeight = FontWeight.Normal,
-                                                color = Muted
-                                            ),
-                                            modifier = Modifier.padding(top = 6.dp)
-                                        )
-
-                                        Spacer(modifier = Modifier.height(20.dp))
-
-                                        FormField(
-                                            label = "Alamat",
-                                            optional = true,
-                                            value = address,
-                                            onValueChange = onAddressChange,
-                                            placeholder = "Jalan, nomor, kecamatan",
-                                            errorText = addressError,
-                                            enabled = !isSaving,
-                                            singleLine = false,
-                                            fieldHeight = 72.dp,
-                                            multilineTopPadding = 14.dp,
-                                            keyboardOptions = KeyboardOptions(
-                                                capitalization = KeyboardCapitalization.Sentences,
-                                                imeAction = ImeAction.Default
-                                            ),
-                                            testTag = "tambah-pelanggan-address"
-                                        )
-                                    }
-                                }
-                            }
-
-                            SaveCustomerButton(
-                                enabled = isSaveEnabled,
-                                isSaving = isSaving,
-                                onClick = onSubmit,
-                                label = buttonLabel
-                            )
-                        }
-                    ) { measurables, constraints ->
-                        val formPlaceable = measurables[0].measure(
-                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                        )
-                        val buttonPlaceable = measurables[1].measure(
-                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                        )
-                        val innerAvailable = (panelViewportHeightPx - verticalPaddingPx).coerceAtLeast(0)
-                        val naturalTotal = formPlaceable.height + minButtonGapPx + buttonPlaceable.height
-                        val totalHeight = maxOf(innerAvailable, naturalTotal)
-                        val buttonY = totalHeight - buttonPlaceable.height
-
-                        layout(constraints.maxWidth, totalHeight) {
-                            formPlaceable.placeRelative(0, 0)
-                            buttonPlaceable.placeRelative(0, buttonY)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun TabletHighlightCheckRow(text: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        OwnerVectorIcon(
-            imageVector = OwnerIcons.CheckPlain,
-            tint = TabletCheckColor,
-            size = 18.dp
-        )
-        Text(
-            text = text,
-            style = ownerTextStyle(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = OnBrand
-            )
         )
     }
 }

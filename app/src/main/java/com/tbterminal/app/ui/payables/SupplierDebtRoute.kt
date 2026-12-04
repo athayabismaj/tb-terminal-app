@@ -29,6 +29,8 @@ import com.tbterminal.app.data.repository.PurchasingRepository
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerHutangSupplierRoute
 
 @Composable
 fun AdminSupplierDebtScreen(
@@ -78,6 +80,36 @@ fun AdminSupplierDebtScreen(
     val isFiltered = uiState.statusFilter != SupplierDebtStatusFilter.All ||
         uiState.dueFilter != SupplierDebtDueFilter.All ||
         uiState.sortOrder != SupplierDebtSortOrder.NearestDueDate
+
+    if (isOwnerPersona(role)) {
+        OwnerHutangSupplierRoute(
+            uiState = uiState,
+            canAdjust = true,
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.onSearchChanged("")
+                }
+            },
+            onSearchChanged = viewModel::onSearchChanged,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onApplyFilter = viewModel::applyFilters,
+            onRefresh = viewModel::refresh,
+            onLoadNextPage = viewModel::loadNextPage,
+            onRetryLoadMore = viewModel::retryLoadMore,
+            onAddOpeningBalance = onAddOpeningBalanceClick,
+            onAddAdjustment = onAddAdjustmentClick,
+            onSupplierDetailClick = onSupplierDetailClick,
+            onBack = null,
+            onDashboardClick = onDashboardClick,
+            onDismissMessage = viewModel::clearMessage
+        )
+        return
+    }
 
     AdminDashboardShell(
         userName = name,

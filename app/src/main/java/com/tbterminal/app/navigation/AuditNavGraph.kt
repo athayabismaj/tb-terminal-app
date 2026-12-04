@@ -302,6 +302,11 @@ private fun AdminReportsNavRoute(
         onBackToPrevious = {
             navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
         },
+        onTransactionClick = { transactionId ->
+            navController.navigate(AppRoute.AdminReceiptDetail.createRoute(transactionId)) {
+                launchSingleTop = true
+            }
+        },
         onLogout = {
             sessionManager.logout()
             navController.navigate(AppRoute.Login.route) {

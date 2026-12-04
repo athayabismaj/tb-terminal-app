@@ -70,13 +70,14 @@ import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.settings.CredentialChangeDialog
 import com.tbterminal.app.ui.settings.CredentialDialog
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import com.tbterminal.app.ui.users.StaffMember
@@ -84,7 +85,6 @@ import com.tbterminal.app.ui.users.StaffRole
 import com.tbterminal.app.ui.users.StaffStatus
 import com.tbterminal.app.ui.users.UserDetailUiState
 
-private val OWNER_DETAIL_USER_TABLET_BREAKPOINT = 840.dp
 private val UserDangerColor = Color(0xFFB3123F)
 private val UserDangerBorderColor = Color(0xFFF5C6D3)
 private val UserActiveDotColor = Color(0xFF1F9D63)
@@ -375,335 +375,48 @@ internal fun OwnerDetailUserScreen(
     onCopyUsername: (String) -> Unit,
     onDeactivateClick: () -> Unit,
     onActivateClick: () -> Unit = {},
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_DETAIL_USER_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletDetailUserLayout(
-                uiState = uiState,
-                reactivateEnabled = reactivateEnabled,
-                isOnline = isOnline,
-                onBack = onBack,
-                onRetry = onRetry,
-                onEditClick = onEditClick,
-                onChangePasswordClick = onChangePasswordClick,
-                onChangePinClick = onChangePinClick,
-                onCopyUsername = onCopyUsername,
-                onDeactivateClick = onDeactivateClick,
-                onActivateClick = onActivateClick,
-                onNavSelect = onNavSelect
-            )
-        } else {
-            PhoneDetailUserLayout(
-                uiState = uiState,
-                reactivateEnabled = reactivateEnabled,
-                isOnline = isOnline,
-                onBack = onBack,
-                onRetry = onRetry,
-                onEditClick = onEditClick,
-                onChangePasswordClick = onChangePasswordClick,
-                onChangePinClick = onChangePinClick,
-                onCopyUsername = onCopyUsername,
-                onDeactivateClick = onDeactivateClick,
-                onActivateClick = onActivateClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneDetailUserLayout(
-    uiState: UserDetailUiState,
-    reactivateEnabled: Boolean,
-    isOnline: Boolean,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onEditClick: () -> Unit,
-    onChangePasswordClick: () -> Unit,
-    onChangePinClick: () -> Unit,
-    onCopyUsername: (String) -> Unit,
-    onDeactivateClick: () -> Unit,
-    onActivateClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brand)
-                .clipToBounds()
-        ) {
-            Box(modifier = Modifier.matchParentSize()) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                DotsPattern(
-                    dotRadius = 1.5.dp,
-                    step = 20.dp,
-                    maskAtBottomRight = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(width = 190.dp, height = 110.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 56.dp)
-            ) {
-                UserDetailTopBar(
-                    canEdit = uiState.staff != null,
-                    onBack = onBack,
-                    onEditClick = onEditClick
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                UserIdentityHeader(
-                    staff = uiState.staff,
-                    isLoading = uiState.isLoading
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val overlapPx = 28.dp.roundToPx()
-                    layout(placeable.width, (placeable.height - overlapPx).coerceAtLeast(0)) {
-                        placeable.placeRelative(0, -overlapPx)
-                    }
-                }
-                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                .background(SurfaceWhite)
-                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp)
-        ) {
-            DetailUserSheetContent(
-                uiState = uiState,
-                reactivateEnabled = reactivateEnabled,
-                isOnline = isOnline,
-                onRetry = onRetry,
-                onCopyUsername = onCopyUsername,
-                onChangePasswordClick = onChangePasswordClick,
-                onChangePinClick = onChangePinClick,
-                onDeactivateClick = onDeactivateClick,
-                onActivateClick = onActivateClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun TabletDetailUserLayout(
-    uiState: UserDetailUiState,
-    reactivateEnabled: Boolean,
-    isOnline: Boolean,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onEditClick: () -> Unit,
-    onChangePasswordClick: () -> Unit,
-    onChangePinClick: () -> Unit,
-    onCopyUsername: (String) -> Unit,
-    onDeactivateClick: () -> Unit,
-    onActivateClick: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    UserDetailTopBar(
-                        canEdit = uiState.staff != null,
-                        onBack = onBack,
-                        onEditClick = onEditClick
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        UserIdentityHeader(
-                            staff = uiState.staff,
-                            isLoading = uiState.isLoading
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp)
-            ) {
-                DetailUserSheetContent(
-                    uiState = uiState,
-                    reactivateEnabled = reactivateEnabled,
-                    isOnline = isOnline,
-                    onRetry = onRetry,
-                    onCopyUsername = onCopyUsername,
-                    onChangePasswordClick = onChangePasswordClick,
-                    onChangePinClick = onChangePinClick,
-                    onDeactivateClick = onDeactivateClick,
-                    onActivateClick = onActivateClick
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun UserDetailTopBar(
-    canEdit: Boolean,
-    onBack: () -> Unit,
-    onEditClick: () -> Unit,
+    onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    OwnerSecondaryDetailScaffold(
+        title = "Detail pengguna",
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = "Detail pengguna",
+                onBack = onBack,
+                backTestTag = "detail-user-back-btn",
+                trailingContent = if (uiState.staff != null) {
+                    {
+                        OwnerSecondaryHeaderEditPill(
+                            onClick = onEditClick,
+                            contentDescription = "Edit pengguna",
+                            testTag = "detail-user-edit-btn"
+                        )
+                    }
+                } else null
+            )
+        },
+        summaryContent = {
+            UserIdentityHeader(
+                staff = uiState.staff,
+                isLoading = uiState.isLoading
+            )
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.MENU,
         modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Box(modifier = Modifier.size(width = 36.dp, height = 48.dp)) {
-            Box(
-                modifier = Modifier
-                    .wrapContentSize(align = Alignment.CenterEnd, unbounded = true)
-                    .size(48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onBack
-                    )
-                    .semantics { contentDescription = "Kembali" }
-                    .testTag("detail-user-back-btn"),
-                contentAlignment = Alignment.Center
-            ) {
-                OwnerVectorIcon(
-                    imageVector = OwnerIcons.ChevronLeft,
-                    tint = OnBrand,
-                    size = 24.dp
-                )
-            }
-        }
-
-        Text(
-            text = "Detail pengguna",
-            style = ownerTextStyle(
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = OnBrand,
-                letterSpacing = (-0.01).em
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .cssLineBoxHeight(22.dp)
-                .semantics { heading() }
+        DetailUserSheetContent(
+            uiState = uiState,
+            reactivateEnabled = reactivateEnabled,
+            isOnline = isOnline,
+            onRetry = onRetry,
+            onCopyUsername = onCopyUsername,
+            onChangePasswordClick = onChangePasswordClick,
+            onChangePinClick = onChangePinClick,
+            onDeactivateClick = onDeactivateClick,
+            onActivateClick = onActivateClick
         )
-
-        if (canEdit) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onEditClick
-                    )
-                    .semantics { contentDescription = "Edit pengguna" }
-                    .testTag("detail-user-edit-btn"),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OwnerVectorIcon(
-                        imageVector = OwnerIcons.EditPencil,
-                        tint = OnBrand,
-                        size = 15.dp
-                    )
-                    Text(
-                        text = "Edit",
-                        style = ownerTextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        ),
-                        maxLines = 1,
-                        modifier = Modifier.cssLineBoxHeight(16.dp)
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -749,7 +462,7 @@ private fun UserIdentityHeader(
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.Normal,
-                        color = BrandSoftText
+                        color = OwnerOnGreenMuted
                     )
                 )
             }
@@ -793,7 +506,7 @@ private fun UserIdentityHeader(
                     .size(14.dp)
                     .clip(CircleShape)
                     .background(if (isActive) UserActiveDotColor else Color(0xFFE11D48))
-                    .border(width = 2.dp, color = Brand, shape = CircleShape)
+                    .border(width = 2.dp, color = OwnerHeroGreen, shape = CircleShape)
                     .testTag("detail-user-status-dot")
             )
         }

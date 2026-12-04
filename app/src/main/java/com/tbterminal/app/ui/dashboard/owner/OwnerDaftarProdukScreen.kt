@@ -8,10 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,15 +44,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
@@ -70,7 +64,6 @@ import com.tbterminal.app.ui.products.ALL_PRODUCT_CATEGORIES
 import com.tbterminal.app.ui.products.ProductListUiState
 import com.tbterminal.app.ui.products.components.ProductPhotoThumbnail
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.FieldErrorColor
 import com.tbterminal.app.ui.theme.Ink
@@ -78,6 +71,10 @@ import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerAmberInk
 import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerQuickActionSurface
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.Placeholder
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
@@ -417,8 +414,8 @@ internal fun OwnerDaftarProdukRoute(
                             )
                             else -> EmptyState(
                                 icon = emptySpec.icon,
-                                iconContainerColor = if (emptySpec.isFilteredOrSearch) ChipBg else SurfaceWhite,
-                                iconTint = if (emptySpec.isFilteredOrSearch) Muted else Brand,
+                                iconContainerColor = if (emptySpec.isFilteredOrSearch) OwnerQuickActionSurface else SurfaceWhite,
+                                iconTint = if (emptySpec.isFilteredOrSearch) OwnerTextMuted else OwnerGreenInk,
                                 title = emptySpec.title,
                                 description = emptySpec.description,
                                 showAddButton = emptySpec.actionLabel != null,
@@ -521,43 +518,34 @@ internal fun OwnerDaftarProdukScreen(
     centerPanelContent: Boolean,
     panelContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     OwnerCatalogEmptyScreen(
+        title = "Daftar produk",
         headerBar = {
-            if (isSearchExpanded) {
-                SearchTopBar(
-                    query = searchQuery,
-                    onQueryChanged = onSearchChanged,
-                    onCloseSearch = onCloseSearch,
-                    autoFocus = autoFocusSearch,
-                    placeholder = "Cari nama atau SKU...",
-                    backTestTag = "product-search-back",
-                    inputTestTag = "product-search-input",
-                    clearTestTag = "product-search-clear"
-                )
-            } else {
-                SecondaryHeader(
-                    title = "Daftar produk",
-                    onBack = onBack,
-                    onSearchClick = onOpenSearch,
-                    onFilterClick = onOpenFilter,
-                    isFiltered = isFiltered,
-                    backTestTag = "product-back-btn",
-                    searchTestTag = "product-toggle-search",
-                    filterTestTag = "product-open-filters",
-                    searchContentDescription = "Cari produk",
-                    filterContentDescription = "Filter produk",
-                    showFilterAction = true
-                )
-            }
+            OwnerDaftarProdukTopBar(
+                isSearchExpanded = isSearchExpanded,
+                searchQuery = searchQuery,
+                isFiltered = isFiltered,
+                showCollapsedAddCta = false,
+                onBack = onBack,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                onSearchChanged = onSearchChanged,
+                onOpenFilter = onOpenFilter,
+                onAddProductClick = {},
+                autoFocusSearch = autoFocusSearch
+            )
         },
-        summaryStats = { isTablet -> ProductSummaryHero(summary = summary, isTablet = isTablet) },
+        summaryStats = { isTablet -> ProductHeroKpi(summary = summary, isTablet = isTablet) },
+        statsContent = { isTablet -> ProductBreakdownCard(summary = summary, isTablet = isTablet) },
         onNavSelect = onNavSelect,
         centerPanelContent = centerPanelContent,
         panelContent = panelContent,
         modifier = modifier.testTag("owner-product-screen"),
-        activeNavDestination = DashboardNavDestination.STOK
+        activeNavDestination = DashboardNavDestination.STOK,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed
     )
 }
 
@@ -586,64 +574,191 @@ internal fun OwnerDaftarProdukDataScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
     autoFocusSearch: Boolean = true,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
-    OwnerHistoryDataLayout(
+    OwnerSecondaryLazyListScaffold(
+        title = "Daftar produk",
         items = products,
         itemKey = { it.productId },
-        title = "Daftar produk",
-        panelTitle = panelTitle,
-        sortLabel = sortLabel,
-        sortLabelTestTag = "product-sort-label",
-        searchPlaceholder = "Cari nama atau SKU...",
-        backTestTag = "product-back-btn",
-        searchTestTag = "product-toggle-search",
-        filterTestTag = "product-open-filters",
-        searchBackTestTag = "product-search-back",
-        searchInputTestTag = "product-search-input",
-        searchClearTestTag = "product-search-clear",
-        searchContentDescription = "Cari produk",
-        filterContentDescription = "Filter produk",
-        listTestTag = "owner-product-lazy-list",
-        headerCapKey = "product-header-cap",
-        topControlsKey = "product-top-controls",
-        footerKey = "product-footer",
-        loadingText = "Memuat produk lainnya\u2026",
-        endText = "Semua produk sudah ditampilkan",
-        footerTestTag = "product-list-footer",
-        retryTestTag = "product-footer-retry",
         footerStatus = footerStatus,
         hasMorePages = hasMorePages,
-        isSearchExpanded = isSearchExpanded,
-        searchQuery = searchQuery,
-        onBack = onBack,
-        onOpenSearch = onOpenSearch,
-        onCloseSearch = onCloseSearch,
-        onSearchChanged = onSearchChanged,
-        onOpenFilter = onOpenFilter,
-        onLoadMore = onLoadMore,
-        onRetryLoadMore = onRetryLoadMore,
-        onNavSelect = onNavSelect,
-        heroSummary = { isTablet -> ProductSummaryHero(summary = summary, isTablet = isTablet) },
-        itemContent = { product ->
-            ProductListRow(
-                product = product,
-                onClick = { onProductClick(product.productId) }
+        listTestTag = "owner-product-lazy-list",
+        topBar = {
+            OwnerDaftarProdukTopBar(
+                isSearchExpanded = isSearchExpanded,
+                searchQuery = searchQuery,
+                isFiltered = isFiltered,
+                showCollapsedAddCta = false,
+                onBack = onBack,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                onSearchChanged = onSearchChanged,
+                onOpenFilter = onOpenFilter,
+                onAddProductClick = onAddProductClick,
+                autoFocusSearch = autoFocusSearch
             )
         },
-        modifier = modifier.testTag("owner-product-screen"),
-        autoFocusSearch = autoFocusSearch,
-        listState = listState,
-        activeNavDestination = DashboardNavDestination.STOK,
-        isFiltered = isFiltered,
-        topActionContent = {
+        summaryContent = { isTablet -> ProductHeroKpi(summary = summary, isTablet = isTablet) },
+        statsContent = { isTablet -> ProductBreakdownCard(summary = summary, isTablet = isTablet) },
+        tabletTopSheetHeader = {
             ProductListTopActions(
                 onAddProductClick = onAddProductClick,
                 onBatchPrintClick = onBatchPrintClick,
                 onImportProductClick = onImportProductClick
             )
             Spacer(modifier = Modifier.height(20.dp))
-        }
+        },
+        sectionHeaderContent = { isTablet ->
+            OwnerSecondarySectionHeaderRow(
+                sectionTitle = panelTitle,
+                sortLabel = sortLabel,
+                sortTestTag = "product-sort-label",
+                isTablet = isTablet
+            )
+        },
+        itemContent = { product, dotBorderColor ->
+            ProductListRow(
+                product = product,
+                onClick = { onProductClick(product.productId) },
+                dotBorderColor = dotBorderColor
+            )
+        },
+        footerContent = {
+            ListFooterState(
+                status = footerStatus,
+                onRetry = onRetryLoadMore,
+                loadingText = "Memuat produk lainnya\u2026",
+                endText = "Semua produk sudah ditampilkan",
+                footerTestTag = "product-list-footer",
+                retryTestTag = "product-footer-retry"
+            )
+        },
+        onLoadMore = onLoadMore,
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.STOK,
+        listState = listState,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed,
+        dividerStartPadding = 60.dp,
+        phoneFloatingActions = listOf(
+            OwnerSpeedDialAction(
+                label = "Impor CSV",
+                icon = OwnerIcons.DocumentReport,
+                onClick = onImportProductClick,
+                testTag = "product-speed-dial-import"
+            ),
+            OwnerSpeedDialAction(
+                label = "Label massal",
+                icon = OwnerIcons.PriceTag,
+                onClick = onBatchPrintClick,
+                testTag = "product-speed-dial-batch-print"
+            ),
+            OwnerSpeedDialAction(
+                label = "Tambah produk",
+                icon = OwnerIcons.Plus,
+                onClick = onAddProductClick,
+                testTag = "product-speed-dial-add",
+                isPrimary = true
+            )
+        ),
+        showPhoneFloatingActions = !isSearchExpanded,
+        phoneFloatingSpeedDialTestTag = "product-speed-dial-fab",
+        phoneFloatingSpeedDialContentDescription = "Menu aksi produk",
+        modifier = modifier.testTag("owner-product-screen")
+    )
+}
+
+@Composable
+private fun OwnerDaftarProdukTopBar(
+    isSearchExpanded: Boolean,
+    searchQuery: String,
+    isFiltered: Boolean,
+    showCollapsedAddCta: Boolean,
+    onBack: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onSearchChanged: (String) -> Unit,
+    onOpenFilter: () -> Unit,
+    onAddProductClick: () -> Unit,
+    autoFocusSearch: Boolean
+) {
+    OwnerSecondaryTopBar(
+        title = "Daftar produk",
+        isSearchExpanded = isSearchExpanded,
+        searchQuery = searchQuery,
+        isFiltered = isFiltered,
+        showCollapsedAddCta = showCollapsedAddCta,
+        onBack = onBack,
+        onOpenSearch = onOpenSearch,
+        onCloseSearch = onCloseSearch,
+        onSearchChanged = onSearchChanged,
+        autoFocusSearch = autoFocusSearch,
+        backTestTag = "product-back-btn",
+        searchTestTag = "product-toggle-search",
+        filterTestTag = "product-open-filters",
+        searchBackTestTag = "product-search-back",
+        searchInputTestTag = "product-search-input",
+        searchClearTestTag = "product-search-clear",
+        searchPlaceholder = "Cari nama atau SKU...",
+        searchContentDescription = "Cari produk",
+        filterContentDescription = "Filter produk",
+        onOpenFilter = onOpenFilter,
+        collapsedAddTestTag = "product-collapsed-cta",
+        collapsedAddContentDescription = "Tambah produk",
+        onAddClick = onAddProductClick
+    )
+}
+
+@Composable
+private fun ProductHeroKpi(
+    summary: OwnerProductSummaryUiState,
+    isTablet: Boolean = false
+) {
+    OwnerSecondaryHeroSummary(
+        label = "Total produk",
+        totalCount = summary.totalProducts,
+        unitLabel = "produk",
+        totalCountTestTag = "product-total-count",
+        isTablet = isTablet
+    )
+}
+
+@Composable
+private fun ProductBreakdownCard(
+    summary: OwnerProductSummaryUiState,
+    isTablet: Boolean = false
+) {
+    val hasLowStock = summary.lowStockCount > 0
+    val statsItems = remember(
+        summary.activeCount,
+        summary.lowStockCount,
+        summary.categoryCount,
+        hasLowStock
+    ) {
+        listOf(
+            GreenHeaderStatSpec(
+                label = "Aktif",
+                value = "${summary.activeCount} item",
+                testTag = "product-summary-active"
+            ),
+            GreenHeaderStatSpec(
+                label = "Perlu restok",
+                value = "${summary.lowStockCount} item",
+                valueColor = if (hasLowStock) ProductWarningHeroText else OnBrand,
+                testTag = "product-summary-low-stock"
+            ),
+            GreenHeaderStatSpec(
+                label = "Kategori",
+                value = "${summary.categoryCount} jenis",
+                testTag = "product-summary-categories"
+            )
+        )
+    }
+
+    GreenHeaderStatsCard(
+        items = statsItems,
+        verticalPadding = if (isTablet) 14.dp else 16.dp,
+        columnHorizontalPadding = 12.dp
     )
 }
 
@@ -653,146 +768,10 @@ internal fun ProductSummaryHero(
     modifier: Modifier = Modifier,
     isTablet: Boolean = false
 ) {
-    val lineColor = Color.White.copy(alpha = 0.18f)
-    val countFontSize = if (isTablet) 48.sp else 40.sp
-    val countLineHeight = if (isTablet) 54.sp else 46.sp
-    val countBoxHeight = if (isTablet) 54.dp else 46.dp
-    val hasLowStock = summary.lowStockCount > 0
-
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "Total produk",
-            style = ownerTextStyle(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = BrandSoftText
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.cssLineBoxHeight(20.dp)
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = summary.totalProducts.toString(),
-                style = ownerTextStyle(
-                    fontSize = countFontSize,
-                    lineHeight = countLineHeight,
-                    fontWeight = FontWeight.Bold,
-                    color = OnBrand,
-                    letterSpacing = (-0.03).em,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(countBoxHeight)
-                    .alignByBaseline()
-                    .testTag("product-total-count")
-            )
-
-            Text(
-                text = "produk",
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = BrandSoftText
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(20.dp)
-                    .alignByBaseline()
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(lineColor)
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-        ) {
-            PelangganStatColumn(
-                label = "Aktif",
-                value = "${summary.activeCount} item",
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("product-summary-active")
-            )
-
-            ProductStatColumn(
-                label = "Perlu restok",
-                value = "${summary.lowStockCount} item",
-                valueColor = if (hasLowStock) ProductWarningHeroText else OnBrand,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .ownerHeroLeftDivider(lineColor)
-                    .testTag("product-summary-low-stock")
-            )
-
-            PelangganStatColumn(
-                label = "Kategori",
-                value = "${summary.categoryCount} jenis",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .ownerHeroLeftDivider(lineColor)
-                    .testTag("product-summary-categories")
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProductStatColumn(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = ownerTextStyle(
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Normal,
-                color = BrandSoftText
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.cssLineBoxHeight(16.dp)
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            style = ownerTextStyle(
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = valueColor,
-                tabularNumbers = true
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.cssLineBoxHeight(20.dp)
-        )
+        ProductHeroKpi(summary = summary, isTablet = isTablet)
+        Spacer(modifier = Modifier.height(20.dp))
+        ProductBreakdownCard(summary = summary, isTablet = isTablet)
     }
 }
 
@@ -803,7 +782,7 @@ private fun ProductListTopActions(
     onImportProductClick: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        AddPelangganPrimaryButton(
+        OwnerSecondaryPrimaryAddButton(
             onClick = onAddProductClick,
             testTag = "product-add",
             label = "Tambah produk"
@@ -860,7 +839,7 @@ private fun ProductSecondaryActionButton(
     ) {
         OwnerVectorIcon(
             imageVector = icon,
-            tint = Ink,
+            tint = OwnerTextPrimary,
             size = 18.dp
         )
         Text(
@@ -869,7 +848,7 @@ private fun ProductSecondaryActionButton(
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Ink
+                color = OwnerTextPrimary
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -878,11 +857,43 @@ private fun ProductSecondaryActionButton(
     }
 }
 
+@Immutable
+private data class ProductRowStatusLabelSpec(
+    val label: String,
+    val color: Color,
+    val showStockQuantity: Boolean
+)
+
+private fun resolveProductRowStatusLabel(
+    isActive: Boolean,
+    isOutOfStock: Boolean,
+    isLowStock: Boolean,
+    quantity: BigDecimal
+): ProductRowStatusLabelSpec? = when {
+    !isActive -> ProductRowStatusLabelSpec(
+        label = "Nonaktif",
+        color = Muted,
+        showStockQuantity = quantity.compareTo(BigDecimal.ZERO) > 0
+    )
+    isOutOfStock -> ProductRowStatusLabelSpec(
+        label = "Stok habis",
+        color = FieldErrorColor,
+        showStockQuantity = quantity.compareTo(BigDecimal.ZERO) < 0
+    )
+    isLowStock -> ProductRowStatusLabelSpec(
+        label = "Restok",
+        color = OwnerAmberInk,
+        showStockQuantity = true
+    )
+    else -> null
+}
+
 @Composable
 internal fun ProductListRow(
     product: ProductStock,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dotBorderColor: Color = SurfaceWhite
 ) {
     val isOutOfStock = product.isActive && product.quantity.compareTo(BigDecimal.ZERO) <= 0
     val isLowStock = product.isActive && !isOutOfStock && product.quantity <= product.minStock
@@ -898,47 +909,22 @@ internal fun ProductListRow(
         isLowStock -> "Perlu restok"
         else -> "Aktif"
     }
+    val statusSpec = remember(product.isActive, isOutOfStock, isLowStock, product.quantity) {
+        resolveProductRowStatusLabel(
+            isActive = product.isActive,
+            isOutOfStock = isOutOfStock,
+            isLowStock = isLowStock,
+            quantity = product.quantity
+        )
+    }
     val skuLabel = product.sku.trim().ifEmpty { "Tanpa SKU" }
     val categoryLabel = product.categoryName.trim().ifEmpty { "Tanpa kategori" }
+    val subtitleText = "$skuLabel \u00B7 $categoryLabel"
     val priceLabel = remember(product.priceRetail) { formatRupiahWhole(product.priceRetail) }
     val stockLabel = remember(product.quantity, product.unitName) {
         val qtyText = formatProductQtyDisplay(product.quantity)
         val unitText = product.unitName.trim()
         if (unitText.isEmpty()) qtyText else "$qtyText $unitText"
-    }
-
-    val subtitleAnnotated = remember(
-        product.isActive,
-        isOutOfStock,
-        isLowStock,
-        skuLabel,
-        categoryLabel
-    ) {
-        buildAnnotatedString {
-            var hasPrefix = false
-            when {
-                !product.isActive -> {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Muted)) {
-                        append("Nonaktif")
-                    }
-                    hasPrefix = true
-                }
-                isOutOfStock -> {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = FieldErrorColor)) {
-                        append("Stok habis")
-                    }
-                    hasPrefix = true
-                }
-                isLowStock -> {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = OwnerAmberInk)) {
-                        append("Restok")
-                    }
-                    hasPrefix = true
-                }
-            }
-            if (hasPrefix) append(" \u00B7 ")
-            append("$skuLabel \u00B7 $categoryLabel")
-        }
     }
 
     Row(
@@ -951,13 +937,12 @@ internal fun ProductListRow(
                 role = Role.Button,
                 onClick = onClick
             )
-            .padding(vertical = 14.dp)
+            .padding(vertical = 16.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = "${product.productName}, $skuLabel, $categoryLabel, $statusDescription, $priceLabel, stok $stockLabel"
             }
             .testTag("product-row-${product.productId}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
         OwnerProductThumbnail(
             productId = product.productId,
@@ -971,69 +956,127 @@ internal fun ProductListRow(
                 else -> Brand
             },
             dotColor = dotColor,
-            statusDescription = statusDescription
+            statusDescription = statusDescription,
+            dotBorderColor = dotBorderColor
         )
 
+        Spacer(modifier = Modifier.width(12.dp))
+
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = product.productName,
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (product.isActive) Ink else Muted
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitleAnnotated,
-                style = ownerTextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.cssLineBoxHeight(18.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    text = product.productName,
+                    style = ownerTextStyle(
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (product.isActive) Ink else Muted
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Text(
+                    text = priceLabel,
+                    style = ownerTextStyle(
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (product.isActive) Ink else Muted,
+                        tabularNumbers = true
+                    ),
+                    maxLines = 1,
+                    modifier = Modifier.cssLineBoxHeight(20.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = subtitleText,
+                    style = ownerTextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Muted,
+                        tabularNumbers = true
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .cssLineBoxHeight(18.dp)
+                        .testTag("product-subtitle-${product.productId}")
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    if (statusSpec != null) {
+                        Text(
+                            text = statusSpec.label,
+                            style = ownerTextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = statusSpec.color
+                            ),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .cssLineBoxHeight(18.dp)
+                                .testTag("product-status-label-${product.productId}")
+                        )
+                        if (statusSpec.showStockQuantity) {
+                            Text(
+                                text = " \u00B7 ",
+                                style = ownerTextStyle(
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Muted
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    if (statusSpec == null || statusSpec.showStockQuantity) {
+                        Text(
+                            text = stockLabel,
+                            style = ownerTextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = if (isLowStock || isOutOfStock) FontWeight.SemiBold else FontWeight.Normal,
+                                color = when {
+                                    !product.isActive -> Muted
+                                    isOutOfStock -> FieldErrorColor
+                                    isLowStock -> OwnerAmberInk
+                                    else -> Muted
+                                },
+                                tabularNumbers = true
+                            ),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .cssLineBoxHeight(18.dp)
+                                .testTag("product-stock-${product.productId}")
+                        )
+                    }
+                }
+            }
         }
 
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = priceLabel,
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (product.isActive) Ink else Muted,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                modifier = Modifier.cssLineBoxHeight(20.dp)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = stockLabel,
-                style = ownerTextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = if (isLowStock || isOutOfStock) FontWeight.SemiBold else FontWeight.Normal,
-                    color = when {
-                        !product.isActive -> Muted
-                        isOutOfStock -> FieldErrorColor
-                        isLowStock -> OwnerAmberInk
-                        else -> Muted
-                    },
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                modifier = Modifier.cssLineBoxHeight(18.dp)
-            )
-        }
+        Spacer(modifier = Modifier.width(8.dp))
 
         Box(
             modifier = Modifier.size(20.dp),
@@ -1061,7 +1104,8 @@ internal fun OwnerProductThumbnail(
     size: Dp = 48.dp,
     cornerRadius: Dp = 12.dp,
     iconSize: Dp = 22.dp,
-    showStatusDot: Boolean = true
+    showStatusDot: Boolean = true,
+    dotBorderColor: Color = SurfaceWhite
 ) {
     // Standar katalog & POS memakai kotak bersudut tumpul (rounded square) agar kemasan produk
     // tidak terpotong seperti avatar lingkaran dan tetap sejajar saat memakai placeholder.
@@ -1113,6 +1157,7 @@ internal fun OwnerProductThumbnail(
         if (showStatusDot) {
             OwnerHistoryStatusDot(
                 color = dotColor,
+                borderColor = dotBorderColor,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = 2.dp, y = 2.dp)

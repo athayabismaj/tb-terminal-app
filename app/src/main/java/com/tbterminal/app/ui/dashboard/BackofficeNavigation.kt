@@ -27,7 +27,7 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -347,6 +347,12 @@ fun BackofficeAdaptiveShell(
                 onStoreSettingsClick = {
                     destinationNavigator?.invoke(AdminDestination.StoreSettings) ?: onSettingsClick()
                 },
+                onDeviceSettingsClick = {
+                    destinationNavigator?.invoke(AdminDestination.DeviceSettings) ?: onSettingsClick()
+                },
+                onReceiptSettingsClick = {
+                    destinationNavigator?.invoke(AdminDestination.ReceiptSettings) ?: onSettingsClick()
+                },
                 onLogout = onLogout,
             )
         }
@@ -381,6 +387,7 @@ private fun BackofficeTopBar(
     onLogout: () -> Unit,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}
 ) {
+    val destinationNavigator = LocalAdminDestinationNavigator.current
     val displayName = remember(userName) {
         val trimmed = userName.trim()
         when {
@@ -403,12 +410,32 @@ private fun BackofficeTopBar(
         )
         add(
             RoleHeaderMenuItem(
-                icon = Icons.Outlined.Settings,
-                label = "Pengaturan",
+                icon = Icons.Outlined.Storefront,
+                label = "Identitas Toko",
                 textColor = Color(0xFF334155),
                 iconColor = Color(0xFF475569),
                 iconBgColor = Color(0xFFF1F5F9),
-                onClick = onSettingsClick,
+                onClick = { destinationNavigator?.invoke(AdminDestination.StoreSettings) ?: onSettingsClick() },
+            )
+        )
+        add(
+            RoleHeaderMenuItem(
+                icon = Icons.Outlined.Print,
+                label = "Perangkat & Printer",
+                textColor = Color(0xFF334155),
+                iconColor = Color(0xFF475569),
+                iconBgColor = Color(0xFFF1F5F9),
+                onClick = { destinationNavigator?.invoke(AdminDestination.DeviceSettings) ?: onSettingsClick() },
+            )
+        )
+        add(
+            RoleHeaderMenuItem(
+                icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                label = "Tampilan Struk",
+                textColor = Color(0xFF334155),
+                iconColor = Color(0xFF475569),
+                iconBgColor = Color(0xFFF1F5F9),
+                onClick = { destinationNavigator?.invoke(AdminDestination.ReceiptSettings) ?: onSettingsClick() },
             )
         )
         add(

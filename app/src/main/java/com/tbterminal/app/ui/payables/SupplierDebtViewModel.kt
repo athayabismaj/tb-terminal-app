@@ -124,32 +124,82 @@ class SupplierDebtViewModel(
     }
 
     fun loadPayables(page: Int = _uiState.value.page) {
+        fetchPayables(page = page, append = false)
+    }
+
+    fun loadNextPage() {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore || state.page >= state.totalPages) return
+        fetchPayables(page = state.page + 1, append = true)
+    }
+
+    fun retryLoadMore(page: Int) {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore) return
+        fetchPayables(page = page.coerceAtLeast(2), append = true)
+    }
+
+    private fun fetchPayables(page: Int, append: Boolean) {
         viewModelScope.launch {
+            val safePage = page.coerceAtLeast(1)
+            _uiState.update {
+                if (append) {
+                    it.copy(isLoadingMore = true, loadMoreError = null)
+                } else {
+                    it.copy(
+                        isLoading = true,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                        loadMoreError = null,
+                        page = safePage
+                    )
+                }
+            }
             val state = _uiState.value
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             when (
                 val result = purchasingRepository.getPayables(
-                    page = page,
+                    page = safePage,
                     limit = state.limit,
                     status = state.statusFilter.apiValue
                 )
             ) {
                 is RepositoryResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            payables = result.data.data,
-                            page = result.data.page,
+                    _uiState.update { current ->
+                        val merged = if (append) {
+                            (current.payables + result.data.data).distinctBy { it.id }
+                        } else {
+                            result.data.data
+                        }
+                        current.copy(
+                            payables = merged,
+                            page = result.data.page.coerceAtLeast(1),
                             limit = result.data.limit,
-                            total = result.data.total,
+                            total = maxOf(result.data.total, merged.size.toLong()),
                             totalPages = result.data.totalPages.coerceAtLeast(1),
                             isLoading = false,
-                            errorMessage = null
+                            isLoadingMore = false,
+                            errorMessage = null,
+                            loadMoreError = null
                         )
                     }
                 }
 
-                is RepositoryResult.Error -> setLoadError(result.message)
-                is RepositoryResult.Exception -> setLoadError("Koneksi bermasalah. Utang supplier gagal dimuat.")
+                is RepositoryResult.Error -> {
+                    if (append) {
+                        _uiState.update { it.copy(isLoadingMore = false, loadMoreError = result.message) }
+                    } else {
+                        setLoadError(result.message)
+                    }
+                }
+
+                is RepositoryResult.Exception -> {
+                    val err = "Koneksi bermasalah. Utang supplier gagal dimuat."
+                    if (append) {
+                        _uiState.update { it.copy(isLoadingMore = false, loadMoreError = err) }
+                    } else {
+                        setLoadError(err)
+                    }
+                }
             }
         }
     }
@@ -165,10 +215,30 @@ class SupplierDebtViewModel(
         }
     }
 
-    fun refresh() = loadPayables(_uiState.value.page)
+    fun refresh() = fetchPayables(page = 1, append = false)
 
     fun onSearchChanged(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun applyFilters(
+        status: SupplierDebtStatusFilter,
+        due: SupplierDebtDueFilter,
+        sort: SupplierDebtSortOrder
+    ) {
+        val current = _uiState.value
+        val needsReload = current.statusFilter != status
+        _uiState.update {
+            it.copy(
+                statusFilter = status,
+                dueFilter = due,
+                sortOrder = sort,
+                page = if (needsReload) 1 else it.page
+            )
+        }
+        if (needsReload) {
+            fetchPayables(page = 1, append = false)
+        }
     }
 
     fun onStatusFilterChanged(filter: SupplierDebtStatusFilter) {
@@ -600,7 +670,7 @@ class SupplierDebtViewModel(
     }
 
     private fun setLoadError(message: String) {
-        _uiState.update { it.copy(isLoading = false, errorMessage = message) }
+        _uiState.update { it.copy(isLoading = false, isLoadingMore = false, errorMessage = message) }
     }
 
     private fun setActionError(message: String) {

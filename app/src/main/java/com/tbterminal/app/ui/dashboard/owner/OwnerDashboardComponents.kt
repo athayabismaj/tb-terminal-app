@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectable
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -82,10 +85,21 @@ import com.tbterminal.app.ui.theme.OwnerAmberBg
 import com.tbterminal.app.ui.theme.OwnerAmberInk
 import com.tbterminal.app.ui.theme.OwnerBarColor
 import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerCardBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeaderShade
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerIconTintSoft
+import com.tbterminal.app.ui.theme.OwnerLine
 import com.tbterminal.app.ui.theme.OwnerNavBorder
 import com.tbterminal.app.ui.theme.OwnerOkBg
+import com.tbterminal.app.ui.theme.OwnerOnGreenStatLabel
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerQuickActionSurface
 import com.tbterminal.app.ui.theme.OwnerSyncDot
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -280,7 +294,11 @@ internal fun OwnerProfileAvatarButton(
                 .testTag("dashboard-owner-avatar-btn"),
             contentAlignment = Alignment.Center
         ) {
-            Box(modifier = Modifier.size(40.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .reportOwnerAvatarAnchor(LocalOwnerAccountAnchorReporter.current)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -388,25 +406,26 @@ internal fun OwnerDeltaChip(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(Color.Black.copy(alpha = 0.20f))
-            .padding(start = 8.dp, top = 4.dp, end = 10.dp, bottom = 4.dp),
+            .background(OwnerHeaderShade)
+            .padding(start = 8.dp, top = 5.dp, end = 11.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         OwnerVectorIcon(
             imageVector = if (isPositive) OwnerIcons.TrendUp else OwnerIcons.TrendDown,
             tint = OnBrand,
-            size = 14.dp
+            size = 15.dp
         )
         Text(
             text = "$formattedPct ${periodComparisonLabel(period)}",
             style = ownerTextStyle(
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 color = OnBrand,
                 tabularNumbers = true
-            )
+            ),
+            maxLines = 1
         )
     }
 }
@@ -755,7 +774,7 @@ internal fun OwnerPeriodDropdown(
     modifier: Modifier = Modifier
 ) {
     val activeLabel = selectedPeriod.displayLabel(customRange)
-    OwnerHeaderDropdownCapsule(
+    GreenHeaderActionChip(
         label = activeLabel,
         expanded = expanded,
         contentDescription = "Periode: $activeLabel",
@@ -944,9 +963,12 @@ internal fun OwnerQuickActionsRow(
         Triple(QuickActionType.CEK_STOK, "Cek stok", OwnerIcons.Box),
         Triple(QuickActionType.LAPORAN, "Laporan", OwnerIcons.Chart)
     )
-    val boxHeight = if (isTablet) 72.dp else 64.dp
-    val labelSize = if (isTablet) 14.sp else 13.sp
-    val labelLineHeight = if (isTablet) 20.sp else 16.sp
+    val boxHeight = if (isTablet) 72.dp else 68.dp
+    val boxRadius = if (isTablet) 18.dp else 20.dp
+    val iconSize = if (isTablet) 24.dp else 26.dp
+    val labelGap = if (isTablet) 10.dp else 8.dp
+    val labelSize = if (isTablet) 14.sp else 15.sp
+    val labelLineHeight = if (isTablet) 20.sp else 20.sp
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -966,20 +988,20 @@ internal fun OwnerQuickActionsRow(
                     .semantics { contentDescription = label }
                     .testTag("owner-qa-${type.name}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(labelGap)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(boxHeight)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isPrimary) Brand else ChipBg),
+                        .clip(RoundedCornerShape(boxRadius))
+                        .background(if (isPrimary) OwnerHeroGreen else OwnerQuickActionSurface),
                     contentAlignment = Alignment.Center
                 ) {
                     OwnerVectorIcon(
                         imageVector = icon,
-                        tint = if (isPrimary) OnBrand else Ink,
-                        size = 24.dp
+                        tint = if (isPrimary) OnBrand else OwnerTextPrimary,
+                        size = iconSize
                     )
                 }
 
@@ -989,7 +1011,7 @@ internal fun OwnerQuickActionsRow(
                         fontSize = labelSize,
                         lineHeight = labelLineHeight,
                         fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isPrimary) Brand else Ink
+                        color = if (isPrimary) OwnerGreenInk else OwnerTextPrimary
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1006,7 +1028,8 @@ internal fun OwnerAttentionTilesRow(
     balanceHidden: Boolean,
     isLoading: Boolean,
     onTileClick: (DashboardTileType) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isTablet: Boolean = false
 ) {
     val isStockSafe = stockStatus is StockStatus.Safe
     val criticalCount = (stockStatus as? StockStatus.Critical)?.count ?: 0L
@@ -1016,8 +1039,8 @@ internal fun OwnerAttentionTilesRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         OwnerAttentionTile(
-            chipBg = OwnerAmberBg,
-            chipTint = OwnerAmberInk,
+            chipBg = Color(0xFFF6E7C4),
+            chipTint = Color(0xFF8A5A0E),
             icon = OwnerIcons.Wallet,
             label = "Piutang aktif",
             value = when {
@@ -1025,8 +1048,9 @@ internal fun OwnerAttentionTilesRow(
                 balanceHidden -> "Rp ••••••"
                 else -> formatRupiahSpaced(receivables)
             },
-            valueColor = Ink,
+            valueColor = OwnerTextPrimary,
             isLoading = isLoading,
+            isTablet = isTablet,
             onClick = { onTileClick(DashboardTileType.PIUTANG_AKTIF) },
             modifier = Modifier
                 .weight(1f)
@@ -1034,8 +1058,8 @@ internal fun OwnerAttentionTilesRow(
         )
 
         OwnerAttentionTile(
-            chipBg = if (isStockSafe) OwnerOkBg else Color(0xFFFDE8EC),
-            chipTint = if (isStockSafe) Brand else FieldErrorColor,
+            chipBg = if (isStockSafe) Color(0xFFD7EDE0) else Color(0xFFFDE8EC),
+            chipTint = if (isStockSafe) OwnerGreenInk else Color(0xFFB0173F),
             icon = if (isStockSafe) OwnerIcons.CheckCircle else OwnerIcons.AlertCircle,
             label = "Stok kritis",
             value = when {
@@ -1043,8 +1067,9 @@ internal fun OwnerAttentionTilesRow(
                 isStockSafe -> "Aman"
                 else -> "$criticalCount produk"
             },
-            valueColor = if (isStockSafe) Brand else FieldErrorColor,
+            valueColor = if (isStockSafe) OwnerGreenInk else Color(0xFFB0173F),
             isLoading = isLoading,
+            isTablet = isTablet,
             onClick = { onTileClick(DashboardTileType.STOK_KRITIS) },
             modifier = Modifier
                 .weight(1f)
@@ -1062,14 +1087,27 @@ private fun OwnerAttentionTile(
     value: String,
     valueColor: Color,
     isLoading: Boolean,
+    isTablet: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cardRadius = if (isTablet) 18.dp else 20.dp
+    val cardBg = if (isTablet) SurfaceWhite else Color.Transparent
+    val cardBorder = if (isTablet) Color(0xFFE0E1DF) else OwnerCardBorder
+    val badgeSize = if (isTablet) 36.dp else 44.dp
+    val badgeRadius = if (isTablet) 12.dp else 14.dp
+    val badgeIconSize = if (isTablet) 18.dp else 22.dp
+    val goSize = if (isTablet) 32.dp else 36.dp
+    val goIconSize = if (isTablet) 16.dp else 18.dp
+    val labelSize = if (isTablet) 13.sp else 14.sp
+    val valueSize = if (isTablet) 20.sp else 22.sp
+    val valueLineHeight = if (isTablet) 26.sp else 28.sp
+
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(SurfaceWhite)
-            .border(BorderStroke(1.dp, OwnerBorder), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(cardRadius))
+            .background(cardBg)
+            .border(BorderStroke(1.dp, cardBorder), RoundedCornerShape(cardRadius))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1086,43 +1124,42 @@ private fun OwnerAttentionTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(badgeSize)
+                    .clip(RoundedCornerShape(badgeRadius))
                     .background(chipBg),
                 contentAlignment = Alignment.Center
             ) {
                 OwnerVectorIcon(
                     imageVector = icon,
                     tint = chipTint,
-                    size = 18.dp
+                    size = badgeIconSize
                 )
             }
 
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(goSize)
                     .clip(CircleShape)
-                    .background(SurfaceWhite)
-                    .border(BorderStroke(1.dp, OwnerBorder), CircleShape),
+                    .border(BorderStroke(1.dp, OwnerCardBorder), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 OwnerVectorIcon(
                     imageVector = OwnerIcons.ChevronRight,
-                    tint = Muted,
-                    size = 16.dp
+                    tint = Color(0xFF3A3D3B),
+                    size = goIconSize
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Text(
             text = label,
             style = ownerTextStyle(
-                fontSize = 13.sp,
+                fontSize = labelSize,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.Normal,
-                color = Muted
+                color = OwnerTextMuted
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1134,7 +1171,7 @@ private fun OwnerAttentionTile(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.7f)
-                    .height(26.dp)
+                    .height(valueLineHeight.value.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(ChipBg)
             )
@@ -1142,8 +1179,8 @@ private fun OwnerAttentionTile(
             Text(
                 text = value,
                 style = ownerTextStyle(
-                    fontSize = 20.sp,
-                    lineHeight = 26.sp,
+                    fontSize = valueSize,
+                    lineHeight = valueLineHeight,
                     fontWeight = FontWeight.Bold,
                     color = valueColor,
                     letterSpacing = (-0.01).em,
@@ -1159,7 +1196,7 @@ private fun OwnerAttentionTile(
 /**
  * Grafik batang 5 hari (digambar sendiri tanpa library).
  * Mendukung mode terang di ponsel dan mode di atas panel hijau di tablet,
- * serta state kosong (batang rata 4dp) dan loading (#F3F5F3 / translucent).
+ * serta state kosong (batang rata 4dp) dan loading.
  */
 @Composable
 internal fun OwnerSalesTrendChart(
@@ -1169,18 +1206,25 @@ internal fun OwnerSalesTrendChart(
     onGreenBackground: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val plotHeight = if (onGreenBackground) 200.dp else 132.dp
-    val maxBarHeight = if (onGreenBackground) 164.dp else 104.dp
-    val baselineColor = if (onGreenBackground) Color.White.copy(alpha = 0.25f) else OwnerNavBorder
-    val titleColor = if (onGreenBackground) OnBrand else Ink
-    val subtitleColor = if (onGreenBackground) BrandSoftText else Muted
+    val plotHeight = if (onGreenBackground) 190.dp else 150.dp
+    val maxBarHeight = if (onGreenBackground) 156.dp else 123.dp
+    val baselineColor = if (onGreenBackground) Color.White.copy(alpha = 0.25f) else OwnerCardBorder
+    val titleColor = if (onGreenBackground) OnBrand else OwnerTextPrimary
+    val subtitleColor = if (onGreenBackground) OwnerOnGreenStatLabel else OwnerTextMuted
     val inactiveBarColor = when {
         isLoading && onGreenBackground -> Color.White.copy(alpha = 0.20f)
-        isLoading -> ChipBg
+        isLoading -> OwnerQuickActionSurface
         onGreenBackground -> Color.White.copy(alpha = 0.28f)
-        else -> OwnerBarColor
+        else -> Color(0xFFCFE3D7)
     }
-    val activeBarColor = if (onGreenBackground) SurfaceWhite else Brand
+    val activeBarColor = if (onGreenBackground) SurfaceWhite else OwnerHeroGreen
+    val headerTitleSize = if (onGreenBackground) 16.sp else 17.sp
+    val headerSubtitleSize = if (onGreenBackground) 13.sp else 14.sp
+    val totalSize = if (onGreenBackground) 16.sp else 18.sp
+    val totalWeight = if (onGreenBackground) FontWeight.Bold else FontWeight.SemiBold
+    val barValueSize = if (onGreenBackground) 12.sp else 13.sp
+    val barValueWeight = if (onGreenBackground) FontWeight.Bold else FontWeight.SemiBold
+    val dayLabelSize = if (onGreenBackground) 12.sp else 13.sp
 
     val displayPoints = remember(chart) {
         if (chart.isEmpty()) {
@@ -1202,14 +1246,14 @@ internal fun OwnerSalesTrendChart(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = if (onGreenBackground) Alignment.Bottom else Alignment.CenterVertically
+            verticalAlignment = if (onGreenBackground) Alignment.Top else Alignment.CenterVertically
         ) {
             Column {
                 Text(
                     text = "Tren penjualan",
                     style = ownerTextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
+                        fontSize = headerTitleSize,
+                        lineHeight = 22.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = titleColor
                     )
@@ -1218,7 +1262,7 @@ internal fun OwnerSalesTrendChart(
                 Text(
                     text = "5 hari terakhir",
                     style = ownerTextStyle(
-                        fontSize = 13.sp,
+                        fontSize = headerSubtitleSize,
                         lineHeight = 18.sp,
                         fontWeight = FontWeight.Normal,
                         color = subtitleColor
@@ -1232,23 +1276,24 @@ internal fun OwnerSalesTrendChart(
                         .width(72.dp)
                         .height(20.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (onGreenBackground) Color.White.copy(alpha = 0.20f) else ChipBg)
+                        .background(if (onGreenBackground) Color.White.copy(alpha = 0.20f) else OwnerQuickActionSurface)
                 )
             } else {
                 Text(
                     text = if (balanceHidden) "Rp ••••••" else formatRupiahCompact(totalPeriodRevenue),
                     style = ownerTextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = totalSize,
+                        lineHeight = 22.sp,
+                        fontWeight = totalWeight,
                         color = titleColor,
                         tabularNumbers = true
-                    )
+                    ),
+                    modifier = if (onGreenBackground) Modifier.padding(top = 4.dp) else Modifier
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(if (onGreenBackground) 16.dp else 12.dp))
 
         // Area plot batang dengan garis dasar 1dp
         Row(
@@ -1285,15 +1330,15 @@ internal fun OwnerSalesTrendChart(
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (!isLoading && point.isToday && hasAnyRevenue) {
                         Text(
                             text = if (balanceHidden) "•••" else formatChartBarCompact(point.revenue),
                             style = ownerTextStyle(
-                                fontSize = 12.sp,
+                                fontSize = barValueSize,
                                 lineHeight = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = barValueWeight,
                                 color = titleColor,
                                 tabularNumbers = true
                             ),
@@ -1305,7 +1350,7 @@ internal fun OwnerSalesTrendChart(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(barHeight)
-                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                            .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
                     ) {
                         drawRect(color = barColor, size = size)
                     }
@@ -1325,9 +1370,13 @@ internal fun OwnerSalesTrendChart(
                     text = point.dateLabel,
                     textAlign = TextAlign.Center,
                     style = ownerTextStyle(
-                        fontSize = 12.sp,
+                        fontSize = dayLabelSize,
                         lineHeight = 16.sp,
-                        fontWeight = if (point.isToday) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (point.isToday) {
+                            if (onGreenBackground) FontWeight.Bold else FontWeight.SemiBold
+                        } else {
+                            FontWeight.Normal
+                        },
                         color = if (point.isToday) titleColor else subtitleColor
                     ),
                     maxLines = 1,
@@ -1347,6 +1396,10 @@ internal fun OwnerRecentTransactionsSection(
     onSeeAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val sectionTitleSize = if (isTablet) 16.sp else 17.sp
+    val linkSize = if (isTablet) 14.sp else 15.sp
+    val subtitleSize = if (isTablet) 13.sp else 14.sp
+
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -1358,15 +1411,15 @@ internal fun OwnerRecentTransactionsSection(
             Text(
                 text = "Transaksi terkini",
                 style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
+                    fontSize = sectionTitleSize,
+                    lineHeight = 22.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Ink
+                    color = OwnerTextPrimary
                 )
             )
 
             Box(
-                modifier = Modifier.height(20.dp),
+                modifier = Modifier.height(24.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 Box(
@@ -1378,17 +1431,17 @@ internal fun OwnerRecentTransactionsSection(
                             role = Role.Button,
                             onClick = onSeeAll
                         )
-                        .padding(start = 16.dp, top = 14.dp, bottom = 14.dp)
+                        .padding(start = 16.dp, top = 12.dp, bottom = 12.dp)
                         .testTag("owner-see-all-transactions"),
                     contentAlignment = Alignment.CenterEnd
                 ) {
                     Text(
                         text = "Lihat semua",
                         style = ownerTextStyle(
-                            fontSize = 14.sp,
+                            fontSize = linkSize,
                             lineHeight = 20.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Brand
+                            fontWeight = FontWeight.SemiBold,
+                            color = OwnerGreenInk
                         )
                     )
                 }
@@ -1403,25 +1456,30 @@ internal fun OwnerRecentTransactionsSection(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 52.dp)
+                                .padding(start = 54.dp)
                                 .height(1.dp)
-                                .background(OwnerDivider)
+                                .background(OwnerLine)
                         )
                     }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 12.dp)
-                            .heightIn(min = 64.dp),
+                            .heightIn(min = 76.dp)
+                            .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(ChipBg)
-                        )
+                            modifier = Modifier.size(40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(OwnerQuickActionSurface)
+                            )
+                        }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1431,14 +1489,14 @@ internal fun OwnerRecentTransactionsSection(
                                     .width(128.dp)
                                     .height(16.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(ChipBg)
+                                    .background(OwnerQuickActionSurface)
                             )
                             Box(
                                 modifier = Modifier
                                     .width(88.dp)
                                     .height(14.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(ChipBg)
+                                    .background(OwnerQuickActionSurface)
                             )
                         }
                         Box(
@@ -1446,7 +1504,7 @@ internal fun OwnerRecentTransactionsSection(
                                 .width(78.dp)
                                 .height(18.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(ChipBg)
+                                .background(OwnerQuickActionSurface)
                         )
                     }
                 }
@@ -1462,7 +1520,7 @@ internal fun OwnerRecentTransactionsSection(
                 ) {
                     OwnerVectorIcon(
                         imageVector = OwnerIcons.Receipt,
-                        tint = Muted,
+                        tint = OwnerTextMuted,
                         size = 24.dp
                     )
                     Text(
@@ -1471,7 +1529,7 @@ internal fun OwnerRecentTransactionsSection(
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Ink
+                            color = OwnerTextPrimary
                         ),
                         textAlign = TextAlign.Center
                     )
@@ -1481,7 +1539,7 @@ internal fun OwnerRecentTransactionsSection(
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                             fontWeight = FontWeight.Normal,
-                            color = Muted
+                            color = OwnerTextMuted
                         ),
                         textAlign = TextAlign.Center
                     )
@@ -1489,24 +1547,26 @@ internal fun OwnerRecentTransactionsSection(
             }
 
             else -> {
-                val maxItems = if (isTablet) 5 else 3
-                val visibleItems = recent.take(maxItems)
+                val visibleItems = recent.take(5)
                 visibleItems.forEachIndexed { index, item ->
                     if (index > 0) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 52.dp)
+                                .padding(start = 54.dp)
                                 .height(1.dp)
-                                .background(OwnerDivider)
+                                .background(OwnerLine)
                         )
                     }
 
                     OwnerTransactionRow(
                         item = item,
-                        avatarBackground = if (isTablet) com.tbterminal.app.ui.theme.BrandTint else SurfaceWhite,
+                        avatarBackground = OwnerIconTintSoft,
                         balanceHidden = balanceHidden,
-                        onClick = onSeeAll
+                        onClick = onSeeAll,
+                        subtitleFontSize = subtitleSize.value.toInt(),
+                        minRowHeight = 76.dp,
+                        iconGap = 14.dp
                     )
                 }
             }
@@ -1522,9 +1582,12 @@ internal fun OwnerTransactionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector = OwnerIcons.Receipt,
-    subtitleColor: Color = Muted,
+    subtitleColor: Color = OwnerTextMuted,
     formattedAmount: String = if (balanceHidden) "Rp ••••••" else formatRupiahSpaced(item.amount),
-    semanticsLabel: String? = null
+    semanticsLabel: String? = null,
+    subtitleFontSize: Int = 13,
+    minRowHeight: Dp = 64.dp,
+    iconGap: Dp = 12.dp
 ) {
     Row(
         modifier = modifier
@@ -1544,22 +1607,19 @@ internal fun OwnerTransactionRow(
                 role = Role.Button,
                 onClick = onClick
             )
-            .padding(vertical = 12.dp)
-            .heightIn(min = 64.dp),
+            .heightIn(min = minRowHeight)
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(iconGap)
     ) {
         Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(avatarBackground),
+            modifier = Modifier.size(40.dp),
             contentAlignment = Alignment.Center
         ) {
             OwnerVectorIcon(
                 imageVector = icon,
-                tint = Brand,
-                size = 20.dp
+                tint = OwnerGreenInk,
+                size = 24.dp
             )
         }
 
@@ -1570,16 +1630,16 @@ internal fun OwnerTransactionRow(
                     fontSize = 16.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Ink
+                    color = OwnerTextPrimary
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = item.subtitle,
                 style = ownerTextStyle(
-                    fontSize = 13.sp,
+                    fontSize = subtitleFontSize.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Normal,
                     color = subtitleColor
@@ -1595,7 +1655,7 @@ internal fun OwnerTransactionRow(
                 fontSize = 16.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Ink,
+                color = OwnerTextPrimary,
                 tabularNumbers = true
             ),
             maxLines = 1
@@ -1619,7 +1679,7 @@ internal val ownerNavEntries = listOf(
 )
 
 /**
- * Menu bawah ponsel (tinggi 80dp, padding 8/8/16, border atas 1dp #E7ECE9).
+ * Menu bawah ponsel (latar #F2F2F0, border atas 1dp #E2E3E1, menu aktif #1F6B4E).
  */
 @Composable
 internal fun OwnerPhoneBottomNav(
@@ -1630,17 +1690,18 @@ internal fun OwnerPhoneBottomNav(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(80.dp)
-            .background(SurfaceWhite)
+            .background(OwnerPageBg)
             .drawBehind {
                 val strokePx = 1.dp.toPx()
                 drawLine(
-                    color = OwnerNavBorder,
+                    color = OwnerLine,
                     start = Offset(0f, strokePx / 2f),
                     end = Offset(size.width, strokePx / 2f),
                     strokeWidth = strokePx
                 )
             }
+            .navigationBarsPadding()
+            .height(80.dp)
             .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp),
         verticalAlignment = Alignment.Top
     ) {
@@ -1663,13 +1724,12 @@ internal fun OwnerPhoneBottomNav(
                 Box(
                     modifier = Modifier
                         .size(width = 64.dp, height = 32.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SurfaceWhite),
+                        .clip(RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     OwnerVectorIcon(
                         imageVector = entry.icon,
-                        tint = if (selected) Brand else Muted,
+                        tint = if (selected) OwnerGreenInk else OwnerTextMuted,
                         size = 24.dp
                     )
                 }
@@ -1680,7 +1740,7 @@ internal fun OwnerPhoneBottomNav(
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) Brand else Muted
+                        color = if (selected) OwnerGreenInk else OwnerTextMuted
                     ),
                     maxLines = 1
                 )
@@ -1690,7 +1750,7 @@ internal fun OwnerPhoneBottomNav(
 }
 
 /**
- * Menu samping tablet (rail lebar 88dp, logo toko 40x40, 5 menu dengan penanda 56x32).
+ * Menu samping tablet (rail lebar 88dp, logo toko 40x40, 5 menu tanpa pil penanda seperti versi HP).
  */
 @Composable
 internal fun OwnerTabletNavRail(
@@ -1698,27 +1758,32 @@ internal fun OwnerTabletNavRail(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val statusBarTopDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    val topPaddingDp = (statusBarTopDp + 16.dp).coerceAtLeast(40.dp)
+
     Column(
         modifier = modifier
             .width(88.dp)
             .fillMaxHeight()
             .background(SurfaceWhite)
-            .padding(top = 40.dp, bottom = 24.dp),
+            .navigationBarsPadding()
+            .padding(top = topPaddingDp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
-                .padding(bottom = 24.dp)
+                .padding(bottom = 20.dp)
                 .size(40.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Brand),
+                .background(OwnerHeroGreen),
             contentAlignment = Alignment.Center
         ) {
             OwnerVectorIcon(
                 imageVector = OwnerIcons.Storefront,
                 tint = OnBrand,
-                size = 22.dp
+                size = 20.dp
             )
         }
 
@@ -1739,16 +1804,13 @@ internal fun OwnerTabletNavRail(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 56.dp, height = 32.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SurfaceWhite),
+                    modifier = Modifier.size(width = 56.dp, height = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     OwnerVectorIcon(
                         imageVector = entry.icon,
-                        tint = if (selected) Brand else Muted,
-                        size = 24.dp
+                        tint = if (selected) OwnerGreenInk else OwnerTextMuted,
+                        size = 22.dp
                     )
                 }
 
@@ -1757,8 +1819,8 @@ internal fun OwnerTabletNavRail(
                     style = ownerTextStyle(
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) Brand else Muted
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) OwnerGreenInk else OwnerTextMuted
                     ),
                     maxLines = 1
                 )

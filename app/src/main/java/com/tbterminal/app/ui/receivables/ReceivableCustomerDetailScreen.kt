@@ -41,6 +41,8 @@ import com.tbterminal.app.data.model.ReceivablePaymentHistory
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.data.repository.ReceivableRepository
 import com.tbterminal.app.ui.components.SkeletonBox
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerDetailPiutangRoute
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
@@ -130,6 +132,30 @@ internal fun AdminReceivableCustomerDetailScreen(
             onBack = viewModel::closePayment,
             onSubmit = viewModel::submitPayment
         )
+        return
+    }
+
+    if (isOwnerPersona(role)) {
+        OwnerDetailPiutangRoute(
+            uiState = uiState,
+            onRetry = viewModel::load,
+            onPayAllClick = viewModel::openPayAll,
+            onPayReceivable = viewModel::openPayment,
+            onQuickBillClick = { showQuickBillSheet = true },
+            onDismissMessage = viewModel::clearMessage,
+            onBack = onBack,
+            onDashboardClick = onDashboardClick,
+            onReceivablesClick = onReceivablesClick
+        )
+        if (showQuickBillSheet) {
+            QuickBillCustomerBottomSheet(
+                customerId = customerId,
+                customerName = uiState.customerName,
+                customerPhone = uiState.customerPhone,
+                receivables = uiState.receivables,
+                onDismiss = { showQuickBillSheet = false }
+            )
+        }
         return
     }
 

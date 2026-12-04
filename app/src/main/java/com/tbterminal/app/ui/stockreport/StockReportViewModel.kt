@@ -25,7 +25,17 @@ class StockReportViewModel(
     private var stockCardJob: Job? = null
 
     init {
+        loadCategories()
         loadStocks()
+    }
+
+    private fun loadCategories() {
+        viewModelScope.launch {
+            val result = runCatching { inventoryRepository.getCategories() }.getOrNull()
+            if (result is RepositoryResult.Success) {
+                _uiState.update { it.copy(categories = result.data) }
+            }
+        }
     }
 
     fun loadStocks(page: Int = _uiState.value.page) {
@@ -45,8 +55,6 @@ class StockReportViewModel(
                     _uiState.update {
                         it.copy(
                             stocks = pageData.data,
-                            categoryFilter = it.categoryFilter
-                                ?.takeIf { category -> pageData.data.any { stock -> stock.categoryName == category } },
                             page = pageData.page,
                             totalPages = pageData.totalPages.coerceAtLeast(1),
                             totalProducts = pageData.total,
@@ -84,6 +92,19 @@ class StockReportViewModel(
         loadStockCard(productId)
     }
 
+    fun clearSelectedProduct() {
+        stockCardJob?.cancel()
+        _uiState.update {
+            it.copy(
+                selectedProductId = null,
+                stockMovements = emptyList(),
+                isCardLoading = false,
+                cardErrorMessage = null,
+                cardReconciled = null,
+            )
+        }
+    }
+
     fun selectMovementPeriod(period: StockMovementPeriod) {
         require(period != StockMovementPeriod.DATE) { "Use selectMovementDate for a calendar date" }
         setGlobalMovementFilter(period, null)
@@ -95,10 +116,10 @@ class StockReportViewModel(
     }
 
     private fun setGlobalMovementFilter(period: StockMovementPeriod, date: String?) {
+        val currentProductId = _uiState.value.selectedProductId
         stockCardJob?.cancel()
         _uiState.update {
             it.copy(
-                selectedProductId = null,
                 movementPeriod = period,
                 customMovementDate = date,
                 stockMovements = emptyList(),
@@ -106,6 +127,9 @@ class StockReportViewModel(
                 cardErrorMessage = null,
                 cardReconciled = null,
             )
+        }
+        if (currentProductId != null) {
+            loadStockCard(currentProductId)
         }
     }
 

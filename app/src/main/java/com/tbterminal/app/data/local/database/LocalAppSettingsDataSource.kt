@@ -372,4 +372,28 @@ class LocalAppSettingsDataSource(
             )
         )
     }
+
+    suspend fun getOwnerBalanceHidden(): Boolean {
+        return appSettingDao.getValue(AppSettingKeys.OWNER_BALANCE_HIDDEN)
+            ?.toBooleanStrictOrNull() ?: false
+    }
+
+    fun observeOwnerBalanceHidden(): Flow<Boolean> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                settings.firstOrNull { it.key == AppSettingKeys.OWNER_BALANCE_HIDDEN }
+                    ?.value?.toBooleanStrictOrNull() ?: false
+            }
+            .distinctUntilChanged()
+    }
+
+    suspend fun setOwnerBalanceHidden(hidden: Boolean) {
+        appSettingDao.upsert(
+            AppSettingEntity(
+                key = AppSettingKeys.OWNER_BALANCE_HIDDEN,
+                value = hidden.toString(),
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
 }

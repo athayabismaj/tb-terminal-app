@@ -48,6 +48,8 @@ import com.tbterminal.app.ui.common.parseWholeRupiahOrExactRemainingInput
 import com.tbterminal.app.ui.components.AppDatePickerDialog
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerPenyesuaianPiutangRoute
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -148,6 +150,7 @@ fun AdminAdjustmentReceivableScreen(
     var showDebtDatePicker by remember { mutableStateOf(false) }
     var showDueDatePicker by remember { mutableStateOf(false) }
     var showCustomerPickerDialog by remember { mutableStateOf(false) }
+    var showInvoicePickerDialog by remember { mutableStateOf(false) }
 
     if (showDebtDatePicker) {
         AppDatePickerDialog(
@@ -190,6 +193,36 @@ fun AdminAdjustmentReceivableScreen(
             },
             onDismiss = { showCustomerPickerDialog = false }
         )
+    }
+
+    if (showInvoicePickerDialog && selectedCustomer != null) {
+        ActiveInvoiceSelectionDialog(
+            customerName = selectedCustomer.name,
+            invoices = uiState.customerActiveInvoices,
+            selectedReference = uiState.adjustmentReferenceInput,
+            onSelectInvoice = viewModel::onSelectInvoiceForAdjustment,
+            onDismiss = { showInvoicePickerDialog = false }
+        )
+    }
+
+    if (isOwnerPersona(role)) {
+        OwnerPenyesuaianPiutangRoute(
+            uiState = uiState,
+            onOpenCustomerPicker = { showCustomerPickerDialog = true },
+            onOpenInvoicePicker = { showInvoicePickerDialog = true },
+            onClearSelectedInvoice = { viewModel.onAdjustmentReferenceChanged("") },
+            onAmountChanged = viewModel::onAdjustmentAmountChanged,
+            onReferenceChanged = viewModel::onAdjustmentReferenceChanged,
+            onReasonChanged = viewModel::onAdjustmentReasonChanged,
+            onPickDebtDate = { showDebtDatePicker = true },
+            onPickDueDate = { showDueDatePicker = true },
+            onSubmit = viewModel::submitAdjustment,
+            onDismissError = viewModel::clearMessage,
+            onBack = onBackToReceivables,
+            onDashboardClick = onDashboardClick,
+            onReceivablesClick = onReceivablesClick
+        )
+        return
     }
 
     AdminDashboardShell(

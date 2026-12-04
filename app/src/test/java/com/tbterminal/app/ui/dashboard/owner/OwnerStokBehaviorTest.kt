@@ -1,9 +1,11 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import android.app.Application
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
@@ -12,9 +14,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,10 +79,11 @@ class OwnerStokBehaviorTest {
         composeRule.onNodeWithContentDescription("Cari produk").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Scan barcode").assertDoesNotExist()
 
-        // Primary CTA button & touch target checks
+        // Permanent floating pill CTA & touch target checks (inline sheet button removed on phone)
+        composeRule.onNodeWithTag("stok-primary-add-product").assertDoesNotExist()
         composeRule.onNodeWithText("Tambah produk").assertIsDisplayed()
-        val addBounds = composeRule.onNodeWithTag("stok-primary-add-product").getBoundsInRoot()
-        assertTrue((addBounds.bottom - addBounds.top) >= 56.dp)
+        val addBounds = composeRule.onNodeWithTag("stok-floating-cta").getBoundsInRoot()
+        assertTrue((addBounds.bottom - addBounds.top) >= 48.dp)
 
         val eyeBounds = composeRule.onNodeWithTag("owner-dashboard-toggle-privacy").getBoundsInRoot()
         assertTrue((eyeBounds.right - eyeBounds.left) >= 48.dp)
@@ -86,7 +94,10 @@ class OwnerStokBehaviorTest {
         assertTrue((avatarBounds.bottom - avatarBounds.top) >= 48.dp)
 
         val rowBounds = composeRule.onNodeWithTag("stok-menu-PRODUCTS_STOCK").getBoundsInRoot()
-        assertTrue((rowBounds.bottom - rowBounds.top) >= 72.dp)
+        assertTrue((rowBounds.bottom - rowBounds.top) >= 78.dp)
+
+        val lowStockBounds = composeRule.onNodeWithTag("stok-stat-low-stock").getBoundsInRoot()
+        assertTrue((lowStockBounds.bottom - lowStockBounds.top) >= 48.dp)
 
         // 3 menu group headings & 6 rows
         composeRule.onNodeWithText("Katalog & nilai jual").assertIsDisplayed()
@@ -114,7 +125,7 @@ class OwnerStokBehaviorTest {
         composeRule.onNodeWithText("Rp ••••••").assertIsDisplayed()
 
         // Action callbacks
-        composeRule.onNodeWithTag("stok-primary-add-product").performClick()
+        composeRule.onNodeWithTag("stok-floating-cta").performClick()
         assertEquals(StokActionId.ADD_PRODUCT, clickedAction)
 
         composeRule.onNodeWithTag("stok-menu-PRODUCTS_STOCK").performScrollTo().performClick()
@@ -141,7 +152,7 @@ class OwnerStokBehaviorTest {
         composeRule.onNodeWithText("3 perlu restok").assertDoesNotExist()
         composeRule.onNodeWithText("3 produk di bawah stok minimum").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("dashboard-owner-avatar-btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dashboard-owner-avatar-btn").performClick()
         assertEquals(1, profileClicked)
 
         // Bottom nav switches
@@ -150,8 +161,95 @@ class OwnerStokBehaviorTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun phoneScrollCollapsesEvenWhenContentFitsAndMovesAddProductIntoPinnedBar() {
+        var state by mutableStateOf(sampleReferenceStokState())
+        var clickedAction: StokActionId? = null
+        var refreshCount = 0
+        val scrollState = ScrollState(initial = 0)
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                RefreshableContent(
+                    isRefreshing = false,
+                    onRefresh = { refreshCount++ }
+                ) {
+                    StokScreenContent(
+                        state = state,
+                        onToggleHidden = { state = state.copy(balanceHidden = !state.balanceHidden) },
+                        onActionClick = { clickedAction = it },
+                        onNavSelect = {},
+                        phoneScrollState = scrollState
+                    )
+                }
+            }
+        }
+
+        // Expanded state respects status bar inset and keeps permanent floating pill above bottom nav
+        composeRule.onNodeWithText("Total nilai aset (HPP)").assertIsDisplayed()
+        composeRule.onNodeWithTag("stok-primary-add-product").assertDoesNotExist()
+        composeRule.onNodeWithTag("stok-collapsed-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("stok-floating-cta").assertIsDisplayed()
+        val expandedTitleBounds = composeRule.onNodeWithTag("green-header-title").getBoundsInRoot()
+        assertTrue(expandedTitleBounds.top >= 24.dp)
+
+        // Small slow nudge (< 36dp threshold) snaps back open (never stuck halfway)
+        composeRule.onRoot().performTouchInput {
+            down(Offset(200f, 620f))
+            moveBy(Offset(0f, -20f), delayMillis = 250)
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Total nilai aset (HPP)").assertIsDisplayed()
+        composeRule.onNodeWithTag("stok-floating-cta").assertIsDisplayed()
+
+        // Swipe up collapses header into pinned bar while floating "Tambah produk" pill stays permanent above bottom nav
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = 640f, endY = 380f, durationMillis = 120)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Total nilai aset (HPP)").assertDoesNotExist()
+        composeRule.onNodeWithTag("stok-primary-add-product").assertDoesNotExist()
+        composeRule.onNodeWithTag("stok-collapsed-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("green-header-title").assertIsDisplayed()
+        composeRule.onNodeWithTag("stok-floating-cta").assertIsDisplayed()
+        composeRule.onNodeWithText("Tambah produk").assertIsDisplayed()
+        composeRule.onNodeWithTag("stok-menu-UNITS").assertIsDisplayed()
+
+        val rootBounds = composeRule.onRoot().getBoundsInRoot()
+        val pinnedBarBounds = composeRule.onNodeWithTag("green-collapsing-pinned-bar").getBoundsInRoot()
+        val collapsedTitleBounds = composeRule.onNodeWithTag("green-header-title").getBoundsInRoot()
+        val ctaBounds = composeRule.onNodeWithTag("stok-floating-cta").getBoundsInRoot()
+        val bottomNavBounds = composeRule.onNodeWithTag("nav-STOCK").getBoundsInRoot()
+        val firstSectionBounds = composeRule.onNodeWithText("Katalog & nilai jual").getBoundsInRoot()
+
+        assertTrue(collapsedTitleBounds.top >= 24.dp)
+        assertTrue(ctaBounds.left >= (rootBounds.right - rootBounds.left) / 2f)
+        assertTrue(ctaBounds.bottom <= bottomNavBounds.top)
+        assertTrue((ctaBounds.bottom - ctaBounds.top) >= 48.dp)
+        assertTrue(firstSectionBounds.top >= pinnedBarBounds.bottom + 24.dp)
+
+        composeRule.onNodeWithTag("stok-floating-cta").performClick()
+        assertEquals(StokActionId.ADD_PRODUCT, clickedAction)
+
+        // Swipe down re-expands hero without triggering pull-to-refresh while keeping pill permanent
+        composeRule.onRoot().performTouchInput {
+            swipeDown(startY = 460f, endY = 720f, durationMillis = 150)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Total nilai aset (HPP)").assertIsDisplayed()
+        composeRule.onNodeWithTag("stok-primary-add-product").assertDoesNotExist()
+        composeRule.onNodeWithTag("stok-floating-cta").assertIsDisplayed()
+        assertEquals(0, refreshCount)
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-mdpi")
-    fun tabletLayoutDisplaysHeroSummaryWhiteCtaAndMenuGroups() {
+    fun tabletLayoutDisplaysHeroSummaryGreenCtaAndMenuGroups() {
         var clickedAction: StokActionId? = null
         var clickedNav: DashboardNavDestination? = null
         var profileClicked = 0

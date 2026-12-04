@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import com.tbterminal.app.data.model.Product
 import com.tbterminal.app.data.model.ProductCategory
 import com.tbterminal.app.data.model.ProductPriceTier
@@ -411,6 +413,57 @@ class OwnerHargaProdukBehaviorTest {
         )
         composeRule.onNodeWithText("Rp 69.000").assertIsDisplayed()
         composeRule.onNodeWithText("Rp 65.000").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun buyContractorAndDiscountColumnsAlignEvenlyWithTitleColumn() {
+        val sample = sampleReferenceOwnerPriceProducts()
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerHargaProdukDataScreen(
+                    summary = computeOwnerPriceSummary(
+                        displayedProducts = sample,
+                        totalLoadedSourceCount = sample.size,
+                        totalProductsFromServer = sample.size.toLong()
+                    ),
+                    products = sample,
+                    panelTitle = "Daftar harga",
+                    sortLabel = "Urut: Nama A\u2013Z",
+                    footerStatus = PelangganFooterStatus.END_OF_LIST,
+                    hasMorePages = false,
+                    isSearchExpanded = false,
+                    searchQuery = "",
+                    isFiltered = false,
+                    onBack = {},
+                    onOpenSearch = {},
+                    onCloseSearch = {},
+                    onSearchChanged = {},
+                    onOpenFilter = {},
+                    onProductClick = {},
+                    onLoadMore = {},
+                    onRetryLoadMore = {},
+                    onNavSelect = {},
+                    autoFocusSearch = false
+                )
+            }
+        }
+
+        val cardBounds = composeRule.onNodeWithTag("price-product-card-p2").getBoundsInRoot()
+        val buyBounds = composeRule.onNodeWithTag("price-spec-buy-p2", useUnmergedTree = true).getBoundsInRoot()
+        val contractorBounds = composeRule.onNodeWithTag("price-spec-contractor-p2", useUnmergedTree = true).getBoundsInRoot()
+        val promoBounds = composeRule.onNodeWithTag("price-spec-promo-p2", useUnmergedTree = true).getBoundsInRoot()
+
+        assertTrue(buyBounds.left >= cardBounds.left + 58.dp)
+        assertTrue(contractorBounds.left > buyBounds.right)
+        assertTrue(promoBounds.left > contractorBounds.right)
+        assertTrue(promoBounds.right <= cardBounds.right - 26.dp)
+
+        val buyWidth = buyBounds.right - buyBounds.left
+        val contractorWidth = contractorBounds.right - contractorBounds.left
+        val promoWidth = promoBounds.right - promoBounds.left
+        assertTrue(kotlin.math.abs((buyWidth - contractorWidth).value) <= 2f)
+        assertTrue(kotlin.math.abs((contractorWidth - promoWidth).value) <= 2f)
     }
 
     private fun samplePriceCategories(): List<ProductCategory> = listOf(

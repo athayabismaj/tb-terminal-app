@@ -49,6 +49,8 @@ import com.tbterminal.app.data.repository.PurchasingRepository
 import com.tbterminal.app.ui.components.SkeletonBox
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerDetailHutangRoute
 
 private val SurfaceBg = Color(0xFFF8FAF8)
 private val Brand50 = Color(0xFFF2F7F4)
@@ -90,50 +92,62 @@ internal fun AdminSupplierDebtDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    AdminDashboardShell(
-        userName = name,
-        role = role,
-        activeDestination = AdminDestination.SupplierDebts,
-        showPageHeader = true,
-        pageTitle = "Detail Hutang",
-        onBack = onBack,
-        onDashboardClick = onDashboardClick,
-        onProductsClick = onProductsClick,
-        onStockOpnameClick = onStockOpnameClick,
-        onIncomingGoodsClick = onIncomingGoodsClick,
-        onSupplierDebtsClick = onSupplierDebtsClick,
-        onReceivablesClick = onReceivablesClick,
-        onCustomersClick = onCustomersClick,
-        onReportsClick = onReportsClick,
-        onOperationalAuditClick = onOperationalAuditClick,
-        onLogout = onLogout
-    ) { contentModifier ->
-        when {
-            uiState.isLoading -> SupplierDebtDetailSkeleton(modifier = contentModifier)
-            uiState.errorMessage != null && uiState.payables.isEmpty() -> {
-                Box(modifier = contentModifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(uiState.errorMessage ?: "Detail hutang gagal dimuat", color = MaterialTheme.colorScheme.error)
-                        Button(onClick = viewModel::load) {
-                            Text("Coba Lagi")
+    if (isOwnerPersona(role)) {
+        OwnerDetailHutangRoute(
+            uiState = uiState,
+            onRetry = viewModel::load,
+            onPayPayable = viewModel::openPayment,
+            onDismissMessage = viewModel::clearMessage,
+            onBack = onBack,
+            onDashboardClick = onDashboardClick,
+            onSupplierDebtsClick = onSupplierDebtsClick
+        )
+    } else {
+        AdminDashboardShell(
+            userName = name,
+            role = role,
+            activeDestination = AdminDestination.SupplierDebts,
+            showPageHeader = true,
+            pageTitle = "Detail Hutang",
+            onBack = onBack,
+            onDashboardClick = onDashboardClick,
+            onProductsClick = onProductsClick,
+            onStockOpnameClick = onStockOpnameClick,
+            onIncomingGoodsClick = onIncomingGoodsClick,
+            onSupplierDebtsClick = onSupplierDebtsClick,
+            onReceivablesClick = onReceivablesClick,
+            onCustomersClick = onCustomersClick,
+            onReportsClick = onReportsClick,
+            onOperationalAuditClick = onOperationalAuditClick,
+            onLogout = onLogout
+        ) { contentModifier ->
+            when {
+                uiState.isLoading -> SupplierDebtDetailSkeleton(modifier = contentModifier)
+                uiState.errorMessage != null && uiState.payables.isEmpty() -> {
+                    Box(modifier = contentModifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(uiState.errorMessage ?: "Detail hutang gagal dimuat", color = MaterialTheme.colorScheme.error)
+                            Button(onClick = viewModel::load) {
+                                Text("Coba Lagi")
+                            }
                         }
                     }
                 }
-            }
-            else -> {
-                Column(
-                    modifier = contentModifier
-                        .fillMaxSize()
-                        .background(SurfaceBg)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    SupplierSummaryCard(uiState)
-                    InvoiceListSection(
-                        payables = uiState.payables,
-                        onPayClick = viewModel::openPayment
-                    )
+                else -> {
+                    Column(
+                        modifier = contentModifier
+                            .fillMaxSize()
+                            .background(SurfaceBg)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        SupplierSummaryCard(uiState)
+                        InvoiceListSection(
+                            payables = uiState.payables,
+                            onPayClick = viewModel::openPayment
+                        )
+                    }
                 }
             }
         }

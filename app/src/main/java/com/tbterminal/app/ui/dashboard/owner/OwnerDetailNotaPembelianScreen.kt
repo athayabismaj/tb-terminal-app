@@ -78,7 +78,6 @@ import com.tbterminal.app.ui.common.viewModelFactory
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
@@ -86,6 +85,7 @@ import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerAmberInk
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
@@ -99,7 +99,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private val OWNER_DETAIL_PURCHASE_TABLET_BREAKPOINT = 840.dp
 private val PURCHASE_DETAIL_WIB_ZONE = ZoneId.of("Asia/Jakarta")
 private val DetailNotaLunasDotColor = Color(0xFF8FE3BD)
 private val DetailNotaHutangDotColor = Color(0xFFF2C14E)
@@ -317,320 +316,33 @@ internal fun OwnerDetailNotaPembelianScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(
+    OwnerSecondaryDetailScaffold(
+        title = "Detail nota pembelian",
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = "Detail nota pembelian",
+                onBack = onBack,
+                backTestTag = "detail-purchase-back-btn"
+            )
+        },
+        summaryContent = { isTablet ->
+            PurchaseDetailHeroHeader(
+                purchase = uiState.purchase,
+                matchingPayable = uiState.matchingPayable,
+                isLoading = uiState.isLoading,
+                onCopyInvoice = onCopyInvoice,
+                isTablet = isTablet
+            )
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.TRANSAKSI,
         modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
     ) {
-        val isTablet = maxWidth >= OWNER_DETAIL_PURCHASE_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletDetailNotaLayout(
-                uiState = uiState,
-                onBack = onBack,
-                onRetry = onRetry,
-                onCopyInvoice = onCopyInvoice,
-                onSupplierClick = onSupplierClick,
-                onNavSelect = onNavSelect
-            )
-        } else {
-            PhoneDetailNotaLayout(
-                uiState = uiState,
-                onBack = onBack,
-                onRetry = onRetry,
-                onCopyInvoice = onCopyInvoice,
-                onSupplierClick = onSupplierClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneDetailNotaLayout(
-    uiState: OwnerPurchaseDetailUiState,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onCopyInvoice: (String) -> Unit,
-    onSupplierClick: ((String) -> Unit)?
-) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val viewportHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
-        val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            Layout(
-                content = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Brand)
-                            .clipToBounds()
-                    ) {
-                        Box(modifier = Modifier.matchParentSize()) {
-                            RingsPattern(
-                                radii = listOf(50.dp, 95.dp, 140.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                                    .offset(x = 90.dp, y = (-90).dp)
-                                    .size(300.dp)
-                            )
-
-                            DotsPattern(
-                                dotRadius = 1.5.dp,
-                                step = 20.dp,
-                                maskAtBottomRight = true,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .size(width = 190.dp, height = 110.dp)
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 56.dp)
-                        ) {
-                            DetailNotaTopBar(onBack = onBack)
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            PurchaseDetailHeroHeader(
-                                purchase = uiState.purchase,
-                                matchingPayable = uiState.matchingPayable,
-                                isLoading = uiState.isLoading,
-                                onCopyInvoice = onCopyInvoice,
-                                isTablet = false
-                            )
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                            .background(SurfaceWhite)
-                            .navigationBarsPadding()
-                            .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp)
-                    ) {
-                        DetailNotaSheetContent(
-                            uiState = uiState,
-                            onRetry = onRetry,
-                            onSupplierClick = onSupplierClick
-                        )
-                    }
-                }
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val minPanelHeight = (viewportHeightPx - (headerPlaceable.height - overlapPx)).coerceAtLeast(0)
-                val panelPlaceable = measurables[1].measure(
-                    constraints.copy(minHeight = minPanelHeight, maxHeight = Constraints.Infinity)
-                )
-                val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                    .coerceAtLeast(headerPlaceable.height)
-                layout(constraints.maxWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabletDetailNotaLayout(
-    uiState: OwnerPurchaseDetailUiState,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onCopyInvoice: (String) -> Unit,
-    onSupplierClick: ((String) -> Unit)?,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.TRANSAKSI,
-            onNavSelect = onNavSelect
+        DetailNotaSheetContent(
+            uiState = uiState,
+            onRetry = onRetry,
+            onSupplierClick = onSupplierClick
         )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    DetailNotaTopBar(onBack = onBack)
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        PurchaseDetailHeroHeader(
-                            purchase = uiState.purchase,
-                            matchingPayable = uiState.matchingPayable,
-                            isLoading = uiState.isLoading,
-                            onCopyInvoice = onCopyInvoice,
-                            isTablet = true
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp)
-            ) {
-                DetailNotaSheetContent(
-                    uiState = uiState,
-                    onRetry = onRetry,
-                    onSupplierClick = onSupplierClick
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailNotaTopBar(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val title = "Detail nota pembelian"
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .layout { measurable, constraints ->
-                val startOutsetPx = 12.dp.roundToPx()
-                val expandedWidth = if (constraints.hasBoundedWidth) {
-                    constraints.maxWidth + startOutsetPx
-                } else {
-                    constraints.maxWidth
-                }
-                val placeable = measurable.measure(
-                    Constraints(
-                        minWidth = if (constraints.hasFixedWidth) expandedWidth else 0,
-                        maxWidth = expandedWidth,
-                        minHeight = constraints.minHeight,
-                        maxHeight = constraints.maxHeight
-                    )
-                )
-                val layoutWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
-                layout(layoutWidth, placeable.height) {
-                    placeable.placeRelative(x = -startOutsetPx, y = 0)
-                }
-            }
-            .height(48.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onBack
-                )
-                .semantics { contentDescription = "Kembali" }
-                .testTag("detail-purchase-back-btn"),
-            contentAlignment = Alignment.Center
-        ) {
-            OwnerVectorIcon(
-                imageVector = OwnerIcons.ChevronLeft,
-                tint = OnBrand,
-                size = 24.dp
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 4.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            var maxTitleWidthPx by remember { mutableIntStateOf(0) }
-            val titleSize = remember(maxTitleWidthPx, density.fontScale) {
-                if (maxTitleWidthPx <= 0) {
-                    18.sp
-                } else {
-                    val candidates = listOf(18f, 17f, 16f, 15f, 14f, 13f)
-                    candidates.firstOrNull { sizeSp ->
-                        textMeasurer.measure(
-                            text = title,
-                            style = ownerTextStyle(
-                                fontSize = sizeSp.sp,
-                                lineHeight = if (sizeSp == 18f) 22.sp else (sizeSp * 1.22f).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = OnBrand,
-                                letterSpacing = (-0.01).em
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        ).size.width <= maxTitleWidthPx
-                    }?.sp ?: 13.sp
-                }
-            }
-            Text(
-                text = title,
-                style = ownerTextStyle(
-                    fontSize = titleSize,
-                    lineHeight = if (titleSize == 18.sp) 22.sp else (titleSize.value * 1.22f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OnBrand,
-                    letterSpacing = (-0.01).em
-                ),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { maxTitleWidthPx = it.width }
-                    .semantics { heading() }
-            )
-        }
     }
 }
 
@@ -740,7 +452,7 @@ internal fun PurchaseDetailStatusLine(
                         fontSize = sizeSp.sp,
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.Normal,
-                        color = BrandSoftText,
+                        color = OwnerOnGreenMuted,
                         tabularNumbers = true
                     ),
                     maxLines = 1,
@@ -785,7 +497,7 @@ internal fun PurchaseDetailStatusLine(
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Normal,
-                color = BrandSoftText
+                color = OwnerOnGreenMuted
             ),
             maxLines = 1,
             modifier = Modifier.cssLineBoxHeight(20.dp)
@@ -796,7 +508,7 @@ internal fun PurchaseDetailStatusLine(
                 fontSize = invoiceTextSize,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Normal,
-                color = BrandSoftText,
+                color = OwnerOnGreenMuted,
                 tabularNumbers = true
             ),
             maxLines = 1,
@@ -824,7 +536,7 @@ internal fun PurchaseDetailStatusLine(
             ) {
                 OwnerVectorIcon(
                     imageVector = OwnerIcons.Copy,
-                    tint = BrandSoftText,
+                    tint = OwnerOnGreenMuted,
                     size = 18.dp
                 )
             }

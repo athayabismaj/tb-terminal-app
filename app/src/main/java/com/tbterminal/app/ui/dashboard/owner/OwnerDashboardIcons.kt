@@ -645,6 +645,40 @@ internal object OwnerIcons {
         )
     }
 
+    val Download: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerDownload",
+            paths = listOf(
+                "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+                "M7 10l5 5 5-5",
+                "M12 15V3"
+            )
+        )
+    }
+
+    val Bell: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerBell",
+            strokeWidth = 2f,
+            paths = listOf(
+                "M10.268 21a2 2 0 0 0 3.464 0",
+                "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"
+            )
+        )
+    }
+
+    val StoreBuilding: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerStoreBuilding",
+            strokeWidth = 2f,
+            paths = listOf(
+                "M3 21h18",
+                "M5 21V8l7-5 7 5v13",
+                "M9 21v-6h6v6"
+            )
+        )
+    }
+
     private fun roundedRectPath(x: Float, y: Float, w: Float, h: Float, r: Float): String {
         val right = x + w
         val bottom = y + h

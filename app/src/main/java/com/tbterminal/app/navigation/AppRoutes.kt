@@ -107,6 +107,10 @@ sealed interface AppRoute {
         override val route = "admin/settings/device"
     }
 
+    data object AdminReceiptSettings : AppRoute {
+        override val route = "admin/settings/receipt"
+    }
+
     data object CashierPos : AppRoute {
         override val route = "cashier/pos"
     }

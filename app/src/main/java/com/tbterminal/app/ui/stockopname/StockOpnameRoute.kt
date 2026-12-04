@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,11 +24,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerSesuaikanStokFormRoute
+import com.tbterminal.app.ui.dashboard.owner.OwnerSesuaikanStokRoute
 
 @Composable
 fun AdminStockOpnameScreen(
@@ -66,6 +73,54 @@ fun AdminStockOpnameScreen(
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showFilterPopup by remember { mutableStateOf(false) }
     val isFiltered = uiState.categoryFilter != null
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        var leftCompositionOnce = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> leftCompositionOnce = true
+                Lifecycle.Event.ON_RESUME -> {
+                    if (leftCompositionOnce) {
+                        leftCompositionOnce = false
+                        viewModel.refreshSilently()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (isOwnerPersona(role)) {
+        OwnerSesuaikanStokRoute(
+            uiState = uiState,
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.onSearchChanged("")
+                }
+            },
+            onSearchChanged = viewModel::onSearchChanged,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onCategoryFilterChanged = viewModel::onCategoryFilterChanged,
+            onOpenForm = { onStockOpnameFormClick(null) },
+            onSelectProduct = { product -> onStockOpnameFormClick(product.productId) },
+            onRefresh = viewModel::loadProducts,
+            onLoadNextPage = viewModel::loadNextServerPage,
+            onRetryLoadMore = viewModel::retryLoadMore,
+            onBack = onStockClick,
+            onStockClick = onStockClick,
+            onDashboardClick = onDashboardClick,
+            onDismissMessage = viewModel::clearMessage
+        )
+        return
+    }
 
     AdminDashboardShell(
         userName = name,
@@ -203,6 +258,23 @@ fun AdminStockOpnameFormScreen(
     )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    if (isOwnerPersona(role)) {
+        OwnerSesuaikanStokFormRoute(
+            uiState = uiState,
+            onSelectProduct = viewModel::selectProduct,
+            onActualQtyChanged = viewModel::onActualQtyChanged,
+            onNotesChanged = viewModel::onNotesChanged,
+            onOpeningDateChanged = viewModel::onOpeningDateChanged,
+            onAdjustmentTypeChanged = viewModel::onAdjustmentTypeChanged,
+            onSubmit = viewModel::submitOpname,
+            onDismissMessage = viewModel::clearMessage,
+            onBack = onStockOpnameClick,
+            onStockClick = onProductsClick,
+            onDashboardClick = onDashboardClick
+        )
+        return
+    }
 
     AdminDashboardShell(
         userName = name,

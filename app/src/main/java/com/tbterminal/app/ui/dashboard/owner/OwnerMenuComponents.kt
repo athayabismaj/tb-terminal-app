@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -31,28 +34,36 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.navigation.AppAccessPolicy
 import com.tbterminal.app.navigation.AppCapability
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
-import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.FieldBorder
 import com.tbterminal.app.ui.theme.OnBrand
-import com.tbterminal.app.ui.theme.OwnerSyncDot
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerIconTintSoft
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerOnlineDot
+import com.tbterminal.app.ui.theme.OwnerTabletLine
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.util.Locale
+
+private val MenuChevronColor = Color(0xFF3A3D3B)
 
 @Immutable
 internal data class OwnerMenuUiState(
     val userName: String = "Pemilik Toko",
     val role: String = "OWNER",
     val storeName: String = "Terminal Barokah Jaya",
-    // TODO: Muat foto profil melingkar 40dp saat UserProfile menyediakan URL foto.
+    // TODO: Muat foto profil melingkar saat UserProfile menyediakan URL foto.
     val photoUrl: String? = null,
     val synced: Boolean = true,
-    val syncSubtitle: String = "Terakhir 2 menit lalu"
+    val syncSubtitle: String = "Status sinkronisasi aktif"
 ) {
     val roleLabel: String
         get() = formatMenuRoleLabel(role)
@@ -70,7 +81,7 @@ internal fun sampleReferenceMenuState(
     storeName = "Terminal Barokah Jaya",
     photoUrl = null,
     synced = true,
-    syncSubtitle = "Terakhir 2 menit lalu"
+    syncSubtitle = "Status sinkronisasi aktif"
 )
 
 internal fun formatMenuRoleLabel(role: String?): String {
@@ -98,7 +109,7 @@ internal fun buildOwnerMenuGroups(
                     title = "Pelanggan",
                     subtitle = "Data & riwayat belanja pelanggan",
                     icon = OwnerIcons.Customers,
-                    iconTint = Brand,
+                    iconTint = OwnerGreenInk,
                     onClick = { onDestinationClick(AdminDestination.Customers) }
                 )
             )
@@ -110,7 +121,7 @@ internal fun buildOwnerMenuGroups(
                     title = "Penawaran",
                     subtitle = "Daftar penawaran harga pelanggan",
                     icon = OwnerIcons.DocumentReport,
-                    iconTint = Brand,
+                    iconTint = OwnerGreenInk,
                     onClick = { onDestinationClick(AdminDestination.Quotations) }
                 )
             )
@@ -122,7 +133,7 @@ internal fun buildOwnerMenuGroups(
                     title = "Supplier",
                     subtitle = "Kontak & riwayat pembelian",
                     icon = OwnerIcons.SupplierTruck,
-                    iconTint = Brand,
+                    iconTint = OwnerGreenInk,
                     onClick = { onDestinationClick(AdminDestination.Suppliers) }
                 )
             )
@@ -134,7 +145,7 @@ internal fun buildOwnerMenuGroups(
                     title = "Pengguna & akses",
                     subtitle = "Kasir, peran, dan PIN",
                     icon = OwnerIcons.UserSingle,
-                    iconTint = Brand,
+                    iconTint = OwnerGreenInk,
                     onClick = { onDestinationClick(AdminDestination.UserManagement) }
                 )
             )
@@ -149,7 +160,7 @@ internal fun buildOwnerMenuGroups(
                     title = "Sinkronisasi",
                     subtitle = syncSubtitle,
                     icon = OwnerIcons.SyncArrows,
-                    iconTint = Brand,
+                    iconTint = OwnerGreenInk,
                     onClick = { onDestinationClick(AdminDestination.SyncCenter) }
                 )
             )
@@ -161,7 +172,7 @@ internal fun buildOwnerMenuGroups(
                     title = "Cadangan data",
                     subtitle = "Cadangkan & pulihkan data",
                     icon = OwnerIcons.BackupCloud,
-                    iconTint = Brand,
+                    iconTint = OwnerGreenInk,
                     onClick = { onDestinationClick(AdminDestination.BackupRestore) }
                 )
             )
@@ -173,7 +184,7 @@ internal fun buildOwnerMenuGroups(
                     title = "Riwayat aktivitas",
                     subtitle = "Catatan perubahan data",
                     icon = OwnerIcons.ActivityClock,
-                    iconTint = Brand,
+                    iconTint = OwnerGreenInk,
                     onClick = { onDestinationClick(AdminDestination.OperationalAudit) }
                 )
             )
@@ -185,7 +196,7 @@ internal fun buildOwnerMenuGroups(
                     title = "Log keamanan",
                     subtitle = "Login & percobaan PIN",
                     icon = OwnerIcons.SecurityShieldCheck,
-                    iconTint = Brand,
+                    iconTint = OwnerGreenInk,
                     onClick = { onDestinationClick(AdminDestination.SecurityLog) }
                 )
             )
@@ -202,139 +213,211 @@ internal fun buildOwnerMenuGroups(
     }
 }
 
+/**
+ * Tombol lonceng notifikasi di top bar hijau Menu (area visual 44dp, area sentuh 48dp).
+ */
 @Composable
-internal fun OwnerMenuTopBar(
-    userName: String,
-    initial: String,
-    synced: Boolean,
-    onProfileClick: () -> Unit,
+internal fun OwnerMenuNotificationButton(
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val syncLabel = if (synced) "tersinkron" else "offline"
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier = modifier.size(width = 44.dp, height = 48.dp)
     ) {
-        Text(
-            text = "Menu",
-            style = ownerTextStyle(
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = OnBrand,
-                letterSpacing = (-0.01).em
-            ),
-            maxLines = 1,
-            modifier = Modifier.semantics { heading() }
-        )
-
         Box(
             modifier = Modifier
-                .size(width = 44.dp, height = 48.dp)
+                .wrapContentSize(align = Alignment.Center, unbounded = true)
+                .size(48.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick
+                )
+                .semantics { contentDescription = "Notifikasi" }
+                .testTag("owner-menu-notification-btn"),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .wrapContentSize(align = Alignment.CenterStart, unbounded = true)
-                    .size(48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onProfileClick
-                    )
-                    .semantics { contentDescription = "Akun $userName, $syncLabel" }
-                    .testTag("owner-menu-avatar-btn"),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(modifier = Modifier.size(40.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = initial,
-                            style = ownerTextStyle(
-                                fontSize = 16.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = OnBrand
-                            ),
-                            modifier = Modifier.cssLineBoxHeight(20.dp)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(if (synced) OwnerSyncDot else FieldBorder)
-                            .border(width = 2.dp, color = Brand, shape = CircleShape)
-                            .testTag("owner-menu-sync-dot")
-                    )
-                }
-            }
+            OwnerVectorIcon(
+                imageVector = OwnerIcons.Bell,
+                tint = OnBrand,
+                size = 22.dp
+            )
         }
     }
 }
 
+/**
+ * Kartu profil kaca pada hero hijau Menu (radius 20dp, latar putih 12%, border putih 14%):
+ * - HP: avatar 52dp, judul nama 18sp Bold, badge peran + nama toko.
+ * - Tablet: avatar 56dp, judul nama 19sp Bold, ditambatkan di bagian bawah panel hijau.
+ */
 @Composable
-internal fun OwnerMenuProfileHeaderBlock(
+internal fun OwnerMenuProfileCard(
     state: OwnerMenuUiState,
+    isTablet: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = state.userName,
-            style = ownerTextStyle(
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Bold,
-                color = OnBrand,
-                letterSpacing = (-0.01).em
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .cssLineBoxHeight(26.dp)
-                .testTag("owner-menu-profile-name")
-        )
+    val cardShape = RoundedCornerShape(20.dp)
+    val avatarSize = if (isTablet) 56.dp else 52.dp
+    val initialFontSize = if (isTablet) 22.sp else 21.sp
+    val nameFontSize = if (isTablet) 19.sp else 18.sp
+    val syncLabel = if (state.synced) "tersinkron" else "offline"
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OwnerRoleBadgePill(
-                roleLabel = state.roleLabel,
-                modifier = Modifier.testTag("owner-menu-role-badge")
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .reportOwnerAvatarAnchor(LocalOwnerAccountAnchorReporter.current)
+            .clip(cardShape)
+            .background(Color.White.copy(alpha = 0.12f))
+            .border(width = 1.dp, color = Color.White.copy(alpha = 0.14f), shape = cardShape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Akun ${state.userName}, $syncLabel"
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
             )
+            .padding(start = 16.dp, top = 16.dp, end = 14.dp, bottom = 16.dp)
+            .testTag("owner-menu-avatar-btn"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(modifier = Modifier.size(avatarSize)) {
+            Box(
+                modifier = Modifier
+                    .size(avatarSize)
+                    .clip(CircleShape)
+                    .background(SurfaceWhite),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = state.initial,
+                    style = ownerTextStyle(
+                        fontSize = initialFontSize,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = OwnerHeroGreen
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
 
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(if (state.synced) OwnerOnlineDot else FieldBorder)
+                    .border(width = 2.5.dp, color = OwnerHeroGreen, shape = CircleShape)
+                    .testTag("owner-menu-sync-dot")
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             Text(
-                text = "· ${state.storeName}",
+                text = state.userName,
                 style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = BrandSoftText
+                    fontSize = nameFontSize,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = OnBrand
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .cssLineBoxHeight(20.dp)
-                    .testTag("owner-menu-store-name")
+                    .fillMaxWidth()
+                    .testTag("owner-menu-profile-name")
             )
+
+            OwnerProfileMetadataWrapRow {
+                OwnerRoleBadgePill(
+                    roleLabel = state.roleLabel,
+                    modifier = Modifier.testTag("owner-menu-role-badge")
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.testTag("owner-menu-store-name")
+                ) {
+                    OwnerVectorIcon(
+                        imageVector = OwnerIcons.StoreBuilding,
+                        tint = OnBrand,
+                        size = 14.dp
+                    )
+                    Text(
+                        text = state.storeName,
+                        style = ownerTextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color.White.copy(alpha = 0.88f)
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        OwnerVectorIcon(
+            imageVector = OwnerIcons.ChevronRight,
+            tint = OnBrand,
+            size = 22.dp
+        )
+    }
+}
+
+@Composable
+private fun OwnerProfileMetadataWrapRow(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = modifier.fillMaxWidth()
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val hGap = 8.dp.roundToPx()
+        val vGap = 6.dp.roundToPx()
+
+        if (placeables.size == 2) {
+            val first = placeables[0]
+            val second = placeables[1]
+            val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else first.width + hGap + second.width
+            val singleLine = first.width + hGap + second.width <= maxW
+            if (singleLine) {
+                val height = maxOf(first.height, second.height)
+                layout(maxW, height) {
+                    first.placeRelative(0, (height - first.height) / 2)
+                    second.placeRelative(first.width + hGap, (height - second.height) / 2)
+                }
+            } else {
+                val height = first.height + vGap + second.height
+                layout(maxW, height) {
+                    first.placeRelative(0, 0)
+                    second.placeRelative(0, first.height + vGap)
+                }
+            }
+        } else {
+            val width = placeables.maxOfOrNull { it.width } ?: 0
+            val height = placeables.sumOf { it.height }
+            layout(Constraints(maxWidth = constraints.maxWidth).maxWidth.coerceAtMost(width), height) {
+                var y = 0
+                placeables.forEach {
+                    it.placeRelative(0, y)
+                    y += it.height
+                }
+            }
         }
     }
 }
@@ -346,17 +429,16 @@ internal fun OwnerRoleBadgePill(
 ) {
     Row(
         modifier = modifier
-            .height(24.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color.White.copy(alpha = 0.16f))
-            .padding(horizontal = 8.dp),
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.18f))
+            .padding(start = 7.dp, top = 3.dp, end = 9.dp, bottom = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         OwnerVectorIcon(
             imageVector = OwnerIcons.Shield,
             tint = OnBrand,
-            size = 14.dp
+            size = 13.dp
         )
         Text(
             text = roleLabel,
@@ -367,7 +449,152 @@ internal fun OwnerRoleBadgePill(
                 color = OnBrand
             ),
             maxLines = 1,
-            modifier = Modifier.cssLineBoxHeight(16.dp)
+            softWrap = false
+        )
+    }
+}
+
+/**
+ * Seksi daftar Menu adaptif mengikuti desain referensi HP & Tablet:
+ * - HP: judul 17sp (padding kiri 21dp), ikon polos 26dp, tinggi baris min 78dp, garis pemisah dari teks (75dp).
+ * - Tablet: judul 16sp, ikon 19dp dalam lingkaran 40dp #E4F1E9, tinggi baris min 72dp, garis pemisah dari teks (52dp).
+ */
+@Composable
+internal fun OwnerMenuSection(
+    group: OwnerPlainMenuGroup,
+    isTablet: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = group.title,
+            style = ownerTextStyle(
+                fontSize = if (isTablet) 16.sp else 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OwnerTextPrimary
+            ),
+            modifier = Modifier
+                .then(
+                    if (isTablet) {
+                        Modifier.padding(bottom = 4.dp)
+                    } else {
+                        Modifier.padding(start = 21.dp, end = 21.dp, bottom = 8.dp)
+                    }
+                )
+                .semantics { heading() }
+        )
+
+        group.items.forEachIndexed { index, item ->
+            if (index > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = if (isTablet) 52.dp else 75.dp,
+                            end = if (isTablet) 0.dp else 21.dp
+                        )
+                        .height(1.dp)
+                        .background(if (isTablet) OwnerTabletLine else OwnerLine)
+                )
+            }
+            OwnerMenuRow(
+                item = item,
+                isTablet = isTablet
+            )
+        }
+    }
+}
+
+@Composable
+private fun OwnerMenuRow(
+    item: OwnerPlainMenuItem,
+    isTablet: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val description = if (item.subtitle != null) "${item.title}, ${item.subtitle}" else item.title
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = if (isTablet) 72.dp else 78.dp)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = item.onClick
+            )
+            .padding(
+                start = if (isTablet) 0.dp else 28.dp,
+                end = if (isTablet) 0.dp else 16.dp,
+                top = 14.dp,
+                bottom = 14.dp
+            )
+            .testTag(item.tag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isTablet) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(OwnerIconTintSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                OwnerVectorIcon(
+                    imageVector = item.icon,
+                    tint = item.iconTint,
+                    size = 19.dp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+        } else {
+            OwnerVectorIcon(
+                imageVector = item.icon,
+                tint = item.iconTint,
+                size = 26.dp
+            )
+            Spacer(modifier = Modifier.width(21.dp))
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(if (isTablet) 3.dp else 6.dp)
+        ) {
+            Text(
+                text = item.title,
+                style = ownerTextStyle(
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = OwnerTextPrimary
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (item.subtitle != null) {
+                Text(
+                    text = item.subtitle,
+                    style = ownerTextStyle(
+                        fontSize = if (isTablet) 13.sp else 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = OwnerTextMuted,
+                        tabularNumbers = true
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        OwnerVectorIcon(
+            imageVector = OwnerIcons.ChevronRight,
+            tint = MenuChevronColor,
+            size = if (isTablet) 20.dp else 22.dp
         )
     }
 }

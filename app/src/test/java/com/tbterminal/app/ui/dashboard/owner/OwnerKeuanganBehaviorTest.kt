@@ -1,9 +1,12 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import android.app.Application
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
@@ -12,10 +15,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.theme.TbterminalappTheme
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -95,7 +104,10 @@ class OwnerKeuanganBehaviorTest {
         assertTrue((avatarBounds.bottom - avatarBounds.top) >= 48.dp)
 
         val rowBounds = composeRule.onNodeWithTag("keuangan-menu-DAILY_CASH").getBoundsInRoot()
-        assertTrue((rowBounds.bottom - rowBounds.top) >= 72.dp)
+        assertTrue((rowBounds.bottom - rowBounds.top) >= 78.dp)
+
+        val receivablesBounds = composeRule.onNodeWithTag("keuangan-stat-receivables").getBoundsInRoot()
+        assertTrue((receivablesBounds.bottom - receivablesBounds.top) >= 48.dp)
 
         // Toggle privacy hides nominal hero & menu amounts
         composeRule.onNodeWithContentDescription("Sembunyikan nominal").assertIsDisplayed()
@@ -130,7 +142,7 @@ class OwnerKeuanganBehaviorTest {
         composeRule.onNodeWithText("Kas aktif").assertIsDisplayed()
         composeRule.onNodeWithText("Sesi aktif").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("dashboard-owner-avatar-btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dashboard-owner-avatar-btn").performClick()
         assertEquals(1, profileClicked)
 
         // Bottom nav callbacks
@@ -176,6 +188,95 @@ class OwnerKeuanganBehaviorTest {
 
         composeRule.onNodeWithTag("nav-TRANSACTIONS").performClick()
         assertEquals(DashboardNavDestination.TRANSAKSI, clickedNav)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun phoneScrollCollapsesToPinnedBarWithBalancePillAndHidesMaskedBalance() {
+        var state by mutableStateOf(sampleReferenceKeuanganState())
+        var refreshCount = 0
+        val scrollState = ScrollState(initial = 0)
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                RefreshableContent(
+                    isRefreshing = false,
+                    onRefresh = { refreshCount++ }
+                ) {
+                    KeuanganScreenContent(
+                        state = state,
+                        onToggleHidden = { state = state.copy(balanceHidden = !state.balanceHidden) },
+                        onActionClick = {},
+                        onNavSelect = {},
+                        phoneScrollState = scrollState
+                    )
+                }
+            }
+        }
+
+        // Expanded state respects status bar inset and hides collapsed pill
+        composeRule.onNodeWithText("Saldo kas sesi terakhir").assertIsDisplayed()
+        composeRule.onNodeWithTag("keuangan-collapsed-balance-pill").assertDoesNotExist()
+        val expandedTitleBounds = composeRule.onNodeWithTag("green-header-title").getBoundsInRoot()
+        assertTrue(expandedTitleBounds.top >= 24.dp)
+
+        // Small slow nudge (< 36dp threshold) snaps back open (never stuck halfway)
+        composeRule.onRoot().performTouchInput {
+            down(Offset(200f, 620f))
+            moveBy(Offset(0f, -20f), delayMillis = 250)
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Saldo kas sesi terakhir").assertIsDisplayed()
+        composeRule.onNodeWithTag("keuangan-collapsed-balance-pill").assertDoesNotExist()
+
+        // Swipe up collapses header into pinned bar with balance pill and reveals bottom menu row
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = 640f, endY = 440f, durationMillis = 120)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Saldo kas sesi terakhir").assertDoesNotExist()
+        composeRule.onNodeWithTag("green-header-title").assertIsDisplayed()
+        composeRule.onNodeWithTag("keuangan-collapsed-balance-pill").assertIsDisplayed()
+        composeRule.onNodeWithText("Rp 3.250.000").assertIsDisplayed()
+        composeRule.onNodeWithTag("keuangan-menu-FINANCE_REPORTS").assertIsDisplayed()
+
+        val pinnedBarBounds = composeRule.onNodeWithTag("green-collapsing-pinned-bar").getBoundsInRoot()
+        val collapsedTitleBounds = composeRule.onNodeWithTag("green-header-title").getBoundsInRoot()
+        val pillBounds = composeRule.onNodeWithTag("keuangan-collapsed-balance-pill").getBoundsInRoot()
+        val avatarBounds = composeRule.onNodeWithTag("dashboard-owner-avatar-btn").getBoundsInRoot()
+        val firstSectionBounds = composeRule.onNodeWithText("Kas & pengeluaran").getBoundsInRoot()
+
+        assertTrue(collapsedTitleBounds.top >= 24.dp)
+        assertTrue(pillBounds.top >= 24.dp)
+        assertTrue(pillBounds.right <= avatarBounds.left)
+        assertTrue(firstSectionBounds.top >= pinnedBarBounds.bottom + 24.dp)
+
+        // Swipe down re-expands without triggering pull-to-refresh
+        composeRule.onRoot().performTouchInput {
+            swipeDown(startY = 460f, endY = 680f, durationMillis = 150)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Saldo kas sesi terakhir").assertIsDisplayed()
+        assertEquals(0, refreshCount)
+
+        // Eye toggle masks balance both in expanded hero and in collapsed pinned pill
+        composeRule.onNodeWithTag("owner-dashboard-toggle-privacy").performClick()
+        composeRule.onNodeWithTag("keuangan-hero-balance").assertIsDisplayed()
+        composeRule.onNodeWithText("Rp 3.250.000").assertDoesNotExist()
+
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = 640f, endY = 440f, durationMillis = 120)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("keuangan-collapsed-balance-pill").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Saldo kas Rp ••••••").assertIsDisplayed()
+        composeRule.onNodeWithText("Rp 3.250.000").assertDoesNotExist()
     }
 
     @Test

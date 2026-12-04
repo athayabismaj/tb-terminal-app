@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
@@ -12,6 +16,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.ReceivableRepository
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerPembayaranPiutangRoute
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.navigation.AppAccessPolicy
@@ -37,6 +43,47 @@ fun AdminReceivablePaymentHistoryScreen(
     )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val canReverse = AppAccessPolicy.can(role, AppCapability.REVERSE_RECEIVABLE_PAYMENTS)
+
+    if (isOwnerPersona(role)) {
+        var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
+        var showFilterPopup by remember { mutableStateOf(false) }
+
+        OwnerPembayaranPiutangRoute(
+            uiState = uiState,
+            canReverse = canReverse,
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.onSearchChanged("")
+                }
+            },
+            onSearchChanged = viewModel::onSearchChanged,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onApplyFilter = { method, status, preset, dateFrom, dateTo ->
+                viewModel.applyOwnerFilter(method, status, preset, dateFrom, dateTo)
+            },
+            onRefresh = viewModel::refresh,
+            onLoadNextPage = viewModel::loadNextPage,
+            onRetryLoadMore = viewModel::retryLoadMore,
+            onShowDetail = viewModel::showDetail,
+            onDismissDetail = viewModel::dismissDetail,
+            onOpenReversal = viewModel::openReversal,
+            onReversalReasonChanged = viewModel::onReversalReasonChanged,
+            onDismissReversal = viewModel::dismissReversal,
+            onSubmitReversal = viewModel::submitReversal,
+            onDismissReversalReceipt = viewModel::dismissReversalReceipt,
+            onBack = null,
+            onDashboardClick = onDashboardClick,
+            onFinanceClick = onReceivablesClick,
+            onDismissFeedback = viewModel::clearFeedback
+        )
+        return
+    }
 
     AdminDashboardShell(
         userName = name,

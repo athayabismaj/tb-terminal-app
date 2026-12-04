@@ -29,6 +29,8 @@ import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerKasHarianRoute
 import java.time.LocalDate
 
 @Composable
@@ -59,6 +61,36 @@ fun AdminCashSessionHistoryScreen(
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showFilterPopup by remember { mutableStateOf(false) }
     var showSummaryPopup by rememberSaveable { mutableStateOf(false) }
+
+    if (isOwnerPersona(role)) {
+        OwnerKasHarianRoute(
+            uiState = uiState,
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.setSearchQuery("")
+                }
+            },
+            onSearchChanged = viewModel::setSearchQuery,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onApplyFilter = { status, start, end, preset ->
+                viewModel.applyFilter(status, start, end, preset)
+            },
+            onRefresh = viewModel::refresh,
+            onLoadNextPage = viewModel::loadNextPage,
+            onRetryLoadMore = viewModel::retryLoadMore,
+            onShowDetail = onShowDetail,
+            onBack = null,
+            onDashboardClick = onDashboardClick,
+            onFinanceClick = onReceivablesClick,
+            onDismissError = viewModel::clearError
+        )
+        return
+    }
 
     val todayStr = remember { LocalDate.now().toString() }
     val isPeriodFiltered = (uiState.selectedPreset != null && uiState.selectedPreset != "Hari ini") ||

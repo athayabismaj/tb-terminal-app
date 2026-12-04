@@ -9,7 +9,7 @@ class SettingsVisibilityTest {
     @Test
     fun ownerSeesStoreReceiptAndDeviceSettings() {
         assertEquals(
-            listOf(SettingsPage.STORE, SettingsPage.DEVICE),
+            listOf(SettingsPage.STORE, SettingsPage.DEVICE, SettingsPage.RECEIPT),
             visibleSettingsPages("OWNER"),
         )
     }

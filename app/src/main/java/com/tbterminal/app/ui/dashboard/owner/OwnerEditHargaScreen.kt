@@ -72,7 +72,6 @@ import com.tbterminal.app.ui.pricemanagement.parseCatalogBuyPriceInput
 import com.tbterminal.app.ui.pricemanagement.parseCatalogWholeRupiahInput
 import com.tbterminal.app.ui.pricemanagement.validatePriceTierDrafts
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.BrandTint
 import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.FieldBorder
@@ -88,14 +87,10 @@ import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
 
-private val EDIT_HARGA_TABLET_BREAKPOINT = 840.dp
 private val NegativeMarginBg = Color(0xFFFDECEF)
 
 /**
  * Halaman terpisah Edit Harga Produk untuk persona Owner.
- * Memakai struktur visual yang sama persis dengan halaman Tambah / Edit Produk Owner:
- * - Ponsel: header hijau brand + sheet putih bertumpuk 28dp + StickyActionBar di bawah.
- * - Tablet (>= 840dp): NavRail 88dp + panel kiri hijau hero 400dp + form putih bertumpuk 32dp.
  */
 @Composable
 internal fun OwnerEditHargaRoute(
@@ -315,67 +310,84 @@ internal fun OwnerEditHargaScreen(
         }
     }
 
-    BoxWithConstraints(
+    val skuDisplay = stock.sku.trim().ifEmpty { "Tanpa SKU" }
+    val categoryDisplay = stock.categoryName.trim().ifEmpty { "Tanpa kategori" }
+    val unitDisplay = stock.unitName.trim().ifEmpty { "pcs" }
+    val heroChecks = buildList {
+        add("HPP saat ini: ${buyValue?.let(::formatRupiahWhole) ?: "\u2014"}")
+        add("Margin retail: ${retailMarginPct?.let(::formatSignedMarginPercent) ?: "Belum ada HPP"}")
+        add("Margin kontraktor: ${contractorMarginPct?.let(::formatSignedMarginPercent) ?: "Belum ada HPP"}")
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SurfaceWhite)
             .testTag("owner-edit-harga-screen")
     ) {
-        val isTablet = maxWidth >= EDIT_HARGA_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletEditHargaLayout(
-                stock = stock,
-                isDetailLoading = isDetailLoading,
-                hasDetail = hasDetail,
-                isSaving = isSaving,
-                canSave = validInput && !isSaving,
-                priceBuyStr = priceBuyStr,
-                priceRetailStr = priceRetailStr,
-                priceContractorStr = priceContractorStr,
-                discountStr = discountStr,
-                buyValue = buyValue,
-                retailValue = retailValue,
-                discountValue = discountValue,
-                retailMarginPct = retailMarginPct,
-                contractorMarginPct = contractorMarginPct,
-                retailFieldError = retailFieldError,
-                tierDrafts = tierDrafts,
-                tierError = tierError,
-                onPriceBuyChange = onPriceBuyChange,
-                onPriceRetailChange = onPriceRetailChange,
-                onPriceContractorChange = onPriceContractorChange,
-                onDiscountChange = onDiscountChange,
-                onTierDraftsChange = onTierDraftsChange,
-                onBack = onBack,
-                onSave = submitSave,
-                onNavSelect = onNavSelect
-            )
-        } else {
-            PhoneEditHargaLayout(
-                stock = stock,
-                isDetailLoading = isDetailLoading,
-                hasDetail = hasDetail,
-                isSaving = isSaving,
-                canSave = validInput && !isSaving,
-                priceBuyStr = priceBuyStr,
-                priceRetailStr = priceRetailStr,
-                priceContractorStr = priceContractorStr,
-                discountStr = discountStr,
-                retailValue = retailValue,
-                discountValue = discountValue,
-                retailMarginPct = retailMarginPct,
-                contractorMarginPct = contractorMarginPct,
-                retailFieldError = retailFieldError,
-                tierDrafts = tierDrafts,
-                tierError = tierError,
-                onPriceBuyChange = onPriceBuyChange,
-                onPriceRetailChange = onPriceRetailChange,
-                onPriceContractorChange = onPriceContractorChange,
-                onDiscountChange = onDiscountChange,
-                onTierDraftsChange = onTierDraftsChange,
-                onBack = onBack,
-                onSave = submitSave
-            )
+        OwnerSecondaryFormScaffold(
+            title = "Edit harga",
+            topBar = {
+                OwnerSecondaryBackTopBar(
+                    title = "Edit harga",
+                    onBack = onBack,
+                    backTestTag = "price-edit-back-btn"
+                )
+            },
+            tabletHeroContent = {
+                OwnerSecondaryFormHeroPanel(
+                    icon = OwnerIcons.PriceTag,
+                    heroTitle = stock.productName,
+                    heroSubtitle = "$skuDisplay \u00B7 $categoryDisplay \u00B7 $unitDisplay",
+                    heroChecks = heroChecks
+                )
+            },
+            onNavSelect = onNavSelect,
+            activeNavDestination = DashboardNavDestination.STOK,
+            bottomBar = { isTablet ->
+                StickyActionBar(
+                    enabled = validInput && !isSaving,
+                    isSaving = isSaving,
+                    onSaveClick = submitSave,
+                    buttonLabel = "Simpan harga",
+                    buttonTestTag = "price-edit-save",
+                    loadingTestTag = "price-edit-loading",
+                    modifier = if (isTablet) {
+                        Modifier.padding(start = 36.dp, end = 12.dp)
+                    } else {
+                        Modifier.navigationBarsPadding()
+                    }
+                )
+            }
+        ) { isTablet ->
+            if (!isTablet) {
+                EditHargaProductBanner(stock = stock)
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+
+            when {
+                isDetailLoading -> EditHargaFormSkeleton()
+                hasDetail -> EditHargaFormFields(
+                    stock = stock,
+                    isTablet = isTablet,
+                    isSaving = isSaving,
+                    priceBuyStr = priceBuyStr,
+                    priceRetailStr = priceRetailStr,
+                    priceContractorStr = priceContractorStr,
+                    discountStr = discountStr,
+                    retailValue = retailValue,
+                    discountValue = discountValue,
+                    retailMarginPct = retailMarginPct,
+                    contractorMarginPct = contractorMarginPct,
+                    retailFieldError = retailFieldError,
+                    tierDrafts = tierDrafts,
+                    tierError = tierError,
+                    onPriceBuyChange = onPriceBuyChange,
+                    onPriceRetailChange = onPriceRetailChange,
+                    onPriceContractorChange = onPriceContractorChange,
+                    onDiscountChange = onDiscountChange,
+                    onTierDraftsChange = onTierDraftsChange
+                )
+            }
         }
 
         if (bannerError != null) {
@@ -389,344 +401,6 @@ internal fun OwnerEditHargaScreen(
                     .zIndex(99f)
                     .testTag("price-edit-error-toast")
             )
-        }
-    }
-}
-
-@Composable
-private fun PhoneEditHargaLayout(
-    stock: ProductStock,
-    isDetailLoading: Boolean,
-    hasDetail: Boolean,
-    isSaving: Boolean,
-    canSave: Boolean,
-    priceBuyStr: String,
-    priceRetailStr: String,
-    priceContractorStr: String,
-    discountStr: String,
-    retailValue: BigDecimal?,
-    discountValue: BigDecimal?,
-    retailMarginPct: Int?,
-    contractorMarginPct: Int?,
-    retailFieldError: String?,
-    tierDrafts: List<PriceTierDraft>,
-    tierError: String?,
-    onPriceBuyChange: (String) -> Unit,
-    onPriceRetailChange: (String) -> Unit,
-    onPriceContractorChange: (String) -> Unit,
-    onDiscountChange: (String) -> Unit,
-    onTierDraftsChange: (List<PriceTierDraft>) -> Unit,
-    onBack: () -> Unit,
-    onSave: () -> Unit
-) {
-    val overlapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.roundToPx() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Layout(
-                    content = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .background(Brand)
-                                .clipToBounds()
-                        ) {
-                            RingsPattern(
-                                radii = listOf(50.dp, 95.dp, 140.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                                    .offset(x = 90.dp, y = (-90).dp)
-                                    .size(300.dp)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, top = 56.dp, end = 20.dp)
-                            ) {
-                                TambahPelangganTopBar(
-                                    title = "Edit harga",
-                                    onBack = onBack,
-                                    backTestTag = "price-edit-back-btn"
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                                .background(SurfaceWhite)
-                                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 28.dp)
-                        ) {
-                            EditHargaProductBanner(stock = stock)
-
-                            Spacer(modifier = Modifier.height(24.dp))
-
-                            when {
-                                isDetailLoading -> EditHargaFormSkeleton()
-                                hasDetail -> EditHargaFormFields(
-                                    stock = stock,
-                                    isTablet = false,
-                                    isSaving = isSaving,
-                                    priceBuyStr = priceBuyStr,
-                                    priceRetailStr = priceRetailStr,
-                                    priceContractorStr = priceContractorStr,
-                                    discountStr = discountStr,
-                                    retailValue = retailValue,
-                                    discountValue = discountValue,
-                                    retailMarginPct = retailMarginPct,
-                                    contractorMarginPct = contractorMarginPct,
-                                    retailFieldError = retailFieldError,
-                                    tierDrafts = tierDrafts,
-                                    tierError = tierError,
-                                    onPriceBuyChange = onPriceBuyChange,
-                                    onPriceRetailChange = onPriceRetailChange,
-                                    onPriceContractorChange = onPriceContractorChange,
-                                    onDiscountChange = onDiscountChange,
-                                    onTierDraftsChange = onTierDraftsChange
-                                )
-                            }
-                        }
-                    }
-                ) { measurables, constraints ->
-                    val loose = constraints.copy(minHeight = 0)
-                    val header = measurables[0].measure(loose)
-                    val sheet = measurables[1].measure(loose)
-                    val totalHeight = (header.height + sheet.height - overlapPx).coerceAtLeast(0)
-                    layout(constraints.maxWidth, totalHeight) {
-                        header.placeRelative(0, 0)
-                        sheet.placeRelative(0, header.height - overlapPx)
-                    }
-                }
-            }
-        }
-
-        StickyActionBar(
-            enabled = canSave,
-            isSaving = isSaving,
-            onSaveClick = onSave,
-            buttonLabel = "Simpan harga",
-            buttonTestTag = "price-edit-save",
-            loadingTestTag = "price-edit-loading",
-            modifier = Modifier.navigationBarsPadding()
-        )
-    }
-}
-
-@Composable
-private fun TabletEditHargaLayout(
-    stock: ProductStock,
-    isDetailLoading: Boolean,
-    hasDetail: Boolean,
-    isSaving: Boolean,
-    canSave: Boolean,
-    priceBuyStr: String,
-    priceRetailStr: String,
-    priceContractorStr: String,
-    discountStr: String,
-    buyValue: BigDecimal?,
-    retailValue: BigDecimal?,
-    discountValue: BigDecimal?,
-    retailMarginPct: Int?,
-    contractorMarginPct: Int?,
-    retailFieldError: String?,
-    tierDrafts: List<PriceTierDraft>,
-    tierError: String?,
-    onPriceBuyChange: (String) -> Unit,
-    onPriceRetailChange: (String) -> Unit,
-    onPriceContractorChange: (String) -> Unit,
-    onDiscountChange: (String) -> Unit,
-    onTierDraftsChange: (List<PriceTierDraft>) -> Unit,
-    onBack: () -> Unit,
-    onSave: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    val skuDisplay = stock.sku.trim().ifEmpty { "Tanpa SKU" }
-    val categoryDisplay = stock.categoryName.trim().ifEmpty { "Tanpa kategori" }
-    val unitDisplay = stock.unitName.trim().ifEmpty { "pcs" }
-
-    val heroChecks = buildList {
-        add("HPP saat ini: ${buyValue?.let(::formatRupiahWhole) ?: "\u2014"}")
-        add("Margin retail: ${retailMarginPct?.let(::formatSignedMarginPercent) ?: "Belum ada HPP"}")
-        add("Margin kontraktor: ${contractorMarginPct?.let(::formatSignedMarginPercent) ?: "Belum ada HPP"}")
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.STOK,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(400.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    TambahPelangganTopBar(
-                        title = "Edit harga",
-                        onBack = onBack,
-                        backTestTag = "price-edit-back-btn"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            OwnerVectorIcon(
-                                imageVector = OwnerIcons.PriceTag,
-                                tint = OnBrand,
-                                size = 36.dp,
-                                modifier = Modifier.offset(x = (-2).dp)
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Text(
-                                text = stock.productName,
-                                style = ownerTextStyle(
-                                    fontSize = 24.sp,
-                                    lineHeight = 30.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OnBrand,
-                                    letterSpacing = (-0.02).em
-                                ),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = "$skuDisplay \u00B7 $categoryDisplay \u00B7 $unitDisplay",
-                                style = ownerTextStyle(
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = BrandSoftText,
-                                    tabularNumbers = true
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Spacer(modifier = Modifier.height(24.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(Color.White.copy(alpha = 0.18f))
-                            )
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                heroChecks.forEach { bullet ->
-                                    TabletHighlightCheckRow(bullet)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .padding(start = 368.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 56.dp, top = 40.dp, end = 32.dp, bottom = 32.dp)
-                ) {
-                    when {
-                        isDetailLoading -> EditHargaFormSkeleton()
-                        hasDetail -> EditHargaFormFields(
-                            stock = stock,
-                            isTablet = true,
-                            isSaving = isSaving,
-                            priceBuyStr = priceBuyStr,
-                            priceRetailStr = priceRetailStr,
-                            priceContractorStr = priceContractorStr,
-                            discountStr = discountStr,
-                            retailValue = retailValue,
-                            discountValue = discountValue,
-                            retailMarginPct = retailMarginPct,
-                            contractorMarginPct = contractorMarginPct,
-                            retailFieldError = retailFieldError,
-                            tierDrafts = tierDrafts,
-                            tierError = tierError,
-                            onPriceBuyChange = onPriceBuyChange,
-                            onPriceRetailChange = onPriceRetailChange,
-                            onPriceContractorChange = onPriceContractorChange,
-                            onDiscountChange = onDiscountChange,
-                            onTierDraftsChange = onTierDraftsChange
-                        )
-                    }
-                }
-
-                StickyActionBar(
-                    enabled = canSave,
-                    isSaving = isSaving,
-                    onSaveClick = onSave,
-                    buttonLabel = "Simpan harga",
-                    buttonTestTag = "price-edit-save",
-                    loadingTestTag = "price-edit-loading",
-                    modifier = Modifier.padding(start = 36.dp, end = 12.dp)
-                )
-            }
         }
     }
 }

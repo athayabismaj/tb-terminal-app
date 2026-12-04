@@ -72,13 +72,15 @@ import com.tbterminal.app.data.model.ProductStock
 import com.tbterminal.app.data.model.Supplier
 import com.tbterminal.app.ui.incominggoods.IncomingPaymentMethod
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.FieldErrorColor
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 
@@ -705,9 +707,9 @@ internal fun StockImpact(
     modifier: Modifier = Modifier
 ) {
     val lineColor = if (onGreenBackground) Color.White.copy(alpha = 0.18f) else OwnerDivider
-    val titleColor = if (onGreenBackground) BrandSoftText else Muted
-    val labelColor = if (onGreenBackground) BrandSoftText else Muted
-    val valueColor = if (onGreenBackground) OnBrand else Ink
+    val titleColor = if (onGreenBackground) OwnerOnGreenMuted else OwnerTextMuted
+    val labelColor = if (onGreenBackground) OwnerOnGreenMuted else OwnerTextMuted
+    val valueColor = if (onGreenBackground) OnBrand else OwnerTextPrimary
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(

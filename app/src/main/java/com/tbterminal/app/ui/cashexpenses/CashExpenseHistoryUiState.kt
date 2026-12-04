@@ -11,9 +11,11 @@ data class CashExpenseHistoryUiState(
     val endDate: String? = LocalDate.now().toString(),
     val selectedPreset: String? = "Hari ini",
     val page: Int = 1,
-    val pageSize: Int = 10,
+    val pageSize: Int = 20,
     val totalPages: Int = 1,
     val totalExpenses: Long = 0,
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
+    val isLoadingMore: Boolean = false,
+    val errorMessage: String? = null,
+    val loadMoreError: String? = null
 )

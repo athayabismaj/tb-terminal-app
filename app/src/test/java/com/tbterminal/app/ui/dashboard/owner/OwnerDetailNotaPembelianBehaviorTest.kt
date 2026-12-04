@@ -102,7 +102,7 @@ class OwnerDetailNotaPembelianBehaviorTest {
 
         composeRule.onNodeWithText("Detail nota pembelian").assertIsDisplayed()
         val titleBounds = composeRule.onNodeWithText("Detail nota pembelian").getBoundsInRoot()
-        assertTrue(titleBounds.top >= 56.dp)
+        assertTrue(titleBounds.top >= 24.dp)
         composeRule.onNodeWithTag("detail-purchase-status").assertTextEquals("Lunas")
         composeRule.onNodeWithTag("detail-purchase-invoice-no").assertTextEquals("BM-20261123-001")
         composeRule.onNodeWithTag("detail-purchase-total-amount").assertTextEquals("380.000")

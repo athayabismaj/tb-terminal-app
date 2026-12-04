@@ -32,6 +32,7 @@ class AppRouteAccessPolicyTest {
             AppRoute.AdminSettings.route,
             AppRoute.AdminDeviceSettings.route,
             AppRoute.AdminStoreSettings.route,
+            AppRoute.AdminReceiptSettings.route,
             AppRoute.OfflineReports.route,
             AppRoute.UserManagement.route,
             AppRoute.SecurityLog.route,
@@ -186,6 +187,21 @@ class AppRouteAccessPolicyTest {
 
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashReconciliation.route, "admin"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashReconciliation.route, "owner"))
+    }
+
+    @Test
+    fun ownerReceiptAndDeviceSettingsRoutesRespectRoleAccess() {
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminStoreSettings.route, "OWNER"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminDeviceSettings.route, "OWNER"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminReceiptSettings.route, "OWNER"))
+
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminStoreSettings.route, "KASIR"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminDeviceSettings.route, "KASIR"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminReceiptSettings.route, "KASIR"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSettings.route, "KASIR"))
+
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminReceiptSettings.route, "ADMIN"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminReceiptSettings.route, "guest"))
     }
 
     @Test

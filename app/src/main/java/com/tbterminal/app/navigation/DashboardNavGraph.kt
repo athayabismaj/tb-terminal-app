@@ -858,6 +858,10 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
             renderAdminSettings(SettingsPage.DEVICE)
         }
 
+        composable(AppRoute.AdminReceiptSettings.route) {
+            renderAdminSettings(SettingsPage.RECEIPT)
+        }
+
         composable(AppRoute.Suppliers.route) {
             AdminSupplierRoute(
                 sessionManager = sessionManager,

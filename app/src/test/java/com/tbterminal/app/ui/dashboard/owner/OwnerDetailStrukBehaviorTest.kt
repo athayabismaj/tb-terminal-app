@@ -143,7 +143,7 @@ class OwnerDetailStrukBehaviorTest {
 
         composeRule.onNodeWithText("Detail struk").assertIsDisplayed()
         val titleBounds = composeRule.onNodeWithText("Detail struk").getBoundsInRoot()
-        assertTrue(titleBounds.top >= 56.dp)
+        assertTrue(titleBounds.top >= 24.dp)
 
         composeRule.onNodeWithTag("detail-receipt-status").assertTextEquals("Lunas")
         composeRule.onNodeWithTag("detail-receipt-number").assertTextEquals("TRX-20261123-0042")
@@ -176,6 +176,9 @@ class OwnerDetailStrukBehaviorTest {
         // Top bar must stay clean without redundant overflow menu
         composeRule.onNodeWithTag("detail-receipt-more-btn").assertDoesNotExist()
 
+        composeRule.onNodeWithTag("detail-receipt-copy-btn").assertIsDisplayed().performClick()
+        assertEquals("TRX-20261123-0042", copiedReceipt)
+
         composeRule.onNodeWithTag("detail-receipt-item-0").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Semen Gresik 50kg").assertIsDisplayed()
         composeRule.onNodeWithText("5 Zak \u00D7 Rp 63.000").assertIsDisplayed()
@@ -185,9 +188,6 @@ class OwnerDetailStrukBehaviorTest {
         composeRule.onNodeWithTag("detail-receipt-summary-total").performScrollTo().assertTextEquals("Rp 475.000")
         composeRule.onAllNodesWithText("WIB", substring = true).assertCountEquals(0)
         composeRule.onNodeWithTag("receipt-action-pay-debt").assertDoesNotExist()
-
-        composeRule.onNodeWithTag("detail-receipt-copy-btn").performScrollTo().performClick()
-        assertEquals("TRX-20261123-0042", copiedReceipt)
 
         composeRule.onNodeWithTag("detail-receipt-customer-row").performScrollTo().performClick()
         assertEquals("cust-1", clickedCustomerId)

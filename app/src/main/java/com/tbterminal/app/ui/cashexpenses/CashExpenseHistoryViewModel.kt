@@ -25,32 +25,89 @@ class CashExpenseHistoryViewModel(
     }
 
     fun loadExpenses(page: Int = 1) {
+        fetchExpenses(page = page, append = false)
+    }
+
+    fun refresh() = fetchExpenses(page = 1, append = false)
+
+    fun loadNextPage() {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore || state.page >= state.totalPages) return
+        fetchExpenses(page = state.page + 1, append = true)
+    }
+
+    fun retryLoadMore(page: Int) {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore) return
+        fetchExpenses(page = page.coerceAtLeast(2), append = true)
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(errorMessage = null, loadMoreError = null) }
+    }
+
+    private fun fetchExpenses(page: Int, append: Boolean) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val safePage = page.coerceAtLeast(1)
+            _uiState.update {
+                if (append) {
+                    it.copy(isLoadingMore = true, loadMoreError = null)
+                } else {
+                    it.copy(
+                        isLoading = true,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                        loadMoreError = null,
+                        page = safePage
+                    )
+                }
+            }
             val state = _uiState.value
             val startDate = state.startDate ?: state.selectedDate
             val endDate = state.endDate ?: state.selectedDate
-            when (val result = repository.getExpenseHistory(page, state.pageSize, startDate = startDate, endDate = endDate)) {
-                is RepositoryResult.Success -> _uiState.update {
-                    it.copy(
-                        expenses = result.data.data,
-                        page = result.data.page,
+            when (
+                val result = repository.getExpenseHistory(
+                    page = safePage,
+                    limit = state.pageSize,
+                    startDate = startDate,
+                    endDate = endDate
+                )
+            ) {
+                is RepositoryResult.Success -> _uiState.update { current ->
+                    val mergedExpenses = if (append) {
+                        (current.expenses + result.data.data).distinctBy { it.id }
+                    } else {
+                        result.data.data
+                    }
+                    current.copy(
+                        expenses = mergedExpenses,
+                        page = result.data.page.coerceAtLeast(1),
                         totalPages = result.data.totalPages.coerceAtLeast(1),
-                        totalExpenses = result.data.total,
-                        isLoading = false
+                        totalExpenses = maxOf(result.data.total, mergedExpenses.size.toLong()),
+                        isLoading = false,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                        loadMoreError = null
                     )
                 }
                 is RepositoryResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = result.message)
+                    if (append) {
+                        it.copy(isLoadingMore = false, loadMoreError = result.message)
+                    } else {
+                        it.copy(isLoading = false, isLoadingMore = false, errorMessage = result.message)
+                    }
                 }
                 is RepositoryResult.Exception -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = "Koneksi ke server gagal.")
+                    val err = "Koneksi ke server gagal."
+                    if (append) {
+                        it.copy(isLoadingMore = false, loadMoreError = err)
+                    } else {
+                        it.copy(isLoading = false, isLoadingMore = false, errorMessage = err)
+                    }
                 }
             }
         }
     }
-
-    fun refresh() = loadExpenses(_uiState.value.page)
 
     fun previousPage() {
         if (_uiState.value.page > 1) loadExpenses(_uiState.value.page - 1)
@@ -58,6 +115,30 @@ class CashExpenseHistoryViewModel(
 
     fun setSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun applyDateFilter(
+        preset: String,
+        startDate: String?,
+        endDate: String?
+    ) {
+        if (preset.equals("Semua", ignoreCase = true)) {
+            _uiState.update {
+                it.copy(
+                    selectedDate = null,
+                    startDate = null,
+                    endDate = null,
+                    selectedPreset = "Semua",
+                    page = 1
+                )
+            }
+            loadExpenses(1)
+        } else {
+            val today = LocalDate.now()
+            val resolvedStart = startDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
+            val resolvedEnd = endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: resolvedStart
+            setDateRange(resolvedStart, resolvedEnd, preset)
+        }
     }
 
     fun setDate(date: String?) {

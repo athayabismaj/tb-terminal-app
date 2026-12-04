@@ -87,8 +87,9 @@ class OwnerSatuanProdukBehaviorTest {
         composeRule.onAllNodesWithContentDescription("Aksi satuan").assertCountEquals(0)
         composeRule.onAllNodesWithContentDescription("Filter pelanggan").assertCountEquals(0)
 
-        // Primary CTA & section row
-        composeRule.onNodeWithText("Tambah satuan").assertIsDisplayed()
+        // Permanent floating pill & section row (inline sheet button removed on phone)
+        composeRule.onNodeWithTag("unit-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("satuan-floating-cta").assertIsDisplayed()
         composeRule.onNodeWithText("Semua satuan").assertIsDisplayed()
         composeRule.onNodeWithText("Urut: Nama A\u2013Z").assertIsDisplayed()
 
@@ -111,7 +112,7 @@ class OwnerSatuanProdukBehaviorTest {
         composeRule.onNodeWithTag("unit-row-u3").performClick()
         assertEquals("u3", clickedUnit?.id)
 
-        composeRule.onNodeWithTag("unit-add").performClick()
+        composeRule.onNodeWithTag("satuan-floating-cta").performClick()
         assertEquals(1, addClicked)
 
         composeRule.onNodeWithTag("unit-toggle-search").performClick()
@@ -336,7 +337,7 @@ class OwnerSatuanProdukBehaviorTest {
         }
 
         composeRule.onNodeWithText("Satuan produk").assertIsDisplayed()
-        composeRule.onNodeWithText("Tambah satuan").assertIsDisplayed()
+        composeRule.onNodeWithTag("satuan-floating-cta").assertIsDisplayed()
         composeRule.onNodeWithText("Batang").assertIsDisplayed()
     }
 }

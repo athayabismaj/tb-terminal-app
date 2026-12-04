@@ -33,6 +33,8 @@ import com.tbterminal.app.data.repository.ReceivableRepository
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerPiutangPelangganRoute
 import com.tbterminal.app.ui.receivablepayments.ReceivablePaymentReceiptDialog
 import com.tbterminal.app.ui.components.RefreshableContent
 
@@ -81,13 +83,15 @@ fun AdminReceivableScreen(
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showFilterPopup by remember { mutableStateOf(false) }
     var showSummaryPopup by rememberSaveable { mutableStateOf(false) }
+    var showQuickBillSheet by rememberSaveable { mutableStateOf(false) }
 
     val isAnyPopupOpen = uiState.selectedReceivable != null ||
         uiState.isOpeningBalanceOpen ||
         uiState.isAdjustmentOpen ||
         uiState.lastPaymentReceipt != null ||
         showFilterPopup ||
-        showSummaryPopup
+        showSummaryPopup ||
+        showQuickBillSheet
     val popupBlurRadius by animateDpAsState(
         targetValue = if (isAnyPopupOpen) 16.dp else 0.dp,
         label = "receivable_route_blur"
@@ -97,7 +101,36 @@ fun AdminReceivableScreen(
         uiState.sortOrder != ReceivableSortOrder.NearestDueDate ||
         uiState.dueFilter != ReceivableDueFilter.All
 
-    AdminDashboardShell(
+    if (isOwnerPersona(role)) {
+        OwnerPiutangPelangganRoute(
+            uiState = uiState,
+            canAdjust = canManageReceivableAdjustment(role),
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.onSearchChanged("")
+                }
+            },
+            onSearchChanged = viewModel::onSearchChanged,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onApplyFilter = viewModel::applyFilters,
+            onRefresh = viewModel::refresh,
+            onLoadNextPage = viewModel::loadNextPage,
+            onRetryLoadMore = viewModel::retryLoadMore,
+            onAddOpeningBalance = onAddOpeningBalanceClick,
+            onAddAdjustment = onAddAdjustmentClick,
+            onQuickBillClick = { showQuickBillSheet = true },
+            onCustomerDetailClick = onCustomerDetailClick,
+            onBack = null,
+            onDashboardClick = onDashboardClick,
+            onDismissMessage = viewModel::clearMessage
+        )
+    } else {
+        AdminDashboardShell(
         userName = name,
         role = role,
         activeDestination = AdminDestination.Receivables,
@@ -236,6 +269,7 @@ fun AdminReceivableScreen(
             )
         }
     }
+    }
 
     uiState.selectedReceivable?.let { receivable ->
         ReceivablePaymentDialog(
@@ -286,6 +320,13 @@ fun AdminReceivableScreen(
         ReceivablePaymentReceiptDialog(
             receipt = receipt,
             onDismiss = viewModel::dismissPaymentReceipt
+        )
+    }
+
+    if (showQuickBillSheet) {
+        QuickBillBottomSheet(
+            uiState = uiState,
+            onDismiss = { showQuickBillSheet = false }
         )
     }
 }

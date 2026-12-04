@@ -27,40 +27,90 @@ class ReceivablePaymentHistoryViewModel(
     }
 
     fun loadPayments(page: Int = _uiState.value.page) {
+        fetchPayments(page = page, append = false)
+    }
+
+    fun refresh() = fetchPayments(page = 1, append = false)
+
+    fun loadNextPage() {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore || state.page >= state.totalPages) return
+        fetchPayments(page = state.page + 1, append = true)
+    }
+
+    fun retryLoadMore(page: Int) {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore) return
+        fetchPayments(page = page.coerceAtLeast(2), append = true)
+    }
+
+    private fun fetchPayments(page: Int, append: Boolean) {
         viewModelScope.launch {
             val safePage = page.coerceAtLeast(1)
-            _uiState.update { it.copy(page = safePage, isLoading = true, errorMessage = null) }
+            _uiState.update {
+                if (append) {
+                    it.copy(isLoadingMore = true, loadMoreError = null)
+                } else {
+                    it.copy(
+                        page = safePage,
+                        isLoading = true,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                        loadMoreError = null
+                    )
+                }
+            }
+            val current = _uiState.value
             when (
                 val result = receivableRepository.getReceivablePayments(
                     page = safePage,
-                    limit = _uiState.value.pageSize,
-                    receivableId = _uiState.value.receivableIdFilter.trim().takeIf(String::isNotBlank),
-                    method = _uiState.value.methodFilter.apiValue(),
-                    customerSearch = _uiState.value.searchQuery.trim().takeIf(String::isNotBlank),
-                    receiverSearch = _uiState.value.receiverSearch.trim().takeIf(String::isNotBlank),
-                    status = _uiState.value.statusFilter.apiValue,
-                    dateFrom = _uiState.value.dateFrom.takeIf(String::isNotBlank),
-                    dateTo = _uiState.value.dateTo.takeIf(String::isNotBlank)
+                    limit = current.pageSize,
+                    receivableId = current.receivableIdFilter.trim().takeIf(String::isNotBlank),
+                    method = current.methodFilter.apiValue(),
+                    customerSearch = current.searchQuery.trim().takeIf(String::isNotBlank),
+                    receiverSearch = current.receiverSearch.trim().takeIf(String::isNotBlank),
+                    status = current.statusFilter.apiValue,
+                    dateFrom = current.dateFrom.takeIf(String::isNotBlank),
+                    dateTo = current.dateTo.takeIf(String::isNotBlank)
                 )
             ) {
                 is RepositoryResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            payments = result.data.data,
-                            page = result.data.page,
+                    _uiState.update { state ->
+                        val merged = if (append) {
+                            (state.payments + result.data.data).distinctBy { it.id }
+                        } else {
+                            result.data.data
+                        }
+                        state.copy(
+                            payments = merged,
+                            page = result.data.page.coerceAtLeast(1),
                             totalPages = result.data.totalPages.coerceAtLeast(1),
-                            totalPayments = result.data.total,
-                            isLoading = false
+                            totalPayments = maxOf(result.data.total, merged.size.toLong()),
+                            isLoading = false,
+                            isLoadingMore = false,
+                            errorMessage = null,
+                            loadMoreError = null
                         )
                     }
                 }
-                is RepositoryResult.Error -> setError(result.message)
-                is RepositoryResult.Exception -> setError("Riwayat pembayaran gagal dimuat karena koneksi bermasalah.")
+                is RepositoryResult.Error -> {
+                    if (append) {
+                        _uiState.update { it.copy(isLoadingMore = false, loadMoreError = result.message) }
+                    } else {
+                        setError(result.message)
+                    }
+                }
+                is RepositoryResult.Exception -> {
+                    val err = "Riwayat pembayaran gagal dimuat karena koneksi bermasalah."
+                    if (append) {
+                        _uiState.update { it.copy(isLoadingMore = false, loadMoreError = err) }
+                    } else {
+                        setError(err)
+                    }
+                }
             }
         }
     }
-
-    fun refresh() = loadPayments(_uiState.value.page)
 
     fun showDetail(payment: ReceivablePaymentHistory) {
         viewModelScope.launch {
@@ -98,6 +148,27 @@ class ReceivablePaymentHistoryViewModel(
         }
         if (from != null && to != null && from > to) return setError("Tanggal awal tidak boleh setelah tanggal akhir.")
         loadPayments(1)
+    }
+
+    fun applyOwnerFilter(
+        methodFilter: ReceivablePaymentMethodFilter,
+        statusFilter: ReceivablePaymentStatusFilter,
+        selectedPreset: String?,
+        dateFrom: String?,
+        dateTo: String?
+    ) {
+        _uiState.update {
+            it.copy(
+                methodFilter = methodFilter,
+                statusFilter = statusFilter,
+                selectedPreset = selectedPreset,
+                dateFrom = dateFrom.orEmpty(),
+                dateTo = dateTo.orEmpty(),
+                receiverSearch = "",
+                receivableIdFilter = ""
+            )
+        }
+        applyFilters()
     }
 
     fun openReversal(payment: ReceivablePaymentHistory) {
@@ -165,7 +236,7 @@ class ReceivablePaymentHistoryViewModel(
     }
 
     private fun setError(message: String) {
-        _uiState.update { it.copy(isLoading = false, errorMessage = message) }
+        _uiState.update { it.copy(isLoading = false, isLoadingMore = false, errorMessage = message) }
     }
 
     companion object {

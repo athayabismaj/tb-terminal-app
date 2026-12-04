@@ -64,12 +64,27 @@ class OwnerPelangganScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w390dp-h1064dp-mdpi")
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
     fun captureOwnerPelangganDataPhone() {
         composeRule.setContent {
             OwnerPelangganDataPhonePreview()
         }
         val output = File("build/roborazzi/owner_pelanggan_data_phone.png").apply { parentFile?.mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            file = output,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun captureOwnerPelangganDataPhoneScrolled() {
+        composeRule.setContent {
+            OwnerPelangganDataPhoneScrolledPreview()
+        }
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        val output = File("build/roborazzi/owner_pelanggan_data_phone_scrolled.png").apply { parentFile?.mkdirs() }
         composeRule.onRoot().captureRoboImage(
             file = output,
             roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)

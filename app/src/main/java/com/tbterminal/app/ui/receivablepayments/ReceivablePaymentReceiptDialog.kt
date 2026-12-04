@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.tbterminal.app.data.model.ReceivablePaymentHistory
 import com.tbterminal.app.data.model.ReceivablePaymentReceipt
 import java.io.FileOutputStream
 import java.text.NumberFormat
@@ -64,7 +65,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-internal fun ReceivablePaymentReceiptDialog(
+fun ReceivablePaymentReceiptDialog(
     receipt: ReceivablePaymentReceipt,
     onDismiss: () -> Unit
 ) {
@@ -312,7 +313,30 @@ private fun ReceiptLine(label: String, value: String, isMonospace: Boolean = fal
     }
 }
 
-internal fun printReceivablePaymentReceipt(context: Context, receipt: ReceivablePaymentReceipt) {
+fun ReceivablePaymentHistory.toReceivablePaymentReceipt() = ReceivablePaymentReceipt(
+    id = id,
+    paymentNumber = paymentNumber,
+    receivableId = receivableId,
+    customerId = customerId,
+    customerName = customerName,
+    amount = amount,
+    method = method,
+    reference = reference,
+    notes = notes,
+    paidAt = paidAt,
+    paymentDate = paymentDate,
+    entryType = entryType,
+    reversedPaymentId = reversedPaymentId,
+    receivedBy = receivedBy,
+    receivedByName = receivedByName,
+    balanceBefore = balanceBefore,
+    balanceAfter = balanceAfter,
+    receivableStatus = receivableStatus,
+    receivableRemainingAmount = receivableRemainingAmount,
+    idempotentReplay = false
+)
+
+fun printReceivablePaymentReceipt(context: Context, receipt: ReceivablePaymentReceipt) {
     val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
     printManager.print(
         "Bukti-${receipt.paymentNumber}",

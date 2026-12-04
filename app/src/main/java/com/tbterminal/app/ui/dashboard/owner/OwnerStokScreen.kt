@@ -1,26 +1,15 @@
 package com.tbterminal.app.ui.dashboard.owner
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,15 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.data.costing.MovingAverageCalculator
 import com.tbterminal.app.data.repository.InventoryRepository
@@ -47,14 +30,12 @@ import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.repository.SyncMonitoringRepository
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
-import com.tbterminal.app.ui.auth.DotsPattern
-import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.dashboard.loadAllProductStocks
-import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTabletSheetBg
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import kotlinx.coroutines.async
@@ -166,7 +147,16 @@ internal fun OwnerStokRoute(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    OwnerAccountPopoverContainer(
+        showSheet = showAccountSheet,
+        userName = displayName,
+        role = role,
+        offlineStatus = accountContext.offlineStatus,
+        devicePreferences = accountContext.devicePreferences,
+        onDismiss = { showAccountSheet = false },
+        onNavigate = ::navigateDest,
+        onLogout = onLogout
+    ) {
         RefreshableContent(
             isRefreshing = uiState.loading,
             onRefresh = { refreshTrigger++ },
@@ -195,17 +185,6 @@ internal fun OwnerStokRoute(
                 onRetryError = { refreshTrigger++ }
             )
         }
-
-        OwnerAccountSheetHost(
-            visible = showAccountSheet,
-            userName = displayName,
-            role = role,
-            offlineStatus = accountContext.offlineStatus,
-            devicePreferences = accountContext.devicePreferences,
-            onDismiss = { showAccountSheet = false },
-            onNavigate = ::navigateDest,
-            onLogout = onLogout
-        )
     }
 }
 
@@ -219,6 +198,31 @@ fun StokScreen(
     onProfile: () -> Unit = {},
     onDismissError: () -> Unit = {},
     onRetryError: () -> Unit = {}
+) {
+    StokScreenContent(
+        state = state,
+        onToggleHidden = onToggleHidden,
+        onActionClick = onActionClick,
+        onNavSelect = onNavSelect,
+        modifier = modifier,
+        onProfile = onProfile,
+        onDismissError = onDismissError,
+        onRetryError = onRetryError
+    )
+}
+
+@Composable
+internal fun StokScreenContent(
+    state: StokUiState,
+    onToggleHidden: () -> Unit,
+    onActionClick: (StokActionId) -> Unit,
+    onNavSelect: (DashboardNavDestination) -> Unit,
+    modifier: Modifier = Modifier,
+    onProfile: () -> Unit = {},
+    onDismissError: () -> Unit = {},
+    onRetryError: () -> Unit = {},
+    phoneScrollState: ScrollState? = null,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -241,7 +245,9 @@ fun StokScreen(
                 onToggleHidden = onToggleHidden,
                 onActionClick = onActionClick,
                 onNavSelect = onNavSelect,
-                onProfile = onProfile
+                onProfile = onProfile,
+                scrollState = phoneScrollState ?: rememberScrollState(),
+                initialHeaderCollapsed = initialPhoneHeaderCollapsed
             )
         }
 
@@ -266,155 +272,101 @@ private fun PhoneStokLayout(
     onToggleHidden: () -> Unit,
     onActionClick: (StokActionId) -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
-    onProfile: () -> Unit
+    onProfile: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
+    initialHeaderCollapsed: Boolean = false
 ) {
     val groups = remember(
         state.totalProductsCount,
         state.lowStockCount,
         state.totalCategoriesCount,
-        state.totalUnitsCount,
-        onActionClick
-    ) { buildStokMenuGroups(state, onActionClick) }
+        state.totalUnitsCount
+    ) { buildStokMenuGroups(state) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            // 1. Header hijau (padding 56dp vertikal, 20dp horizontal)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
+    val statsItems = remember(
+        state.loading,
+        state.totalProductsCount,
+        state.lowStockCount,
+        state.syncStatusText,
+        state.isSyncHealthy
+    ) { buildStokHeaderStats(state, onActionClick) }
 
-                DotsPattern(
-                    dotRadius = 1.5.dp,
-                    step = 20.dp,
-                    maskAtBottomRight = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(width = 190.dp, height = 110.dp)
-                )
+    val displayAssetText = when {
+        state.loading -> "—"
+        state.balanceHidden -> "Rp ••••••"
+        else -> formatRupiahSpaced(state.totalAssetValuation)
+    }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 56.dp)
-                ) {
-                    OwnerHeaderTitleRow(
-                        title = "Stok",
-                        userName = state.userName,
-                        synced = state.synced,
-                        onProfileClick = onProfile
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OwnerNetSalesLabelRow(
-                            balanceHidden = state.balanceHidden,
-                            onToggleHidden = onToggleHidden,
-                            label = "Total nilai aset (HPP)",
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-
-                        StokHeroStatusChip(lowStockCount = state.lowStockCount)
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    if (state.loading) {
-                        Box(
-                            modifier = Modifier
-                                .width(220.dp)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.20f))
-                        )
-                    } else {
-                        Text(
-                            text = if (state.balanceHidden) "Rp ••••••" else formatRupiahSpaced(state.totalAssetValuation),
-                            style = ownerTextStyle(
-                                fontSize = 40.sp,
-                                lineHeight = 46.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = OnBrand,
-                                letterSpacing = (-0.03).em,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            modifier = Modifier
-                                .height(46.dp)
-                                .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
-                                .testTag("stok-hero-valuation")
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    StokHeroStatsRow(
-                        state = state,
-                        onLowStockClick = { onActionClick(StokActionId.PRODUCTS_STOCK) }
+    GreenCollapsingHeader(
+        expandedTitle = "Stok",
+        collapsedTitle = "Stok",
+        expandedTitleFontSize = 24.sp,
+        collapsedTitleFontSize = 20.sp,
+        scrollState = scrollState,
+        initialCollapsed = initialHeaderCollapsed,
+        heroTopPadding = 12.dp,
+        heroBottomPadding = 32.dp,
+        sheetBackgroundColor = OwnerPageBg,
+        avatar = { avatarSize ->
+            GreenHeaderAvatar(
+                userName = state.userName,
+                synced = state.synced,
+                avatarSize = avatarSize,
+                onClick = onProfile
+            )
+        },
+        summaryContent = {
+            GreenHeaderSummaryBlock(
+                label = "Total nilai aset (HPP)",
+                value = displayAssetText,
+                balanceHidden = state.balanceHidden,
+                onToggleHidden = onToggleHidden,
+                isLoading = state.loading,
+                isTablet = false,
+                valueTestTag = "stok-hero-valuation",
+                statusPill = {
+                    StokStatusPill(
+                        lowStockCount = state.lowStockCount,
+                        isTablet = false,
+                        modifier = Modifier.testTag("stok-status-pill")
                     )
                 }
-            }
-
-            // 2. Panel putih menumpuk 28dp ke atas header hijau (sudut atas radius 32dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val overlapPx = 28.dp.roundToPx()
-                        layout(placeable.width, (placeable.height - overlapPx).coerceAtLeast(0)) {
-                            placeable.placeRelative(0, -overlapPx)
-                        }
-                    }
-                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                    .background(SurfaceWhite)
-                    .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 92.dp)
-            ) {
-                StokAddProductButton(
-                    invertedOnGreen = false,
-                    onClick = { onActionClick(StokActionId.ADD_PRODUCT) }
-                )
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                groups.forEachIndexed { index, group ->
-                    if (index > 0) {
-                        Spacer(modifier = Modifier.height(32.dp))
-                    }
-                    OwnerPlainMenuSection(group = group)
-                }
-            }
+            )
+        },
+        statsContent = {
+            GreenHeaderStatsCard(
+                items = statsItems,
+                verticalPadding = 16.dp,
+                columnHorizontalPadding = 10.dp
+            )
+        },
+        floatingAction = {
+            OwnerSecondaryFloatingAddPill(
+                visible = true,
+                label = "Tambah produk",
+                contentDescription = "Tambah produk",
+                testTag = "stok-floating-cta",
+                bottomPadding = 96.dp,
+                onClick = { onActionClick(StokActionId.ADD_PRODUCT) }
+            )
+        },
+        bottomBar = {
+            OwnerPhoneBottomNav(
+                activeDestination = state.selectedNav,
+                onNavSelect = onNavSelect
+            )
         }
-
-        // 3. Menu bawah menempel di dasar layar (tinggi 80dp)
-        OwnerPhoneBottomNav(
-            activeDestination = state.selectedNav,
-            onNavSelect = onNavSelect,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+    ) {
+        groups.forEachIndexed { index, group ->
+            if (index > 0) {
+                Spacer(modifier = Modifier.height(32.dp))
+            }
+            StokMenuSection(
+                group = group,
+                isTablet = false,
+                onActionClick = onActionClick
+            )
+        }
     }
 }
 
@@ -430,145 +382,88 @@ private fun TabletStokLayout(
         state.totalProductsCount,
         state.lowStockCount,
         state.totalCategoriesCount,
-        state.totalUnitsCount,
-        onActionClick
-    ) { buildStokMenuGroups(state, onActionClick) }
+        state.totalUnitsCount
+    ) { buildStokMenuGroups(state) }
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
+    val statsItems = remember(
+        state.loading,
+        state.totalProductsCount,
+        state.lowStockCount,
+        state.syncStatusText,
+        state.isSyncHealthy
+    ) { buildStokHeaderStats(state, onActionClick) }
+
+    val displayAssetText = if (state.balanceHidden) "Rp ••••••" else formatRupiahSpaced(state.totalAssetValuation)
+
+    GreenTabletSplitScaffold(
+        navRail = {
+            OwnerTabletNavRail(
+                activeDestination = state.selectedNav,
+                onNavSelect = onNavSelect
+            )
+        },
+        title = "Stok",
+        titleFontSize = 20.sp,
+        avatar = {
+            GreenHeaderAvatar(
+                userName = state.userName,
+                synced = state.synced,
+                avatarSize = 40.dp,
+                onClick = onProfile
+            )
+        },
+        summaryAtBottom = true,
+        summaryContent = {
+            GreenHeaderSummaryBlock(
+                label = "Total nilai aset (HPP)",
+                value = displayAssetText,
+                balanceHidden = state.balanceHidden,
+                onToggleHidden = onToggleHidden,
+                isLoading = state.loading,
+                isTablet = true,
+                valueTestTag = "stok-hero-valuation",
+                statusPill = {
+                    StokStatusPill(
+                        lowStockCount = state.lowStockCount,
+                        isTablet = true,
+                        modifier = Modifier.testTag("stok-status-pill")
+                    )
+                }
+            )
+        },
+        statsContent = {
+            GreenHeaderStatsCard(
+                items = statsItems,
+                verticalPadding = 14.dp,
+                columnHorizontalPadding = 10.dp
+            )
+        },
+        sheetBackgroundColor = OwnerTabletSheetBg,
+        sheetTopPadding = 36.dp
     ) {
-        // 1. Rel navigasi samping tetap (88dp)
-        OwnerTabletNavRail(
-            activeDestination = state.selectedNav,
-            onNavSelect = onNavSelect
+        StokAddProductButton(
+            onClick = { onActionClick(StokActionId.ADD_PRODUCT) }
         )
 
-        // 2 & 3. Panel hijau 432dp + Panel putih menumpuk 32dp ke kiri
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            // 2. Panel hijau tetap 432dp (isi 352dp: kiri 24dp, kanan 56dp), hanya pola lingkaran kanan atas
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
+        Spacer(modifier = Modifier.height(24.dp))
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    OwnerHeaderTitleRow(
-                        title = "Stok",
-                        userName = state.userName,
-                        synced = state.synced,
-                        onProfileClick = onProfile
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OwnerNetSalesLabelRow(
-                            balanceHidden = state.balanceHidden,
-                            onToggleHidden = onToggleHidden,
-                            label = "Total nilai aset (HPP)",
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-
-                        StokHeroStatusChip(lowStockCount = state.lowStockCount)
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    if (state.loading) {
-                        Box(
-                            modifier = Modifier
-                                .width(240.dp)
-                                .height(54.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.20f))
-                        )
-                    } else {
-                        Text(
-                            text = if (state.balanceHidden) "Rp ••••••" else formatRupiahSpaced(state.totalAssetValuation),
-                            style = ownerTextStyle(
-                                fontSize = 48.sp,
-                                lineHeight = 54.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = OnBrand,
-                                letterSpacing = (-0.03).em,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            modifier = Modifier
-                                .height(54.dp)
-                                .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
-                                .testTag("stok-hero-valuation")
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    StokHeroStatsRow(
-                        state = state,
-                        onLowStockClick = { onActionClick(StokActionId.PRODUCTS_STOCK) }
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    // Tombol putih "Tambah produk" menempel di bawah panel hijau
-                    StokAddProductButton(
-                        invertedOnGreen = true,
-                        onClick = { onActionClick(StokActionId.ADD_PRODUCT) }
-                    )
-                }
+        groups.forEachIndexed { index, group ->
+            if (index > 0) {
+                Spacer(modifier = Modifier.height(24.dp))
             }
-
-            // 3. Panel putih menumpuk 32dp ke panel hijau (432 - 32 = 400dp), sudut kiri radius 32dp, bisa di-scroll
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 400.dp)
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 32.dp)
-            ) {
-                groups.forEachIndexed { index, group ->
-                    if (index > 0) {
-                        Spacer(modifier = Modifier.height(32.dp))
-                    }
-                    OwnerPlainMenuSection(group = group)
-                }
-            }
+            StokMenuSection(
+                group = group,
+                isTablet = true,
+                onActionClick = onActionClick
+            )
         }
     }
 }
 
 @Preview(
-    name = "Barokah Jaya Stok - Ponsel (390x1118)",
-    widthDp = 390,
-    heightDp = 1118,
+    name = "Barokah Jaya Stok - Ponsel Terbuka (412x915)",
+    widthDp = 412,
+    heightDp = 915,
     showBackground = true
 )
 @Composable
@@ -579,6 +474,25 @@ fun OwnerStokPhonePreview() {
             onToggleHidden = {},
             onActionClick = {},
             onNavSelect = {}
+        )
+    }
+}
+
+@Preview(
+    name = "Barokah Jaya Stok - Ponsel Scrolled (412x915)",
+    widthDp = 412,
+    heightDp = 915,
+    showBackground = true
+)
+@Composable
+fun OwnerStokPhoneScrolledPreview() {
+    TbterminalappTheme {
+        StokScreenContent(
+            state = sampleReferenceStokState(),
+            onToggleHidden = {},
+            onActionClick = {},
+            onNavSelect = {},
+            initialPhoneHeaderCollapsed = true
         )
     }
 }

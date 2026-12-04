@@ -8,17 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -34,23 +31,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -67,15 +58,18 @@ import com.tbterminal.app.ui.suppliers.SupplierStatusFilter
 import com.tbterminal.app.ui.suppliers.SupplierUiState
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.FieldErrorColor
-import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
-import com.tbterminal.app.ui.theme.OwnerBorder
-import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTabletLine
+import com.tbterminal.app.ui.theme.OwnerTabletSheetBg
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 
-private val OWNER_SUPPLIER_DATA_TABLET_BREAKPOINT = 840.dp
+private val OWNER_SUPPLIER_DATA_TABLET_BREAKPOINT = OWNER_SECONDARY_TABLET_BREAKPOINT
 
 internal fun filterAndSortOwnerSuppliers(
     suppliers: List<Supplier>,
@@ -257,6 +251,7 @@ internal fun OwnerSupplierRoute(
                     onSearchChanged = onSearchChanged,
                     onOpenFilter = onOpenFilter,
                     onNavSelect = ::handleNavSelect,
+                    centerPanelContent = !isInitialLoading,
                     panelContent = { isTablet ->
                         when {
                             isInitialLoading -> loadingContent(isTablet)
@@ -384,10 +379,10 @@ internal fun OwnerSupplierDataScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
     autoFocusSearch: Boolean = true,
-    statusFilter: SupplierStatusFilter = SupplierStatusFilter.ALL
+    statusFilter: SupplierStatusFilter = SupplierStatusFilter.ALL,
+    listState: LazyListState = rememberLazyListState(),
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
-    val listState = rememberLazyListState()
-
     LaunchedEffect(listState, suppliers.size, hasMorePages, footerStatus) {
         snapshotFlow {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -449,10 +444,32 @@ internal fun OwnerSupplierDataScreen(
                 onAddSupplierClick = onAddSupplierClick,
                 onSupplierClick = onSupplierClick,
                 onRetryLoadMore = onRetryLoadMore,
-                autoFocusSearch = autoFocusSearch
+                autoFocusSearch = autoFocusSearch,
+                initialHeaderCollapsed = initialPhoneHeaderCollapsed
             )
         }
     }
+}
+
+@Composable
+private fun SupplierListSectionTitleRow(
+    sortLabel: String,
+    statusFilter: SupplierStatusFilter,
+    isTablet: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val sectionTitle = when (statusFilter) {
+        SupplierStatusFilter.ALL -> "Semua supplier"
+        SupplierStatusFilter.ACTIVE -> "Supplier aktif"
+        SupplierStatusFilter.INACTIVE -> "Supplier nonaktif"
+    }
+    OwnerSecondarySectionHeaderRow(
+        sectionTitle = sectionTitle,
+        sortLabel = sortLabel,
+        sortTestTag = "supplier-sort-label",
+        isTablet = isTablet,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -460,58 +477,24 @@ private fun SupplierListHeaderSection(
     sortLabel: String,
     statusFilter: SupplierStatusFilter,
     canManage: Boolean,
+    isTablet: Boolean,
     onAddSupplierClick: () -> Unit
 ) {
-    val sectionTitle = when (statusFilter) {
-        SupplierStatusFilter.ALL -> "Semua supplier"
-        SupplierStatusFilter.ACTIVE -> "Supplier aktif"
-        SupplierStatusFilter.INACTIVE -> "Supplier nonaktif"
-    }
     Column(modifier = Modifier.fillMaxWidth()) {
         if (canManage) {
-            AddPelangganPrimaryButton(
-                onClick = onAddSupplierClick,
+            OwnerSecondaryPrimaryAddButton(
+                label = "Tambah supplier",
                 testTag = "supplier-add",
-                label = "Tambah supplier"
+                onClick = onAddSupplierClick
             )
             Spacer(modifier = Modifier.height(24.dp))
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = sectionTitle,
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink
-                ),
-                modifier = Modifier
-                    .cssLineBoxHeight(20.dp)
-                    .semantics { heading() }
-            )
-
-            Text(
-                text = "Urut: $sortLabel",
-                style = ownerTextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .cssLineBoxHeight(18.dp)
-                    .testTag("supplier-sort-label")
-            )
-        }
+        SupplierListSectionTitleRow(
+            sortLabel = sortLabel,
+            statusFilter = statusFilter,
+            isTablet = isTablet
+        )
     }
 }
 
@@ -535,62 +518,61 @@ private fun PhoneSupplierDataLayout(
     onAddSupplierClick: () -> Unit,
     onSupplierClick: (Supplier) -> Unit,
     onRetryLoadMore: () -> Unit,
-    autoFocusSearch: Boolean
+    autoFocusSearch: Boolean,
+    initialHeaderCollapsed: Boolean = false
 ) {
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .testTag("owner-supplier-lazy-list")
-    ) {
-        item(key = "supplier-header-cap") {
-            Layout(
-                content = {
-                    SupplierPhoneGreenHeader(
-                        summary = summary,
-                        isSearchExpanded = isSearchExpanded,
-                        searchQuery = searchQuery,
-                        isFiltered = isFiltered,
-                        onBack = onBack,
-                        onOpenSearch = onOpenSearch,
-                        onCloseSearch = onCloseSearch,
-                        onSearchChanged = onSearchChanged,
-                        onOpenFilter = onOpenFilter,
-                        autoFocusSearch = autoFocusSearch
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                            .background(SurfaceWhite)
-                            .padding(start = 20.dp, top = 24.dp, end = 20.dp)
-                    ) {
-                        SupplierListHeaderSection(
-                            sortLabel = sortLabel,
-                            statusFilter = statusFilter,
-                            canManage = canManage,
-                            onAddSupplierClick = onAddSupplierClick
-                        )
-                    }
-                }
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+    GreenCollapsingLazyHeader(
+        expandedTitle = "Supplier",
+        collapsedTitle = "Supplier",
+        avatar = {},
+        customTopBar = {
+            SupplierTopBar(
+                isSearchExpanded = isSearchExpanded,
+                searchQuery = searchQuery,
+                isFiltered = isFiltered,
+                showCollapsedAddCta = false,
+                onBack = onBack,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                onSearchChanged = onSearchChanged,
+                onOpenFilter = onOpenFilter,
+                onAddSupplierClick = onAddSupplierClick,
+                autoFocusSearch = autoFocusSearch
+            )
+        },
+        heroTopPadding = 12.dp,
+        heroBottomPadding = 28.dp,
+        sheetBackgroundColor = OwnerPageBg,
+        listState = listState,
+        listTestTag = "owner-supplier-lazy-list",
+        initialCollapsed = initialHeaderCollapsed,
+        summaryContent = {
+            SupplierSummaryStats(summary = summary, isTablet = false)
+        },
+        statsContent = {
+            SupplierBreakdownCard(summary = summary, isTablet = false)
+        },
+        floatingAction = if (canManage) {
+            {
+                OwnerSecondaryFloatingAddPill(
+                    visible = !isSearchExpanded,
+                    label = "Tambah",
+                    contentDescription = "Tambah supplier",
+                    testTag = "supplier-floating-cta",
+                    onClick = onAddSupplierClick
                 )
-                val capPlaceable = measurables[1].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val totalHeight = (headerPlaceable.height - overlapPx + capPlaceable.height)
-                    .coerceAtLeast(headerPlaceable.height)
-                layout(constraints.maxWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    capPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                }
             }
+        } else {
+            null
+        }
+    ) {
+        item(key = "supplier-section-header") {
+            SupplierListSectionTitleRow(
+                sortLabel = sortLabel,
+                statusFilter = statusFilter,
+                isTablet = false,
+                modifier = Modifier.padding(horizontal = 21.dp)
+            )
         }
 
         itemsIndexed(
@@ -600,12 +582,12 @@ private fun PhoneSupplierDataLayout(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 21.dp)
             ) {
                 SupplierRow(
                     supplier = supplier,
-                    onClick = { onSupplierClick(supplier) }
+                    onClick = { onSupplierClick(supplier) },
+                    dotBorderColor = OwnerPageBg
                 )
                 if (index < suppliers.lastIndex) {
                     Box(
@@ -613,7 +595,7 @@ private fun PhoneSupplierDataLayout(
                             .fillMaxWidth()
                             .padding(start = 52.dp)
                             .height(1.dp)
-                            .background(OwnerDivider)
+                            .background(OwnerLine)
                     )
                 }
             }
@@ -623,8 +605,7 @@ private fun PhoneSupplierDataLayout(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .padding(top = 8.dp, bottom = 24.dp)
+                    .padding(start = 21.dp, top = 8.dp, end = 21.dp)
             ) {
                 ListFooterState(
                     status = footerStatus,
@@ -662,105 +643,106 @@ private fun TabletSupplierDataLayout(
     onNavSelect: (DashboardNavDestination) -> Unit,
     autoFocusSearch: Boolean
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            SupplierTabletGreenPanel(
-                summary = summary,
+    GreenTabletSplitScaffold(
+        navRail = {
+            OwnerTabletNavRail(
+                activeDestination = DashboardNavDestination.MENU,
+                onNavSelect = onNavSelect
+            )
+        },
+        title = "Supplier",
+        avatar = {},
+        customTopBar = {
+            SupplierTopBar(
                 isSearchExpanded = isSearchExpanded,
                 searchQuery = searchQuery,
                 isFiltered = isFiltered,
+                showCollapsedAddCta = false,
                 onBack = onBack,
                 onOpenSearch = onOpenSearch,
                 onCloseSearch = onCloseSearch,
                 onSearchChanged = onSearchChanged,
                 onOpenFilter = onOpenFilter,
+                onAddSupplierClick = onAddSupplierClick,
                 autoFocusSearch = autoFocusSearch
             )
-
-            Box(
+        },
+        summaryAtBottom = true,
+        summaryContent = {
+            SupplierSummaryStats(summary = summary, isTablet = true)
+        },
+        statsContent = {
+            SupplierBreakdownCard(summary = summary, isTablet = true)
+        },
+        sheetBackgroundColor = OwnerTabletSheetBg,
+        sheetTopPadding = 36.dp,
+        customSheetContent = { contentPadding ->
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
-                    .padding(start = 400.dp)
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
+                    .testTag("owner-supplier-lazy-list"),
+                contentPadding = contentPadding
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("owner-supplier-lazy-list"),
-                    contentPadding = PaddingValues(start = 64.dp, top = 32.dp, end = 32.dp, bottom = 32.dp)
-                ) {
-                    item(key = "supplier-top-controls") {
-                        SupplierListHeaderSection(
-                            sortLabel = sortLabel,
-                            statusFilter = statusFilter,
-                            canManage = canManage,
-                            onAddSupplierClick = onAddSupplierClick
+                item(key = "supplier-top-controls") {
+                    SupplierListHeaderSection(
+                        sortLabel = sortLabel,
+                        statusFilter = statusFilter,
+                        canManage = canManage,
+                        isTablet = true,
+                        onAddSupplierClick = onAddSupplierClick
+                    )
+                }
+
+                itemsIndexed(
+                    items = suppliers,
+                    key = { _, supplier -> supplier.id }
+                ) { index, supplier ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SupplierRow(
+                            supplier = supplier,
+                            onClick = { onSupplierClick(supplier) },
+                            dotBorderColor = OwnerTabletSheetBg
                         )
-                    }
-
-                    itemsIndexed(
-                        items = suppliers,
-                        key = { _, supplier -> supplier.id }
-                    ) { index, supplier ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            SupplierRow(
-                                supplier = supplier,
-                                onClick = { onSupplierClick(supplier) }
-                            )
-                            if (index < suppliers.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 52.dp)
-                                        .height(1.dp)
-                                        .background(OwnerDivider)
-                                )
-                            }
-                        }
-                    }
-
-                    item(key = "supplier-footer") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                        ) {
-                            ListFooterState(
-                                status = footerStatus,
-                                onRetry = onRetryLoadMore,
-                                loadingText = "Memuat supplier lainnya\u2026",
-                                endText = "Semua supplier sudah ditampilkan",
-                                footerTestTag = "supplier-list-footer",
-                                retryTestTag = "supplier-footer-retry"
+                        if (index < suppliers.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 52.dp)
+                                    .height(1.dp)
+                                    .background(OwnerTabletLine)
                             )
                         }
                     }
                 }
+
+                item(key = "supplier-footer") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    ) {
+                        ListFooterState(
+                            status = footerStatus,
+                            onRetry = onRetryLoadMore,
+                            loadingText = "Memuat supplier lainnya\u2026",
+                            endText = "Semua supplier sudah ditampilkan",
+                            footerTestTag = "supplier-list-footer",
+                            retryTestTag = "supplier-footer-retry"
+                        )
+                    }
+                }
             }
         }
-    }
+    )
 }
 
 @Composable
 internal fun SupplierRow(
     supplier: Supplier,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dotBorderColor: Color = SurfaceWhite
 ) {
     val phoneLabel = formatCustomerPhoneDisplay(supplier.phone)
     val addressText = supplier.address?.trim()?.takeIf { it.isNotEmpty() }
@@ -784,7 +766,8 @@ internal fun SupplierRow(
     ) {
         StatusAvatar(
             name = supplier.name,
-            isActive = supplier.isActive
+            isActive = supplier.isActive,
+            dotBorderColor = dotBorderColor
         )
 
         Column(modifier = Modifier.weight(1f)) {
@@ -794,7 +777,7 @@ internal fun SupplierRow(
                     fontSize = 16.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium,
-                    color = if (supplier.isActive) Ink else Muted
+                    color = if (supplier.isActive) OwnerTextPrimary else OwnerTextMuted
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -807,7 +790,7 @@ internal fun SupplierRow(
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Normal,
-                    color = Muted,
+                    color = OwnerTextMuted,
                     tabularNumbers = true
                 ),
                 maxLines = 1,
@@ -823,7 +806,7 @@ internal fun SupplierRow(
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Ink,
+                    color = OwnerTextPrimary,
                     tabularNumbers = true
                 ),
                 maxLines = 1,
@@ -836,7 +819,7 @@ internal fun SupplierRow(
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Normal,
-                    color = if (supplier.isActive) Muted else FieldErrorColor
+                    color = if (supplier.isActive) OwnerTextMuted else FieldErrorColor
                 ),
                 maxLines = 1,
                 modifier = Modifier.cssLineBoxHeight(16.dp)
@@ -849,7 +832,7 @@ internal fun SupplierRow(
         ) {
             OwnerVectorIcon(
                 imageVector = OwnerIcons.ChevronRight,
-                tint = Muted,
+                tint = Color(0xFF3A3D3B),
                 size = 20.dp
             )
         }

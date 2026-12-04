@@ -67,20 +67,23 @@ import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
-internal val OWNER_CATALOG_TABLET_BREAKPOINT = 840.dp
-private val CatalogTabletCheckColor = Color(0xFFA9DCC4)
+internal val OWNER_CATALOG_TABLET_BREAKPOINT = OWNER_SECONDARY_TABLET_BREAKPOINT
 private val CatalogDangerColor = Color(0xFFB3123F)
 private val CatalogDangerBorderColor = Color(0xFFF5C6D3)
 
@@ -219,32 +222,43 @@ internal fun CatalogHeaderBar(
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
-    autoFocusSearch: Boolean
+    autoFocusSearch: Boolean,
+    showFilterAction: Boolean = false,
+    isFiltered: Boolean = false,
+    filterTestTag: String = "",
+    filterContentDescription: String = "",
+    onOpenFilter: () -> Unit = {},
+    showCollapsedAddCta: Boolean = false,
+    collapsedAddTestTag: String = "",
+    collapsedAddContentDescription: String = "",
+    onAddClick: () -> Unit = {}
 ) {
-    if (isSearchExpanded) {
-        SearchTopBar(
-            query = searchQuery,
-            onQueryChanged = onSearchChanged,
-            onCloseSearch = onCloseSearch,
-            autoFocus = autoFocusSearch,
-            placeholder = searchPlaceholder,
-            backTestTag = searchBackTestTag,
-            inputTestTag = searchInputTestTag,
-            clearTestTag = searchClearTestTag
-        )
-    } else {
-        SecondaryHeader(
-            title = title,
-            isFiltered = false,
-            onBack = onBack,
-            onSearchClick = onOpenSearch,
-            onFilterClick = {},
-            backTestTag = backTestTag,
-            searchTestTag = searchToggleTestTag,
-            searchContentDescription = searchContentDescription,
-            showFilterAction = false
-        )
-    }
+    OwnerSecondaryTopBar(
+        title = title,
+        isSearchExpanded = isSearchExpanded,
+        searchQuery = searchQuery,
+        isFiltered = isFiltered,
+        showCollapsedAddCta = showCollapsedAddCta,
+        onBack = onBack,
+        onOpenSearch = onOpenSearch,
+        onCloseSearch = onCloseSearch,
+        onSearchChanged = onSearchChanged,
+        autoFocusSearch = autoFocusSearch,
+        backTestTag = backTestTag,
+        searchTestTag = searchToggleTestTag,
+        searchBackTestTag = searchBackTestTag,
+        searchInputTestTag = searchInputTestTag,
+        searchClearTestTag = searchClearTestTag,
+        searchPlaceholder = searchPlaceholder,
+        searchContentDescription = searchContentDescription,
+        showFilterAction = showFilterAction,
+        filterTestTag = filterTestTag,
+        filterContentDescription = filterContentDescription,
+        onOpenFilter = onOpenFilter,
+        collapsedAddTestTag = collapsedAddTestTag,
+        collapsedAddContentDescription = collapsedAddContentDescription,
+        onAddClick = onAddClick
+    )
 }
 
 @Composable
@@ -257,179 +271,31 @@ internal fun CatalogSummaryStats(
     modifier: Modifier = Modifier,
     isTablet: Boolean = false
 ) {
-    val lineColor = Color.White.copy(alpha = 0.18f)
-    val countFontSize = if (isTablet) 48.sp else 40.sp
-    val countLineHeight = if (isTablet) 54.sp else 46.sp
-    val countBoxHeight = if (isTablet) 54.dp else 46.dp
-
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = totalLabel,
-            style = ownerTextStyle(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = BrandSoftText
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.cssLineBoxHeight(20.dp)
+        OwnerSecondaryHeroSummary(
+            label = totalLabel,
+            totalCount = totalCount,
+            unitLabel = unitLabel,
+            totalCountTestTag = countTestTag,
+            isTablet = isTablet
         )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = totalCount.toString(),
-                style = ownerTextStyle(
-                    fontSize = countFontSize,
-                    lineHeight = countLineHeight,
-                    fontWeight = FontWeight.Bold,
-                    color = OnBrand,
-                    letterSpacing = (-0.03).em,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(countBoxHeight)
-                    .alignByBaseline()
-                    .testTag(countTestTag)
-            )
-
-            Text(
-                text = unitLabel,
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = BrandSoftText
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(20.dp)
-                    .alignByBaseline()
-            )
-        }
 
         if (breakdownMetrics.size == 2) {
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(lineColor)
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-            ) {
-                PelangganStatColumn(
-                    label = breakdownMetrics[0].label,
-                    value = breakdownMetrics[0].value,
-                    modifier = Modifier.weight(1f)
-                )
-                PelangganStatColumn(
-                    label = breakdownMetrics[1].label,
-                    value = breakdownMetrics[1].value,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .ownerHeroLeftDivider(lineColor)
-                )
+            val statsItems = remember(breakdownMetrics) {
+                breakdownMetrics.map { metric ->
+                    GreenHeaderStatSpec(
+                        label = metric.label,
+                        value = metric.value
+                    )
+                }
             }
-        }
-    }
-}
-
-@Composable
-internal fun CatalogPhoneGreenHeader(
-    headerBar: @Composable () -> Unit,
-    summaryStats: @Composable () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Brand)
-            .clipToBounds()
-    ) {
-        Box(modifier = Modifier.matchParentSize()) {
-            RingsPattern(
-                radii = listOf(50.dp, 95.dp, 140.dp),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                    .offset(x = 90.dp, y = (-90).dp)
-                    .size(300.dp)
+            GreenHeaderStatsCard(
+                items = statsItems,
+                verticalPadding = if (isTablet) 14.dp else 16.dp,
+                columnHorizontalPadding = 16.dp
             )
-
-            DotsPattern(
-                dotRadius = 1.5.dp,
-                step = 20.dp,
-                maskAtBottomRight = true,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(width = 190.dp, height = 110.dp)
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 56.dp)
-        ) {
-            headerBar()
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            summaryStats()
-        }
-    }
-}
-
-@Composable
-internal fun CatalogTabletGreenPanel(
-    headerBar: @Composable () -> Unit,
-    summaryStats: @Composable () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .width(432.dp)
-            .fillMaxHeight()
-            .background(Brand)
-            .clipToBounds()
-    ) {
-        RingsPattern(
-            radii = listOf(50.dp, 95.dp, 140.dp),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                .offset(x = 90.dp, y = (-90).dp)
-                .size(300.dp)
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-        ) {
-            headerBar()
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                summaryStats()
-            }
         }
     }
 }
@@ -441,10 +307,11 @@ internal fun CatalogListHeaderSection(
     sectionTitle: String,
     sortLabel: String,
     sortTestTag: String,
-    onAddClick: () -> Unit
+    onAddClick: () -> Unit,
+    isTablet: Boolean = false
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        AddPelangganPrimaryButton(
+        OwnerSecondaryPrimaryAddButton(
             onClick = onAddClick,
             testTag = addButtonTestTag,
             label = addButtonLabel
@@ -452,41 +319,12 @@ internal fun CatalogListHeaderSection(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = sectionTitle,
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink
-                ),
-                modifier = Modifier
-                    .cssLineBoxHeight(20.dp)
-                    .semantics { heading() }
-            )
-
-            Text(
-                text = sortLabel,
-                style = ownerTextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .cssLineBoxHeight(18.dp)
-                    .testTag(sortTestTag)
-            )
-        }
+        OwnerSecondarySectionHeaderRow(
+            sectionTitle = sectionTitle,
+            sortLabel = sortLabel,
+            sortTestTag = sortTestTag,
+            isTablet = isTablet
+        )
     }
 }
 
@@ -505,7 +343,7 @@ internal fun CatalogIconCircleBadge(
     ) {
         OwnerVectorIcon(
             imageVector = icon,
-            tint = Brand,
+            tint = OwnerGreenInk,
             size = 20.dp
         )
     }
@@ -544,7 +382,7 @@ internal fun CatalogListRow(
                     fontSize = 16.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Ink
+                    color = OwnerTextPrimary
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -557,7 +395,7 @@ internal fun CatalogListRow(
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Normal,
-                    color = Muted,
+                    color = OwnerTextMuted,
                     tabularNumbers = true
                 ),
                 maxLines = 1,
@@ -572,7 +410,7 @@ internal fun CatalogListRow(
         ) {
             OwnerVectorIcon(
                 imageVector = OwnerIcons.ChevronRight,
-                tint = Muted,
+                tint = Color(0xFF3A3D3B),
                 size = 20.dp
             )
         }
@@ -580,13 +418,15 @@ internal fun CatalogListRow(
 }
 
 @Composable
-internal fun CatalogListDivider() {
+internal fun CatalogListDivider(
+    color: Color = OwnerLine
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 52.dp)
             .height(1.dp)
-            .background(OwnerDivider)
+            .background(color)
     )
 }
 
@@ -609,254 +449,61 @@ internal fun <T> OwnerCatalogDataScreen(
     onRetryLoadMore: () -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
-    activeNavDestination: DashboardNavDestination = DashboardNavDestination.STOK
+    activeNavDestination: DashboardNavDestination = DashboardNavDestination.STOK,
+    title: String = "",
+    topBar: (@Composable (isCollapsed: Boolean) -> Unit)? = null,
+    statsContent: (@Composable (isTablet: Boolean) -> Unit)? = null,
+    phoneCollapsibleSheetHeader: (@Composable () -> Unit)? = null,
+    sectionHeaderContent: (@Composable (isTablet: Boolean) -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
+    initialPhoneHeaderCollapsed: Boolean = false,
+    phoneFloatingActions: List<OwnerSpeedDialAction> = emptyList(),
+    showPhoneFloatingActions: Boolean = true,
+    phoneFloatingSpeedDialTestTag: String = "catalog-speed-dial-fab"
 ) {
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(listState, items.size, hasMorePages, footerStatus) {
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            val totalItems = listState.layoutInfo.totalItemsCount
-            lastVisible >= (totalItems - 3).coerceAtLeast(0) && totalItems > 1
-        }.collect { nearBottom ->
-            if (nearBottom && hasMorePages && footerStatus == PelangganFooterStatus.NONE) {
-                onLoadMore()
+    OwnerSecondaryLazyListScaffold(
+        title = title,
+        items = items,
+        itemKey = itemKey,
+        footerStatus = footerStatus,
+        hasMorePages = hasMorePages,
+        listTestTag = listTestTag,
+        topBar = { isCollapsed ->
+            if (topBar != null) topBar(isCollapsed) else headerBar()
+        },
+        summaryContent = summaryStats,
+        statsContent = statsContent,
+        phoneCollapsibleSheetHeader = phoneCollapsibleSheetHeader,
+        sectionHeaderContent = { isTablet ->
+            if (sectionHeaderContent != null) {
+                sectionHeaderContent(isTablet)
+            } else {
+                listHeaderSection()
             }
-        }
-    }
-
-    BoxWithConstraints(
+        },
+        itemContent = { item, _ ->
+            rowContent(item)
+        },
+        footerContent = {
+            ListFooterState(
+                status = footerStatus,
+                onRetry = onRetryLoadMore,
+                loadingText = footerLoadingText,
+                endText = footerEndText,
+                footerTestTag = footerTestTag,
+                retryTestTag = footerRetryTestTag
+            )
+        },
+        onLoadMore = onLoadMore,
+        onNavSelect = onNavSelect,
+        activeNavDestination = activeNavDestination,
+        listState = listState,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed,
+        phoneFloatingActions = phoneFloatingActions,
+        showPhoneFloatingActions = showPhoneFloatingActions,
+        phoneFloatingSpeedDialTestTag = phoneFloatingSpeedDialTestTag,
         modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_CATALOG_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletCatalogDataLayout(
-                items = items,
-                itemKey = itemKey,
-                footerStatus = footerStatus,
-                listState = listState,
-                listTestTag = listTestTag,
-                footerLoadingText = footerLoadingText,
-                footerEndText = footerEndText,
-                footerTestTag = footerTestTag,
-                footerRetryTestTag = footerRetryTestTag,
-                headerBar = headerBar,
-                summaryStats = { summaryStats(true) },
-                listHeaderSection = listHeaderSection,
-                rowContent = rowContent,
-                onRetryLoadMore = onRetryLoadMore,
-                onNavSelect = onNavSelect,
-                activeNavDestination = activeNavDestination
-            )
-        } else {
-            PhoneCatalogDataLayout(
-                items = items,
-                itemKey = itemKey,
-                footerStatus = footerStatus,
-                listState = listState,
-                listTestTag = listTestTag,
-                footerLoadingText = footerLoadingText,
-                footerEndText = footerEndText,
-                footerTestTag = footerTestTag,
-                footerRetryTestTag = footerRetryTestTag,
-                headerBar = headerBar,
-                summaryStats = { summaryStats(false) },
-                listHeaderSection = listHeaderSection,
-                rowContent = rowContent,
-                onRetryLoadMore = onRetryLoadMore
-            )
-        }
-    }
-}
-
-@Composable
-private fun <T> PhoneCatalogDataLayout(
-    items: List<T>,
-    itemKey: (T) -> String,
-    footerStatus: PelangganFooterStatus,
-    listState: LazyListState,
-    listTestTag: String,
-    footerLoadingText: String,
-    footerEndText: String,
-    footerTestTag: String,
-    footerRetryTestTag: String,
-    headerBar: @Composable () -> Unit,
-    summaryStats: @Composable () -> Unit,
-    listHeaderSection: @Composable () -> Unit,
-    rowContent: @Composable (T) -> Unit,
-    onRetryLoadMore: () -> Unit
-) {
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .testTag(listTestTag)
-    ) {
-        item(key = "catalog-header-cap") {
-            Layout(
-                content = {
-                    CatalogPhoneGreenHeader(
-                        headerBar = headerBar,
-                        summaryStats = summaryStats
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                            .background(SurfaceWhite)
-                            .padding(start = 20.dp, top = 24.dp, end = 20.dp)
-                    ) {
-                        listHeaderSection()
-                    }
-                }
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val capPlaceable = measurables[1].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val totalHeight = (headerPlaceable.height - overlapPx + capPlaceable.height)
-                    .coerceAtLeast(headerPlaceable.height)
-                layout(constraints.maxWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    capPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                }
-            }
-        }
-
-        itemsIndexed(
-            items = items,
-            key = { _, item -> itemKey(item) }
-        ) { index, item ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .padding(horizontal = 20.dp)
-            ) {
-                rowContent(item)
-                if (index < items.lastIndex) {
-                    CatalogListDivider()
-                }
-            }
-        }
-
-        item(key = "catalog-footer") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 32.dp)
-            ) {
-                ListFooterState(
-                    status = footerStatus,
-                    onRetry = onRetryLoadMore,
-                    loadingText = footerLoadingText,
-                    endText = footerEndText,
-                    footerTestTag = footerTestTag,
-                    retryTestTag = footerRetryTestTag
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun <T> TabletCatalogDataLayout(
-    items: List<T>,
-    itemKey: (T) -> String,
-    footerStatus: PelangganFooterStatus,
-    listState: LazyListState,
-    listTestTag: String,
-    footerLoadingText: String,
-    footerEndText: String,
-    footerTestTag: String,
-    footerRetryTestTag: String,
-    headerBar: @Composable () -> Unit,
-    summaryStats: @Composable () -> Unit,
-    listHeaderSection: @Composable () -> Unit,
-    rowContent: @Composable (T) -> Unit,
-    onRetryLoadMore: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit,
-    activeNavDestination: DashboardNavDestination
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = activeNavDestination,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            CatalogTabletGreenPanel(
-                headerBar = headerBar,
-                summaryStats = summaryStats
-            )
-
-            Box(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag(listTestTag),
-                    contentPadding = PaddingValues(start = 64.dp, top = 32.dp, end = 32.dp, bottom = 32.dp)
-                ) {
-                    item(key = "catalog-top-controls") {
-                        listHeaderSection()
-                    }
-
-                    itemsIndexed(
-                        items = items,
-                        key = { _, item -> itemKey(item) }
-                    ) { index, item ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            rowContent(item)
-                            if (index < items.lastIndex) {
-                                CatalogListDivider()
-                            }
-                        }
-                    }
-
-                    item(key = "catalog-footer") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                        ) {
-                            ListFooterState(
-                                status = footerStatus,
-                                onRetry = onRetryLoadMore,
-                                loadingText = footerLoadingText,
-                                endText = footerEndText,
-                                footerTestTag = footerTestTag,
-                                retryTestTag = footerRetryTestTag
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    )
 }
 
 @Composable
@@ -867,107 +514,23 @@ internal fun OwnerCatalogEmptyScreen(
     centerPanelContent: Boolean,
     panelContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    activeNavDestination: DashboardNavDestination = DashboardNavDestination.STOK
+    activeNavDestination: DashboardNavDestination = DashboardNavDestination.STOK,
+    title: String = "",
+    statsContent: (@Composable (isTablet: Boolean) -> Unit)? = null,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
-    BoxWithConstraints(
+    OwnerSecondaryEmptyScaffold(
+        title = title,
+        topBar = headerBar,
+        summaryContent = summaryStats,
+        statsContent = statsContent,
+        onNavSelect = onNavSelect,
+        centerPanelContent = centerPanelContent,
+        panelContent = panelContent,
+        activeNavDestination = activeNavDestination,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed,
         modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_CATALOG_TABLET_BREAKPOINT
-        if (isTablet) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(SurfaceWhite)
-            ) {
-                OwnerTabletNavRail(
-                    activeDestination = activeNavDestination,
-                    onNavSelect = onNavSelect
-                )
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                ) {
-                    CatalogTabletGreenPanel(
-                        headerBar = headerBar,
-                        summaryStats = { summaryStats(true) }
-                    )
-
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .padding(start = 400.dp)
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                            .background(SurfaceWhite)
-                    ) {
-                        val panelViewportHeight = maxHeight
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = panelViewportHeight)
-                                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp),
-                                contentAlignment = if (centerPanelContent) Alignment.Center else Alignment.TopStart
-                            ) {
-                                panelContent(true)
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            val viewportHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
-            val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Layout(
-                    content = {
-                        CatalogPhoneGreenHeader(
-                            headerBar = headerBar,
-                            summaryStats = { summaryStats(false) }
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                                .background(SurfaceWhite)
-                                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp),
-                            contentAlignment = if (centerPanelContent) Alignment.Center else Alignment.TopStart
-                        ) {
-                            panelContent(false)
-                        }
-                    }
-                ) { measurables, constraints ->
-                    val headerPlaceable = measurables[0].measure(
-                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                    )
-                    val minPanelHeight = (viewportHeightPx - (headerPlaceable.height - overlapPx)).coerceAtLeast(0)
-                    val panelPlaceable = measurables[1].measure(
-                        constraints.copy(minHeight = minPanelHeight, maxHeight = Constraints.Infinity)
-                    )
-                    val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                        .coerceAtLeast(headerPlaceable.height)
-
-                    layout(constraints.maxWidth, totalHeight) {
-                        headerPlaceable.placeRelative(0, 0)
-                        panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                    }
-                }
-            }
-        }
-    }
+    )
 }
 
 @Composable
@@ -1041,7 +604,7 @@ internal fun CatalogErrorPanel(
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
-                color = Muted
+                color = OwnerTextMuted
             ),
             textAlign = TextAlign.Center
         )
@@ -1049,7 +612,7 @@ internal fun CatalogErrorPanel(
             modifier = Modifier
                 .height(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Brand)
+                .background(OwnerHeroGreen)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1244,351 +807,54 @@ internal fun OwnerCatalogFormScaffold(
     activeNavDestination: DashboardNavDestination = DashboardNavDestination.STOK,
     formContent: @Composable (isTablet: Boolean) -> Unit
 ) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_CATALOG_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletCatalogFormLayout(
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                heroIcon = heroIcon,
+    OwnerSecondaryFormScaffold(
+        title = pageTitle,
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = pageTitle,
+                onBack = onBack,
+                backTestTag = backTestTag
+            )
+        },
+        tabletHeroContent = {
+            OwnerSecondaryFormHeroPanel(
+                icon = heroIcon,
                 heroTitle = heroTitle,
                 heroSubtitle = heroSubtitle,
-                heroChecks = heroChecks,
-                isSaveEnabled = isSaveEnabled,
-                isSaving = isSaving,
-                backTestTag = backTestTag,
-                saveButtonTestTag = saveButtonTestTag,
-                loadingTestTag = loadingTestTag,
-                onBack = onBack,
-                onSubmit = onSubmit,
-                onNavSelect = onNavSelect,
-                activeNavDestination = activeNavDestination,
-                formContent = { formContent(true) }
+                heroChecks = heroChecks
             )
-        } else {
-            PhoneCatalogFormLayout(
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                isSaveEnabled = isSaveEnabled,
-                isSaving = isSaving,
-                backTestTag = backTestTag,
-                saveButtonTestTag = saveButtonTestTag,
-                loadingTestTag = loadingTestTag,
-                onBack = onBack,
-                onSubmit = onSubmit,
-                formContent = { formContent(false) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneCatalogFormLayout(
-    pageTitle: String,
-    buttonLabel: String,
-    isSaveEnabled: Boolean,
-    isSaving: Boolean,
-    backTestTag: String,
-    saveButtonTestTag: String,
-    loadingTestTag: String,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
-    formContent: @Composable () -> Unit
-) {
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            val scrollViewportHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Layout(
-                    content = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .background(Brand)
-                                .clipToBounds()
-                        ) {
-                            RingsPattern(
-                                radii = listOf(50.dp, 95.dp, 140.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                                    .offset(x = 90.dp, y = (-90).dp)
-                                    .size(300.dp)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, top = 56.dp, end = 20.dp)
-                            ) {
-                                TambahPelangganTopBar(
-                                    title = pageTitle,
-                                    onBack = onBack,
-                                    backTestTag = backTestTag
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                                .background(SurfaceWhite)
-                                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 24.dp)
-                        ) {
-                            formContent()
-                        }
-                    }
-                ) { measurables, constraints ->
-                    val headerPlaceable = measurables[0].measure(
-                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                    )
-                    val minPanelHeight = (scrollViewportHeightPx - (headerPlaceable.height - overlapPx))
-                        .coerceAtLeast(0)
-                    val panelPlaceable = measurables[1].measure(
-                        constraints.copy(minHeight = minPanelHeight, maxHeight = Constraints.Infinity)
-                    )
-                    val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                        .coerceAtLeast(headerPlaceable.height)
-
-                    layout(constraints.maxWidth, totalHeight) {
-                        headerPlaceable.placeRelative(0, 0)
-                        panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                    }
-                }
-            }
-        }
-
-        StickyActionBar(
-            enabled = isSaveEnabled,
-            isSaving = isSaving,
-            onSaveClick = onSubmit,
-            buttonLabel = buttonLabel,
-            buttonTestTag = saveButtonTestTag,
-            loadingTestTag = loadingTestTag
-        )
-    }
-}
-
-@Composable
-private fun TabletCatalogFormLayout(
-    pageTitle: String,
-    buttonLabel: String,
-    heroIcon: ImageVector,
-    heroTitle: String,
-    heroSubtitle: String,
-    heroChecks: List<String>,
-    isSaveEnabled: Boolean,
-    isSaving: Boolean,
-    backTestTag: String,
-    saveButtonTestTag: String,
-    loadingTestTag: String,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit,
-    activeNavDestination: DashboardNavDestination,
-    formContent: @Composable () -> Unit
-) {
-    val density = LocalDensity.current
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = activeNavDestination,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(400.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = activeNavDestination,
+        modifier = modifier,
+        bottomBar = { isTablet ->
+            if (isTablet) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
+                        .fillMaxWidth()
+                        .padding(start = 40.dp, top = 12.dp, end = 32.dp, bottom = 24.dp)
+                ) {
+                    SaveCustomerButton(
+                        enabled = isSaveEnabled,
+                        isSaving = isSaving,
+                        onClick = onSubmit,
+                        label = buttonLabel,
+                        buttonTestTag = saveButtonTestTag,
+                        loadingTestTag = loadingTestTag
+                    )
+                }
+            } else {
+                StickyActionBar(
+                    enabled = isSaveEnabled,
+                    isSaving = isSaving,
+                    onSaveClick = onSubmit,
+                    buttonLabel = buttonLabel,
+                    buttonTestTag = saveButtonTestTag,
+                    loadingTestTag = loadingTestTag
                 )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    TambahPelangganTopBar(
-                        title = pageTitle,
-                        onBack = onBack,
-                        backTestTag = backTestTag
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            OwnerVectorIcon(
-                                imageVector = heroIcon,
-                                tint = OnBrand,
-                                size = 36.dp,
-                                modifier = Modifier.offset(x = (-2).dp)
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Text(
-                                text = heroTitle,
-                                style = ownerTextStyle(
-                                    fontSize = 24.sp,
-                                    lineHeight = 30.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OnBrand,
-                                    letterSpacing = (-0.02).em
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = heroSubtitle,
-                                style = ownerTextStyle(
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = BrandSoftText
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(24.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(Color.White.copy(alpha = 0.18f))
-                            )
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                heroChecks.forEach { check ->
-                                    CatalogTabletHighlightCheckRow(check)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .padding(start = 368.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                val panelViewportHeightPx = with(density) { maxHeight.roundToPx() }
-                val verticalPaddingPx = with(density) { 64.dp.roundToPx() }
-                val minButtonGapPx = with(density) { 20.dp.roundToPx() }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 64.dp, top = 32.dp, end = 40.dp, bottom = 32.dp)
-                ) {
-                    Layout(
-                        content = {
-                            formContent()
-
-                            SaveCustomerButton(
-                                enabled = isSaveEnabled,
-                                isSaving = isSaving,
-                                onClick = onSubmit,
-                                label = buttonLabel,
-                                buttonTestTag = saveButtonTestTag,
-                                loadingTestTag = loadingTestTag
-                            )
-                        }
-                    ) { measurables, constraints ->
-                        val formPlaceable = measurables[0].measure(
-                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                        )
-                        val buttonPlaceable = measurables[1].measure(
-                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                        )
-                        val innerAvailable = (panelViewportHeightPx - verticalPaddingPx).coerceAtLeast(0)
-                        val naturalTotal = formPlaceable.height + minButtonGapPx + buttonPlaceable.height
-                        val totalHeight = maxOf(innerAvailable, naturalTotal)
-                        val buttonY = totalHeight - buttonPlaceable.height
-
-                        layout(constraints.maxWidth, totalHeight) {
-                            formPlaceable.placeRelative(0, 0)
-                            buttonPlaceable.placeRelative(0, buttonY)
-                        }
-                    }
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun CatalogTabletHighlightCheckRow(text: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        OwnerVectorIcon(
-            imageVector = OwnerIcons.CheckPlain,
-            tint = CatalogTabletCheckColor,
-            size = 18.dp
-        )
-        Text(
-            text = text,
-            style = ownerTextStyle(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = OnBrand
-            )
-        )
+    ) { isTablet ->
+        formContent(isTablet)
     }
 }

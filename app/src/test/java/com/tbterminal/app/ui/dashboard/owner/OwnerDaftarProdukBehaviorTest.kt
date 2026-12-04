@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
@@ -152,9 +153,10 @@ class OwnerDaftarProdukBehaviorTest {
         composeRule.onNodeWithText("2 item").assertIsDisplayed()
         composeRule.onNodeWithText("6 jenis").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("product-add").assertIsDisplayed()
-        composeRule.onNodeWithTag("product-batch-print").assertIsDisplayed()
-        composeRule.onNodeWithTag("product-import").assertIsDisplayed()
+        composeRule.onNodeWithTag("product-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("product-batch-print").assertDoesNotExist()
+        composeRule.onNodeWithTag("product-import").assertDoesNotExist()
+        composeRule.onNodeWithTag("product-speed-dial-fab").assertIsDisplayed()
         composeRule.onNodeWithText("Semua produk").assertIsDisplayed()
         composeRule.onNodeWithTag("product-sort-label").assertTextEquals("Urut: Nama A\u2013Z")
 
@@ -162,8 +164,22 @@ class OwnerDaftarProdukBehaviorTest {
         composeRule.onNodeWithText("Besi Beton Ulir 10mm").assertIsDisplayed()
         composeRule.onNodeWithText("Rp 85.000").assertIsDisplayed()
         composeRule.onNodeWithText("4 Btg").assertIsDisplayed()
-        composeRule.onNodeWithText("Restok · BSI-10 · Besi & Baja").assertIsDisplayed()
+        composeRule.onNodeWithTag("product-subtitle-p2", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("BSI-10 \u00B7 Besi & Baja")
+        composeRule.onNodeWithTag("product-status-label-p2", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("Restok")
+        composeRule.onNodeWithTag("product-status-label-p1", useUnmergedTree = true)
+            .assertDoesNotExist()
         composeRule.onNodeWithText("Beli Rp 72.000", substring = true).assertDoesNotExist()
+
+        val subtitleBounds = composeRule.onNodeWithTag("product-subtitle-p2", useUnmergedTree = true).getBoundsInRoot()
+        val statusBounds = composeRule.onNodeWithTag("product-status-label-p2", useUnmergedTree = true).getBoundsInRoot()
+        val stockBounds = composeRule.onNodeWithTag("product-stock-p2", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(statusBounds.left >= subtitleBounds.right + 12.dp)
+        assertTrue(stockBounds.left >= statusBounds.right)
+        assertTrue(kotlin.math.abs((statusBounds.top - subtitleBounds.top).value) <= 2f)
 
         // Legacy button pagination must be absent
         composeRule.onNodeWithText("Sebelumnya").assertDoesNotExist()
@@ -181,9 +197,12 @@ class OwnerDaftarProdukBehaviorTest {
         composeRule.onNodeWithTag("product-back-btn").performClick()
         composeRule.onNodeWithTag("product-toggle-search").performClick()
         composeRule.onNodeWithTag("product-open-filters").performClick()
-        composeRule.onNodeWithTag("product-add").performClick()
-        composeRule.onNodeWithTag("product-batch-print").performClick()
-        composeRule.onNodeWithTag("product-import").performClick()
+        composeRule.onNodeWithTag("product-speed-dial-fab").performClick()
+        composeRule.onNodeWithTag("product-speed-dial-add").performClick()
+        composeRule.onNodeWithTag("product-speed-dial-fab").performClick()
+        composeRule.onNodeWithTag("product-speed-dial-batch-print").performClick()
+        composeRule.onNodeWithTag("product-speed-dial-fab").performClick()
+        composeRule.onNodeWithTag("product-speed-dial-import").performClick()
         composeRule.onNodeWithTag("product-row-p2").performClick()
 
         assertEquals(1, backClicks)
@@ -484,7 +503,7 @@ class OwnerDaftarProdukBehaviorTest {
         }
 
         val titleBounds = composeRule.onNodeWithText("Daftar produk").getBoundsInRoot()
-        assertTrue(titleBounds.top >= 56.dp)
+        assertTrue(titleBounds.top >= 24.dp)
         assertTrue((titleBounds.bottom - titleBounds.top) < 42.dp)
 
         composeRule.onNodeWithText("Rp 1.250.000").assertIsDisplayed()
@@ -492,6 +511,98 @@ class OwnerDaftarProdukBehaviorTest {
         composeRule.onAllNodesWithText(",00", substring = true).assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Perlu restok", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithContentDescription("Nonaktif", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("product-status-label-e1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("product-status-label-e2", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun outOfStockAndRestockLabelsRenderOnStockLineWithoutCrowdingSkuCategory() {
+        val products = listOf(
+            ProductStock(
+                productId = "s1",
+                sku = "SMN-50",
+                productName = "Semen Gresik 50kg",
+                categoryName = "Semen & Perekat",
+                unitName = "Zak",
+                quantity = BigDecimal.ZERO,
+                minStock = BigDecimal("10"),
+                priceBuy = BigDecimal("54000"),
+                priceRetail = BigDecimal("63000"),
+                priceContractor = BigDecimal("60000"),
+                discount = BigDecimal.ZERO,
+                isActive = true
+            ),
+            ProductStock(
+                productId = "s2",
+                sku = "PIP-03",
+                productName = "Pipa PVC Wavin 3 Inch",
+                categoryName = "Pipa & Sanitasi",
+                unitName = "Btg",
+                quantity = BigDecimal("2"),
+                minStock = BigDecimal("12"),
+                priceBuy = BigDecimal("68000"),
+                priceRetail = BigDecimal("82000"),
+                priceContractor = BigDecimal("78000"),
+                discount = BigDecimal.ZERO,
+                isActive = true
+            )
+        )
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerDaftarProdukDataScreen(
+                    summary = computeOwnerProductSummary(
+                        displayedProducts = products,
+                        totalLoadedSourceCount = products.size,
+                        totalProductsFromServer = 2L,
+                        categoryCount = 2
+                    ),
+                    products = products,
+                    panelTitle = "Semua produk",
+                    sortLabel = "Urut: Nama A\u2013Z",
+                    footerStatus = PelangganFooterStatus.END_OF_LIST,
+                    hasMorePages = false,
+                    isSearchExpanded = false,
+                    searchQuery = "",
+                    isFiltered = false,
+                    onBack = {},
+                    onOpenSearch = {},
+                    onCloseSearch = {},
+                    onSearchChanged = {},
+                    onOpenFilter = {},
+                    onAddProductClick = {},
+                    onImportProductClick = {},
+                    onBatchPrintClick = {},
+                    onProductClick = {},
+                    onLoadMore = {},
+                    onRetryLoadMore = {},
+                    onNavSelect = {},
+                    autoFocusSearch = false
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Stok habis").assertIsDisplayed()
+        composeRule.onNodeWithText("Restok").assertIsDisplayed()
+        composeRule.onNodeWithTag("product-subtitle-s1", useUnmergedTree = true)
+            .assertTextEquals("SMN-50 \u00B7 Semen & Perekat")
+        composeRule.onNodeWithTag("product-subtitle-s2", useUnmergedTree = true)
+            .assertTextEquals("PIP-03 \u00B7 Pipa & Sanitasi")
+        composeRule.onNodeWithTag("product-stock-s1", useUnmergedTree = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("product-stock-s2", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("2 Btg")
+
+        val outSubtitleBounds = composeRule.onNodeWithTag("product-subtitle-s1", useUnmergedTree = true).getBoundsInRoot()
+        val outStatusBounds = composeRule.onNodeWithTag("product-status-label-s1", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(outStatusBounds.left >= outSubtitleBounds.right + 12.dp)
+        assertTrue(kotlin.math.abs((outStatusBounds.top - outSubtitleBounds.top).value) <= 2f)
+
+        val lowSubtitleBounds = composeRule.onNodeWithTag("product-subtitle-s2", useUnmergedTree = true).getBoundsInRoot()
+        val lowStatusBounds = composeRule.onNodeWithTag("product-status-label-s2", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(lowStatusBounds.left >= lowSubtitleBounds.right + 12.dp)
     }
 
     @Test
@@ -540,6 +651,103 @@ class OwnerDaftarProdukBehaviorTest {
         assertEquals(1, confirmed)
         composeRule.onNodeWithTag("owner-csv-import-cancel").performClick()
         assertEquals(1, dismissed)
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun phoneScrollShowsFabSpeedDialAndExpandsThreeActionsWithoutShiftingHeaderIcons() {
+        val sample = (1..12).map { index ->
+            ProductStock(
+                productId = "p$index",
+                sku = "SKU-%03d".format(index),
+                productName = "Produk %03d".format(index),
+                categoryName = "Semen & Perekat",
+                unitName = "Sak",
+                quantity = BigDecimal("25"),
+                minStock = BigDecimal("5"),
+                priceBuy = BigDecimal("50000"),
+                priceRetail = BigDecimal("60000"),
+                priceContractor = BigDecimal("58000"),
+                discount = BigDecimal.ZERO,
+                isActive = true
+            )
+        }
+        var addClicks = 0
+        var batchClicks = 0
+        var importClicks = 0
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerDaftarProdukRoute(
+                    uiState = ProductListUiState(
+                        products = sample,
+                        categories = sampleProductCategories(),
+                        totalProducts = 12L,
+                        page = 1,
+                        totalPages = 1,
+                        isLoading = false
+                    ),
+                    isSearchExpanded = false,
+                    showFilterPopup = false,
+                    onOpenSearch = {},
+                    onCloseSearch = {},
+                    onSearchChanged = {},
+                    onOpenFilter = {},
+                    onDismissFilter = {},
+                    onCategorySelected = {},
+                    onAddProductClick = { addClicks++ },
+                    onImportProductClick = { importClicks++ },
+                    onBatchPrintClick = { batchClicks++ },
+                    onProductDetailClick = {},
+                    onRefresh = {},
+                    onLoadNextPage = {},
+                    onRetryLoadMore = {},
+                    onBack = {},
+                    onStockClick = {},
+                    onDashboardClick = {},
+                    onDismissMessage = {},
+                    autoFocusSearch = false
+                )
+            }
+        }
+
+        val expandedSearchLeft = composeRule.onNodeWithTag("product-toggle-search").getBoundsInRoot().left
+        val expandedFilterLeft = composeRule.onNodeWithTag("product-open-filters").getBoundsInRoot().left
+        composeRule.onNodeWithTag("product-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("product-speed-dial-fab").assertIsDisplayed()
+
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = 640f, endY = 340f, durationMillis = 120)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("product-collapsed-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("product-speed-dial-fab").assertIsDisplayed()
+        assertEquals(expandedSearchLeft.value, composeRule.onNodeWithTag("product-toggle-search").getBoundsInRoot().left.value, 0.5f)
+        assertEquals(expandedFilterLeft.value, composeRule.onNodeWithTag("product-open-filters").getBoundsInRoot().left.value, 0.5f)
+
+        composeRule.onNodeWithTag("product-speed-dial-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("product-speed-dial-fab").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("product-speed-dial-add").assertIsDisplayed()
+        composeRule.onNodeWithTag("product-speed-dial-batch-print").assertIsDisplayed()
+        composeRule.onNodeWithTag("product-speed-dial-import").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("product-speed-dial-batch-print").performClick()
+        assertEquals(1, batchClicks)
+        composeRule.onNodeWithTag("product-speed-dial-batch-print").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("product-speed-dial-fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("product-speed-dial-add").performClick()
+        assertEquals(1, addClicks)
+
+        composeRule.onNodeWithTag("product-speed-dial-fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("product-speed-dial-import").performClick()
+        assertEquals(1, importClicks)
     }
 
     private fun sampleProductCategories(): List<ProductCategory> = listOf(

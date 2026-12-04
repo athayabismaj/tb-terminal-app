@@ -96,7 +96,6 @@ import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
 
-private val OWNER_DETAIL_RECEIPT_TABLET_BREAKPOINT = 840.dp
 private val ReceiptAmberBorderColor = Color(0xFFE5C77B)
 private val ReceiptDangerBorderColor = Color(0xFFF5C6D3)
 
@@ -373,282 +372,46 @@ internal fun OwnerDetailStrukScreen(
         resolveDetailStrukActionState(role = role, uiState = uiState, breakdown = breakdown)
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_DETAIL_RECEIPT_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletDetailStrukLayout(
-                transactionId = transactionId,
-                uiState = uiState,
-                breakdown = breakdown,
-                actionState = actionState,
+    OwnerSecondaryDetailScaffold(
+        title = "Detail struk",
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = "Detail struk",
                 onBack = onBack,
-                onRetry = onRetry,
-                onCopyReceiptNo = onCopyReceiptNo,
-                onCustomerClick = onCustomerClick,
-                onPrintClick = onPrintClick,
-                onWhatsAppClick = onWhatsAppClick,
-                onPrintPdfClick = onPrintPdfClick,
-                onDeliveryOrderClick = onDeliveryOrderClick,
-                onShareClick = onShareClick,
-                onShowPayDebt = onShowPayDebt,
-                onShowVoid = onShowVoid,
-                onShowRefund = onShowRefund,
-                onNavSelect = onNavSelect
+                backTestTag = "detail-receipt-back-btn"
             )
-        } else {
-            PhoneDetailStrukLayout(
-                transactionId = transactionId,
-                uiState = uiState,
+        },
+        summaryContent = { isTablet ->
+            ReceiptDetailHeroHeader(
+                transaction = uiState.selectedTransaction,
                 breakdown = breakdown,
-                actionState = actionState,
-                onBack = onBack,
-                onRetry = onRetry,
+                isLoading = uiState.isReceiptLoading,
                 onCopyReceiptNo = onCopyReceiptNo,
-                onCustomerClick = onCustomerClick,
-                onPrintClick = onPrintClick,
-                onWhatsAppClick = onWhatsAppClick,
-                onPrintPdfClick = onPrintPdfClick,
-                onDeliveryOrderClick = onDeliveryOrderClick,
-                onShareClick = onShareClick,
-                onShowPayDebt = onShowPayDebt,
-                onShowVoid = onShowVoid,
-                onShowRefund = onShowRefund
+                isTablet = isTablet
             )
-        }
-    }
-}
-
-@Composable
-private fun PhoneDetailStrukLayout(
-    transactionId: String,
-    uiState: CashierTransactionHistoryUiState,
-    breakdown: OwnerReceiptBreakdown?,
-    actionState: DetailStrukActionState,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onCopyReceiptNo: (String) -> Unit,
-    onCustomerClick: ((String) -> Unit)?,
-    onPrintClick: () -> Unit,
-    onWhatsAppClick: () -> Unit,
-    onPrintPdfClick: () -> Unit,
-    onDeliveryOrderClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onShowPayDebt: () -> Unit,
-    onShowVoid: () -> Unit,
-    onShowRefund: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            val viewportHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
-            val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Layout(
-                    content = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Brand)
-                                .clipToBounds()
-                        ) {
-                            Box(modifier = Modifier.matchParentSize()) {
-                                RingsPattern(
-                                    radii = listOf(50.dp, 95.dp, 140.dp),
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                                        .offset(x = 90.dp, y = (-90).dp)
-                                        .size(300.dp)
-                                )
-
-                                DotsPattern(
-                                    dotRadius = 1.5.dp,
-                                    step = 20.dp,
-                                    maskAtBottomRight = true,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(width = 190.dp, height = 110.dp)
-                                )
-                            }
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 56.dp)
-                            ) {
-                                DetailStrukTopBar(onBack = onBack)
-
-                                Spacer(modifier = Modifier.height(16.dp))
-
-                                ReceiptDetailHeroHeader(
-                                    transaction = uiState.selectedTransaction,
-                                    breakdown = breakdown,
-                                    isLoading = uiState.isReceiptLoading,
-                                    onCopyReceiptNo = onCopyReceiptNo,
-                                    isTablet = false
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                                .background(SurfaceWhite)
-                                .let { if (!actionState.isReady) it.navigationBarsPadding() else it }
-                                .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 28.dp)
-                        ) {
-                            DetailStrukSheetContent(
-                                transactionId = transactionId,
-                                uiState = uiState,
-                                breakdown = breakdown,
-                                actionState = actionState,
-                                onRetry = onRetry,
-                                onCustomerClick = onCustomerClick,
-                                onWhatsAppClick = onWhatsAppClick,
-                                onPrintPdfClick = onPrintPdfClick,
-                                onDeliveryOrderClick = onDeliveryOrderClick,
-                                onShareClick = onShareClick,
-                                onShowVoid = onShowVoid,
-                                onShowRefund = onShowRefund
-                            )
-                        }
-                    }
-                ) { measurables, constraints ->
-                    val headerPlaceable = measurables[0].measure(
-                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                    )
-                    val minPanelHeight = (viewportHeightPx - (headerPlaceable.height - overlapPx)).coerceAtLeast(0)
-                    val panelPlaceable = measurables[1].measure(
-                        constraints.copy(minHeight = minPanelHeight, maxHeight = Constraints.Infinity)
-                    )
-                    val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                        .coerceAtLeast(headerPlaceable.height)
-                    layout(constraints.maxWidth, totalHeight) {
-                        headerPlaceable.placeRelative(0, 0)
-                        panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                    }
-                }
-            }
-        }
-
-        if (actionState.isReady) {
-            DetailStrukBottomBar(
-                actionState = actionState,
-                onPrintClick = onPrintClick,
-                onShowPayDebt = onShowPayDebt,
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                modifier = Modifier.navigationBarsPadding()
-            )
-        }
-    }
-}
-
-@Composable
-private fun TabletDetailStrukLayout(
-    transactionId: String,
-    uiState: CashierTransactionHistoryUiState,
-    breakdown: OwnerReceiptBreakdown?,
-    actionState: DetailStrukActionState,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onCopyReceiptNo: (String) -> Unit,
-    onCustomerClick: ((String) -> Unit)?,
-    onPrintClick: () -> Unit,
-    onWhatsAppClick: () -> Unit,
-    onPrintPdfClick: () -> Unit,
-    onDeliveryOrderClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onShowPayDebt: () -> Unit,
-    onShowVoid: () -> Unit,
-    onShowRefund: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.TRANSAKSI,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.TRANSAKSI,
+        modifier = modifier,
+        phoneBottomBar = if (actionState.isReady) {
+            {
+                DetailStrukBottomBar(
+                    actionState = actionState,
+                    onPrintClick = onPrintClick,
+                    onShowPayDebt = onShowPayDebt,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    modifier = Modifier.navigationBarsPadding()
                 )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    DetailStrukTopBar(onBack = onBack)
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        ReceiptDetailHeroHeader(
-                            transaction = uiState.selectedTransaction,
-                            breakdown = breakdown,
-                            isLoading = uiState.isReceiptLoading,
-                            onCopyReceiptNo = onCopyReceiptNo,
-                            isTablet = true
-                        )
-                    }
-                }
             }
-
-            Column(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
+        } else null,
+        tabletCustomSheetContent = { contentPadding ->
+            Column(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 64.dp, top = 32.dp, end = 32.dp, bottom = 28.dp)
+                        .padding(contentPadding)
                 ) {
                     DetailStrukSheetContent(
                         transactionId = transactionId,
@@ -671,11 +434,26 @@ private fun TabletDetailStrukLayout(
                         actionState = actionState,
                         onPrintClick = onPrintClick,
                         onShowPayDebt = onShowPayDebt,
-                        contentPadding = PaddingValues(start = 64.dp, top = 12.dp, end = 32.dp, bottom = 20.dp)
+                        contentPadding = PaddingValues(start = 40.dp, top = 12.dp, end = 32.dp, bottom = 20.dp)
                     )
                 }
             }
         }
+    ) {
+        DetailStrukSheetContent(
+            transactionId = transactionId,
+            uiState = uiState,
+            breakdown = breakdown,
+            actionState = actionState,
+            onRetry = onRetry,
+            onCustomerClick = onCustomerClick,
+            onWhatsAppClick = onWhatsAppClick,
+            onPrintPdfClick = onPrintPdfClick,
+            onDeliveryOrderClick = onDeliveryOrderClick,
+            onShareClick = onShareClick,
+            onShowVoid = onShowVoid,
+            onShowRefund = onShowRefund
+        )
     }
 }
 

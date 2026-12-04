@@ -222,7 +222,8 @@ enum class AdminDestination {
     Profile,
     Settings,
     StoreSettings,
-    DeviceSettings
+    DeviceSettings,
+    ReceiptSettings
 }
 
 private val ownerMenuDestinations = setOf(
@@ -237,6 +238,7 @@ private val ownerMenuDestinations = setOf(
     AdminDestination.Settings,
     AdminDestination.StoreSettings,
     AdminDestination.DeviceSettings,
+    AdminDestination.ReceiptSettings,
     AdminDestination.SyncCenter,
     AdminDestination.OperationalAudit,
     AdminDestination.UserManagement,
@@ -320,7 +322,8 @@ internal fun AdminDestination.backofficePageTitle(): String? = when (this) {
     AdminDestination.BackupRestore -> "Cadangan data"
     AdminDestination.Settings -> "Pengaturan aplikasi"
     AdminDestination.StoreSettings -> "Identitas toko"
-    AdminDestination.DeviceSettings -> "Perangkat & struk"
+    AdminDestination.DeviceSettings -> "Perangkat & printer"
+    AdminDestination.ReceiptSettings -> "Tampilan struk"
     AdminDestination.NewTransaction -> "Transaksi baru"
 }
 
@@ -334,6 +337,7 @@ internal fun AdminDestination.backofficePageTitleRes(): Int? = when (this) {
     AdminDestination.Settings -> R.string.owner_menu_settings
     AdminDestination.StoreSettings -> R.string.owner_menu_store_settings
     AdminDestination.DeviceSettings -> R.string.owner_menu_device_settings
+    AdminDestination.ReceiptSettings -> R.string.owner_menu_receipt_settings
     AdminDestination.SyncCenter -> R.string.owner_menu_sync
     AdminDestination.OperationalAudit -> R.string.owner_menu_activity
     AdminDestination.SecurityLog -> R.string.owner_menu_security_log

@@ -2,9 +2,13 @@ package com.tbterminal.app.ui.dashboard.owner
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -18,8 +22,9 @@ import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.products.ProductCategoryUiState
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.ChipBg
-import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerQuickActionSurface
+import com.tbterminal.app.ui.theme.OwnerTextMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.util.Locale
@@ -167,8 +172,8 @@ internal fun OwnerKategoriRoute(
                             )
                             else -> EmptyState(
                                 icon = if (emptySpec.isSearchNotFound) OwnerIcons.Search else OwnerIcons.CategoryShapes,
-                                iconContainerColor = if (emptySpec.isSearchNotFound) ChipBg else SurfaceWhite,
-                                iconTint = if (emptySpec.isSearchNotFound) Muted else Brand,
+                                iconContainerColor = if (emptySpec.isSearchNotFound) OwnerQuickActionSurface else SurfaceWhite,
+                                iconTint = if (emptySpec.isSearchNotFound) OwnerTextMuted else OwnerGreenInk,
                                 title = emptySpec.title,
                                 description = emptySpec.description,
                                 showAddButton = !emptySpec.isSearchNotFound,
@@ -234,9 +239,12 @@ internal fun OwnerKategoriDataScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
     activeNavDestination: DashboardNavDestination = DashboardNavDestination.STOK,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    listState: LazyListState = rememberLazyListState(),
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     OwnerCatalogDataScreen(
+        title = "Kategori produk",
         items = categories,
         itemKey = ProductCategory::id,
         footerStatus = footerStatus,
@@ -246,7 +254,8 @@ internal fun OwnerKategoriDataScreen(
         footerEndText = "Semua kategori sudah ditampilkan",
         footerTestTag = "kategori-list-footer",
         footerRetryTestTag = "kategori-footer-retry",
-        headerBar = {
+        headerBar = {},
+        topBar = {
             CatalogHeaderBar(
                 title = "Kategori produk",
                 isSearchExpanded = isSearchExpanded,
@@ -262,19 +271,34 @@ internal fun OwnerKategoriDataScreen(
                 onOpenSearch = onOpenSearch,
                 onCloseSearch = onCloseSearch,
                 onSearchChanged = onSearchChanged,
-                autoFocusSearch = autoFocusSearch
+                autoFocusSearch = autoFocusSearch,
+                showCollapsedAddCta = false,
+                collapsedAddTestTag = "kategori-collapsed-cta",
+                collapsedAddContentDescription = "Tambah kategori",
+                onAddClick = onAddCategoryClick
             )
         },
         summaryStats = { isTablet -> KategoriSummaryStats(summary = summary, isTablet = isTablet) },
-        listHeaderSection = {
-            CatalogListHeaderSection(
-                addButtonLabel = "Tambah kategori",
-                addButtonTestTag = "category-add",
-                sectionTitle = "Semua kategori",
-                sortLabel = "Urut: Nama A\u2013Z",
-                sortTestTag = "kategori-sort-label",
-                onAddClick = onAddCategoryClick
-            )
+        listHeaderSection = {},
+        sectionHeaderContent = { isTablet ->
+            if (isTablet) {
+                CatalogListHeaderSection(
+                    addButtonLabel = "Tambah kategori",
+                    addButtonTestTag = "category-add",
+                    sectionTitle = "Semua kategori",
+                    sortLabel = "Urut: Nama A\u2013Z",
+                    sortTestTag = "kategori-sort-label",
+                    onAddClick = onAddCategoryClick,
+                    isTablet = true
+                )
+            } else {
+                OwnerSecondarySectionHeaderRow(
+                    sectionTitle = "Semua kategori",
+                    sortLabel = "Urut: Nama A\u2013Z",
+                    sortTestTag = "kategori-sort-label",
+                    isTablet = false
+                )
+            }
         },
         rowContent = { category ->
             CategoryRow(
@@ -282,11 +306,24 @@ internal fun OwnerKategoriDataScreen(
                 onClick = { onCategoryClick(category) }
             )
         },
+        phoneFloatingActions = listOf(
+            OwnerSpeedDialAction(
+                label = "Tambah",
+                icon = OwnerIcons.Plus,
+                onClick = onAddCategoryClick,
+                testTag = "kategori-floating-cta",
+                contentDescription = "Tambah kategori",
+                isPrimary = true
+            )
+        ),
+        showPhoneFloatingActions = !isSearchExpanded,
         onLoadMore = onLoadMore,
         onRetryLoadMore = onRetryLoadMore,
         onNavSelect = onNavSelect,
         modifier = modifier,
-        activeNavDestination = activeNavDestination
+        activeNavDestination = activeNavDestination,
+        listState = listState,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed
     )
 }
 
@@ -304,9 +341,11 @@ internal fun OwnerKategoriEmptyScreen(
     panelContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     activeNavDestination: DashboardNavDestination = DashboardNavDestination.STOK,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     OwnerCatalogEmptyScreen(
+        title = "Kategori produk",
         headerBar = {
             CatalogHeaderBar(
                 title = "Kategori produk",
@@ -331,7 +370,8 @@ internal fun OwnerKategoriEmptyScreen(
         centerPanelContent = centerPanelContent,
         panelContent = panelContent,
         modifier = modifier,
-        activeNavDestination = activeNavDestination
+        activeNavDestination = activeNavDestination,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed
     )
 }
 

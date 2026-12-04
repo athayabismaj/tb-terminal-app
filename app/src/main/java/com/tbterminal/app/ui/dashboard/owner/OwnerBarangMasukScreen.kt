@@ -82,19 +82,18 @@ import com.tbterminal.app.ui.incominggoods.IncomingPaymentMethod
 import com.tbterminal.app.ui.incominggoods.toInputText
 import com.tbterminal.app.ui.suppliers.CreatedSupplierBridge
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
 
-private val OWNER_BARANG_MASUK_TABLET_BREAKPOINT = 840.dp
 private val BARANG_MASUK_WIB = ZoneId.of("Asia/Jakarta")
 
 internal object OwnerBarangMasukToastBridge {
@@ -448,268 +447,39 @@ internal fun OwnerBarangMasukScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_BARANG_MASUK_TABLET_BREAKPOINT
+    val unitLabel = selectedProduct?.unitName?.takeIf { it.isNotBlank() } ?: "Pieces"
+
+    OwnerSecondaryFormScaffold(
+        title = "Barang masuk",
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = "Barang masuk",
+                onBack = onBack,
+                backTestTag = "barang-masuk-back-btn"
+            )
+        },
+        tabletHeroContent = {
+            BarangMasukTabletLiveSummary(
+                calculation = calculation,
+                unitLabel = unitLabel
+            )
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.STOK,
+        modifier = modifier,
+        bottomBar = { isTablet ->
+            FormFooter(
+                isTablet = isTablet,
+                enabled = submitEnabled,
+                isSubmitting = isSubmitting,
+                onSaveClick = onSubmit
+            )
+        }
+    ) { isTablet ->
         if (isTablet) {
-            TabletOwnerBarangMasukLayout(
-                selectedProduct = selectedProduct,
-                selectedSupplier = selectedSupplier,
-                invoiceNo = invoiceNo,
-                quantityDigits = quantityDigits,
-                unitPriceDigits = unitPriceDigits,
-                paymentMethod = paymentMethod,
-                amountPaidDigits = amountPaidDigits,
-                dueDate = dueDate,
-                notes = notes,
-                calculation = calculation,
-                submitEnabled = submitEnabled,
-                isSubmitting = isSubmitting,
-                onBack = onBack,
-                onProductFieldClick = onProductFieldClick,
-                onSupplierFieldClick = onSupplierFieldClick,
-                onAddSupplierClick = onAddSupplierClick,
-                onInvoiceNoChange = onInvoiceNoChange,
-                onGenerateInvoiceNo = onGenerateInvoiceNo,
-                onQuantityChange = onQuantityChange,
-                onUnitPriceChange = onUnitPriceChange,
-                onPaymentMethodSelect = onPaymentMethodSelect,
-                onAmountPaidChange = onAmountPaidChange,
-                onPayFullClick = onPayFullClick,
-                onDueDateFieldClick = onDueDateFieldClick,
-                onNotesChange = onNotesChange,
-                onSubmit = onSubmit,
-                onNavSelect = onNavSelect
-            )
-        } else {
-            PhoneOwnerBarangMasukLayout(
-                selectedProduct = selectedProduct,
-                selectedSupplier = selectedSupplier,
-                invoiceNo = invoiceNo,
-                quantityDigits = quantityDigits,
-                unitPriceDigits = unitPriceDigits,
-                paymentMethod = paymentMethod,
-                amountPaidDigits = amountPaidDigits,
-                dueDate = dueDate,
-                notes = notes,
-                calculation = calculation,
-                submitEnabled = submitEnabled,
-                isSubmitting = isSubmitting,
-                onBack = onBack,
-                onProductFieldClick = onProductFieldClick,
-                onSupplierFieldClick = onSupplierFieldClick,
-                onAddSupplierClick = onAddSupplierClick,
-                onInvoiceNoChange = onInvoiceNoChange,
-                onGenerateInvoiceNo = onGenerateInvoiceNo,
-                onQuantityChange = onQuantityChange,
-                onUnitPriceChange = onUnitPriceChange,
-                onPaymentMethodSelect = onPaymentMethodSelect,
-                onAmountPaidChange = onAmountPaidChange,
-                onPayFullClick = onPayFullClick,
-                onDueDateFieldClick = onDueDateFieldClick,
-                onNotesChange = onNotesChange,
-                onSubmit = onSubmit
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneOwnerBarangMasukLayout(
-    selectedProduct: ProductStock?,
-    selectedSupplier: Supplier?,
-    invoiceNo: String,
-    quantityDigits: String,
-    unitPriceDigits: String,
-    paymentMethod: IncomingPaymentMethod,
-    amountPaidDigits: String,
-    dueDate: LocalDate?,
-    notes: String,
-    calculation: OwnerBarangMasukCalculation,
-    submitEnabled: Boolean,
-    isSubmitting: Boolean,
-    onBack: () -> Unit,
-    onProductFieldClick: () -> Unit,
-    onSupplierFieldClick: () -> Unit,
-    onAddSupplierClick: () -> Unit,
-    onInvoiceNoChange: (String) -> Unit,
-    onGenerateInvoiceNo: () -> Unit,
-    onQuantityChange: (String) -> Unit,
-    onUnitPriceChange: (String) -> Unit,
-    onPaymentMethodSelect: (IncomingPaymentMethod) -> Unit,
-    onAmountPaidChange: (String) -> Unit,
-    onPayFullClick: () -> Unit,
-    onDueDateFieldClick: () -> Unit,
-    onNotesChange: (String) -> Unit,
-    onSubmit: () -> Unit
-) {
-    val unitLabel = selectedProduct?.unitName?.takeIf { it.isNotBlank() } ?: "Pieces"
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-        ) {
-            Layout(
-                content = {
-                    BarangMasukPhoneGreenHeader(onBack = onBack)
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                            .background(SurfaceWhite)
-                            .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 24.dp)
-                    ) {
-                        ProductAndSupplierSection(
-                            selectedProduct = selectedProduct,
-                            selectedSupplier = selectedSupplier,
-                            isTablet = false,
-                            onProductFieldClick = onProductFieldClick,
-                            onSupplierFieldClick = onSupplierFieldClick,
-                            onAddSupplierClick = onAddSupplierClick
-                        )
-
-                        Spacer(modifier = Modifier.height(32.dp))
-
-                        PurchaseDetailsSection(
-                            invoiceNo = invoiceNo,
-                            quantityDigits = quantityDigits,
-                            unitPriceDigits = unitPriceDigits,
-                            unitLabel = unitLabel,
-                            calculation = calculation,
-                            isTablet = false,
-                            onInvoiceNoChange = onInvoiceNoChange,
-                            onGenerateInvoiceNo = onGenerateInvoiceNo,
-                            onQuantityChange = onQuantityChange,
-                            onUnitPriceChange = onUnitPriceChange
-                        )
-
-                        Spacer(modifier = Modifier.height(32.dp))
-
-                        PaymentSection(
-                            calculation = calculation,
-                            paymentMethod = paymentMethod,
-                            amountPaidDigits = amountPaidDigits,
-                            selectedSupplier = selectedSupplier,
-                            dueDate = dueDate,
-                            isTablet = false,
-                            onPaymentMethodSelect = onPaymentMethodSelect,
-                            onAmountPaidChange = onAmountPaidChange,
-                            onPayFullClick = onPayFullClick,
-                            onDueDateFieldClick = onDueDateFieldClick
-                        )
-
-                        Spacer(modifier = Modifier.height(32.dp))
-
-                        NotesSection(notes = notes, onNotesChange = onNotesChange)
-                    }
-                }
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val panelPlaceable = measurables[1].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                    .coerceAtLeast(headerPlaceable.height)
-
-                layout(constraints.maxWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                }
-            }
-        }
-
-        FormFooter(
-            isTablet = false,
-            enabled = submitEnabled,
-            isSubmitting = isSubmitting,
-            onSaveClick = onSubmit
-        )
-    }
-}
-
-@Composable
-private fun TabletOwnerBarangMasukLayout(
-    selectedProduct: ProductStock?,
-    selectedSupplier: Supplier?,
-    invoiceNo: String,
-    quantityDigits: String,
-    unitPriceDigits: String,
-    paymentMethod: IncomingPaymentMethod,
-    amountPaidDigits: String,
-    dueDate: LocalDate?,
-    notes: String,
-    calculation: OwnerBarangMasukCalculation,
-    submitEnabled: Boolean,
-    isSubmitting: Boolean,
-    onBack: () -> Unit,
-    onProductFieldClick: () -> Unit,
-    onSupplierFieldClick: () -> Unit,
-    onAddSupplierClick: () -> Unit,
-    onInvoiceNoChange: (String) -> Unit,
-    onGenerateInvoiceNo: () -> Unit,
-    onQuantityChange: (String) -> Unit,
-    onUnitPriceChange: (String) -> Unit,
-    onPaymentMethodSelect: (IncomingPaymentMethod) -> Unit,
-    onAmountPaidChange: (String) -> Unit,
-    onPayFullClick: () -> Unit,
-    onDueDateFieldClick: () -> Unit,
-    onNotesChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    val unitLabel = selectedProduct?.unitName?.takeIf { it.isNotBlank() } ?: "Pieces"
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.STOK,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            BarangMasukTabletGreenPanel(
-                calculation = calculation,
-                unitLabel = unitLabel,
-                onBack = onBack
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 288.dp)
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 64.dp, top = 32.dp, end = 32.dp, bottom = 24.dp)
-                ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useTwoColumns = maxWidth >= 520.dp
+                if (useTwoColumns) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -760,161 +530,97 @@ private fun TabletOwnerBarangMasukLayout(
                             NotesSection(notes = notes, onNotesChange = onNotesChange)
                         }
                     }
-                }
-
-                FormFooter(
-                    isTablet = true,
-                    enabled = submitEnabled,
-                    isSubmitting = isSubmitting,
-                    onSaveClick = onSubmit
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BarangMasukPhoneGreenHeader(
-    onBack: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(148.dp)
-            .background(Brand)
-            .clipToBounds()
-    ) {
-        RingsPattern(
-            radii = listOf(50.dp, 95.dp, 140.dp),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                .offset(x = 90.dp, y = (-90).dp)
-                .size(300.dp)
-        )
-
-        BarangMasukHeaderTitleRow(
-            onBack = onBack,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, top = 44.dp, end = 20.dp)
-        )
-    }
-}
-
-@Composable
-private fun BarangMasukTabletGreenPanel(
-    calculation: OwnerBarangMasukCalculation,
-    unitLabel: String,
-    onBack: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .width(320.dp)
-            .fillMaxHeight()
-            .background(Brand)
-            .clipToBounds()
-    ) {
-        RingsPattern(
-            radii = listOf(50.dp, 95.dp, 140.dp),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                .offset(x = 90.dp, y = (-90).dp)
-                .size(300.dp)
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-        ) {
-            BarangMasukHeaderTitleRow(
-                onBack = onBack,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                BarangMasukTabletLiveSummary(
-                    calculation = calculation,
-                    unitLabel = unitLabel
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BarangMasukHeaderTitleRow(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .layout { measurable, constraints ->
-                val startOutsetPx = 12.dp.roundToPx()
-                val expandedWidth = if (constraints.hasBoundedWidth) {
-                    constraints.maxWidth + startOutsetPx
                 } else {
-                    constraints.maxWidth
-                }
-                val placeable = measurable.measure(
-                    Constraints(
-                        minWidth = if (constraints.hasFixedWidth) expandedWidth else 0,
-                        maxWidth = expandedWidth,
-                        minHeight = constraints.minHeight,
-                        maxHeight = constraints.maxHeight
-                    )
-                )
-                val layoutWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
-                layout(layoutWidth, placeable.height) {
-                    placeable.placeRelative(x = -startOutsetPx, y = 0)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ProductAndSupplierSection(
+                            selectedProduct = selectedProduct,
+                            selectedSupplier = selectedSupplier,
+                            isTablet = true,
+                            onProductFieldClick = onProductFieldClick,
+                            onSupplierFieldClick = onSupplierFieldClick,
+                            onAddSupplierClick = onAddSupplierClick
+                        )
+
+                        Spacer(modifier = Modifier.height(32.dp))
+
+                        PurchaseDetailsSection(
+                            invoiceNo = invoiceNo,
+                            quantityDigits = quantityDigits,
+                            unitPriceDigits = unitPriceDigits,
+                            unitLabel = unitLabel,
+                            calculation = calculation,
+                            isTablet = true,
+                            onInvoiceNoChange = onInvoiceNoChange,
+                            onGenerateInvoiceNo = onGenerateInvoiceNo,
+                            onQuantityChange = onQuantityChange,
+                            onUnitPriceChange = onUnitPriceChange
+                        )
+
+                        Spacer(modifier = Modifier.height(32.dp))
+
+                        PaymentSection(
+                            calculation = calculation,
+                            paymentMethod = paymentMethod,
+                            amountPaidDigits = amountPaidDigits,
+                            selectedSupplier = selectedSupplier,
+                            dueDate = dueDate,
+                            isTablet = true,
+                            onPaymentMethodSelect = onPaymentMethodSelect,
+                            onAmountPaidChange = onAmountPaidChange,
+                            onPayFullClick = onPayFullClick,
+                            onDueDateFieldClick = onDueDateFieldClick
+                        )
+
+                        Spacer(modifier = Modifier.height(32.dp))
+
+                        NotesSection(notes = notes, onNotesChange = onNotesChange)
+                    }
                 }
             }
-            .height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onBack
-                )
-                .semantics { contentDescription = "Kembali" }
-                .testTag("barang-masuk-back-btn"),
-            contentAlignment = Alignment.Center
-        ) {
-            OwnerVectorIcon(
-                imageVector = OwnerIcons.ChevronLeft,
-                tint = OnBrand,
-                size = 24.dp
+        } else {
+            ProductAndSupplierSection(
+                selectedProduct = selectedProduct,
+                selectedSupplier = selectedSupplier,
+                isTablet = false,
+                onProductFieldClick = onProductFieldClick,
+                onSupplierFieldClick = onSupplierFieldClick,
+                onAddSupplierClick = onAddSupplierClick
             )
-        }
 
-        Text(
-            text = "Barang masuk",
-            style = ownerTextStyle(
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = OnBrand
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .cssLineBoxHeight(26.dp)
-                .semantics { heading() }
-        )
+            Spacer(modifier = Modifier.height(32.dp))
+
+            PurchaseDetailsSection(
+                invoiceNo = invoiceNo,
+                quantityDigits = quantityDigits,
+                unitPriceDigits = unitPriceDigits,
+                unitLabel = unitLabel,
+                calculation = calculation,
+                isTablet = false,
+                onInvoiceNoChange = onInvoiceNoChange,
+                onGenerateInvoiceNo = onGenerateInvoiceNo,
+                onQuantityChange = onQuantityChange,
+                onUnitPriceChange = onUnitPriceChange
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            PaymentSection(
+                calculation = calculation,
+                paymentMethod = paymentMethod,
+                amountPaidDigits = amountPaidDigits,
+                selectedSupplier = selectedSupplier,
+                dueDate = dueDate,
+                isTablet = false,
+                onPaymentMethodSelect = onPaymentMethodSelect,
+                onAmountPaidChange = onAmountPaidChange,
+                onPayFullClick = onPayFullClick,
+                onDueDateFieldClick = onDueDateFieldClick
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            NotesSection(notes = notes, onNotesChange = onNotesChange)
+        }
     }
 }
 
@@ -923,7 +629,6 @@ private fun BarangMasukTabletLiveSummary(
     calculation: OwnerBarangMasukCalculation,
     unitLabel: String
 ) {
-    val lineColor = Color.White.copy(alpha = 0.18f)
     val heroAmount = remember(calculation.total) { formatBareWholeNumber(calculation.total) }
     val paidCompact = remember(calculation.amountPaid) {
         formatRupiahCompact(calculation.amountPaid.coerceAtLeast(BigDecimal.ZERO).toDouble())
@@ -942,7 +647,7 @@ private fun BarangMasukTabletLiveSummary(
                 fontSize = 20.sp,
                 lineHeight = 26.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = BrandSoftText
+                color = OwnerOnGreenMuted
             ),
             maxLines = 1,
             softWrap = false
@@ -980,7 +685,7 @@ private fun BarangMasukTabletLiveSummary(
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Normal,
-                color = BrandSoftText
+                color = OwnerOnGreenMuted
             ),
             maxLines = 1,
             modifier = Modifier.cssLineBoxHeight(20.dp)
@@ -1000,7 +705,7 @@ private fun BarangMasukTabletLiveSummary(
                     fontSize = 20.sp,
                     lineHeight = 26.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = BrandSoftText
+                    color = OwnerOnGreenMuted
                 ),
                 maxLines = 1,
                 softWrap = false,
@@ -1027,91 +732,26 @@ private fun BarangMasukTabletLiveSummary(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(lineColor)
+        GreenHeaderStatsCard(
+            items = listOf(
+                GreenHeaderStatSpec(
+                    label = "Dibayar",
+                    value = paidCompact,
+                    valueTestTag = "barang-masuk-tablet-paid"
+                ),
+                GreenHeaderStatSpec(
+                    label = "Sisa utang",
+                    value = remainingCompact,
+                    valueTestTag = "barang-masuk-tablet-remaining"
+                )
+            ),
+            verticalPadding = 14.dp,
+            columnHorizontalPadding = 14.dp
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Dibayar",
-                    style = ownerTextStyle(
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = BrandSoftText
-                    ),
-                    maxLines = 1,
-                    modifier = Modifier.cssLineBoxHeight(16.dp)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = paidCompact,
-                    style = ownerTextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = OnBrand,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .cssLineBoxHeight(20.dp)
-                        .testTag("barang-masuk-tablet-paid")
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .ownerHeroLeftDivider(lineColor)
-            ) {
-                Text(
-                    text = "Sisa utang",
-                    style = ownerTextStyle(
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = BrandSoftText
-                    ),
-                    maxLines = 1,
-                    modifier = Modifier.cssLineBoxHeight(16.dp)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = remainingCompact,
-                    style = ownerTextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = OnBrand,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .cssLineBoxHeight(20.dp)
-                        .testTag("barang-masuk-tablet-remaining")
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         StockImpact(
             calculation = calculation,

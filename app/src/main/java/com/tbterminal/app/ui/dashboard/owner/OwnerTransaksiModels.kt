@@ -82,7 +82,8 @@ internal fun formatRupiahIdr(amount: Long): String {
 
 internal fun sampleReferenceTransaksiState(
     tab: TransaksiTab = TransaksiTab.PENJUALAN,
-    isTablet: Boolean = false
+    isTablet: Boolean = false,
+    purchaseEmpty: Boolean = false
 ): TransaksiUiState {
     val allSales = listOf(
         TransaksiItemUi("s1", "Penjualan #0124", "10:42 · Tunai", 185_000L, TransaksiItemKind.SALE),
@@ -119,15 +120,31 @@ internal fun sampleReferenceTransaksiState(
             footerLabel = "Total transaksi",
             footerValue = "24 struk"
         ),
-        purchases = TransaksiSummary(
-            label = "Total pembelian bulan ini",
-            periodChip = "Bulan berjalan",
-            amount = 6_800_000L,
-            footerLabel = "Total faktur masuk",
-            footerValue = "6 faktur"
-        ),
-        salesItems = if (isTablet) allSales else allSales.take(4),
-        purchaseItems = if (isTablet) allPurchases else allPurchases.take(4),
+        purchases = if (purchaseEmpty) {
+            TransaksiSummary(
+                label = "Total pembelian bulan ini",
+                periodChip = "Bulan berjalan",
+                amount = 0L,
+                footerLabel = "Total faktur masuk",
+                footerValue = "0 faktur"
+            )
+        } else {
+            TransaksiSummary(
+                label = "Total pembelian bulan ini",
+                periodChip = "Bulan berjalan",
+                amount = 6_800_000L,
+                footerLabel = "Total faktur masuk",
+                footerValue = "6 faktur"
+            )
+        },
+        salesItems = allSales,
+        purchaseItems = if (purchaseEmpty) {
+            emptyList()
+        } else if (isTablet) {
+            allPurchases
+        } else {
+            allPurchases.take(4)
+        },
         loading = false,
         selectedNav = DashboardNavDestination.TRANSAKSI
     )

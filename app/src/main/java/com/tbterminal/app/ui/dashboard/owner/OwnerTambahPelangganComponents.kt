@@ -148,64 +148,6 @@ internal object ThousandSeparatorVisualTransformation : VisualTransformation {
 }
 
 @Composable
-internal fun TambahPelangganTopBar(
-    title: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    backTestTag: String = "tambah-pelanggan-back-btn"
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(width = 36.dp, height = 48.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .wrapContentSize(align = Alignment.CenterEnd, unbounded = true)
-                    .size(48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onBack
-                    )
-                    .semantics { contentDescription = "Kembali" }
-                    .testTag(backTestTag),
-                contentAlignment = Alignment.Center
-            ) {
-                OwnerVectorIcon(
-                    imageVector = OwnerIcons.ChevronLeft,
-                    tint = OnBrand,
-                    size = 24.dp
-                )
-            }
-        }
-
-        Text(
-            text = title,
-            style = ownerTextStyle(
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = OnBrand,
-                letterSpacing = (-0.01).em
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .cssLineBoxHeight(22.dp)
-                .semantics { heading() }
-        )
-    }
-}
-
-@Composable
 internal fun <T> RadioCardGroup(
     options: List<RadioCardOption<T>>,
     selected: T,

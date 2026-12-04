@@ -30,6 +30,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerKartuStokRoute
+import com.tbterminal.app.ui.dashboard.owner.rememberOwnerKartuStokSessionState
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 
@@ -56,6 +59,7 @@ fun AdminStockReportScreen(
     onReportsClick: () -> Unit,
     onOperationalAuditClick: () -> Unit,
     onLogout: () -> Unit,
+    onBack: (() -> Unit)? = null,
     viewModel: StockReportViewModel = viewModel(factory = StockReportViewModel.factory(inventoryRepository))
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -63,6 +67,39 @@ fun AdminStockReportScreen(
     var showFilterPopup by remember { mutableStateOf(false) }
     var showSummaryPopup by rememberSaveable { mutableStateOf(false) }
     val isFiltered = uiState.categoryFilter != null
+
+    if (isOwnerPersona(role)) {
+        val ownerStockCardSessionState = rememberOwnerKartuStokSessionState(uiState)
+        OwnerKartuStokRoute(
+            uiState = uiState,
+            sessionState = ownerStockCardSessionState,
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.onSearchChanged("")
+                }
+            },
+            onSearchChanged = viewModel::onSearchChanged,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onCategoryChanged = viewModel::onCategoryFilterChanged,
+            onProductSelected = viewModel::selectProduct,
+            onClearSelectedProduct = viewModel::clearSelectedProduct,
+            onMovementPeriodSelected = viewModel::selectMovementPeriod,
+            onMovementDateSelected = viewModel::selectMovementDate,
+            onRefresh = { viewModel.loadStocks(page = 1) },
+            onLoadNextPage = viewModel::nextPage,
+            onRetryLoadMore = viewModel::loadStocks,
+            onBack = onBack,
+            onStockClick = onDashboardClick,
+            onDashboardClick = onDashboardClick,
+            onDismissError = viewModel::clearError
+        )
+        return
+    }
 
     AdminDashboardShell(
         userName = name,

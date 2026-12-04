@@ -41,6 +41,8 @@ import com.tbterminal.app.ui.common.parseWholeRupiahInput
 import com.tbterminal.app.ui.components.AppDatePickerDialog
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerSaldoAwalPiutangRoute
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -180,6 +182,24 @@ fun AdminOpeningReceivableScreen(
             },
             onDismiss = { showCustomerPickerDialog = false }
         )
+    }
+
+    if (isOwnerPersona(role)) {
+        OwnerSaldoAwalPiutangRoute(
+            uiState = uiState,
+            onOpenCustomerPicker = { showCustomerPickerDialog = true },
+            onAmountChanged = viewModel::onOpeningAmountChanged,
+            onLegacyInvoiceChanged = viewModel::onOpeningLegacyInvoiceChanged,
+            onPickDebtDate = { showDebtDatePicker = true },
+            onPickDueDate = { showDueDatePicker = true },
+            onNotesChanged = viewModel::onOpeningNotesChanged,
+            onSubmit = viewModel::submitOpeningBalance,
+            onDismissError = viewModel::clearMessage,
+            onBack = onBackToReceivables,
+            onDashboardClick = onDashboardClick,
+            onReceivablesClick = onReceivablesClick
+        )
+        return
     }
 
     AdminDashboardShell(

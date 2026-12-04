@@ -49,6 +49,8 @@ import com.tbterminal.app.ui.common.parseWholeRupiahOrExactRemainingInput
 import com.tbterminal.app.ui.components.AppDatePickerDialog
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerPenyesuaianHutangRoute
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -197,6 +199,38 @@ fun AdminAdjustmentSupplierDebtScreen(
             },
             onDismiss = { showSupplierPickerDialog = false }
         )
+    }
+
+    if (isOwnerPersona(role)) {
+        var showDebtPickerDialog by remember { mutableStateOf(false) }
+
+        if (showDebtPickerDialog && selectedSupplier != null) {
+            ActiveDebtSelectionDialog(
+                supplierName = selectedSupplier.name,
+                debts = uiState.supplierActiveDebts,
+                selectedReference = uiState.adjustmentReferenceInput,
+                onSelectDebt = viewModel::onSelectDebtForAdjustment,
+                onDismiss = { showDebtPickerDialog = false }
+            )
+        }
+
+        OwnerPenyesuaianHutangRoute(
+            uiState = uiState,
+            onOpenSupplierPicker = { showSupplierPickerDialog = true },
+            onOpenDebtPicker = { showDebtPickerDialog = true },
+            onClearSelectedDebt = { viewModel.onAdjustmentReferenceChanged("") },
+            onAmountChanged = viewModel::onAdjustmentAmountChanged,
+            onReferenceChanged = viewModel::onAdjustmentReferenceChanged,
+            onReasonChanged = viewModel::onAdjustmentReasonChanged,
+            onPickDebtDate = { showDebtDatePicker = true },
+            onPickDueDate = { showDueDatePicker = true },
+            onSubmit = viewModel::submitAdjustment,
+            onDismissError = viewModel::clearMessage,
+            onBack = onBackToSupplierDebts,
+            onDashboardClick = onDashboardClick,
+            onSupplierDebtsClick = onSupplierDebtsClick
+        )
+        return
     }
 
     AdminDashboardShell(

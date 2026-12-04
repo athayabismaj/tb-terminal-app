@@ -6,106 +6,139 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.OnBrand
-import com.tbterminal.app.ui.theme.OwnerAmberInk
-import com.tbterminal.app.ui.theme.OwnerSyncDot
-import com.tbterminal.app.ui.theme.SurfaceWhite
+import com.tbterminal.app.ui.theme.OwnerAmberDeep
+import com.tbterminal.app.ui.theme.OwnerAmberMenuInk
+import com.tbterminal.app.ui.theme.OwnerAmberSoft
+import com.tbterminal.app.ui.theme.OwnerAmberWarning
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerIconTintSoft
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerOnlineDot
+import com.tbterminal.app.ui.theme.OwnerTabletLine
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 
-private val StokWarningDot = Color(0xFFF2C14E)
-private val StokWarningText = Color(0xFFF7D78A)
+private val StokChevronColor = Color(0xFF3A3D3B)
 
-internal fun buildStokMenuGroups(
+@Immutable
+internal data class StokMenuRowModel(
+    val id: StokActionId,
+    val title: String,
+    val subtitle: String?,
+    val icon: ImageVector,
+    val isAmber: Boolean = false
+)
+
+@Immutable
+internal data class StokMenuGroupModel(
+    val title: String,
+    val items: List<StokMenuRowModel>
+)
+
+internal fun buildStokHeaderStats(
     state: StokUiState,
     onActionClick: (StokActionId) -> Unit
-): List<OwnerPlainMenuGroup> {
+): List<GreenHeaderStatSpec> = listOf(
+    GreenHeaderStatSpec(
+        label = "Katalog aktif",
+        value = if (state.loading) "—" else "${state.totalProductsCount} item"
+    ),
+    GreenHeaderStatSpec(
+        label = "Perlu restok",
+        value = if (state.loading) "—" else "${state.lowStockCount} item",
+        valueColor = if (!state.loading && state.lowStockCount > 0) OwnerAmberWarning else OnBrand,
+        onClick = { onActionClick(StokActionId.PRODUCTS_STOCK) },
+        testTag = "stok-stat-low-stock"
+    ),
+    GreenHeaderStatSpec(
+        label = "Status sync",
+        value = state.syncStatusText,
+        leadingDotColor = if (state.isSyncHealthy) OwnerOnlineDot else OwnerAmberWarning
+    )
+)
+
+internal fun buildStokMenuGroups(state: StokUiState): List<StokMenuGroupModel> {
     val hasLowStock = state.lowStockCount > 0
     return listOf(
-        OwnerPlainMenuGroup(
+        StokMenuGroupModel(
             title = "Katalog & nilai jual",
             items = listOf(
-                OwnerPlainMenuItem(
-                    tag = "stok-menu-PRODUCTS_STOCK",
+                StokMenuRowModel(
+                    id = StokActionId.PRODUCTS_STOCK,
                     title = "Daftar produk",
                     subtitle = "${state.totalProductsCount} produk aktif",
-                    icon = OwnerIcons.Box,
-                    iconTint = Brand,
-                    onClick = { onActionClick(StokActionId.PRODUCTS_STOCK) }
+                    icon = OwnerIcons.Box
                 ),
-                OwnerPlainMenuItem(
-                    tag = "stok-menu-PRODUCT_PRICES",
+                StokMenuRowModel(
+                    id = StokActionId.PRODUCT_PRICES,
                     title = "Harga & margin",
                     subtitle = "Harga jual, HPP, dan margin",
-                    icon = OwnerIcons.PriceTag,
-                    iconTint = Brand,
-                    onClick = { onActionClick(StokActionId.PRODUCT_PRICES) }
+                    icon = OwnerIcons.PriceTag
                 )
             )
         ),
-        OwnerPlainMenuGroup(
+        StokMenuGroupModel(
             title = "Audit & kontrol stok",
             items = listOf(
-                OwnerPlainMenuItem(
-                    tag = "stok-menu-STOCK_CARD",
+                StokMenuRowModel(
+                    id = StokActionId.STOCK_CARD,
                     title = "Kartu stok",
                     subtitle = if (hasLowStock) "${state.lowStockCount} produk di bawah stok minimum" else null,
                     icon = OwnerIcons.StockCard,
-                    iconTint = if (hasLowStock) OwnerAmberInk else Brand,
-                    onClick = { onActionClick(StokActionId.STOCK_CARD) }
+                    isAmber = hasLowStock
                 ),
-                OwnerPlainMenuItem(
-                    tag = "stok-menu-ADJUST_STOCK",
+                StokMenuRowModel(
+                    id = StokActionId.ADJUST_STOCK,
                     title = "Sesuaikan stok",
                     subtitle = "Opname, koreksi, retur, saldo awal",
-                    icon = OwnerIcons.SlidersAdjust,
-                    iconTint = Brand,
-                    onClick = { onActionClick(StokActionId.ADJUST_STOCK) }
+                    icon = OwnerIcons.SlidersAdjust
                 )
             )
         ),
-        OwnerPlainMenuGroup(
+        StokMenuGroupModel(
             title = "Data produk",
             items = listOf(
-                OwnerPlainMenuItem(
-                    tag = "stok-menu-CATEGORIES",
+                StokMenuRowModel(
+                    id = StokActionId.CATEGORIES,
                     title = "Kategori produk",
                     subtitle = "${state.totalCategoriesCount} kategori",
-                    icon = OwnerIcons.CategoryShapes,
-                    iconTint = Brand,
-                    onClick = { onActionClick(StokActionId.CATEGORIES) }
+                    icon = OwnerIcons.CategoryShapes
                 ),
-                OwnerPlainMenuItem(
-                    tag = "stok-menu-UNITS",
+                StokMenuRowModel(
+                    id = StokActionId.UNITS,
                     title = "Satuan produk",
                     subtitle = "${state.totalUnitsCount} satuan",
-                    icon = OwnerIcons.RulerUnits,
-                    iconTint = Brand,
-                    onClick = { onActionClick(StokActionId.UNITS) }
+                    icon = OwnerIcons.RulerUnits
                 )
             )
         )
@@ -113,209 +146,39 @@ internal fun buildStokMenuGroups(
 }
 
 /**
- * Chip status stok di sisi kanan baris label header hijau:
- * - Ketika ada produk di bawah stok minimum: titik #F2C14E + "N perlu restok"
- * - Ketika tidak ada produk perlu restok: titik #5FD3A1 (--sync-dot) + "Stok aman"
+ * Pill status stok di header hijau (terbuka maupun pinned):
+ * - Ada produk di bawah stok minimum: titik kuning `#F6C453` + `"N perlu restok"`
+ * - Tidak ada produk perlu restok: titik hijau `#4ADE80` + `"Stok aman"`
  */
 @Composable
-internal fun StokHeroStatusChip(
+internal fun StokStatusPill(
     lowStockCount: Int,
+    isTablet: Boolean,
     modifier: Modifier = Modifier
 ) {
     val hasLowStock = lowStockCount > 0
-    val dotColor = if (hasLowStock) StokWarningDot else OwnerSyncDot
-    val label = if (hasLowStock) "$lowStockCount perlu restok" else "Stok aman"
-
-    Row(
+    GreenHeaderStatusPill(
+        label = if (hasLowStock) "$lowStockCount perlu restok" else "Stok aman",
+        isTablet = isTablet,
+        dotColor = if (hasLowStock) OwnerAmberWarning else OwnerOnlineDot,
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color.Black.copy(alpha = 0.20f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(dotColor)
-        )
-        Text(
-            text = label,
-            style = ownerTextStyle(
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = OnBrand,
-                tabularNumbers = true
-            ),
-            maxLines = 1
-        )
-    }
+    )
 }
 
 /**
- * Baris 3 kolom metrik di header hijau Stok sesuai CSS `.st` dan `.st+.st`.
- */
-@Composable
-internal fun StokHeroStatsRow(
-    state: StokUiState,
-    onLowStockClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val lineColor = Color.White.copy(alpha = 0.18f)
-    val hasLowStock = state.lowStockCount > 0
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(lineColor)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Katalog aktif",
-                    style = ownerTextStyle(
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = KeuanganHeroSoftText
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.cssLineBoxHeight(16.dp)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (state.loading) "—" else "${state.totalProductsCount} item",
-                    style = ownerTextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = OnBrand,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.cssLineBoxHeight(20.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .ownerHeroLeftDivider(lineColor)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onLowStockClick
-                    )
-                    .testTag("stok-stat-low-stock")
-            ) {
-                Text(
-                    text = "Perlu restok",
-                    style = ownerTextStyle(
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = KeuanganHeroSoftText
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.cssLineBoxHeight(16.dp)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (state.loading) "—" else "${state.lowStockCount} item",
-                    style = ownerTextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (!state.loading && hasLowStock) StokWarningText else OnBrand,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.cssLineBoxHeight(20.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .ownerHeroLeftDivider(lineColor)
-            ) {
-                Text(
-                    text = "Status sync",
-                    style = ownerTextStyle(
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = KeuanganHeroSoftText
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.cssLineBoxHeight(16.dp)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(
-                    modifier = Modifier.height(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (state.isSyncHealthy) OwnerSyncDot else StokWarningDot)
-                    )
-                    Text(
-                        text = state.syncStatusText,
-                        style = ownerTextStyle(
-                            fontSize = 16.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand,
-                            tabularNumbers = true
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Tombol CTA "Tambah produk": tinggi 56dp, radius 16dp, ikon plus 22dp, gap 8dp, teks 16sp SemiBold.
- * Ponsel: latar hijau brand (#1F6B52), teks putih; Tablet: latar putih (#FFFFFF), teks hijau.
+ * Tombol CTA "+ Tambah produk": tinggi 56dp, radius 18dp, latar hijau `#23664C`, teks 16sp SemiBold putih.
  */
 @Composable
 internal fun StokAddProductButton(
-    invertedOnGreen: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val backgroundColor = if (invertedOnGreen) SurfaceWhite else Brand
-    val contentColor = if (invertedOnGreen) Brand else OnBrand
-
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(backgroundColor)
+            .clip(RoundedCornerShape(18.dp))
+            .background(OwnerHeroGreen)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -324,12 +187,12 @@ internal fun StokAddProductButton(
             )
             .semantics { contentDescription = "Tambah produk" }
             .testTag("stok-primary-add-product"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         OwnerVectorIcon(
             imageVector = OwnerIcons.Plus,
-            tint = contentColor,
+            tint = OnBrand,
             size = 22.dp
         )
         Text(
@@ -338,9 +201,178 @@ internal fun StokAddProductButton(
                 fontSize = 16.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = contentColor
+                color = OnBrand
             ),
             maxLines = 1
+        )
+    }
+}
+
+/**
+ * Tombol aksi utama versi kompak untuk bar header hijau saat di-scroll di HP (di samping avatar profil).
+ */
+@Composable
+internal fun StokCollapsedHeaderCta(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GreenHeaderCollapsedActionPill(
+        label = "Tambah produk",
+        icon = OwnerIcons.Plus,
+        contentDescription = "Tambah produk",
+        testTag = "stok-collapsed-cta",
+        onClick = onClick,
+        modifier = modifier
+    )
+}
+
+/**
+ * Seksi daftar menu Stok adaptif:
+ * - HP: judul 17sp (padding kiri 21dp), ikon polos 26dp, tinggi baris min 78dp, garis pemisah dari teks (75dp).
+ * - Tablet: judul 16sp, ikon 19dp dalam lingkaran 40dp, tinggi baris min 72dp, garis pemisah dari teks (52dp).
+ */
+@Composable
+internal fun StokMenuSection(
+    group: StokMenuGroupModel,
+    isTablet: Boolean,
+    onActionClick: (StokActionId) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = group.title,
+            style = ownerTextStyle(
+                fontSize = if (isTablet) 16.sp else 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OwnerTextPrimary
+            ),
+            modifier = Modifier
+                .then(
+                    if (isTablet) {
+                        Modifier.padding(bottom = 4.dp)
+                    } else {
+                        Modifier.padding(start = 21.dp, end = 21.dp, bottom = 8.dp)
+                    }
+                )
+                .semantics { heading() }
+        )
+
+        group.items.forEachIndexed { index, item ->
+            if (index > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = if (isTablet) 52.dp else 75.dp,
+                            end = if (isTablet) 0.dp else 21.dp
+                        )
+                        .height(1.dp)
+                        .background(if (isTablet) OwnerTabletLine else OwnerLine)
+                )
+            }
+            StokMenuRow(
+                item = item,
+                isTablet = isTablet,
+                onClick = { onActionClick(item.id) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StokMenuRow(
+    item: StokMenuRowModel,
+    isTablet: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val description = if (item.subtitle != null) "${item.title}, ${item.subtitle}" else item.title
+    val phoneTint = if (item.isAmber) OwnerAmberMenuInk else OwnerGreenInk
+    val tabletCircleBg = if (item.isAmber) OwnerAmberSoft else OwnerIconTintSoft
+    val tabletIconTint = if (item.isAmber) OwnerAmberDeep else OwnerGreenInk
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = if (isTablet) 72.dp else 78.dp)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .padding(
+                start = if (isTablet) 0.dp else 28.dp,
+                end = if (isTablet) 0.dp else 16.dp,
+                top = 14.dp,
+                bottom = 14.dp
+            )
+            .testTag("stok-menu-${item.id.name}"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isTablet) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(tabletCircleBg),
+                contentAlignment = Alignment.Center
+            ) {
+                OwnerVectorIcon(
+                    imageVector = item.icon,
+                    tint = tabletIconTint,
+                    size = 19.dp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+        } else {
+            OwnerVectorIcon(
+                imageVector = item.icon,
+                tint = phoneTint,
+                size = 26.dp
+            )
+            Spacer(modifier = Modifier.width(21.dp))
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(if (isTablet) 3.dp else 6.dp)
+        ) {
+            Text(
+                text = item.title,
+                style = ownerTextStyle(
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = OwnerTextPrimary
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (item.subtitle != null) {
+                Text(
+                    text = item.subtitle,
+                    style = ownerTextStyle(
+                        fontSize = if (isTablet) 13.sp else 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = OwnerTextMuted,
+                        tabularNumbers = true
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        OwnerVectorIcon(
+            imageVector = OwnerIcons.ChevronRight,
+            tint = StokChevronColor,
+            size = if (isTablet) 20.dp else 22.dp
         )
     }
 }
