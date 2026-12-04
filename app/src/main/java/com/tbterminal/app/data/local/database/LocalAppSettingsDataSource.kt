@@ -12,6 +12,28 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
+object AutoLockPolicy {
+    val ALLOWED_MINUTES: List<Int> = listOf(0, 1, 5, 15)
+
+    fun defaultAutoLockMinutesForRole(role: String?): Int {
+        return if (role?.trim().equals("OWNER", ignoreCase = true)) 0 else 5
+    }
+
+    fun normalizeAutoLockMinutes(rawMinutes: Int): Int {
+        return when {
+            rawMinutes <= 0 -> 0
+            rawMinutes == 1 -> 1
+            rawMinutes in 2..10 -> 5
+            else -> 15
+        }
+    }
+}
+
+data class IdleActivitySnapshot(
+    val elapsedMillis: Long,
+    val bootCount: Long?,
+)
+
 data class DevicePreferences(
     val autoPrintReceipt: Boolean = true,
     val paperSize: String = "58mm",
@@ -21,7 +43,8 @@ data class DevicePreferences(
     val autoCutPaper: Boolean = true,
     val openCashDrawer: Boolean = false,
     val cashTolerance: String = "0",
-    val autoLockMinutes: Int = 15,
+    val autoLockMinutes: Int = 5,
+    val ownerBiometricUnlock: Boolean = false,
     val scannerSoundFeedback: Boolean = true,
     val scannerVibrateFeedback: Boolean = true
 )
@@ -88,7 +111,14 @@ class LocalAppSettingsDataSource(
         )
     }
 
-    suspend fun getDevicePreferences(): DevicePreferences {
+    suspend fun getDevicePreferences(role: String? = null): DevicePreferences {
+        val storedAutoLock = appSettingDao.getValue(AppSettingKeys.AUTO_LOCK_MINUTES)
+            ?.toIntOrNull()
+        val effectiveAutoLock = if (storedAutoLock != null) {
+            AutoLockPolicy.normalizeAutoLockMinutes(storedAutoLock)
+        } else {
+            AutoLockPolicy.defaultAutoLockMinutesForRole(role)
+        }
         return DevicePreferences(
             autoPrintReceipt = appSettingDao.getValue(AppSettingKeys.AUTO_PRINT_RECEIPT)
                 ?.toBooleanStrictOrNull() ?: true,
@@ -104,8 +134,9 @@ class LocalAppSettingsDataSource(
                 ?.toBooleanStrictOrNull() ?: false,
             cashTolerance = appSettingDao.getValue(AppSettingKeys.CASH_TOLERANCE)
                 ?.takeIf(String::isNotBlank) ?: "0",
-            autoLockMinutes = appSettingDao.getValue(AppSettingKeys.AUTO_LOCK_MINUTES)
-                ?.toIntOrNull()?.takeIf { it in 1..120 } ?: 15,
+            autoLockMinutes = effectiveAutoLock,
+            ownerBiometricUnlock = appSettingDao.getValue(AppSettingKeys.OWNER_BIOMETRIC_UNLOCK)
+                ?.toBooleanStrictOrNull() ?: false,
             scannerSoundFeedback = appSettingDao.getValue(AppSettingKeys.SCANNER_SOUND_FEEDBACK)
                 ?.toBooleanStrictOrNull() ?: true,
             scannerVibrateFeedback = appSettingDao.getValue(AppSettingKeys.SCANNER_VIBRATE_FEEDBACK)
@@ -115,6 +146,8 @@ class LocalAppSettingsDataSource(
 
     suspend fun setDevicePreferences(preferences: DevicePreferences) {
         val now = System.currentTimeMillis()
+        val normalizedAutoLock = AutoLockPolicy.normalizeAutoLockMinutes(preferences.autoLockMinutes)
+        val effectiveBiometric = preferences.ownerBiometricUnlock && normalizedAutoLock > 0
         appSettingDao.upsertAll(
             listOf(
                 AppSettingEntity(AppSettingKeys.AUTO_PRINT_RECEIPT, preferences.autoPrintReceipt.toString(), now),
@@ -125,9 +158,100 @@ class LocalAppSettingsDataSource(
                 AppSettingEntity(AppSettingKeys.PRINTER_AUTO_CUT, preferences.autoCutPaper.toString(), now),
                 AppSettingEntity(AppSettingKeys.PRINTER_OPEN_DRAWER, preferences.openCashDrawer.toString(), now),
                 AppSettingEntity(AppSettingKeys.CASH_TOLERANCE, preferences.cashTolerance, now),
-                AppSettingEntity(AppSettingKeys.AUTO_LOCK_MINUTES, preferences.autoLockMinutes.toString(), now),
+                AppSettingEntity(AppSettingKeys.AUTO_LOCK_MINUTES, normalizedAutoLock.toString(), now),
+                AppSettingEntity(AppSettingKeys.OWNER_BIOMETRIC_UNLOCK, effectiveBiometric.toString(), now),
                 AppSettingEntity(AppSettingKeys.SCANNER_SOUND_FEEDBACK, preferences.scannerSoundFeedback.toString(), now),
                 AppSettingEntity(AppSettingKeys.SCANNER_VIBRATE_FEEDBACK, preferences.scannerVibrateFeedback.toString(), now)
+            )
+        )
+    }
+
+    suspend fun getEffectiveAutoLockMinutes(role: String?): Int {
+        val stored = appSettingDao.getValue(AppSettingKeys.AUTO_LOCK_MINUTES)?.toIntOrNull()
+        return if (stored != null) {
+            AutoLockPolicy.normalizeAutoLockMinutes(stored)
+        } else {
+            AutoLockPolicy.defaultAutoLockMinutesForRole(role)
+        }
+    }
+
+    fun observeEffectiveAutoLockMinutes(roleProvider: () -> String?): Flow<Int> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                val stored = settings.firstOrNull { it.key == AppSettingKeys.AUTO_LOCK_MINUTES }
+                    ?.value?.toIntOrNull()
+                if (stored != null) {
+                    AutoLockPolicy.normalizeAutoLockMinutes(stored)
+                } else {
+                    AutoLockPolicy.defaultAutoLockMinutesForRole(roleProvider())
+                }
+            }
+            .distinctUntilChanged()
+    }
+
+    suspend fun getOwnerBiometricUnlock(): Boolean {
+        return appSettingDao.getValue(AppSettingKeys.OWNER_BIOMETRIC_UNLOCK)
+            ?.toBooleanStrictOrNull() ?: false
+    }
+
+    fun observeOwnerBiometricUnlock(): Flow<Boolean> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                settings.firstOrNull { it.key == AppSettingKeys.OWNER_BIOMETRIC_UNLOCK }
+                    ?.value?.toBooleanStrictOrNull() ?: false
+            }
+            .distinctUntilChanged()
+    }
+
+    suspend fun getIdleActivitySnapshot(): IdleActivitySnapshot? {
+        val elapsed = appSettingDao.getValue(AppSettingKeys.IDLE_LAST_ACTIVITY_ELAPSED)
+            ?.toLongOrNull() ?: return null
+        val bootCount = appSettingDao.getValue(AppSettingKeys.IDLE_LAST_ACTIVITY_BOOT_COUNT)
+            ?.trim()?.takeIf(String::isNotBlank)?.toLongOrNull()
+        return IdleActivitySnapshot(elapsedMillis = elapsed, bootCount = bootCount)
+    }
+
+    suspend fun setIdleActivitySnapshot(snapshot: IdleActivitySnapshot) {
+        val now = System.currentTimeMillis()
+        appSettingDao.upsertAll(
+            listOf(
+                AppSettingEntity(
+                    key = AppSettingKeys.IDLE_LAST_ACTIVITY_ELAPSED,
+                    value = snapshot.elapsedMillis.toString(),
+                    updatedAt = now,
+                ),
+                AppSettingEntity(
+                    key = AppSettingKeys.IDLE_LAST_ACTIVITY_BOOT_COUNT,
+                    value = snapshot.bootCount?.toString().orEmpty(),
+                    updatedAt = now,
+                ),
+            )
+        )
+    }
+
+    suspend fun clearIdleActivitySnapshot() {
+        val now = System.currentTimeMillis()
+        appSettingDao.upsertAll(
+            listOf(
+                AppSettingEntity(AppSettingKeys.IDLE_LAST_ACTIVITY_ELAPSED, "", now),
+                AppSettingEntity(AppSettingKeys.IDLE_LAST_ACTIVITY_BOOT_COUNT, "", now),
+            )
+        )
+    }
+
+    suspend fun isPinConfirmed(userKey: String): Boolean {
+        val normalized = userKey.trim().takeIf(String::isNotBlank) ?: return false
+        return appSettingDao.getValue("${AppSettingKeys.PIN_CONFIRMED_PREFIX}$normalized")
+            ?.toBooleanStrictOrNull() ?: false
+    }
+
+    suspend fun markPinConfirmed(userKey: String) {
+        val normalized = userKey.trim().takeIf(String::isNotBlank) ?: return
+        appSettingDao.upsert(
+            AppSettingEntity(
+                key = "${AppSettingKeys.PIN_CONFIRMED_PREFIX}$normalized",
+                value = "true",
+                updatedAt = System.currentTimeMillis(),
             )
         )
     }

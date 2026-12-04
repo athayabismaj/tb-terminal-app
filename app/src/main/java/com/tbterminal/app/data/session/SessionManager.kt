@@ -355,6 +355,12 @@ class SessionManager(
         }
     }
 
+    fun setPinUnlockRequired(required: Boolean) {
+        val effective = hasAccessToken() && required
+        requiresPinUnlock = effective
+        _pinUnlockRequiredFlow.value = effective
+    }
+
     fun requiresPinUnlock(): Boolean {
         return hasAccessToken() && requiresPinUnlock
     }
