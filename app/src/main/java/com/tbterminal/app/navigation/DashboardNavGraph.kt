@@ -46,7 +46,6 @@ import com.tbterminal.app.ui.dashboard.owner.OwnerStokRoute
 import com.tbterminal.app.ui.dashboard.owner.OwnerTransaksiRoute
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsFormScreen
-import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsScreen
 import com.tbterminal.app.ui.payables.AdminSupplierDebtScreen
 import com.tbterminal.app.ui.pricemanagement.AdminPriceManagementScreen
 import com.tbterminal.app.ui.products.AdminProductCategoriesScreen
@@ -61,7 +60,6 @@ import com.tbterminal.app.ui.reports.AdminReportsScreen
 import com.tbterminal.app.ui.reports.AdminReportsViewModel
 import com.tbterminal.app.ui.salestransactions.AdminReceiptDetailScreen
 import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryScreen
-import com.tbterminal.app.ui.security.OwnerSecurityLogScreen
 import com.tbterminal.app.ui.settings.CashierProfileScreen
 import com.tbterminal.app.ui.settings.CashierSettingsScreen
 import com.tbterminal.app.ui.settings.AdminProfileScreen
@@ -77,9 +75,7 @@ import com.tbterminal.app.ui.suppliers.AdminSupplierScreen
 import com.tbterminal.app.ui.suppliers.SupplierViewModel
 import com.tbterminal.app.ui.users.OwnerAddUserScreen
 import com.tbterminal.app.ui.users.OwnerEditUserScreen
-import com.tbterminal.app.ui.users.OwnerUserCredentialScreen
 import com.tbterminal.app.ui.users.OwnerUserManagementScreen
-import com.tbterminal.app.ui.users.UserCredentialMode
 internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, sessionManager: SessionManager, appContainer: AppContainer) {
         composable(AppRoute.Dashboard.route) {
             val sessionUser = sessionManager.readSessionUser()
@@ -123,11 +119,6 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                                     launchSingleTop = true
                                 }
                             },
-                            onLocalReportsClick = {
-                                navController.navigate(AppRoute.OfflineReports.route) {
-                                    launchSingleTop = true
-                                }
-                            },
                             onSyncCenterClick = {
                                 navController.navigate(AppRoute.SyncCenter.route) {
                                     launchSingleTop = true
@@ -160,11 +151,6 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                             },
                             onUserManagementClick = {
                                 navController.navigate(AppRoute.UserManagement.route) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSecurityLogClick = {
-                                navController.navigate(AppRoute.SecurityLog.route) {
                                     launchSingleTop = true
                                 }
                             },
@@ -731,7 +717,7 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     onPriceManagementClick = { navigate(AppRoute.PriceManagement.route) },
                     onStockOpnameClick = { navigate(AppRoute.StockOpname.route) },
                     onStockOpnameFormClick = { navigate(AppRoute.StockOpnameForm.createRoute()) },
-                    onIncomingGoodsClick = { navigate(AppRoute.IncomingGoods.route) },
+                    onIncomingGoodsClick = { navigate(AppRoute.BackofficeTransactions.route) },
                     onIncomingGoodsFormClick = { navigate(AppRoute.IncomingGoodsForm.createRoute()) },
                     onSupplierDebtsClick = { navigate(AppRoute.SupplierDebts.route) },
                     onReceivablesClick = { navigate(AppRoute.Receivables.route) },
@@ -828,7 +814,7 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     onPriceManagementClick = { navigate(AppRoute.PriceManagement.route) },
                     onStockOpnameClick = { navigate(AppRoute.StockOpname.route) },
                     onStockOpnameFormClick = { navigate(AppRoute.StockOpnameForm.createRoute()) },
-                    onIncomingGoodsClick = { navigate(AppRoute.IncomingGoods.route) },
+                    onIncomingGoodsClick = { navigate(AppRoute.BackofficeTransactions.route) },
                     onIncomingGoodsFormClick = { navigate(AppRoute.IncomingGoodsForm.createRoute()) },
                     onSuppliersClick = { navigate(AppRoute.Suppliers.route) },
                     onPurchaseHistoryClick = { navigate(AppRoute.PurchaseHistory.route) },
@@ -842,7 +828,7 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     onCustomersClick = { navigate(AppRoute.Customers.route) },
                     onOperationalAuditClick = { navigate(AppRoute.OperationalAudit.route) },
                     onUserManagementClick = { navigate(AppRoute.UserManagement.route) },
-                    onSecurityLogClick = { navigate(AppRoute.SecurityLog.route) },
+                    onSecurityLogClick = {},
                     onProfileClick = { navigate(AppRoute.AdminProfile.route) },
                     onSettingsClick = { navigate(AppRoute.AdminSettings.route) },
                     onLogout = {
@@ -1034,7 +1020,7 @@ private fun AdminSupplierRoute(
         onProductUnitsClick = { navigate(AppRoute.ProductUnits.route) },
         onStockOpnameClick = { navigate(AppRoute.StockOpname.route) },
         onStockOpnameFormClick = { navigate(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navigate(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navigate(AppRoute.BackofficeTransactions.route) },
         onIncomingGoodsFormClick = { navigate(AppRoute.IncomingGoodsForm.createRoute()) },
         onSuppliersClick = {},
         onPurchaseHistoryClick = { navigate(AppRoute.PurchaseHistory.route) },
@@ -1161,7 +1147,7 @@ private fun AdminStockReportRoute(
         onProductUnitsClick = { navigate(AppRoute.ProductUnits.route) },
         onStockOpnameClick = { navigate(AppRoute.StockOpname.route) },
         onStockOpnameFormClick = { navigate(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navigate(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navigate(AppRoute.BackofficeTransactions.route) },
         onIncomingGoodsFormClick = { navigate(AppRoute.IncomingGoodsForm.createRoute()) },
         onSuppliersClick = { navigate(AppRoute.Suppliers.route) },
         onPurchaseHistoryClick = { navigate(AppRoute.PurchaseHistory.route) },
@@ -1199,7 +1185,7 @@ private fun AdminPurchaseHistoryRoute(
         onProductUnitsClick = { navigate(AppRoute.ProductUnits.route) },
         onStockOpnameClick = { navigate(AppRoute.StockOpname.route) },
         onStockOpnameFormClick = { navigate(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navigate(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navigate(AppRoute.BackofficeTransactions.route) },
         onIncomingGoodsFormClick = { navigate(AppRoute.IncomingGoodsForm.createRoute()) },
         onSuppliersClick = { navigate(AppRoute.Suppliers.route) },
         onPurchaseHistoryClick = {},
@@ -1238,7 +1224,7 @@ private fun AdminReceivablePaymentHistoryRoute(
         onDashboardClick = { navigate(AppRoute.Dashboard.route) },
         onProductsClick = { navigate(AppRoute.Products.route) },
         onStockOpnameClick = { navigate(AppRoute.StockOpname.route) },
-        onIncomingGoodsClick = { navigate(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navigate(AppRoute.BackofficeTransactions.route) },
         onSupplierDebtsClick = { navigate(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navigate(AppRoute.Receivables.route) },
         onCustomersClick = { navigate(AppRoute.Customers.route) },
@@ -1272,7 +1258,7 @@ private fun AdminCashSessionHistoryRoute(
         onDashboardClick = { navigate(AppRoute.Dashboard.route) },
         onProductsClick = { navigate(AppRoute.Products.route) },
         onStockOpnameClick = { navigate(AppRoute.StockOpname.route) },
-        onIncomingGoodsClick = { navigate(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navigate(AppRoute.BackofficeTransactions.route) },
         onSupplierDebtsClick = { navigate(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navigate(AppRoute.Receivables.route) },
         onCustomersClick = { navigate(AppRoute.Customers.route) },
@@ -1304,7 +1290,7 @@ private fun AdminCashReconciliationDetailRoute(
         onDashboardClick = { navigate(AppRoute.Dashboard.route) },
         onProductsClick = { navigate(AppRoute.Products.route) },
         onStockOpnameClick = { navigate(AppRoute.StockOpname.route) },
-        onIncomingGoodsClick = { navigate(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navigate(AppRoute.BackofficeTransactions.route) },
         onSupplierDebtsClick = { navigate(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navigate(AppRoute.Receivables.route) },
         onCustomersClick = { navigate(AppRoute.Customers.route) },
@@ -1334,7 +1320,7 @@ private fun AdminCashExpenseHistoryRoute(
         onDashboardClick = { navigate(AppRoute.Dashboard.route) },
         onProductsClick = { navigate(AppRoute.Products.route) },
         onStockOpnameClick = { navigate(AppRoute.StockOpname.route) },
-        onIncomingGoodsClick = { navigate(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navigate(AppRoute.BackofficeTransactions.route) },
         onSupplierDebtsClick = { navigate(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navigate(AppRoute.Receivables.route) },
         onCustomersClick = { navigate(AppRoute.Customers.route) },

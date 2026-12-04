@@ -61,7 +61,6 @@ class BackofficeNavigationTest {
     @Test
     fun `technical destinations stay highlighted under their work section`() {
         assertEquals(BackofficeSection.TRANSACTIONS, AdminDestination.PurchaseHistory.backofficeSection())
-        assertEquals(BackofficeSection.TRANSACTIONS, AdminDestination.IncomingGoods.backofficeSection())
         assertEquals(BackofficeSection.TRANSACTIONS, AdminDestination.IncomingGoodsForm.backofficeSection())
         assertEquals(BackofficeSection.FINANCE, AdminDestination.SupplierDebts.backofficeSection())
         assertEquals(BackofficeSection.FINANCE, AdminDestination.CashExpenses.backofficeSection())
@@ -101,9 +100,9 @@ class BackofficeNavigationTest {
         listOf(
             AdminDestination.MoreHub, AdminDestination.Customers, AdminDestination.Suppliers,
             AdminDestination.SupplierForm,
-            AdminDestination.UserManagement, AdminDestination.LocalReports,
+            AdminDestination.UserManagement,
             AdminDestination.ExportData, AdminDestination.Settings, AdminDestination.SyncCenter,
-            AdminDestination.OperationalAudit, AdminDestination.SecurityLog, AdminDestination.Profile,
+            AdminDestination.OperationalAudit, AdminDestination.Profile,
         ).forEach { assertEquals(BackofficeSection.MENU, it.backofficeSection("OWNER")) }
     }
 

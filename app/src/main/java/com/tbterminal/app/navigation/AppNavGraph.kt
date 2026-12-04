@@ -176,7 +176,6 @@ internal fun AdminDestination.adminRouteOrNull(role: String?): String? {
         AdminDestination.PriceManagement -> AppRoute.PriceManagement.route
         AdminDestination.StockOpname -> AppRoute.StockOpname.route
         AdminDestination.StockOpnameForm -> AppRoute.StockOpnameForm.createRoute()
-        AdminDestination.IncomingGoods -> AppRoute.IncomingGoods.route
         AdminDestination.IncomingGoodsForm -> AppRoute.IncomingGoodsForm.createRoute()
         AdminDestination.Suppliers -> AppRoute.Suppliers.route
         AdminDestination.SupplierForm -> AppRoute.SupplierForm.route
@@ -198,11 +197,9 @@ internal fun AdminDestination.adminRouteOrNull(role: String?): String? {
         AdminDestination.AdjustmentReceivableForm -> AppRoute.AdjustmentReceivableForm.createRoute()
         AdminDestination.Reports -> AppRoute.Reports.route
         AdminDestination.ExportData -> AppRoute.DataExport.route
-        AdminDestination.LocalReports -> AppRoute.OfflineReports.route
         AdminDestination.OperationalAudit -> AppRoute.OperationalAudit.route
         AdminDestination.SyncCenter -> AppRoute.SyncCenter.route
         AdminDestination.UserManagement -> AppRoute.UserManagement.route
-        AdminDestination.SecurityLog -> AppRoute.SecurityLog.route
         AdminDestination.Profile -> if (isCashier) AppRoute.CashierProfile.route else AppRoute.AdminProfile.route
         AdminDestination.Settings -> if (isCashier) AppRoute.CashierSettings.route else AppRoute.AdminSettings.route
         AdminDestination.StoreSettings -> AppRoute.AdminStoreSettings.route

@@ -69,10 +69,6 @@ sealed interface AppRoute {
         override val route = "admin/data-export"
     }
 
-    data object OfflineReports : AppRoute {
-        override val route = "admin/reports/local"
-    }
-
     data object StockReport : AppRoute {
         override val route = "admin/reports/stock"
     }
@@ -152,10 +148,6 @@ sealed interface AppRoute {
         override val route = "user-management"
     }
 
-    data object SecurityLog : AppRoute {
-        override val route = "security-log"
-    }
-
     data object Products : AppRoute {
         override val route = "admin/products"
     }
@@ -205,10 +197,6 @@ sealed interface AppRoute {
                 "admin/stock-opname/form?$PRODUCT_ID_ARG=$productId"
             }
         }
-    }
-
-    data object IncomingGoods : AppRoute {
-        override val route = "admin/incoming-goods"
     }
 
     data object Suppliers : AppRoute {
@@ -398,24 +386,6 @@ sealed interface AppRoute {
 
         fun createRoute(userId: String): String {
             return "user-management/edit/$userId"
-        }
-    }
-
-    data object ChangeUserPassword : AppRoute {
-        const val USER_ID_ARG = "userId"
-        override val route = "user-management/edit/{$USER_ID_ARG}/password"
-
-        fun createRoute(userId: String): String {
-            return "user-management/edit/$userId/password"
-        }
-    }
-
-    data object ChangeUserPin : AppRoute {
-        const val USER_ID_ARG = "userId"
-        override val route = "user-management/edit/{$USER_ID_ARG}/pin"
-
-        fun createRoute(userId: String): String {
-            return "user-management/edit/$userId/pin"
         }
     }
 }

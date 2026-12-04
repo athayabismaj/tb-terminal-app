@@ -34,7 +34,6 @@ fun AdminDashboardShell(
     onCashReconciliationClick: () -> Unit = {},
     onSalesTransactionsClick: () -> Unit = {},
     onReportsClick: () -> Unit = {},
-    onLocalReportsClick: () -> Unit = onReportsClick,
     onSyncCenterClick: () -> Unit = {},
     onPriceManagementClick: () -> Unit = {},
     onStockOpnameClick: () -> Unit = {},
@@ -190,7 +189,6 @@ enum class AdminDestination {
     SalesTransactions,
     Reports,
     ExportData,
-    LocalReports,
     Products,
     AddProduct,
     ProductCategories,
@@ -198,7 +196,6 @@ enum class AdminDestination {
     PriceManagement,
     StockOpname,
     StockOpnameForm,
-    IncomingGoods,
     IncomingGoodsForm,
     Suppliers,
     SupplierForm,
@@ -220,7 +217,6 @@ enum class AdminDestination {
     OperationalAudit,
     SyncCenter,
     UserManagement,
-    SecurityLog,
     Profile,
     Settings,
     StoreSettings,
@@ -235,7 +231,6 @@ private val ownerMenuDestinations = setOf(
     AdminDestination.Quotations,
     AdminDestination.Suppliers,
     AdminDestination.SupplierForm,
-    AdminDestination.LocalReports,
     AdminDestination.ExportData,
     AdminDestination.Settings,
     AdminDestination.StoreSettings,
@@ -244,7 +239,6 @@ private val ownerMenuDestinations = setOf(
     AdminDestination.SyncCenter,
     AdminDestination.OperationalAudit,
     AdminDestination.UserManagement,
-    AdminDestination.SecurityLog,
     AdminDestination.Profile,
 )
 
@@ -257,7 +251,6 @@ internal fun AdminDestination.backofficeSection(@Suppress("UNUSED_PARAMETER") ro
     AdminDestination.NewTransaction,
     AdminDestination.SalesTransactions,
     AdminDestination.PurchaseHistory,
-    AdminDestination.IncomingGoods,
     AdminDestination.IncomingGoodsForm -> BackofficeSection.TRANSACTIONS
     AdminDestination.FinanceHub,
     AdminDestination.Receivables,
@@ -298,7 +291,7 @@ internal fun AdminDestination.backofficePageTitle(): String? = when (this) {
     AdminDestination.ProductUnits -> "Satuan"
     AdminDestination.PriceManagement -> "Harga produk"
     AdminDestination.StockOpname, AdminDestination.StockOpnameForm -> "Sesuaikan stok"
-    AdminDestination.IncomingGoods, AdminDestination.IncomingGoodsForm -> "Barang masuk"
+    AdminDestination.IncomingGoodsForm -> "Barang masuk"
     AdminDestination.StockReport -> "Kartu stok"
     AdminDestination.Suppliers -> "Supplier"
     AdminDestination.SupplierForm -> "Form supplier"
@@ -317,10 +310,8 @@ internal fun AdminDestination.backofficePageTitle(): String? = when (this) {
     AdminDestination.CashExpenses -> "Pengeluaran kas"
     AdminDestination.Reports -> "Laporan"
     AdminDestination.ExportData -> "Ekspor data"
-    AdminDestination.LocalReports -> "Laporan lokal"
     AdminDestination.OperationalAudit -> "Riwayat aktivitas"
     AdminDestination.UserManagement -> "Pengguna & akses"
-    AdminDestination.SecurityLog -> "Log keamanan"
     AdminDestination.SyncCenter -> "Sinkronisasi"
     AdminDestination.Settings -> "Pengaturan aplikasi"
     AdminDestination.StoreSettings -> "Identitas toko"
@@ -335,14 +326,12 @@ internal fun AdminDestination.backofficePageTitleRes(): Int? = when (this) {
     AdminDestination.UserManagement -> R.string.owner_menu_users
     AdminDestination.Reports -> R.string.owner_menu_reports
     AdminDestination.ExportData -> R.string.owner_menu_export_data
-    AdminDestination.LocalReports -> R.string.owner_menu_device_reports
     AdminDestination.Settings -> R.string.owner_menu_settings
     AdminDestination.StoreSettings -> R.string.owner_menu_store_settings
     AdminDestination.DeviceSettings -> R.string.owner_menu_device_settings
     AdminDestination.ReceiptSettings -> R.string.owner_menu_receipt_settings
     AdminDestination.SyncCenter -> R.string.owner_menu_sync
     AdminDestination.OperationalAudit -> R.string.owner_menu_activity
-    AdminDestination.SecurityLog -> R.string.owner_menu_security_log
     AdminDestination.Quotations -> R.string.owner_menu_quotations
     else -> null
 }

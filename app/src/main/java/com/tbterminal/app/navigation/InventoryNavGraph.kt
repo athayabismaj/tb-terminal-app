@@ -31,7 +31,6 @@ import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardScreen
 import com.tbterminal.app.ui.dashboard.owner.OwnerDashboardScreen
 import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsFormScreen
-import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsScreen
 import com.tbterminal.app.ui.payables.AdminSupplierDebtScreen
 import com.tbterminal.app.ui.pricemanagement.AdminPriceManagementScreen
 import com.tbterminal.app.ui.products.AdminProductCategoriesScreen
@@ -44,16 +43,13 @@ import com.tbterminal.app.ui.reports.AdminReportsScreen
 import com.tbterminal.app.ui.reports.AdminReportsViewModel
 import com.tbterminal.app.ui.salestransactions.AdminReceiptDetailScreen
 import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryScreen
-import com.tbterminal.app.ui.security.OwnerSecurityLogScreen
 import com.tbterminal.app.ui.settings.CashierProfileScreen
 import com.tbterminal.app.ui.settings.CashierSettingsScreen
 import com.tbterminal.app.ui.stockopname.AdminStockOpnameFormScreen
 import com.tbterminal.app.ui.stockopname.AdminStockOpnameScreen
 import com.tbterminal.app.ui.users.OwnerAddUserScreen
 import com.tbterminal.app.ui.users.OwnerEditUserScreen
-import com.tbterminal.app.ui.users.OwnerUserCredentialScreen
 import com.tbterminal.app.ui.users.OwnerUserManagementScreen
-import com.tbterminal.app.ui.users.UserCredentialMode
 internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, sessionManager: SessionManager, appContainer: AppContainer) {
         composable(AppRoute.CashierStockCheck.route) {
             val sessionUser = sessionManager.readSessionUser()
@@ -204,7 +200,7 @@ internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, se
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -328,7 +324,7 @@ internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, se
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -465,7 +461,7 @@ internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, se
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -602,7 +598,7 @@ internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, se
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -739,7 +735,7 @@ internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, se
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -865,7 +861,7 @@ internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, se
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -986,7 +982,7 @@ internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, se
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -1114,7 +1110,7 @@ internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, se
                     },
                     onStockOpnameFormClick = {},
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },

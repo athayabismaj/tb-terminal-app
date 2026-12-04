@@ -153,7 +153,7 @@ internal object AppRouteAccessPolicy {
             value == AppRoute.StockReport.route -> AppCapability.STOCK
             value == AppRoute.StockOpname.route || value.matchesRoute(AppRoute.StockOpnameForm.route) ->
                 AppCapability.MANAGE_INVENTORY
-            value == AppRoute.IncomingGoods.route || value.matchesRoute(AppRoute.IncomingGoodsForm.route) ||
+            value.matchesRoute(AppRoute.IncomingGoodsForm.route) ||
                 value == AppRoute.PurchaseHistory.route ||
                 value.matchesRoute(AppRoute.PurchaseDetail.route) -> AppCapability.PURCHASES
             value == AppRoute.Suppliers.route || value == AppRoute.SupplierForm.route ||
@@ -183,15 +183,12 @@ internal object AppRouteAccessPolicy {
 
             value == AppRoute.Reports.route ||
                 value == AppRoute.DataExport.route -> AppCapability.FINANCIAL_ANALYTICS
-            value == AppRoute.OfflineReports.route -> AppCapability.REPORTS
             value == AppRoute.OperationalAudit.route -> AppCapability.AUDIT
             value == AppRoute.SyncCenter.route -> AppCapability.SYNC
 
             value == AppRoute.UserManagement.route || value == AppRoute.AddUser.route ||
                 value.matchesRoute(AppRoute.UserDetail.route) ||
-                value.matchesRoute(AppRoute.EditUser.route) || value.matchesRoute(AppRoute.ChangeUserPassword.route) ||
-                value.matchesRoute(AppRoute.ChangeUserPin.route) -> AppCapability.USER_MANAGEMENT
-            value == AppRoute.SecurityLog.route -> AppCapability.SECURITY_SETTINGS
+                value.matchesRoute(AppRoute.EditUser.route) -> AppCapability.USER_MANAGEMENT
             value == AppRoute.AdminStoreSettings.route ||
                 value == AppRoute.AdminReceiptSettings.route -> AppCapability.STORE_SETTINGS
             value == AppRoute.AdminSettings.route || value == AppRoute.AdminDeviceSettings.route -> AppCapability.DEVICE_SETTINGS

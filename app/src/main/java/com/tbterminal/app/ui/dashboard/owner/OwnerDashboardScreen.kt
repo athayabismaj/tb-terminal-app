@@ -74,7 +74,6 @@ fun OwnerDashboardScreen(
     offlineDashboardRepository: OfflineDashboardRepository,
     onLogout: () -> Unit,
     onReportsClick: () -> Unit = {},
-    onLocalReportsClick: () -> Unit = onReportsClick,
     onStockReportClick: () -> Unit = {},
     onReceivablesClick: () -> Unit = {},
     onSupplierDebtsClick: () -> Unit = {},
@@ -85,7 +84,6 @@ fun OwnerDashboardScreen(
     onOperationalAuditClick: () -> Unit = {},
     onSyncCenterClick: () -> Unit = {},
     onUserManagementClick: () -> Unit,
-    onSecurityLogClick: () -> Unit,
     onSettingsClick: () -> Unit = {},
     dashboardViewModel: AdminDashboardViewModel = viewModel(
         factory = AdminDashboardViewModel.factory(

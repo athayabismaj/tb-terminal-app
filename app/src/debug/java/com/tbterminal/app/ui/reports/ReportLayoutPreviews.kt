@@ -3,8 +3,6 @@ package com.tbterminal.app.ui.reports
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.tbterminal.app.ui.offlinereports.OfflineReportScreen
-import com.tbterminal.app.ui.offlinereports.OfflineReportUiState
 import com.tbterminal.app.ui.stockreport.StockReportScreen
 import com.tbterminal.app.ui.stockreport.StockReportUiState
 import com.tbterminal.app.ui.theme.TbterminalappTheme
@@ -87,29 +85,6 @@ fun StockReportLayoutPreview() {
             onMovementDateSelected = {},
             onPreviousPage = {},
             onNextPage = {}
-        )
-    }
-}
-
-@Preview(name = "Laporan Perangkat - Phone", widthDp = 412, heightDp = 915, showBackground = true)
-@Preview(name = "Laporan Perangkat - Tablet", widthDp = 1280, heightDp = 800, showBackground = true)
-@Composable
-fun OfflineReportLayoutPreview() {
-    val today = LocalDate.now()
-    TbterminalappTheme {
-        OfflineReportScreen(
-            uiState = OfflineReportUiState(
-                startDate = today,
-                endDate = today,
-                customStartInput = today.toString(),
-                customEndInput = today.toString(),
-                isLoading = false
-            ),
-            onPresetSelected = {},
-            onCustomStartChanged = {},
-            onCustomEndChanged = {},
-            onApplyCustomRange = {},
-            onRefresh = {}
         )
     }
 }

@@ -31,8 +31,6 @@ import com.tbterminal.app.ui.dashboard.owner.OwnerDashboardScreen
 import com.tbterminal.app.ui.dashboard.owner.OwnerDataExportRoute
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsFormScreen
-import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsScreen
-import com.tbterminal.app.ui.offlinereports.OfflineReportRoute
 import com.tbterminal.app.ui.payables.AdminSupplierDebtScreen
 import com.tbterminal.app.ui.pricemanagement.AdminPriceManagementScreen
 import com.tbterminal.app.ui.products.AdminProductCategoriesScreen
@@ -44,7 +42,6 @@ import com.tbterminal.app.ui.receivables.AdminReceivableScreen
 import com.tbterminal.app.ui.reports.AdminReportsRoute
 import com.tbterminal.app.ui.salestransactions.AdminReceiptDetailScreen
 import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryScreen
-import com.tbterminal.app.ui.security.OwnerSecurityLogScreen
 import com.tbterminal.app.ui.settings.CashierProfileScreen
 import com.tbterminal.app.ui.settings.CashierSettingsScreen
 import com.tbterminal.app.ui.stockopname.AdminStockOpnameFormScreen
@@ -52,9 +49,7 @@ import com.tbterminal.app.ui.stockopname.AdminStockOpnameScreen
 import com.tbterminal.app.ui.sync.SyncCenterRoute
 import com.tbterminal.app.ui.users.OwnerAddUserScreen
 import com.tbterminal.app.ui.users.OwnerEditUserScreen
-import com.tbterminal.app.ui.users.OwnerUserCredentialScreen
 import com.tbterminal.app.ui.users.OwnerUserManagementScreen
-import com.tbterminal.app.ui.users.UserCredentialMode
 internal fun NavGraphBuilder.auditGraph(navController: NavHostController, sessionManager: SessionManager, appContainer: AppContainer) {
         composable(AppRoute.Reports.route) {
             AdminReportsNavRoute(
@@ -69,14 +64,6 @@ internal fun NavGraphBuilder.auditGraph(navController: NavHostController, sessio
                 sessionManager = sessionManager,
                 navController = navController,
                 appContainer = appContainer,
-            )
-        }
-
-        composable(AppRoute.OfflineReports.route) {
-            OfflineReportsNavRoute(
-                sessionManager = sessionManager,
-                navController = navController,
-                appContainer = appContainer
             )
         }
 
@@ -138,7 +125,7 @@ internal fun NavGraphBuilder.auditGraph(navController: NavHostController, sessio
                         navController.navigate(AppRoute.StockOpnameForm.createRoute()) { launchSingleTop = true }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) { launchSingleTop = true }
+                        navController.navigate(AppRoute.BackofficeTransactions.route) { launchSingleTop = true }
                     },
                     onIncomingGoodsFormClick = {
                         navController.navigate(AppRoute.IncomingGoodsForm.createRoute()) { launchSingleTop = true }
@@ -185,74 +172,6 @@ internal fun NavGraphBuilder.auditGraph(navController: NavHostController, sessio
 }
 
 @Composable
-private fun OfflineReportsNavRoute(
-    sessionManager: SessionManager,
-    navController: NavHostController,
-    appContainer: AppContainer
-) {
-    val sessionUser = sessionManager.readSessionUser()
-
-    if (sessionUser == null) {
-        LaunchedEffect(Unit) {
-            sessionManager.logout()
-            navController.navigate(AppRoute.Login.route) {
-                popUpTo(0)
-                launchSingleTop = true
-            }
-        }
-        return
-    }
-
-    if (!isOwnerPersona(sessionUser.role)) {
-        LaunchedEffect(Unit) {
-            navController.navigate(AppRoute.Dashboard.route) {
-                launchSingleTop = true
-            }
-        }
-        return
-    }
-
-    OfflineReportRoute(
-        name = sessionUser.name,
-        role = sessionUser.role,
-        offlineReportRepository = appContainer.offlineReportRepository,
-        onDashboardClick = { navController.navigateAdminSingleTop(AppRoute.Dashboard.route) },
-        onProductsClick = { navController.navigateAdminSingleTop(AppRoute.Products.route) },
-        onAddProductClick = { navController.navigateAdminSingleTop(AppRoute.AddProduct.route) },
-        onProductCategoriesClick = { navController.navigateAdminSingleTop(AppRoute.ProductCategories.route) },
-        onProductUnitsClick = { navController.navigateAdminSingleTop(AppRoute.ProductUnits.route) },
-        onCashReconciliationClick = { navController.navigateAdminSingleTop(AppRoute.CashReconciliation.route) },
-        onSalesTransactionsClick = { navController.navigateAdminSingleTop(AppRoute.SalesTransactions.route) },
-        onReportsClick = { navController.navigateAdminSingleTop(AppRoute.Reports.route) },
-        onLocalReportsClick = { navController.navigateAdminSingleTop(AppRoute.OfflineReports.route) },
-        onSyncCenterClick = { navController.navigateAdminSingleTop(AppRoute.SyncCenter.route) },
-        onPriceManagementClick = { navController.navigateAdminSingleTop(AppRoute.PriceManagement.route) },
-        onStockOpnameClick = { navController.navigateAdminSingleTop(AppRoute.StockOpname.route) },
-        onStockOpnameFormClick = { navController.navigateAdminSingleTop(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoods.route) },
-        onIncomingGoodsFormClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoodsForm.createRoute()) },
-        onSupplierDebtsClick = { navController.navigateAdminSingleTop(AppRoute.SupplierDebts.route) },
-        onReceivablesClick = { navController.navigateAdminSingleTop(AppRoute.Receivables.route) },
-        onCustomersClick = { navController.navigateAdminSingleTop(AppRoute.Customers.route) },
-        onOperationalAuditClick = { navController.navigateAdminSingleTop(AppRoute.OperationalAudit.route) },
-        onUserManagementClick = { navController.navigateAdminSingleTop(AppRoute.UserManagement.route) },
-        onSecurityLogClick = { navController.navigateAdminSingleTop(AppRoute.SecurityLog.route) },
-        onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
-        onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
-        onBackToPrevious = {
-            navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
-        },
-        onLogout = {
-            sessionManager.logout()
-            navController.navigate(AppRoute.Login.route) {
-                popUpTo(0)
-                launchSingleTop = true
-            }
-        }
-    )
-}
-
-@Composable
 private fun AdminReportsNavRoute(
     sessionManager: SessionManager,
     navController: NavHostController,
@@ -287,14 +206,14 @@ private fun AdminReportsNavRoute(
         onPriceManagementClick = { navController.navigateAdminSingleTop(AppRoute.PriceManagement.route) },
         onStockOpnameClick = { navController.navigateAdminSingleTop(AppRoute.StockOpname.route) },
         onStockOpnameFormClick = { navController.navigateAdminSingleTop(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.BackofficeTransactions.route) },
         onIncomingGoodsFormClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoodsForm.createRoute()) },
         onSupplierDebtsClick = { navController.navigateAdminSingleTop(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navController.navigateAdminSingleTop(AppRoute.Receivables.route) },
         onCustomersClick = { navController.navigateAdminSingleTop(AppRoute.Customers.route) },
         onOperationalAuditClick = { navController.navigateAdminSingleTop(AppRoute.OperationalAudit.route) },
         onUserManagementClick = { navController.navigateAdminSingleTop(AppRoute.UserManagement.route) },
-        onSecurityLogClick = { navController.navigateAdminSingleTop(AppRoute.SecurityLog.route) },
+        onSecurityLogClick = {},
         onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
         onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
         onBackToPrevious = {
@@ -355,14 +274,14 @@ private fun AdminOperationalAuditNavRoute(
         onPriceManagementClick = { navController.navigateAdminSingleTop(AppRoute.PriceManagement.route) },
         onStockOpnameClick = { navController.navigateAdminSingleTop(AppRoute.StockOpname.route) },
         onStockOpnameFormClick = { navController.navigateAdminSingleTop(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.BackofficeTransactions.route) },
         onIncomingGoodsFormClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoodsForm.createRoute()) },
         onSupplierDebtsClick = { navController.navigateAdminSingleTop(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navController.navigateAdminSingleTop(AppRoute.Receivables.route) },
         onCustomersClick = { navController.navigateAdminSingleTop(AppRoute.Customers.route) },
         onOperationalAuditClick = { navController.navigateAdminSingleTop(AppRoute.OperationalAudit.route) },
         onUserManagementClick = { navController.navigateAdminSingleTop(AppRoute.UserManagement.route) },
-        onSecurityLogClick = { navController.navigateAdminSingleTop(AppRoute.SecurityLog.route) },
+        onSecurityLogClick = {},
         onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
         onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
         onBackToPrevious = {
@@ -428,14 +347,14 @@ private fun SyncCenterNavRoute(
         onPriceManagementClick = { navController.navigateAdminSingleTop(AppRoute.PriceManagement.route) },
         onStockOpnameClick = { navController.navigateAdminSingleTop(AppRoute.StockOpname.route) },
         onStockOpnameFormClick = { navController.navigateAdminSingleTop(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.BackofficeTransactions.route) },
         onIncomingGoodsFormClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoodsForm.createRoute()) },
         onSupplierDebtsClick = { navController.navigateAdminSingleTop(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navController.navigateAdminSingleTop(AppRoute.Receivables.route) },
         onCustomersClick = { navController.navigateAdminSingleTop(AppRoute.Customers.route) },
         onOperationalAuditClick = { navController.navigateAdminSingleTop(AppRoute.OperationalAudit.route) },
         onUserManagementClick = { navController.navigateAdminSingleTop(AppRoute.UserManagement.route) },
-        onSecurityLogClick = { navController.navigateAdminSingleTop(AppRoute.SecurityLog.route) },
+        onSecurityLogClick = {},
         onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
         onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
         onBackToPrevious = {
