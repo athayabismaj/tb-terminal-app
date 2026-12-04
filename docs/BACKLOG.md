@@ -112,6 +112,7 @@ Temuan berikut diidentifikasi saat pengerjaan Fase B2c-min namun tidak diubah pa
 - Redesain: pertimbangkan gabung halaman Sinkronisasi (SyncCenter) dengan Sinkron Data.
 - Redesain: perapian UI kasir (B2g-B).
 - Backend Go: saat online setelah reboot, sisa lockout PIN mengikuti server (423 + sisa detik).
+- Owner dengan kunci Mati: tindakan sensitif (manajemen user, pengaturan terminal, ubah harga massal) meminta PIN/biometrik ulang — pertimbangkan setelah stabil.
 
 ## Backlog Pasca-Hapus Role Admin
 

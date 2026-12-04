@@ -67,6 +67,7 @@ import com.tbterminal.app.ui.settings.CashierSettingsScreen
 import com.tbterminal.app.ui.settings.AdminProfileScreen
 import com.tbterminal.app.ui.settings.AdminSettingsScreen
 import com.tbterminal.app.ui.settings.SettingsPage
+import com.tbterminal.app.ui.settings.SettingsPinLockDeps
 import com.tbterminal.app.ui.stockopname.AdminStockOpnameFormScreen
 import com.tbterminal.app.ui.stockopname.AdminStockOpnameScreen
 import com.tbterminal.app.ui.stockreport.AdminStockReportScreen
@@ -647,6 +648,13 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     systemRepository = appContainer.systemRepository,
                     localAppSettingsDataSource = appContainer.localAppSettingsDataSource,
                     terminalReceiptSequenceManager = appContainer.terminalReceiptSequenceManager,
+                    pinLockDeps = SettingsPinLockDeps(
+                        pinUnlockService = appContainer.pinUnlockService,
+                        authRepository = appContainer.authRepository,
+                        idleLockTracker = appContainer.idleLockTracker,
+                        isPinConfirmedProvider = { appContainer.isCurrentUserPinConfirmed() },
+                        markPinConfirmedAction = { appContainer.markCurrentUserPinConfirmed() },
+                    ),
                     onBack = {
                         if (!navController.popBackStack()) {
                             navController.navigate(AppRoute.Dashboard.route) {
@@ -800,6 +808,13 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     systemRepository = appContainer.systemRepository,
                     localAppSettingsDataSource = appContainer.localAppSettingsDataSource,
                     terminalReceiptSequenceManager = appContainer.terminalReceiptSequenceManager,
+                    pinLockDeps = SettingsPinLockDeps(
+                        pinUnlockService = appContainer.pinUnlockService,
+                        authRepository = appContainer.authRepository,
+                        idleLockTracker = appContainer.idleLockTracker,
+                        isPinConfirmedProvider = { appContainer.isCurrentUserPinConfirmed() },
+                        markPinConfirmedAction = { appContainer.markCurrentUserPinConfirmed() },
+                    ),
                     initialPage = initialPage,
                     onBackToPrevious = { navController.popBackStack() },
                     onDashboardClick = { navigate(AppRoute.Dashboard.route) },

@@ -2,6 +2,7 @@ package com.tbterminal.app.ui.auth
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,6 +42,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.tbterminal.app.ui.common.AppBranding
@@ -149,7 +153,8 @@ fun PinScreen(
     userName: String,
     onUnlockSuccess: () -> Unit,
     onBackToLogin: () -> Unit,
-    onForgotPin: () -> Unit = {}
+    onForgotPin: () -> Unit = {},
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     val unlockState by viewModel.unlockState.collectAsState()
     val pin by viewModel.pinInput.collectAsState()
@@ -257,7 +262,8 @@ fun PinScreen(
             alertDismissed = false
             viewModel.retryLastPin()
         },
-        onAlertDismiss = { alertDismissed = true }
+        onAlertDismiss = { alertDismissed = true },
+        onBiometricClick = onBiometricClick,
     )
 }
 
@@ -294,8 +300,10 @@ fun PinScreen(
     onRetry: () -> Unit = {},
     onAlertDismiss: () -> Unit = {},
     modifier: Modifier = Modifier,
-    onForgotPin: (() -> Unit)? = {}
+    onForgotPin: (() -> Unit)? = {},
+    onBiometricClick: (() -> Unit)? = null,
 ) {
+    BackHandler(enabled = true) {}
     val context = LocalContext.current
     if (!BuildConfig.DEBUG) {
         DisposableEffect(context) {
@@ -342,7 +350,8 @@ fun PinScreen(
                 onBackspace = onBackspace,
                 onComplete = onComplete,
                 onSwitchAccount = onSwitchAccount,
-                onForgotPin = onForgotPin
+                onForgotPin = onForgotPin,
+                onBiometricClick = onBiometricClick,
             )
         } else {
             PhonePinLayout(
@@ -354,7 +363,8 @@ fun PinScreen(
                 onBackspace = onBackspace,
                 onComplete = onComplete,
                 onSwitchAccount = onSwitchAccount,
-                onForgotPin = onForgotPin
+                onForgotPin = onForgotPin,
+                onBiometricClick = onBiometricClick,
             )
         }
 
@@ -386,7 +396,8 @@ private fun PhonePinLayout(
     onBackspace: () -> Unit,
     onComplete: (String) -> Unit,
     onSwitchAccount: () -> Unit,
-    onForgotPin: (() -> Unit)?
+    onForgotPin: (() -> Unit)?,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -517,7 +528,8 @@ private fun PhonePinLayout(
                         onDigit = onDigit,
                         onBackspace = onBackspace,
                         onComplete = onComplete,
-                        onForgotPin = onForgotPin
+                        onForgotPin = onForgotPin,
+                        onBiometricClick = onBiometricClick,
                     )
                 }
             }
@@ -535,7 +547,8 @@ private fun TabletPinLayout(
     onBackspace: () -> Unit,
     onComplete: (String) -> Unit,
     onSwitchAccount: () -> Unit,
-    onForgotPin: (() -> Unit)?
+    onForgotPin: (() -> Unit)?,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     val heroWidth = if (maxWidth >= 920.dp) 520.dp else (maxWidth * 0.45f)
     val sheetShape = RoundedCornerShape(topStart = 40.dp, bottomStart = 40.dp)
@@ -647,6 +660,7 @@ private fun TabletPinLayout(
                         onBackspace = onBackspace,
                         onComplete = onComplete,
                         onForgotPin = onForgotPin,
+                        onBiometricClick = onBiometricClick,
                         modifier = Modifier
                             .padding(horizontal = 28.dp, vertical = 40.dp)
                             .widthIn(max = 334.dp)
@@ -697,7 +711,8 @@ private fun PinInputPanel(
     onBackspace: () -> Unit,
     onComplete: (String) -> Unit,
     onForgotPin: (() -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -737,7 +752,8 @@ private fun PinInputPanel(
                 if (!keypadEnabled) return@PinKeypadGrid
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onBackspace()
-            }
+            },
+            onBiometricClick = onBiometricClick,
         )
     }
 }
@@ -1154,7 +1170,8 @@ internal fun PinDots(
 private fun PinKeypadGrid(
     enabled: Boolean,
     onDigitClick: (String) -> Unit,
-    onBackspaceClick: () -> Unit
+    onBackspaceClick: () -> Unit,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     PinKeypad(
         enabled = enabled,
@@ -1162,7 +1179,8 @@ private fun PinKeypadGrid(
         onBackspaceClick = onBackspaceClick,
         buttonHeight = 64.dp,
         spacing = 12.dp,
-        enableHaptics = false
+        enableHaptics = false,
+        onBiometricClick = onBiometricClick,
     )
 }
 
@@ -1176,7 +1194,8 @@ internal fun PinKeypad(
     spacing: Dp = 12.dp,
     digitFontSize: TextUnit = 24.sp,
     backspaceIconSize: Dp = 26.dp,
-    enableHaptics: Boolean = false
+    enableHaptics: Boolean = false,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     fun triggerDigit(digit: String) {
@@ -1229,12 +1248,31 @@ internal fun PinKeypad(
             }
         }
 
-        // Baris bawah: slot kosong, 0, hapus
+        // Baris bawah: biometrik (khusus owner jika aktif) / slot kosong, 0, hapus
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing)
         ) {
-            Spacer(modifier = Modifier.weight(1f))
+            if (onBiometricClick != null) {
+                PinKeyButton(
+                    enabled = enabled,
+                    buttonHeight = buttonHeight,
+                    onClick = onBiometricClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "Buka kunci dengan biometrik" }
+                        .testTag("pin-biometric-button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Fingerprint,
+                        contentDescription = null,
+                        tint = Brand,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
             PinKeyButton(
                 enabled = enabled,
                 buttonHeight = buttonHeight,

@@ -19,6 +19,8 @@ import com.tbterminal.app.data.local.database.CachedTerminalConfig
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.ui.auth.AuthViewModel
 import com.tbterminal.app.ui.auth.LocalPinUnlockService
+import com.tbterminal.app.ui.managerapproval.LocalOwnerPinSetupBridge
+import com.tbterminal.app.ui.managerapproval.OwnerPinSetupBridge
 import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.LocalTerminalIdentity
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
@@ -96,6 +98,13 @@ fun AppNavGraph(
         LocalPendingProductSearch provides pendingProductSearch,
         LocalCashierSyncNavigator provides cashierSyncNavigator,
         LocalPinUnlockService provides appContainer.pinUnlockService,
+        LocalOwnerPinSetupBridge provides OwnerPinSetupBridge(
+            isActiveSessionOwner = sessionRole?.trim().equals("OWNER", ignoreCase = true),
+            isCurrentUserPinConfirmed = { appContainer.isCurrentUserPinConfirmed() },
+            createOwnerPin = { currentPassword, newPin ->
+                appContainer.authRepository.resetPinWithPassword(currentPassword, newPin)
+            },
+        ),
         LocalStoreIdentity provides storeIdentity,
         LocalTerminalIdentity provides terminalIdentity,
         LocalBackofficePageNavigation provides BackofficePageNavigation(
@@ -135,7 +144,7 @@ fun AppNavGraph(
             navController = navController,
             startDestination = startDestination
         ) {
-            authGraph(navController, authViewModel, sessionManager)
+            authGraph(navController, authViewModel, sessionManager, appContainer)
             dashboardGraph(navController, sessionManager, appContainer)
             checkoutGraph(navController, sessionManager, appContainer)
             inventoryGraph(navController, sessionManager, appContainer)

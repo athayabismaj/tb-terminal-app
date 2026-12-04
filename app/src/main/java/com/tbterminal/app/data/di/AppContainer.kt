@@ -6,6 +6,7 @@ import com.tbterminal.app.data.auth.DefaultPinUnlockService
 import com.tbterminal.app.data.auth.EncryptedOfflinePinVerifierStore
 import com.tbterminal.app.data.auth.OfflinePinVerifierStore
 import com.tbterminal.app.data.auth.PinUnlockService
+import com.tbterminal.app.data.auth.resolvePinVerifierUserId
 import com.tbterminal.app.data.local.cashexpense.LocalCashExpenseService
 import com.tbterminal.app.data.local.cashsession.LocalCashSessionService
 import com.tbterminal.app.data.local.checkout.LocalCheckoutLookupService
@@ -58,6 +59,7 @@ import com.tbterminal.app.data.repository.UserRepository
 import com.tbterminal.app.data.repository.AnalyticsRepository
 import com.tbterminal.app.data.repository.CashierSyncRepository
 import com.tbterminal.app.data.repository.RemoteAnalyticsRepository
+import com.tbterminal.app.data.session.IdleLockTracker
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import com.tbterminal.app.data.sync.BackendStatus
@@ -72,9 +74,11 @@ import com.tbterminal.app.data.sync.TransactionHistoryDetailPrefetcher
 import com.tbterminal.app.data.sync.TrustedOfflineClock
 import com.tbterminal.app.data.sync.readDeviceBootCount
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 interface AppContainer {
     val sessionManager: SessionManager
+    val idleLockTracker: IdleLockTracker
     val localDatabase: TbTerminalDatabase
     val pendingSubmissionStore: PendingSubmissionStore
     val checkoutDraftStore: CheckoutDraftStore
@@ -123,6 +127,8 @@ interface AppContainer {
     val systemRepository: com.tbterminal.app.data.repository.SystemRepository
     val thermalPrinterManager: com.tbterminal.app.data.printer.ThermalPrinterManager
     val posReorderBridge: com.tbterminal.app.ui.checkout.PosReorderBridge
+    suspend fun isCurrentUserPinConfirmed(): Boolean
+    suspend fun markCurrentUserPinConfirmed()
 }
 
 class DefaultAppContainer(
@@ -141,6 +147,7 @@ class DefaultAppContainer(
         sessionManager.addSessionClearedListener {
             offlinePinVerifierStore.clearAll()
             posReorderBridge.clear()
+            idleLockTracker.clearAsync()
         }
     }
 
@@ -444,6 +451,15 @@ class DefaultAppContainer(
         DailyDocumentNumberGenerator()
     }
 
+    override val idleLockTracker: IdleLockTracker by lazy {
+        IdleLockTracker(
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
+            bootCountProvider = { readDeviceBootCount(appContext) },
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
     override val pinUnlockService: PinUnlockService by lazy {
         DefaultPinUnlockService(
             authApiProvider = { networkModule.authApi },
@@ -455,6 +471,12 @@ class DefaultAppContainer(
             bootCountProvider = { readDeviceBootCount(appContext) },
             trustedOfflineClock = trustedOfflineClock,
             cryptoDispatcher = Dispatchers.Default,
+            onPinConfirmed = { userKey ->
+                localAppSettingsDataSource.markPinConfirmed(userKey)
+            },
+            onBeforeSessionUnlocked = {
+                idleLockTracker.markSessionActiveNow()
+            },
         )
     }
 
@@ -466,7 +488,23 @@ class DefaultAppContainer(
             userApiProvider = { networkModule.userApi },
             pinUnlockService = pinUnlockService,
             onLoginSuccess = { terminalReceiptSequenceManager.syncFromServer() },
+            onBeforeSessionActivated = { idleLockTracker.markSessionActiveNow() },
         )
+    }
+
+    override suspend fun isCurrentUserPinConfirmed(): Boolean {
+        val userKey = resolvePinVerifierUserId(sessionManager.readSessionUser()) ?: return false
+        return withContext(Dispatchers.IO) {
+            offlinePinVerifierStore.readVerifier(userKey) != null ||
+                localAppSettingsDataSource.isPinConfirmed(userKey)
+        }
+    }
+
+    override suspend fun markCurrentUserPinConfirmed() {
+        val userKey = resolvePinVerifierUserId(sessionManager.readSessionUser()) ?: return
+        withContext(Dispatchers.IO) {
+            localAppSettingsDataSource.markPinConfirmed(userKey)
+        }
     }
 
     override val checkoutRepository: CheckoutRepository by lazy {

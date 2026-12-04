@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -73,16 +74,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,8 +102,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import com.tbterminal.app.data.validation.CredentialValidator
+import com.tbterminal.app.ui.auth.BiometricPromptMode
+import com.tbterminal.app.ui.auth.MaxPinLength
+import com.tbterminal.app.ui.auth.resolveOwnerBiometricMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -175,6 +187,11 @@ fun SharedSettingsScreen(
     onPrinterSizeChanged: (String) -> Unit,
     onCashToleranceChanged: (String) -> Unit,
     onAutoLockMinutesChanged: (String) -> Unit,
+    onOwnerBiometricUnlockChanged: (Boolean) -> Unit = {},
+    onDismissPinSetupDialog: () -> Unit = {},
+    onSubmitCreatePinForLock: (String, String, String) -> Unit = { _, _, _ -> },
+    onSubmitVerifyExistingPinForLock: (String) -> Unit = {},
+    isDeviceBiometricAvailable: Boolean? = null,
     onAutoPrintReceiptChanged: (Boolean) -> Unit,
     onSelectPrinter: () -> Unit,
     onPrinterConnectionTypeChanged: (PrinterConnectionType) -> Unit = {},
@@ -286,6 +303,8 @@ fun SharedSettingsScreen(
                                 onPrinterSizeChanged = onPrinterSizeChanged,
                                 onCashToleranceChanged = onCashToleranceChanged,
                                 onAutoLockMinutesChanged = onAutoLockMinutesChanged,
+                                onOwnerBiometricUnlockChanged = onOwnerBiometricUnlockChanged,
+                                isDeviceBiometricAvailable = isDeviceBiometricAvailable,
                                 onAutoPrintReceiptChanged = onAutoPrintReceiptChanged,
                                 onPrinterConnectionTypeChanged = onPrinterConnectionTypeChanged,
                                 onPrinterDeviceSelected = onPrinterDeviceSelected,
@@ -318,6 +337,16 @@ fun SharedSettingsScreen(
                 .zIndex(99f),
         )
     }
+    }
+
+    if (uiState.showPinSetupDialog) {
+        PinSetupForScreenLockDialog(
+            isSubmitting = uiState.isPinSetupSubmitting,
+            errorMessage = uiState.pinSetupError,
+            onDismiss = onDismissPinSetupDialog,
+            onCreatePin = onSubmitCreatePinForLock,
+            onVerifyExistingPin = onSubmitVerifyExistingPinForLock,
+        )
     }
 }
 
@@ -1452,6 +1481,8 @@ private fun DevicePanel(
     onPrinterSizeChanged: (String) -> Unit,
     onCashToleranceChanged: (String) -> Unit,
     onAutoLockMinutesChanged: (String) -> Unit,
+    onOwnerBiometricUnlockChanged: (Boolean) -> Unit = {},
+    isDeviceBiometricAvailable: Boolean? = null,
     onAutoPrintReceiptChanged: (Boolean) -> Unit,
     onPrinterConnectionTypeChanged: (PrinterConnectionType) -> Unit,
     onPrinterDeviceSelected: (PrinterDeviceItem) -> Unit,
@@ -1548,15 +1579,22 @@ private fun DevicePanel(
         )
 
         val cashToleranceError = if (uiState.error?.contains("Toleransi", ignoreCase = true) == true) "Harus berupa angka positif" else null
-        val autoLockError = if (uiState.error?.contains("kunci", ignoreCase = true) == true) "Harus berupa angka menit" else null
+        val autoLockError = if (uiState.error?.contains("kunci", ignoreCase = true) == true) uiState.error else null
+        val isOwnerRole = role.trim().equals("OWNER", ignoreCase = true)
+        val biometricAvailable = isDeviceBiometricAvailable
+            ?: remember(context) { resolveOwnerBiometricMode(context) != BiometricPromptMode.UNAVAILABLE }
 
         TerminalPreferencesCard(
+            isOwnerRole = isOwnerRole,
             cashTolerance = uiState.cashTolerance,
             autoLockMinutes = uiState.autoLockMinutes,
+            ownerBiometricUnlock = uiState.ownerBiometricUnlock,
+            biometricAvailable = biometricAvailable,
             cashToleranceError = cashToleranceError,
             autoLockError = autoLockError,
             onCashToleranceChanged = onCashToleranceChanged,
             onAutoLockMinutesChanged = onAutoLockMinutesChanged,
+            onOwnerBiometricUnlockChanged = onOwnerBiometricUnlockChanged,
         )
 
         DeviceSaveButton(
@@ -2224,6 +2262,8 @@ private fun HardwareSwitchItem(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    switchTestTag: String? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -2240,7 +2280,7 @@ private fun HardwareSwitchItem(
                 text = title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Slate800,
+                color = if (enabled) Slate800 else Slate400,
                 lineHeight = 18.sp,
             )
             Text(
@@ -2254,6 +2294,8 @@ private fun HardwareSwitchItem(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = Brand500,
@@ -2375,13 +2417,24 @@ private fun HardwareTestCard(
 
 @Composable
 private fun TerminalPreferencesCard(
+    isOwnerRole: Boolean,
     cashTolerance: String,
     autoLockMinutes: String,
+    ownerBiometricUnlock: Boolean,
+    biometricAvailable: Boolean,
     cashToleranceError: String? = null,
     autoLockError: String? = null,
     onCashToleranceChanged: (String) -> Unit,
     onAutoLockMinutesChanged: (String) -> Unit,
+    onOwnerBiometricUnlockChanged: (Boolean) -> Unit,
 ) {
+    val autoLockOptions = listOf(
+        "0" to "Mati",
+        "1" to "1 menit",
+        "5" to "5 menit",
+        "15" to "15 menit",
+    )
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -2402,130 +2455,293 @@ private fun TerminalPreferencesCard(
                 color = Slate700,
                 letterSpacing = 0.5.sp,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // Box 1: Toleransi selisih
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (cashToleranceError != null) Color(0xFFFEF2F2) else SurfaceMuted)
-                            .border(
-                                1.dp,
-                                if (cashToleranceError != null) Color(0xFFEF4444) else Slate200,
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "Toleransi selisih",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (cashToleranceError != null) Color(0xFFDC2626) else Slate500,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = "Rp",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (cashToleranceError != null) Color(0xFFDC2626) else Slate400,
-                            )
-                            BasicTextField(
-                                value = cashTolerance,
-                                onValueChange = onCashToleranceChanged,
-                                textStyle = TextStyle(fontFamily = com.tbterminal.app.ui.theme.KawanSans, 
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Slate900,
-                                ),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                    if (cashToleranceError != null) {
-                        Text(
-                            text = cashToleranceError,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFFDC2626),
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    }
-                }
 
-                // Box 2: Kunci otomatis
+            // Box 1: Toleransi selisih
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (cashToleranceError != null) Color(0xFFFEF2F2) else SurfaceMuted)
+                        .border(
+                            1.dp,
+                            if (cashToleranceError != null) Color(0xFFEF4444) else Slate200,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (autoLockError != null) Color(0xFFFEF2F2) else SurfaceMuted)
-                            .border(
-                                1.dp,
-                                if (autoLockError != null) Color(0xFFEF4444) else Slate200,
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Text(
+                        text = "Toleransi selisih",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (cashToleranceError != null) Color(0xFFDC2626) else Slate500,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "Kunci otomatis",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (autoLockError != null) Color(0xFFDC2626) else Slate500,
+                            text = "Rp",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (cashToleranceError != null) Color(0xFFDC2626) else Slate400,
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            BasicTextField(
-                                value = autoLockMinutes,
-                                onValueChange = onAutoLockMinutesChanged,
-                                textStyle = TextStyle(fontFamily = com.tbterminal.app.ui.theme.KawanSans, 
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Slate900,
-                                ),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "menit",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (autoLockError != null) Color(0xFFDC2626) else Slate400,
-                            )
-                        }
-                    }
-                    if (autoLockError != null) {
-                        Text(
-                            text = autoLockError,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFFDC2626),
-                            modifier = Modifier.padding(start = 4.dp),
+                        BasicTextField(
+                            value = cashTolerance,
+                            onValueChange = onCashToleranceChanged,
+                            textStyle = TextStyle(
+                                fontFamily = com.tbterminal.app.ui.theme.KawanSans,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate900,
+                            ),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
+                if (cashToleranceError != null) {
+                    Text(
+                        text = cashToleranceError,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFDC2626),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+
+            // Box 2: Kunci layar saat tidak dipakai
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Kunci layar saat tidak dipakai",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Slate800,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    autoLockOptions.forEach { (minutesValue, label) ->
+                        ConnectionTypeOption(
+                            label = label,
+                            isSelected = autoLockMinutes == minutesValue,
+                            onClick = { onAutoLockMinutesChanged(minutesValue) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings-autolock-$minutesValue"),
+                        )
+                    }
+                }
+                if (autoLockError != null) {
+                    Text(
+                        text = autoLockError,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFDC2626),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+
+            if (isOwnerRole) {
+                HorizontalDivider(color = Slate100, thickness = 1.dp)
+                HardwareSwitchItem(
+                    title = "Buka kunci dengan biometrik",
+                    subtitle = "Semua sidik jari/wajah yang terdaftar di HP ini dapat membuka aplikasi.",
+                    checked = ownerBiometricUnlock && autoLockMinutes != "0",
+                    enabled = autoLockMinutes != "0" && biometricAvailable,
+                    onCheckedChange = onOwnerBiometricUnlockChanged,
+                    switchTestTag = "settings-owner-biometric-toggle",
+                )
             }
         }
     }
+}
+
+@Composable
+private fun PinSetupForScreenLockDialog(
+    isSubmitting: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onCreatePin: (currentPassword: String, newPin: String, confirmPin: String) -> Unit,
+    onVerifyExistingPin: (pin: String) -> Unit,
+) {
+    var modeCreate by remember { mutableStateOf(true) }
+    var currentPassword by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var existingPin by remember { mutableStateOf("") }
+
+    fun clearInputs() {
+        currentPassword = ""
+        newPin = ""
+        confirmPin = ""
+        existingPin = ""
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { clearInputs() }
+    }
+
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) {
+            clearInputs()
+        }
+    }
+
+    AlertDialog(
+        modifier = Modifier.testTag("settings-pin-setup-dialog"),
+        onDismissRequest = {
+            if (!isSubmitting) {
+                clearInputs()
+                onDismiss()
+            }
+        },
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = if (modeCreate) "Buat PIN Kunci Layar" else "Verifikasi PIN Saat Ini",
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Kunci layar membutuhkan PIN untuk membuka aplikasi kembali.",
+                    fontSize = 12.sp,
+                    color = Slate500,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ConnectionTypeOption(
+                        label = "Buat PIN Baru",
+                        isSelected = modeCreate,
+                        onClick = { if (!isSubmitting) modeCreate = true },
+                        modifier = Modifier.weight(1f).testTag("settings-pin-mode-create"),
+                    )
+                    ConnectionTypeOption(
+                        label = "Sudah Punya PIN",
+                        isSelected = !modeCreate,
+                        onClick = { if (!isSubmitting) modeCreate = false },
+                        modifier = Modifier.weight(1f).testTag("settings-pin-mode-verify"),
+                    )
+                }
+
+                if (modeCreate) {
+                    OutlinedTextField(
+                        value = currentPassword,
+                        onValueChange = { currentPassword = it },
+                        enabled = !isSubmitting,
+                        label = { Text("Kata sandi saat ini") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-password"),
+                    )
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = { newPin = it.filter(Char::isDigit).take(MaxPinLength) },
+                        enabled = !isSubmitting,
+                        label = { Text("PIN baru (4–6 digit)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.NumberPassword,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-new"),
+                    )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = { confirmPin = it.filter(Char::isDigit).take(MaxPinLength) },
+                        enabled = !isSubmitting,
+                        label = { Text("Konfirmasi PIN baru") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.NumberPassword,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-confirm"),
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = existingPin,
+                        onValueChange = {
+                            existingPin = it.filter(Char::isDigit).take(CredentialValidator.PIN_MAX_LENGTH)
+                        },
+                        enabled = !isSubmitting,
+                        label = { Text("Masukkan PIN Anda (4–6 digit)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.NumberPassword,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("settings-pin-verify-input"),
+                    )
+                }
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFDC2626),
+                        modifier = Modifier.testTag("settings-pin-setup-error"),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSubmitting,
+                onClick = {
+                    if (modeCreate) {
+                        val pwd = currentPassword
+                        val pin = newPin
+                        val confirm = confirmPin
+                        clearInputs()
+                        onCreatePin(pwd, pin, confirm)
+                    } else {
+                        val pin = existingPin
+                        clearInputs()
+                        onVerifyExistingPin(pin)
+                    }
+                },
+                modifier = Modifier.testTag("settings-pin-setup-submit"),
+            ) {
+                Text(if (isSubmitting) "Memproses..." else "Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = {
+                    clearInputs()
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("settings-pin-setup-cancel"),
+            ) {
+                Text("Batal")
+            }
+        },
+    )
 }
 
 @Composable

@@ -55,11 +55,18 @@ fun AdminSettingsScreen(
     onBackToPrevious: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
     terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
+    pinLockDeps: SettingsPinLockDeps = SettingsPinLockDeps(),
     viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
             systemRepository = systemRepository,
             localAppSettingsDataSource = localAppSettingsDataSource,
             terminalReceiptSequenceManager = terminalReceiptSequenceManager,
+            userRole = role,
+            pinUnlockService = pinLockDeps.pinUnlockService,
+            authRepository = pinLockDeps.authRepository,
+            idleLockTracker = pinLockDeps.idleLockTracker,
+            isPinConfirmedProvider = pinLockDeps.isPinConfirmedProvider,
+            markPinConfirmedAction = pinLockDeps.markPinConfirmedAction,
         )
     )
 ) {
@@ -134,6 +141,10 @@ fun AdminSettingsScreen(
             onPrinterSizeChanged = viewModel::onPrinterSizeChanged,
             onCashToleranceChanged = viewModel::onCashToleranceChanged,
             onAutoLockMinutesChanged = viewModel::onAutoLockMinutesChanged,
+            onOwnerBiometricUnlockChanged = viewModel::onOwnerBiometricUnlockChanged,
+            onDismissPinSetupDialog = viewModel::dismissPinSetupDialog,
+            onSubmitCreatePinForLock = viewModel::submitCreatePinForScreenLock,
+            onSubmitVerifyExistingPinForLock = viewModel::submitVerifyExistingPinForScreenLock,
             onAutoPrintReceiptChanged = viewModel::onAutoPrintReceiptChanged,
             onSelectPrinter = {
                 if (launchAndroidPrintDialog(context, uiState.printerSize)) {

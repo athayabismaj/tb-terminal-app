@@ -371,6 +371,80 @@ class AuthViewModel(
         jobToStart?.start()
     }
 
+    fun unlockWithOwnerBiometric(
+        isOwnerRole: Boolean,
+        isBiometricEnabled: Boolean,
+    ) {
+        if (!isOwnerRole || !isBiometricEnabled) {
+            return
+        }
+        var shouldRefreshLockout = false
+        val jobToStart: Job? = synchronized(pinInputLock) {
+            val currentUnlock = _unlockState.value
+            if (currentUnlock is UnlockState.Loading || unlockJob?.isActive == true) {
+                return@synchronized null
+            }
+            if ((currentUnlock is UnlockState.LockedOut && currentUnlock.remainingSeconds > 0L) ||
+                lockoutDeadlineElapsedMillis > elapsedRealtimeMillis()
+            ) {
+                shouldRefreshLockout = true
+                return@synchronized null
+            }
+            _pinInput.value = ""
+            lastSubmittedPin = ""
+            lockoutCountdownJob?.cancel()
+            _unlockState.value = UnlockState.Loading
+            val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+                val currentJob = kotlin.coroutines.coroutineContext[Job]
+                try {
+                    when (val result = authRepository.unlockWithOwnerBiometric()) {
+                        is RepositoryResult.Success -> handleUnlockResult(result.data)
+                        is RepositoryResult.Error -> {
+                            _pinInput.value = ""
+                            _unlockState.value = UnlockState.Error(result.message)
+                        }
+                        is RepositoryResult.Exception -> {
+                            _pinInput.value = ""
+                            _unlockState.value = UnlockState.Error("Terjadi kesalahan tak terduga. Silakan coba lagi.")
+                        }
+                    }
+                } finally {
+                    synchronized(pinInputLock) {
+                        if (unlockJob === currentJob) {
+                            unlockJob = null
+                        }
+                        if (_unlockState.value is UnlockState.Loading) {
+                            _pinInput.value = ""
+                            _unlockState.value = UnlockState.Idle
+                        }
+                    }
+                }
+            }
+            unlockJob = job
+            job
+        }
+        if (shouldRefreshLockout) {
+            refreshPersistedLockout()
+            return
+        }
+        jobToStart?.start()
+    }
+
+    fun reportBiometricError(message: String) {
+        synchronized(pinInputLock) {
+            val current = _unlockState.value
+            if (current is UnlockState.Loading ||
+                current is UnlockState.LockedOut ||
+                unlockJob?.isActive == true ||
+                lockoutDeadlineElapsedMillis > elapsedRealtimeMillis()
+            ) {
+                return
+            }
+            _pinInput.value = ""
+            _unlockState.value = UnlockState.Error(message)
+        }
+    }
+
     private fun createUnlockJobLocked(pin: String): Job {
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val currentJob = kotlin.coroutines.coroutineContext[Job]

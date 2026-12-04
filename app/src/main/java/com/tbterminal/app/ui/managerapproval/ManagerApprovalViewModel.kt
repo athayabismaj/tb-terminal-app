@@ -195,6 +195,15 @@ internal fun validateManagerApprovalInput(username: String, pin: String): String
     else -> null
 }
 
+internal fun isPinNotSetApprovalError(code: String, message: String): Boolean {
+    val normalizedCode = code.trim().uppercase()
+    val lower = message.lowercase()
+    return normalizedCode in setOf("PIN_NOT_SET", "NO_PIN", "MANAGER_APPROVER_PIN_NOT_SET") ||
+        lower.contains("belum memiliki pin") ||
+        lower.contains("pin belum diatur") ||
+        lower.contains("pin not set")
+}
+
 internal fun managerApprovalErrorMessage(
     code: String,
     fallback: String,
@@ -203,6 +212,8 @@ internal fun managerApprovalErrorMessage(
     val normalized = code.trim().uppercase()
     val waitDuration = retryAfterSeconds?.takeIf { it > 0L }?.let(UserFacingErrorMapper::formatRetryWaitDuration)
     return when {
+        isPinNotSetApprovalError(normalized, fallback) ->
+            "Akun owner belum memiliki PIN. Buat PIN terlebih dahulu sebelum menyetujui."
         normalized == "MANAGER_APPROVAL_INVALID" -> "PIN atau akun owner tidak valid."
         normalized == "MANAGER_APPROVER_FORBIDDEN" -> "Akun tersebut tidak dapat memberikan persetujuan. Hanya owner yang diizinkan."
         normalized == "MANAGER_APPROVAL_SELF_APPROVAL_FORBIDDEN" -> "Anda tidak dapat menyetujui permintaan sendiri."

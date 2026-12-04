@@ -16,9 +16,12 @@ import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.ui.audit.AdminOperationalAuditScreen
 import com.tbterminal.app.ui.audit.AdminOperationalAuditViewModel
 import com.tbterminal.app.ui.auth.AuthViewModel
+import com.tbterminal.app.ui.auth.BiometricPromptMode
 import com.tbterminal.app.ui.auth.LoginScreen
 import com.tbterminal.app.ui.auth.PinScreen
 import com.tbterminal.app.ui.auth.ResetPinScreen
+import com.tbterminal.app.ui.auth.rememberOwnerBiometricPromptLauncher
+import kotlinx.coroutines.flow.flowOf
 import com.tbterminal.app.ui.cash.AdminCashReconciliationScreen
 import com.tbterminal.app.ui.cashier.session.CashierCloseShiftScreen
 import com.tbterminal.app.ui.cashier.stock.CashierStockCheckScreen
@@ -57,7 +60,12 @@ import com.tbterminal.app.ui.users.OwnerEditUserScreen
 import com.tbterminal.app.ui.users.OwnerUserCredentialScreen
 import com.tbterminal.app.ui.users.OwnerUserManagementScreen
 import com.tbterminal.app.ui.users.UserCredentialMode
-internal fun NavGraphBuilder.authGraph(navController: NavHostController, authViewModel: AuthViewModel, sessionManager: SessionManager) {
+internal fun NavGraphBuilder.authGraph(
+    navController: NavHostController,
+    authViewModel: AuthViewModel,
+    sessionManager: SessionManager,
+    appContainer: AppContainer? = null,
+) {
         composable(AppRoute.Login.route) {
             val pendingForgotPinReset by authViewModel.pendingForgotPinReset.collectAsState()
             LoginScreen(
@@ -87,6 +95,25 @@ internal fun NavGraphBuilder.authGraph(navController: NavHostController, authVie
                     }
                 }
             } else {
+                val isOwner = sessionUser.role.trim().equals("OWNER", ignoreCase = true)
+                val ownerBiometricEnabled by remember(appContainer) {
+                    appContainer?.localAppSettingsDataSource?.observeOwnerBiometricUnlock() ?: flowOf(false)
+                }.collectAsState(initial = false)
+                val (biometricMode, launchBiometric) = rememberOwnerBiometricPromptLauncher(
+                    onSuccess = {
+                        authViewModel.unlockWithOwnerBiometric(
+                            isOwnerRole = isOwner,
+                            isBiometricEnabled = ownerBiometricEnabled,
+                        )
+                    },
+                    onError = { message ->
+                        authViewModel.reportBiometricError(message)
+                    },
+                )
+                val canShowBiometric = isOwner &&
+                    ownerBiometricEnabled &&
+                    biometricMode != BiometricPromptMode.UNAVAILABLE
+
                 PinScreen(
                     viewModel = authViewModel,
                     userName = sessionUser.name,
@@ -110,7 +137,8 @@ internal fun NavGraphBuilder.authGraph(navController: NavHostController, authVie
                             popUpTo(0)
                             launchSingleTop = true
                         }
-                    }
+                    },
+                    onBiometricClick = if (canShowBiometric) launchBiometric else null,
                 )
             }
         }

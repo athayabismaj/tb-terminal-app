@@ -41,6 +41,9 @@ interface AuthRepository {
 
     suspend fun readActiveLockout(): PinUnlockResult.Failed? = null
 
+    suspend fun unlockWithOwnerBiometric(): RepositoryResult<PinUnlockResult> =
+        RepositoryResult.Error("UNSUPPORTED", "Buka kunci biometrik tidak tersedia.")
+
     suspend fun resetPinWithPassword(currentPassword: String, newPin: String): RepositoryResult<Unit>
 
     suspend fun getProfile(): RepositoryResult<UserProfile>
@@ -65,6 +68,7 @@ class RemoteAuthRepository private constructor(
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     pinUnlockService: PinUnlockService? = null,
     private val onLoginSuccess: (suspend () -> Unit)? = null,
+    private val onBeforeSessionActivated: (suspend () -> Unit)? = null,
 ) : AuthRepository {
     constructor(
         authApi: AuthApi,
@@ -81,6 +85,7 @@ class RemoteAuthRepository private constructor(
         clockMillis: () -> Long = { System.currentTimeMillis() },
         pinUnlockService: PinUnlockService? = null,
         onLoginSuccess: (suspend () -> Unit)? = null,
+        onBeforeSessionActivated: (suspend () -> Unit)? = null,
     ) : this(
         authApiProvider,
         sessionManager,
@@ -90,6 +95,7 @@ class RemoteAuthRepository private constructor(
         clockMillis,
         pinUnlockService,
         onLoginSuccess,
+        onBeforeSessionActivated,
     )
 
     private val authApi: AuthApi by lazy(authApiProvider)
@@ -136,6 +142,9 @@ class RemoteAuthRepository private constructor(
                         userId = userId
                     )
                     withContext(ioDispatcher) {
+                        com.tbterminal.app.data.sync.runSuspendCatching {
+                            onBeforeSessionActivated?.invoke()
+                        }
                         sessionManager.saveAuthenticatedSession(
                             token = login.token,
                             refreshToken = login.refreshToken,
@@ -170,6 +179,29 @@ class RemoteAuthRepository private constructor(
     override suspend fun readActiveLockout(): PinUnlockResult.Failed? =
         resolvedPinUnlockService.readActiveLockout()
 
+    override suspend fun unlockWithOwnerBiometric(): RepositoryResult<PinUnlockResult> =
+        withContext(ioDispatcher) {
+            if (!sessionManager.hasAccessToken()) {
+                return@withContext RepositoryResult.Error("AUTH_REQUIRED", "Sesi login tidak tersedia")
+            }
+            val sessionUser = sessionManager.readSessionUser()
+            if (!sessionUser?.role?.trim().equals("OWNER", ignoreCase = true)) {
+                return@withContext RepositoryResult.Error(
+                    "FORBIDDEN",
+                    "Buka kunci biometrik hanya tersedia untuk pemilik."
+                )
+            }
+            val activeLockout = resolvedPinUnlockService.readActiveLockout()
+            if (activeLockout != null && activeLockout.isLocked) {
+                return@withContext RepositoryResult.Success(activeLockout)
+            }
+            com.tbterminal.app.data.sync.runSuspendCatching {
+                onBeforeSessionActivated?.invoke()
+            }
+            sessionManager.markPinUnlocked()
+            RepositoryResult.Success(PinUnlockResult.Unlocked)
+        }
+
     override suspend fun resetPinWithPassword(currentPassword: String, newPin: String): RepositoryResult<Unit> {
         if (currentPassword.isBlank()) {
             return RepositoryResult.Error("VALIDATION_ERROR", "Kata sandi wajib diisi")
@@ -191,6 +223,9 @@ class RemoteAuthRepository private constructor(
         }.toRepositoryResult(::successfulUnitResult)
         if (result is RepositoryResult.Success) {
             resolvedPinUnlockService.recordOnlineVerifiedPin(newPin)
+            com.tbterminal.app.data.sync.runSuspendCatching {
+                onBeforeSessionActivated?.invoke()
+            }
             sessionManager.markPinUnlocked()
         } else {
             handleCredentialMaxAttemptsIfNeeded(result)

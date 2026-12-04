@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.core.content.ContextCompat
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -25,8 +27,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.session.SessionEvent
@@ -56,9 +60,30 @@ internal fun shouldNavigateToPinOnStart(
     currentRoute: String?,
 ): Boolean = requiresPinUnlock && currentRoute != AppRoute.Pin.route
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    @Volatile
+    private var isAuthRouteActive: Boolean = false
+
     private companion object {
         const val CONNECTED_RECALIBRATION_INTERVAL_MILLIS = 5L * 60_000L
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+        recordUserActivityIfUnlocked()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        recordUserActivityIfUnlocked()
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun recordUserActivityIfUnlocked() {
+        if (isAuthRouteActive) return
+        val container = (application as? TbTerminalApplication)?.appContainer ?: return
+        if (container.sessionManager.hasAccessToken() && !container.sessionManager.requiresPinUnlock()) {
+            container.idleLockTracker.recordActivity(lifecycleScope)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,6 +102,14 @@ class MainActivity : ComponentActivity() {
                         // Render a lightweight splash frame before loading the full navigation graph.
                         // This keeps cold startup responsive on devices experiencing high disk I/O.
                         withFrameNanos { }
+                        withContext(Dispatchers.IO) {
+                            val shouldLock = appContainer.idleLockTracker.evaluateStartupOrResumeLock(
+                                hasActiveSession = appContainer.sessionManager.hasAccessToken(),
+                                role = appContainer.sessionManager.readSessionUser()?.role,
+                                isCurrentlyLocked = false,
+                            )
+                            appContainer.sessionManager.setPinUnlockRequired(shouldLock)
+                        }
                         navigationReady.value = true
                         if (showSplash.value) {
                             delay(850L)
@@ -87,6 +120,13 @@ class MainActivity : ComponentActivity() {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (navigationReady.value) {
                     val navController = rememberNavController()
+                    val currentBackStackEntry = navController.currentBackStackEntryAsState().value
+                    val activeRoute = currentBackStackEntry?.destination?.route
+                    LaunchedEffect(activeRoute) {
+                        isAuthRouteActive = activeRoute == AppRoute.Login.route ||
+                            activeRoute == AppRoute.Pin.route ||
+                            activeRoute == AppRoute.ResetPin.route
+                    }
                     val authViewModel: AuthViewModel = viewModel(
                         factory = AuthViewModel.factory(appContainer.authRepository)
                     )
@@ -207,6 +247,60 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                 }
+                                launch {
+                                    combine(
+                                        sessionManager.activeUserIdFlow,
+                                        sessionManager.pinUnlockRequiredFlow,
+                                        appContainer.localAppSettingsDataSource.observeEffectiveAutoLockMinutes {
+                                            sessionManager.readSessionUser()?.role
+                                        },
+                                        appContainer.idleLockTracker.activityVersionFlow,
+                                    ) { activeUserId, requiresPin, timeoutMinutes, _ ->
+                                        Triple(
+                                            !activeUserId.isNullOrBlank() && sessionManager.hasAccessToken(),
+                                            requiresPin,
+                                            timeoutMinutes,
+                                        )
+                                    }
+                                        .collectLatest { (hasSession, requiresPin, timeoutMinutes) ->
+                                            if (!hasSession || requiresPin || timeoutMinutes <= 0) {
+                                                return@collectLatest
+                                            }
+                                            while (true) {
+                                                val remainingMillis = appContainer.idleLockTracker
+                                                    .remainingMillisBeforeLock(timeoutMinutes)
+                                                    ?: return@collectLatest
+                                                if (remainingMillis <= 0L) {
+                                                    sessionManager.lockForResume()
+                                                    withContext(Dispatchers.Main.immediate) {
+                                                        val currentRoute = navController.currentDestination?.route
+                                                        if (shouldNavigateToPinOnStart(
+                                                                sessionManager.requiresPinUnlock(),
+                                                                currentRoute,
+                                                            )
+                                                        ) {
+                                                            navController.navigate(AppRoute.Pin.route) {
+                                                                val graphId = runCatching { navController.graph.id }.getOrNull()
+                                                                if (graphId != null) {
+                                                                    popUpTo(graphId) { inclusive = true }
+                                                                } else {
+                                                                    popUpTo(0)
+                                                                }
+                                                                launchSingleTop = true
+                                                            }
+                                                        }
+                                                        if (sessionManager.requiresPinUnlock() ||
+                                                            currentRoute == AppRoute.Pin.route
+                                                        ) {
+                                                            authViewModel.refreshPersistedLockout()
+                                                        }
+                                                    }
+                                                    break
+                                                }
+                                                delay(remainingMillis.coerceAtLeast(50L))
+                                            }
+                                        }
+                                }
                             }
                         }
                     }
@@ -261,17 +355,38 @@ class MainActivity : ComponentActivity() {
                     DisposableEffect(navController, sessionManager) {
                         val observer = LifecycleEventObserver { _, event ->
                             when (event) {
-                                Lifecycle.Event.ON_STOP -> sessionManager.lockForResume()
-                                Lifecycle.Event.ON_START -> {
-                                    val currentRoute = navController.currentDestination?.route
-                                    if (shouldNavigateToPinOnStart(sessionManager.requiresPinUnlock(), currentRoute)) {
-                                        navController.navigate(AppRoute.Pin.route) {
-                                            popUpTo(navController.graph.id) { inclusive = true }
-                                            launchSingleTop = true
-                                        }
+                                Lifecycle.Event.ON_STOP -> {
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        appContainer.idleLockTracker.flushActivitySnapshot()
                                     }
-                                    if (sessionManager.requiresPinUnlock() || currentRoute == AppRoute.Pin.route) {
-                                        authViewModel.refreshPersistedLockout()
+                                }
+                                Lifecycle.Event.ON_START -> {
+                                    lifecycleScope.launch {
+                                        val shouldLock = withContext(Dispatchers.IO) {
+                                            appContainer.idleLockTracker.evaluateStartupOrResumeLock(
+                                                hasActiveSession = sessionManager.hasAccessToken(),
+                                                role = sessionManager.readSessionUser()?.role,
+                                                isCurrentlyLocked = sessionManager.requiresPinUnlock(),
+                                            )
+                                        }
+                                        if (shouldLock && !sessionManager.requiresPinUnlock()) {
+                                            sessionManager.lockForResume()
+                                        }
+                                        val currentRoute = navController.currentDestination?.route
+                                        if (shouldNavigateToPinOnStart(sessionManager.requiresPinUnlock(), currentRoute)) {
+                                            navController.navigate(AppRoute.Pin.route) {
+                                                val graphId = runCatching { navController.graph.id }.getOrNull()
+                                                if (graphId != null) {
+                                                    popUpTo(graphId) { inclusive = true }
+                                                } else {
+                                                    popUpTo(0)
+                                                }
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                        if (sessionManager.requiresPinUnlock() || currentRoute == AppRoute.Pin.route) {
+                                            authViewModel.refreshPersistedLockout()
+                                        }
                                     }
                                 }
 
