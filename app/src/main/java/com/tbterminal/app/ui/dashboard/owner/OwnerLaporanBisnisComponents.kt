@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +33,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,7 +55,6 @@ import com.tbterminal.app.ui.theme.OwnerAmberInk
 import com.tbterminal.app.ui.theme.OwnerCardBorder
 import com.tbterminal.app.ui.theme.OwnerGreenInk
 import com.tbterminal.app.ui.theme.OwnerHeroGreen
-import com.tbterminal.app.ui.theme.OwnerIconTintSoft
 import com.tbterminal.app.ui.theme.OwnerLine
 import com.tbterminal.app.ui.theme.OwnerQuickActionSurface
 import com.tbterminal.app.ui.theme.OwnerTextMuted
@@ -68,7 +64,6 @@ import java.math.BigDecimal
 
 private val LaporanErrorBg = Color(0xFFFDF0F3)
 private val LaporanErrorBorder = Color(0xFFF5C6D3)
-private val LaporanVoidGray = Color(0xFF94A3B8)
 private val LaporanSecondaryBarColor = Color(0xFF8BB5A3)
 private val LaporanTabletCardBorder = Color(0xFFE0E1DF)
 
@@ -84,55 +79,45 @@ internal fun OwnerLaporanSegmentedTabs(
     } else {
         LaporanBisnisTab.TRANSAKSI.label
     }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(OwnerQuickActionSurface)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    val options = remember(salesLabel) {
         listOf(
-            Triple(LaporanBisnisTab.RINGKASAN, LaporanBisnisTab.RINGKASAN.label, "reports-tab-ringkasan"),
-            Triple(LaporanBisnisTab.PRODUK_KASIR, LaporanBisnisTab.PRODUK_KASIR.label, "reports-tab-produk-kasir"),
-            Triple(LaporanBisnisTab.TRANSAKSI, salesLabel, "reports-tab-transaksi")
-        ).forEach { (tab, text, tag) ->
-            val isSelected = selectedTab == tab
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) SurfaceWhite else Color.Transparent)
-                    .then(
-                        if (isSelected) Modifier.border(1.dp, OwnerCardBorder, RoundedCornerShape(10.dp))
-                        else Modifier
-                    )
-                    .semantics {
-                        selected = isSelected
-                        contentDescription = text
-                    }
-                    .clickable(role = Role.Tab, onClick = { onSelectTab(tab) })
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
-                    .testTag(tag),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = text,
-                    style = ownerTextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isSelected) OwnerGreenInk else OwnerTextMuted,
-                        tabularNumbers = true
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+            GreenSegmentedOption(
+                value = LaporanBisnisTab.RINGKASAN,
+                label = LaporanBisnisTab.RINGKASAN.label,
+                icon = null,
+                testTag = "reports-tab-ringkasan"
+            ),
+            GreenSegmentedOption(
+                value = LaporanBisnisTab.PRODUK_KASIR,
+                label = LaporanBisnisTab.PRODUK_KASIR.label,
+                icon = null,
+                testTag = "reports-tab-produk-kasir"
+            ),
+            GreenSegmentedOption(
+                value = LaporanBisnisTab.TRANSAKSI,
+                label = salesLabel,
+                icon = null,
+                testTag = "reports-tab-transaksi"
+            )
+        )
     }
+
+    GreenHeaderSegmentedControl(
+        options = options,
+        selectedValue = selectedTab,
+        onSelect = { tab ->
+            if (tab != selectedTab) {
+                onSelectTab(tab)
+            }
+        },
+        groupContentDescription = "Bagian laporan bisnis",
+        modifier = modifier,
+        testTag = "reports-segmented-control",
+        labelFontSize = 13.sp,
+        minLabelFontSize = 11.sp,
+        optionHorizontalPadding = 6.dp,
+        tabularNumbers = true
+    )
 }
 
 @Composable
@@ -552,6 +537,20 @@ internal fun LaporanDailySalesSection(
     }
 }
 
+internal fun laporanPaymentMethodIcon(method: String): ImageVector = when (method.trim().lowercase()) {
+    "cash", "tunai" -> OwnerIcons.Banknote
+    "qris", "qr" -> OwnerIcons.Qris
+    "transfer", "bank_transfer", "bank", "transfer bank" -> OwnerIcons.BankTransfer
+    "dp", "partial", "ewallet", "e-wallet", "gopay", "ovo", "dana", "shopeepay", "linkaja" -> OwnerIcons.Wallet
+    "debt", "hutang", "credit", "piutang" -> OwnerIcons.Receipt
+    else -> OwnerIcons.CreditCard
+}
+
+internal fun laporanPaymentMethodIconTint(method: String): Color = when (method.trim().lowercase()) {
+    "debt", "hutang", "credit", "piutang", "dp", "partial" -> OwnerAmberInk
+    else -> OwnerGreenInk
+}
+
 @Composable
 internal fun LaporanPaymentMethodsSection(
     paymentMethods: List<PaymentMethodSummaryDto>,
@@ -576,29 +575,28 @@ internal fun LaporanPaymentMethodsSection(
             Column(modifier = Modifier.fillMaxWidth()) {
                 sorted.forEachIndexed { index, item ->
                     if (index > 0) {
-                        LaporanIndentedDivider(startPadding = 52.dp)
+                        LaporanIndentedDivider(startPadding = 42.dp)
                     }
                     val shareText = formatLaporanPercent(item.amount, total)
                     val barFraction = computeLaporanBarFraction(item.amount, total)
-                    val icon = if (item.method.equals("cash", ignoreCase = true) ||
-                        item.method.equals("tunai", ignoreCase = true)
-                    ) {
-                        OwnerIcons.Banknote
-                    } else {
-                        OwnerIcons.CreditCard
-                    }
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        LaporanRoundedIconBadge(
-                            icon = icon,
-                            iconTint = OwnerGreenInk
-                        )
+                        Box(
+                            modifier = Modifier.size(width = 28.dp, height = 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OwnerVectorIcon(
+                                imageVector = laporanPaymentMethodIcon(item.method),
+                                tint = laporanPaymentMethodIconTint(item.method),
+                                size = 24.dp
+                            )
+                        }
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -706,7 +704,7 @@ internal fun LaporanTopProductsSection(
             Column(modifier = Modifier.fillMaxWidth()) {
                 visibleProducts.forEachIndexed { index, product ->
                     if (index > 0) {
-                        LaporanIndentedDivider(startPadding = 52.dp)
+                        LaporanIndentedDivider(startPadding = 42.dp)
                     }
                     val isFirst = index == 0
                     val marginPct = formatLaporanPercent(product.grossProfit, product.revenue)
@@ -717,29 +715,19 @@ internal fun LaporanTopProductsSection(
                             .fillMaxWidth()
                             .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isFirst) OwnerIconTintSoft else SurfaceWhite)
-                                .then(
-                                    if (!isFirst) {
-                                        Modifier.border(1.dp, OwnerCardBorder, RoundedCornerShape(12.dp))
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
+                            modifier = Modifier.size(width = 28.dp, height = 40.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "${index + 1}",
                                 style = ownerTextStyle(
-                                    fontSize = 14.sp,
+                                    fontSize = if (isFirst) 15.sp else 14.sp,
                                     lineHeight = 18.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isFirst) OwnerGreenInk else OwnerTextPrimary,
+                                    fontWeight = if (isFirst) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isFirst) OwnerGreenInk else OwnerTextMuted,
                                     tabularNumbers = true
                                 )
                             )
@@ -867,17 +855,9 @@ internal fun LaporanCashierPerformanceSection(
             Column(modifier = Modifier.fillMaxWidth()) {
                 sortedCashiers.forEachIndexed { index, cashier ->
                     if (index > 0) {
-                        LaporanIndentedDivider(startPadding = 52.dp)
+                        LaporanIndentedDivider(startPadding = 42.dp)
                     }
                     val isFirst = index == 0
-                    val initials = remember(cashier.cashierName) {
-                        cashier.cashierName.trim()
-                            .split(Regex("\\s+"))
-                            .filter { it.isNotBlank() }
-                            .take(2)
-                            .joinToString("") { it.first().uppercase() }
-                            .ifBlank { "-" }
-                    }
                     val sharePct = remember(cashier.revenue, totalCashierRevenue) {
                         formatLaporanPercent(cashier.revenue, totalCashierRevenue)
                     }
@@ -888,30 +868,16 @@ internal fun LaporanCashierPerformanceSection(
                             .fillMaxWidth()
                             .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(if (isFirst) OwnerIconTintSoft else SurfaceWhite)
-                                .then(
-                                    if (!isFirst) {
-                                        Modifier.border(1.dp, OwnerCardBorder, CircleShape)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
+                            modifier = Modifier.size(width = 28.dp, height = 40.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = initials,
-                                style = ownerTextStyle(
-                                    fontSize = 13.sp,
-                                    lineHeight = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isFirst) OwnerGreenInk else OwnerTextPrimary
-                                )
+                            OwnerVectorIcon(
+                                imageVector = OwnerIcons.UserSingle,
+                                tint = if (isFirst) OwnerGreenInk else OwnerTextMuted,
+                                size = 24.dp
                             )
                         }
 
@@ -1020,11 +986,6 @@ internal fun LaporanSalesTransactionRow(
     } else {
         toLaporanStatusLabel(transaction.status)
     }
-    val dotColor = when {
-        isVoided -> LaporanVoidGray
-        remaining.signum() > 0 -> OwnerHistoryAmberDotColor
-        else -> OwnerHistoryLunasDotColor
-    }
     val statusIconTint = when {
         isVoided -> OwnerTextMuted
         remaining.signum() > 0 -> OwnerAmberInk
@@ -1058,14 +1019,20 @@ internal fun LaporanSalesTransactionRow(
             .padding(vertical = 14.dp)
             .testTag("reports-tx-row-${transaction.id}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        LaporanRoundedIconBadge(
-            icon = OwnerIcons.Receipt,
-            iconTint = statusIconTint,
-            dotColor = dotColor,
-            statusDescription = displayStatus
-        )
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .semantics { contentDescription = displayStatus },
+            contentAlignment = Alignment.Center
+        ) {
+            OwnerVectorIcon(
+                imageVector = OwnerIcons.Receipt,
+                tint = statusIconTint,
+                size = 24.dp
+            )
+        }
 
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -1166,19 +1133,11 @@ internal fun LaporanEmptyCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(OwnerQuickActionSurface),
-            contentAlignment = Alignment.Center
-        ) {
-            OwnerVectorIcon(
-                imageVector = OwnerIcons.DocumentReport,
-                tint = OwnerTextMuted,
-                size = 28.dp
-            )
-        }
+        OwnerVectorIcon(
+            imageVector = OwnerIcons.DocumentReport,
+            tint = OwnerTextMuted,
+            size = 30.dp
+        )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = title,
@@ -1292,13 +1251,18 @@ internal fun LaporanLoadingSkeletons(modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                SkeletonBox(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
+                Box(
+                    modifier = Modifier.width(28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SkeletonBox(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                    )
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1308,49 +1272,6 @@ internal fun LaporanLoadingSkeletons(modifier: Modifier = Modifier) {
                 }
                 SkeletonBox(modifier = Modifier.width(80.dp).height(15.dp))
             }
-        }
-    }
-}
-
-@Composable
-private fun LaporanRoundedIconBadge(
-    icon: ImageVector,
-    iconTint: Color,
-    dotColor: Color? = null,
-    statusDescription: String? = null
-) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .let {
-                if (statusDescription != null) {
-                    it.semantics { contentDescription = statusDescription }
-                } else {
-                    it
-                }
-            }
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceWhite)
-                .border(1.dp, OwnerCardBorder, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            OwnerVectorIcon(
-                imageVector = icon,
-                tint = iconTint,
-                size = 20.dp
-            )
-        }
-        if (dotColor != null) {
-            OwnerHistoryStatusDot(
-                color = dotColor,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 1.dp, y = 1.dp)
-            )
         }
     }
 }

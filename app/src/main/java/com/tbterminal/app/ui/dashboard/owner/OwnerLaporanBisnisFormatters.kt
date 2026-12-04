@@ -235,13 +235,13 @@ internal fun toLaporanStatusLabel(status: String): String = when (status.lowerca
     else -> status.replaceFirstChar { it.uppercase() }
 }
 
-internal fun toLaporanPaymentMethodLabel(method: String): String = when (method.lowercase()) {
+internal fun toLaporanPaymentMethodLabel(method: String): String = when (method.trim().lowercase()) {
     "cash", "tunai" -> "Tunai"
-    "transfer" -> "Transfer bank"
-    "qris" -> "QRIS"
-    "debt", "hutang" -> "Hutang"
-    "dp" -> "DP"
-    else -> method.replaceFirstChar { it.uppercase() }
+    "transfer", "bank_transfer", "bank", "transfer bank" -> "Transfer bank"
+    "qris", "qr" -> "QRIS"
+    "debt", "hutang", "credit", "piutang" -> "Hutang"
+    "dp", "partial" -> "DP"
+    else -> method.trim().replaceFirstChar { it.uppercase() }
 }
 
 internal fun parseIsoLocalDateOrNull(raw: String): LocalDate? =

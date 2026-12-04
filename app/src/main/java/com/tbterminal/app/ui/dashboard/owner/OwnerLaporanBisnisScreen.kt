@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -128,7 +127,6 @@ internal fun OwnerLaporanBisnisScreen(
 
     var selectedTab by rememberSaveable { mutableStateOf(LaporanBisnisTab.RINGKASAN) }
     var showFilterModal by rememberSaveable { mutableStateOf(false) }
-    var showExportModal by rememberSaveable { mutableStateOf(false) }
     var showMetricInfoModal by rememberSaveable { mutableStateOf(false) }
 
     val rangeKey = remember(uiState.startDate, uiState.endDate) {
@@ -222,6 +220,14 @@ internal fun OwnerLaporanBisnisScreen(
     ) {
         val isTablet = maxWidth >= OWNER_LAPORAN_TABLET_BREAKPOINT
         val activeListState = if (isTablet) tabletListState else phoneListState
+        var previousTab by remember { mutableStateOf(selectedTab) }
+
+        LaunchedEffect(selectedTab) {
+            if (selectedTab != previousTab) {
+                previousTab = selectedTab
+                activeListState.scrollToItem(0)
+            }
+        }
 
         LaunchedEffect(
             activeListState,
@@ -269,12 +275,32 @@ internal fun OwnerLaporanBisnisScreen(
                     LaporanTopBar(
                         periodLabel = periodLabel,
                         filterExpanded = showFilterModal,
-                        isExporting = uiState.isExporting,
                         onBack = navigateBack,
-                        onOpenFilter = { showFilterModal = true },
-                        onOpenExport = { showExportModal = true }
+                        onOpenFilter = { showFilterModal = true }
                     )
                 },
+                heroTopContent = {
+                    OwnerLaporanSegmentedTabs(
+                        selectedTab = selectedTab,
+                        transactionTotal = uiState.transactionTotal,
+                        onSelectTab = { selectedTab = it }
+                    )
+                },
+                pinnedSubHeader = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, top = 8.dp, end = 16.dp)
+                    ) {
+                        OwnerLaporanSegmentedTabs(
+                            selectedTab = selectedTab,
+                            transactionTotal = uiState.transactionTotal,
+                            onSelectTab = { selectedTab = it }
+                        )
+                    }
+                },
+                pinnedBottomPaddingCollapsed = 12.dp,
+                heroTopPadding = 20.dp,
                 summaryContent = { heroIsTablet ->
                     LaporanHeroContent(
                         uiState = uiState,
@@ -290,23 +316,6 @@ internal fun OwnerLaporanBisnisScreen(
                 val handleRetryLoadMoreTransactions: () -> Unit = {
                     pendingLoadMorePage = (uiState.transactionPage + 1).coerceAtLeast(lastLoadedPage + 1)
                     onTransactionsRetry()
-                }
-                item(key = if (heroIsTablet) "reports-tabs-tablet" else "reports-tabs-phone") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = sidePad,
-                                end = sidePad,
-                                bottom = if (heroIsTablet) 20.dp else 16.dp
-                            )
-                    ) {
-                        OwnerLaporanSegmentedTabs(
-                            selectedTab = selectedTab,
-                            transactionTotal = uiState.transactionTotal,
-                            onSelectTab = { selectedTab = it }
-                        )
-                    }
                 }
 
                 laporanBodyItems(
@@ -346,17 +355,6 @@ internal fun OwnerLaporanBisnisScreen(
                 isTablet = isTablet,
                 onSelectDateRange = onDateRangeChanged,
                 onDismiss = { showFilterModal = false }
-            )
-        }
-
-        if (showExportModal) {
-            OwnerLaporanExportModal(
-                startDate = uiState.startDate,
-                endDate = uiState.endDate,
-                isExporting = uiState.isExporting,
-                isTablet = isTablet,
-                onExport = onExportCsv,
-                onDismiss = { showExportModal = false }
             )
         }
 
@@ -576,7 +574,7 @@ private fun LazyListScope.laporanBodyItems(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 52.dp)
+                                        .padding(start = 42.dp)
                                         .height(1.dp)
                                         .background(OwnerLine)
                                 )
@@ -609,10 +607,8 @@ private fun LazyListScope.laporanBodyItems(
 private fun LaporanTopBar(
     periodLabel: String,
     filterExpanded: Boolean,
-    isExporting: Boolean,
     onBack: () -> Unit,
-    onOpenFilter: () -> Unit,
-    onOpenExport: () -> Unit
+    onOpenFilter: () -> Unit
 ) {
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -622,9 +618,8 @@ private fun LaporanTopBar(
             .fillMaxWidth()
             .layout { measurable, constraints ->
                 val startOutsetPx = 12.dp.roundToPx()
-                val endOutsetPx = 10.dp.roundToPx()
                 val expandedWidth = if (constraints.hasBoundedWidth) {
-                    constraints.maxWidth + startOutsetPx + endOutsetPx
+                    constraints.maxWidth + startOutsetPx
                 } else {
                     constraints.maxWidth
                 }
@@ -720,37 +715,6 @@ private fun LaporanTopBar(
             testTag = "reports-open-filter",
             onClick = onOpenFilter
         )
-
-        Spacer(modifier = Modifier.width(4.dp))
-
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clickable(
-                    enabled = !isExporting,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onOpenExport
-                )
-                .semantics { contentDescription = "Ekspor CSV" }
-                .testTag("reports-open-export"),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isExporting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = OnBrand
-                )
-            } else {
-                OwnerVectorIcon(
-                    imageVector = OwnerIcons.Download,
-                    tint = OnBrand,
-                    size = 22.dp
-                )
-            }
-        }
     }
 }
 

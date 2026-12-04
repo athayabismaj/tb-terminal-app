@@ -3,23 +3,33 @@ package com.tbterminal.app.ui.audit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tbterminal.app.data.model.AuditLogItem
+import com.tbterminal.app.data.remote.NetworkResult
 import com.tbterminal.app.data.repository.SystemRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+
+private val AuditWibZone = ZoneId.of("Asia/Jakarta")
 
 data class AdminOperationalAuditUiState(
     val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
     val logs: List<AuditLogItem> = emptyList(),
     val error: String? = null,
+    val loadMoreError: String? = null,
     val currentPage: Int = 1,
     val totalPages: Int = 1,
-    val limit: Int = 10,
+    val totalLogs: Long = 0L,
+    val limit: Int = 20,
+    val searchQuery: String = "",
     val selectedAction: String? = null,
     val selectedDate: String = todayIso(),
     val startDate: String = todayIso(),
@@ -39,63 +49,55 @@ class AdminOperationalAuditViewModel(
     }
 
     fun loadLogs(page: Int = _uiState.value.currentPage, action: String? = _uiState.value.selectedAction) {
-        _uiState.update { it.copy(isLoading = true, error = null, selectedAction = action) }
-        viewModelScope.launch {
-            val state = _uiState.value
-            val result = systemRepository.getAuditLogs(
-                page = page,
-                limit = state.limit,
-                action = action,
-                range = state.selectedPreset.toAuditRangeQuery()
-            )
-            when (result) {
-                is com.tbterminal.app.data.remote.NetworkResult.Success -> {
-                    val apiResponse = result.data
-                    val pageData = apiResponse.data
-                    val operationalLogs = pageData
-                        ?.data
-                        .orEmpty()
-                        .filter(AuditLogItem::isOperationalAudit)
-                        .filter { log -> state.selectedPreset != null || log.isInsideDateRange(state.startDate, state.endDate) }
-
-                    _uiState.update {
-                        it.copy(
-                        isLoading = false,
-                        logs = operationalLogs,
-                        currentPage = pageData?.page ?: 1,
-                        totalPages = pageData?.totalPages ?: 1,
-                        selectedAction = action
-                        )
-                    }
-                }
-                is com.tbterminal.app.data.remote.NetworkResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                        isLoading = false,
-                        error = result.message ?: "Terjadi kesalahan saat memuat log audit"
-                        )
-                    }
-                }
-                is com.tbterminal.app.data.remote.NetworkResult.Exception -> {
-                    _uiState.update {
-                        it.copy(
-                        isLoading = false,
-                        error = result.e.message ?: "Terjadi kesalahan saat memuat log audit"
-                        )
-                    }
-                }
-            }
-        }
+        fetchLogs(page = page.coerceAtLeast(1), action = action, append = false)
     }
 
-    fun refresh() = loadLogs(_uiState.value.currentPage, _uiState.value.selectedAction)
+    fun refresh() = fetchLogs(page = 1, action = _uiState.value.selectedAction, append = false)
+
+    fun loadNextPage() {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore || state.currentPage >= state.totalPages) return
+        fetchLogs(page = state.currentPage + 1, action = state.selectedAction, append = true)
+    }
+
+    fun retryLoadMore(page: Int) {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore) return
+        fetchLogs(page = page.coerceAtLeast(2), action = state.selectedAction, append = true)
+    }
 
     fun clearError() {
-        _uiState.update { it.copy(error = null) }
+        _uiState.update { it.copy(error = null, loadMoreError = null) }
+    }
+
+    fun setSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
     }
 
     fun setActionFilter(action: String?) {
-        loadLogs(page = 1, action = action)
+        fetchLogs(page = 1, action = action, append = false)
+    }
+
+    fun applyFilter(
+        action: String?,
+        startDate: String?,
+        endDate: String?,
+        preset: String?
+    ) {
+        val today = todayIso()
+        val resolvedStart = startDate ?: today
+        val resolvedEnd = endDate ?: resolvedStart
+        _uiState.update {
+            it.copy(
+                selectedAction = action,
+                selectedDate = resolvedEnd,
+                startDate = resolvedStart,
+                endDate = resolvedEnd,
+                selectedPreset = preset,
+                currentPage = 1
+            )
+        }
+        fetchLogs(page = 1, action = action, append = false)
     }
 
     fun setDate(date: String?) {
@@ -109,11 +111,11 @@ class AdminOperationalAuditViewModel(
                 currentPage = 1
             )
         }
-        loadLogs(page = 1)
+        fetchLogs(page = 1, action = _uiState.value.selectedAction, append = false)
     }
 
     fun setDatePreset(preset: String) {
-        val today = LocalDate.now()
+        val today = LocalDate.now(AuditWibZone)
         val start = when (preset) {
             "7 hari" -> today.minusDays(6)
             "30 hari" -> today.minusDays(29)
@@ -128,8 +130,86 @@ class AdminOperationalAuditViewModel(
 
     fun nextDate() {
         val (_, endDate) = currentDateRange()
-        if (endDate >= LocalDate.now()) return
+        if (endDate >= LocalDate.now(AuditWibZone)) return
         shiftRange(1)
+    }
+
+    private fun fetchLogs(page: Int, action: String?, append: Boolean) {
+        _uiState.update {
+            if (append) {
+                it.copy(isLoadingMore = true, loadMoreError = null, selectedAction = action)
+            } else {
+                it.copy(
+                    isLoading = true,
+                    isLoadingMore = false,
+                    error = null,
+                    loadMoreError = null,
+                    selectedAction = action,
+                    currentPage = page
+                )
+            }
+        }
+        viewModelScope.launch {
+            val state = _uiState.value
+            val result = systemRepository.getAuditLogs(
+                page = page,
+                limit = state.limit,
+                action = action,
+                range = state.selectedPreset.toAuditRangeQuery()
+            )
+            when (result) {
+                is NetworkResult.Success -> {
+                    val pageData = result.data.data
+                    val operationalLogs = pageData
+                        ?.data
+                        .orEmpty()
+                        .filter(AuditLogItem::isOperationalAudit)
+                        .filter { log ->
+                            state.selectedPreset != null || log.isInsideDateRange(state.startDate, state.endDate)
+                        }
+
+                    _uiState.update { current ->
+                        val merged = if (append) {
+                            (current.logs + operationalLogs).distinctBy { it.id }
+                        } else {
+                            operationalLogs
+                        }
+                        val serverTotal = pageData?.total ?: 0L
+                        current.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            logs = merged,
+                            currentPage = (pageData?.page ?: page).coerceAtLeast(1),
+                            totalPages = (pageData?.totalPages ?: 1).coerceAtLeast(1),
+                            totalLogs = if (merged.isEmpty()) 0L else maxOf(serverTotal, merged.size.toLong()),
+                            selectedAction = action,
+                            error = null,
+                            loadMoreError = null
+                        )
+                    }
+                }
+                is NetworkResult.Error -> {
+                    val message = result.message ?: "Terjadi kesalahan saat memuat log audit"
+                    _uiState.update {
+                        if (append) {
+                            it.copy(isLoadingMore = false, loadMoreError = message)
+                        } else {
+                            it.copy(isLoading = false, isLoadingMore = false, error = message)
+                        }
+                    }
+                }
+                is NetworkResult.Exception -> {
+                    val message = result.e.message ?: "Terjadi kesalahan saat memuat log audit"
+                    _uiState.update {
+                        if (append) {
+                            it.copy(isLoadingMore = false, loadMoreError = message)
+                        } else {
+                            it.copy(isLoading = false, isLoadingMore = false, error = message)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun setDateRange(startDate: LocalDate, endDate: LocalDate, preset: String?) {
@@ -142,12 +222,12 @@ class AdminOperationalAuditViewModel(
                 currentPage = 1
             )
         }
-        loadLogs(page = 1)
+        fetchLogs(page = 1, action = _uiState.value.selectedAction, append = false)
     }
 
     private fun shiftRange(direction: Int) {
         val (startDate, endDate) = currentDateRange()
-        val today = LocalDate.now()
+        val today = LocalDate.now(AuditWibZone)
         val rangeLength = ChronoUnit.DAYS.between(startDate, endDate).coerceAtLeast(0) + 1
         val shiftedStart = startDate.plusDays(rangeLength * direction)
         val shiftedEnd = endDate.plusDays(rangeLength * direction)
@@ -176,6 +256,9 @@ class AdminOperationalAuditViewModel(
 }
 
 fun AdminOperationalAuditUiState.dateRangeLabel(): String {
+    if (selectedPreset.equals("Semua", ignoreCase = true)) {
+        return "Semua periode"
+    }
     return if (startDate == endDate) {
         startDate.toDisplayDate()
     } else {
@@ -185,7 +268,7 @@ fun AdminOperationalAuditUiState.dateRangeLabel(): String {
 
 private fun String?.toAuditRangeQuery(): String? {
     return when (this) {
-        "Hari ini" -> "today"
+        "Hari ini", "today" -> "today"
         "7 hari" -> "7d"
         "30 hari" -> "30d"
         else -> null
@@ -193,8 +276,17 @@ private fun String?.toAuditRangeQuery(): String? {
 }
 
 private fun AuditLogItem.isInsideDateRange(startDate: String, endDate: String): Boolean {
-    val localDate = runCatching { OffsetDateTime.parse(createdAt).toLocalDate() }.getOrNull() ?: return true
+    val localDate = parseAuditLocalDate(createdAt) ?: return true
     return !localDate.isBefore(LocalDate.parse(startDate)) && !localDate.isAfter(LocalDate.parse(endDate))
+}
+
+private fun parseAuditLocalDate(raw: String): LocalDate? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    return runCatching { OffsetDateTime.parse(trimmed).atZoneSameInstant(AuditWibZone).toLocalDate() }.getOrNull()
+        ?: runCatching { Instant.parse(trimmed).atZone(AuditWibZone).toLocalDate() }.getOrNull()
+        ?: runCatching { LocalDateTime.parse(trimmed).toLocalDate() }.getOrNull()
+        ?: runCatching { LocalDate.parse(trimmed.take(10)) }.getOrNull()
 }
 
 private fun String.toDisplayDate(): String {
@@ -202,4 +294,4 @@ private fun String.toDisplayDate(): String {
         .getOrDefault(this)
 }
 
-private fun todayIso(): String = LocalDate.now().toString()
+private fun todayIso(): String = LocalDate.now(AuditWibZone).toString()

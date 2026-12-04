@@ -126,4 +126,27 @@ class OwnerLaporanBisnisFormattersTest {
         assertEquals(0f, computeLaporanBarFraction(BigDecimal("100"), BigDecimal.ZERO), 0.0001f)
         assertEquals(0f, computeLaporanBarFraction(BigDecimal("-50"), BigDecimal("1000")), 0.0001f)
     }
+
+    @Test
+    fun paymentMethodLabelAndIconMappingMatchesEachPaymentChannel() {
+        assertEquals("Tunai", toLaporanPaymentMethodLabel("CASH"))
+        assertEquals("Tunai", toLaporanPaymentMethodLabel(" tunai "))
+        assertEquals("QRIS", toLaporanPaymentMethodLabel("QRIS"))
+        assertEquals("QRIS", toLaporanPaymentMethodLabel("qr"))
+        assertEquals("Transfer bank", toLaporanPaymentMethodLabel("TRANSFER"))
+        assertEquals("Transfer bank", toLaporanPaymentMethodLabel("bank_transfer"))
+        assertEquals("Hutang", toLaporanPaymentMethodLabel("CREDIT"))
+        assertEquals("DP", toLaporanPaymentMethodLabel("partial"))
+
+        assertEquals(OwnerIcons.Banknote, laporanPaymentMethodIcon("CASH"))
+        assertEquals(OwnerIcons.Banknote, laporanPaymentMethodIcon("tunai"))
+        assertEquals(OwnerIcons.Qris, laporanPaymentMethodIcon("QRIS"))
+        assertEquals(OwnerIcons.Qris, laporanPaymentMethodIcon("qr"))
+        assertEquals(OwnerIcons.BankTransfer, laporanPaymentMethodIcon("TRANSFER"))
+        assertEquals(OwnerIcons.BankTransfer, laporanPaymentMethodIcon("bank_transfer"))
+        assertEquals(OwnerIcons.Wallet, laporanPaymentMethodIcon("DP"))
+        assertEquals(OwnerIcons.Receipt, laporanPaymentMethodIcon("DEBT"))
+        assertEquals(OwnerIcons.Receipt, laporanPaymentMethodIcon("hutang"))
+        assertEquals(OwnerIcons.CreditCard, laporanPaymentMethodIcon("kartu_debit"))
+    }
 }
