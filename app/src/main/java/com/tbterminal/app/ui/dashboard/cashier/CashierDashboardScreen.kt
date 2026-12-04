@@ -78,6 +78,10 @@ import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 import com.tbterminal.app.ui.cash.CashReconciliationViewModel
 import com.tbterminal.app.ui.cashier.session.components.CashierBukaShiftView
 import com.tbterminal.app.ui.checkout.components.MaterialEstimatorDialog
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.LocalTerminalIdentity
+import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.common.displayTerminalLabel
 import com.tbterminal.app.ui.common.toDisplayTime
 import com.tbterminal.app.ui.common.toRupiahText
 import com.tbterminal.app.ui.components.RefreshableContent
@@ -86,7 +90,7 @@ import com.tbterminal.app.ui.components.TopFloatingCapsule
 
 // ═════════════════════════════════════════════════════════════════════════════
 // INDUSTRIAL POS DESIGN TOKENS
-// Aligned with Terminal Barokah Jaya Cashier Dashboard Specifications
+// Cashier Dashboard Specifications
 // ═════════════════════════════════════════════════════════════════════════════
 private val SurfaceBg = Color(0xFFF8FAF9)
 private val PrimaryDark = Color(0xFF004528)
@@ -234,9 +238,11 @@ fun CashierDashboardScreen(
                         .padding(16.dp)
                 ) {
                     if (cashUiState.canOpenCashSession) {
+                        val storeName = LocalStoreIdentity.current.displayStoreName()
+                        val terminalName = LocalTerminalIdentity.current.displayTerminalLabel(storeName)
                         CashierBukaShiftView(
                             cashierName = name,
-                            terminalName = "Terminal Barokah Jaya",
+                            terminalName = terminalName,
                             openingCashInput = cashUiState.openingCashInput,
                             onOpeningCashChanged = cashViewModel::onOpeningCashChanged,
                             onOpenSession = {

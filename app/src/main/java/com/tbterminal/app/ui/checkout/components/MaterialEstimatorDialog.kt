@@ -65,7 +65,7 @@ import java.util.Locale
 import kotlin.math.ceil
 
 // ═════════════════════════════════════════════════════════════════════════════
-// PALET WARNA REFERENSI TERMINAL BAROKAH JAYA
+// PALET WARNA REFERENSI APLIKASI
 // ═════════════════════════════════════════════════════════════════════════════
 private val BrandPrimary = Color(0xFF10533C)
 private val BrandMintIcon = Color(0xFFA7F3D0)

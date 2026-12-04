@@ -64,9 +64,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.BuildConfig
+import com.tbterminal.app.ui.common.AppBranding
 
 /**
- * Design tokens halaman login Terminal Barokah Jaya sesuai mockup modern minimalis.
+ * Design tokens halaman login aplikasi kasir & inventaris.
  */
 object LoginThemeTokens {
     val Background = Color(0xFFFFFFFF) // #FFFFFF bg-white Latar kanvas utama
@@ -77,7 +78,7 @@ object LoginThemeTokens {
     val BrandGreenLight = Color(0xFFEDF7F2) // #EDF7F2 Tinted Sage Container (Kontainer Ikon Toko)
     val BrandGreenBorder = Color(0xFFEDF7F2) // #EDF7F2 Border Ikon Toko
 
-    val Slate900 = Color(0xFF0F172A) // #0F172A Teks Utama (Judul "Barokah Jaya")
+    val Slate900 = Color(0xFF0F172A) // #0F172A Teks Utama (Judul Aplikasi)
     val Slate700 = Color(0xFF334155) // #334155
     val Slate600 = Color(0xFF64748B) // #64748B Teks Sekunder & Label Input
     val Slate500 = Color(0xFF64748B) // #64748B Sub-teks "Sistem Kasir & Inventaris"
@@ -95,7 +96,7 @@ object LoginThemeTokens {
 }
 
 /**
- * Header merek Barokah Jaya dengan lambang toko modern dan judul kasir & inventaris.
+ * Header merek produk dengan lambang toko modern dan judul kasir & inventaris.
  */
 @Composable
 fun LoginBrandHeader(
@@ -126,7 +127,7 @@ fun LoginBrandHeader(
 
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Barokah Jaya",
+                text = AppBranding.PRODUCT_NAME,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = LoginThemeTokens.Slate900, // #0F172A
@@ -533,7 +534,7 @@ fun ForgotPasswordDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Untuk menjaga keamanan transaksi toko, pengaturan ulang kata sandi kasir dilakukan langsung oleh Owner toko Terminal Barokah Jaya.",
+                    text = "Untuk menjaga keamanan transaksi toko, pengaturan ulang kata sandi kasir dilakukan langsung oleh Owner toko.",
                     fontSize = 14.sp,
                     color = LoginThemeTokens.Slate600,
                     lineHeight = 20.sp
@@ -589,7 +590,7 @@ fun LoginFooter(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Terminal Barokah Jaya",
+            text = AppBranding.PRODUCT_NAME,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = LoginThemeTokens.Slate600

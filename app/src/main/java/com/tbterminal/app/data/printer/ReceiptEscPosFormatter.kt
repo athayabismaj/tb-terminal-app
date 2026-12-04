@@ -101,7 +101,7 @@ object ReceiptEscPosFormatter {
 
     fun buildReceiptBytes(
         transaction: CashTransactionDetail,
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
         storeAddress: String = "",
         storePhone: String = "",
         receiptHeader: String = "",
@@ -119,11 +119,13 @@ object ReceiptEscPosFormatter {
 
         // 2. Header
         builder.align(EscPosBuilder.Alignment.CENTER)
-            .bold(true)
-            .doubleSize(true)
-            .textLine(storeName.ifBlank { "TB TERMINAL" }.uppercase())
-            .doubleSize(false)
-            .bold(false)
+        if (storeName.isNotBlank()) {
+            builder.bold(true)
+                .doubleSize(true)
+                .textLine(storeName.trim().uppercase())
+                .doubleSize(false)
+                .bold(false)
+        }
 
         if (storeAddress.isNotBlank()) {
             builder.textLine(storeAddress)
@@ -323,7 +325,7 @@ object ReceiptEscPosFormatter {
     }
 
     fun buildTestReceipt(
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
         paperSize: String = "58mm",
         openDrawer: Boolean = false,
         autoCut: Boolean = true
@@ -335,12 +337,14 @@ object ReceiptEscPosFormatter {
         }
 
         builder.align(EscPosBuilder.Alignment.CENTER)
-            .bold(true)
-            .doubleSize(true)
-            .textLine(storeName.ifBlank { "TB TERMINAL" }.uppercase())
-            .doubleSize(false)
-            .bold(false)
-            .textLine("Uji Coba Printer Thermal")
+        if (storeName.isNotBlank()) {
+            builder.bold(true)
+                .doubleSize(true)
+                .textLine(storeName.trim().uppercase())
+                .doubleSize(false)
+                .bold(false)
+        }
+        builder.textLine("Uji Coba Printer Thermal")
             .textLine("Ukuran Kertas: $paperSize")
             .lineSeparator('=')
 

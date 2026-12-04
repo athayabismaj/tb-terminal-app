@@ -66,6 +66,8 @@ import com.tbterminal.app.ui.dashboard.owner.OwnerSelectorOptionSpec
 import com.tbterminal.app.ui.dashboard.owner.OwnerVectorIcon
 import com.tbterminal.app.ui.dashboard.owner.cssLineBoxHeight
 import com.tbterminal.app.ui.dashboard.owner.formatIndonesianDateShort
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.dashboard.owner.formatOwnerReceiptDateTime
 import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
 import com.tbterminal.app.ui.theme.Brand
@@ -1076,17 +1078,20 @@ internal fun DeliveryNotePreview(
                 ),
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "TB Terminal Barokah Jaya",
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                ),
-                textAlign = TextAlign.Center
-            )
+            val doStoreName = LocalStoreIdentity.current.displayStoreName()
+            if (doStoreName.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = doStoreName,
+                    style = ownerTextStyle(
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink
+                    ),
+                    textAlign = TextAlign.Center
+                )
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "SJ-$receiptNo",

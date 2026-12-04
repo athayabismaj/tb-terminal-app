@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.tbterminal.app.ui.common.AppBranding
 import com.tbterminal.app.data.auth.DefaultPinUnlockService
 import com.tbterminal.app.data.auth.InMemoryOfflinePinVerifierStore
 import com.tbterminal.app.data.model.AuthenticatedSession
@@ -199,7 +200,7 @@ class PinScreenBehaviorTest {
         val keypadWidth = key3Bounds.right - key1Bounds.left
         // Tablet input panel max width 334dp minus horizontal padding (28*2 = 56dp) or 334dp
         assertTrue(keypadWidth.value in 275f..336f)
-        composeRule.onNodeWithText("Barokah Jaya").assertIsDisplayed()
+        composeRule.onNodeWithText(AppBranding.PRODUCT_NAME).assertIsDisplayed()
     }
 
     @Test
@@ -276,7 +277,7 @@ class PinScreenBehaviorTest {
         assertTrue(lockedPanelBounds.left >= sheetBounds.left)
         assertEquals(backBounds.top.value, chipBounds.top.value, 4f)
 
-        composeRule.onNodeWithText("Barokah Jaya").assertIsDisplayed()
+        composeRule.onNodeWithText(AppBranding.PRODUCT_NAME).assertIsDisplayed()
         composeRule.onNodeWithText("PIN terkunci").assertIsDisplayed()
         composeRule.onNodeWithText("Terlalu banyak percobaan salah").assertIsDisplayed()
         composeRule.onNodeWithText("Coba lagi dalam").assertIsDisplayed()

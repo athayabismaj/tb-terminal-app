@@ -22,7 +22,7 @@ val TbDarkSurface = Color(0xFF171D1A)
 val TbDarkSurfaceMuted = Color(0xFF26312C)
 val TbDarkText = Color(0xFFE1E9E4)
 
-// Variabel :root desain Login Barokah Jaya
+// Variabel :root desain Login
 val Brand = Color(0xFF1F6B52)          // --brand
 val OnBrand = Color(0xFFFFFFFF)        // --on-brand
 val BrandSoftText = Color(0xFFCFE5DB)  // --brand-soft-text
@@ -35,7 +35,7 @@ val ChipBg = Color(0xFFF3F5F3)         // --chip-bg / --soft
 val KeyPressedBg = Color(0xFFE4E9E5)   // --key-pressed
 val PageBg = Color(0xFFE8ECE9)         // --page-bg
 
-// Token Dashboard Owner Barokah Jaya
+// Token Dashboard Owner
 val BrandTint = Color(0xFFE4EFE9)      // --brand-tint
 val OwnerBorder = Color(0xFFE3E7E4)    // --border
 val OwnerDivider = Color(0xFFEDF0EE)   // --divider

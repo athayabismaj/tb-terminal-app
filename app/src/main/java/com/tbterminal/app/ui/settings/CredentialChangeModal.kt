@@ -1278,8 +1278,8 @@ internal fun PasswordPopupReferenceFrame(
                         onForgotPasswordClick = {},
                         onSubmit = { _, _, _ -> },
                         initialCurrent = "kasirlama1",
-                        initialNew = "barokah25",
-                        initialConfirm = "barokah2",
+                        initialNew = "sandibaru25",
+                        initialConfirm = "sandibaru2",
                         initialNewFocused = true,
                         fillSpaceAboveButton = true
                     )
@@ -1310,8 +1310,8 @@ internal fun PasswordPopupReferenceFrame(
                         onForgotPasswordClick = {},
                         onSubmit = { _, _, _ -> },
                         initialCurrent = "kasirlama1",
-                        initialNew = "barokah25",
-                        initialConfirm = "barokah2",
+                        initialNew = "sandibaru25",
+                        initialConfirm = "sandibaru2",
                         initialNewFocused = true,
                         fillSpaceAboveButton = true
                     )

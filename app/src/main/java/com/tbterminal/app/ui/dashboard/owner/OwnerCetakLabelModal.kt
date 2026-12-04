@@ -49,6 +49,8 @@ import com.tbterminal.app.data.printer.PriceTagItem
 import com.tbterminal.app.data.printer.PriceTagPrintHelper
 import com.tbterminal.app.data.printer.PrinterResult
 import com.tbterminal.app.data.printer.ThermalPrinterManager
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.Placeholder
@@ -71,7 +73,7 @@ internal fun OwnerCetakLabelModal(
     barcode: String? = null,
     price: BigDecimal,
     unitName: String = "Pcs",
-    storeName: String = "TB TERMINAL",
+    storeName: String = LocalStoreIdentity.current.displayStoreName(),
     thermalPrinterManager: ThermalPrinterManager? = null,
     onDismissRequest: () -> Unit,
     onPrintPdfOverride: ((List<PriceTagItem>) -> Unit)? = null,
@@ -85,7 +87,7 @@ internal fun OwnerCetakLabelModal(
     var isPrinting by remember { mutableStateOf(false) }
 
     val resolvedCode = sku.ifBlank { barcode.orEmpty() }.ifBlank { "000000" }
-    val resolvedStore = storeName.ifBlank { "TB TERMINAL" }
+    val resolvedStore = storeName.trim()
 
     fun buildItems(): List<PriceTagItem> = listOf(
         PriceTagItem(

@@ -841,7 +841,7 @@ internal fun sampleReferenceOwnerCashSessions(): List<CashSession> = listOf(
     CashSession(
         id = "ses-91a8b20c",
         userId = "u1",
-        userName = "Budi Santoso",
+        userName = "Kasir Shift Siang",
         openedAt = "2026-12-02T01:00:00Z",
         closedAt = null,
         openingCash = BigDecimal("500000"),

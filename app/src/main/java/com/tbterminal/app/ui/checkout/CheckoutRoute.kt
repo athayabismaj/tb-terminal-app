@@ -46,7 +46,9 @@ import com.tbterminal.app.data.repository.ManagerApprovalRepository
 import com.tbterminal.app.data.model.ManagerApprovalAction
 import com.tbterminal.app.data.model.ManagerApprovalContext
 import com.tbterminal.app.ui.managerapproval.ManagerApprovalDialog
+import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.UiText
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.checkout.components.HeldCartsSheet
 import com.tbterminal.app.ui.checkout.components.HoldCartDialog
@@ -347,9 +349,10 @@ fun CashierPosRoute(
         )
     }
     if (uiState.isQrisDialogOpen) {
+        val qrisStoreName = LocalStoreIdentity.current.displayStoreName().ifBlank { uiState.storeName }
         QrisPaymentDialog(
             amount = uiState.finalTotal,
-            storeName = "TB TERMINAL",
+            storeName = qrisStoreName,
             onConfirmPayment = viewModel::confirmQrisPayment,
             onDismissRequest = viewModel::dismissQrisDialog
         )
@@ -819,9 +822,10 @@ fun CashierCartRoute(
         )
     }
     if (uiState.isQrisDialogOpen) {
+        val qrisStoreName = LocalStoreIdentity.current.displayStoreName().ifBlank { uiState.storeName }
         QrisPaymentDialog(
             amount = uiState.finalTotal,
-            storeName = "TB TERMINAL",
+            storeName = qrisStoreName,
             onConfirmPayment = viewModel::confirmQrisPayment,
             onDismissRequest = viewModel::dismissQrisDialog
         )
@@ -1056,9 +1060,10 @@ fun CashierPaymentRoute(
         )
     }
     if (uiState.isQrisDialogOpen) {
+        val qrisStoreName = LocalStoreIdentity.current.displayStoreName().ifBlank { uiState.storeName }
         QrisPaymentDialog(
             amount = uiState.finalTotal,
-            storeName = "TB TERMINAL",
+            storeName = qrisStoreName,
             onConfirmPayment = viewModel::confirmQrisPayment,
             onDismissRequest = viewModel::dismissQrisDialog
         )

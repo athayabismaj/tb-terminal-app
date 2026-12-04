@@ -540,7 +540,7 @@ private fun TabletKeuanganLayout(
 }
 
 @Preview(
-    name = "Barokah Jaya Keuangan - Ponsel Terbuka (412x915)",
+    name = "Owner Keuangan - Ponsel Terbuka (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -558,7 +558,7 @@ fun OwnerKeuanganPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Keuangan - Ponsel Scrolled (412x915)",
+    name = "Owner Keuangan - Ponsel Scrolled (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -577,7 +577,7 @@ fun OwnerKeuanganPhoneScrolledPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Keuangan - Tablet (1024x768)",
+    name = "Owner Keuangan - Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

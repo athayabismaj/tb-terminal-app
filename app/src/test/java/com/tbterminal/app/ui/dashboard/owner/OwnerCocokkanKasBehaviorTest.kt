@@ -85,7 +85,7 @@ class OwnerCocokkanKasBehaviorTest {
             }
         }
 
-        composeRule.onNodeWithTag("cash-detail-hero-cashier").assertTextEquals("Budi Santoso")
+        composeRule.onNodeWithTag("cash-detail-hero-cashier").assertTextEquals("Kasir Shift Siang")
         composeRule.onNodeWithTag("cash-detail-hero-status").assertTextEquals("Sesi selesai")
         composeRule.onNodeWithTag("cash-detail-hero-session-id").assertTextEquals("No. sesi 91a8b20c")
         composeRule.onNodeWithTag("cash-detail-hero-amount").assertTextEquals("3.125.000")

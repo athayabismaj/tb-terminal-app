@@ -44,7 +44,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.ManagerApprovalRepository
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.components.TBTopAppBar
+import com.tbterminal.app.ui.components.offline.OfflineDataTimestampLabel
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import androidx.compose.ui.zIndex
 import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardShell
@@ -220,6 +223,7 @@ private fun ReceiptDetailContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val storeIdentity = LocalStoreIdentity.current
     var showPrintDialog by remember { mutableStateOf(false) }
     var showWhatsAppDialog by remember { mutableStateOf(false) }
 
@@ -250,11 +254,8 @@ private fun ReceiptDetailContent(
                     state.selectedTransaction == null -> ReceiptMessageCard("Struk $transactionId belum dapat dimuat.")
                     else -> {
                         if (!state.offlineDataLabel.isNullOrBlank()) {
-                            Text(
-                                text = state.offlineDataLabel,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFF64748B),
+                            OfflineDataTimestampLabel(
+                                label = state.offlineDataLabel,
                                 modifier = Modifier.testTag("receipt-offline-label"),
                             )
                         }
@@ -266,8 +267,10 @@ private fun ReceiptDetailContent(
                             transaction = state.selectedTransaction,
                             role = role,
                             onPrintClick = { showPrintDialog = true },
-                            onPrintPdfClick = { printTransactionReceiptPdf(context, state.selectedTransaction) },
-                            onShareClick = { shareReceiptText(context, state.selectedTransaction) },
+                            onPrintPdfClick = { printTransactionReceiptPdf(context, state.selectedTransaction, storeIdentity) },
+                            onShareClick = {
+                                shareReceiptText(context, state.selectedTransaction, storeIdentity.displayStoreName())
+                            },
                             onWhatsAppClick = { showWhatsAppDialog = true },
                             onDeliveryOrderClick = onDeliveryOrderClick,
                             onShowPayDebt = onShowPayDebt,
@@ -292,12 +295,14 @@ private fun ReceiptDetailContent(
     }
 
     if (showWhatsAppDialog && state.selectedTransaction != null) {
+        val storeName = storeIdentity.displayStoreName()
         WhatsAppReceiptDialog(
             transaction = state.selectedTransaction,
+            storeName = storeName,
             onDismissRequest = { showWhatsAppDialog = false },
             onSend = { phone ->
                 showWhatsAppDialog = false
-                WhatsAppReceiptHelper.sendViaWhatsApp(context, state.selectedTransaction, phone)
+                WhatsAppReceiptHelper.sendViaWhatsApp(context, state.selectedTransaction, phone, storeName)
             }
         )
     }

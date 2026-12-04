@@ -1223,7 +1223,7 @@ internal fun sampleReferenceBarangMasukSupplier(): Supplier = Supplier(
 )
 
 @Preview(
-    name = "Barokah Jaya Barang Masuk - Ponsel (390x1605)",
+    name = "Owner Barang Masuk - Ponsel (390x1605)",
     widthDp = 390,
     heightDp = 1605,
     showBackground = true
@@ -1272,7 +1272,7 @@ internal fun OwnerBarangMasukPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Barang Masuk - Tablet (1024x768)",
+    name = "Owner Barang Masuk - Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

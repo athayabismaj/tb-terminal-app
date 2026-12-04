@@ -32,6 +32,8 @@ import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.theme.OwnerPageBg
@@ -73,9 +75,10 @@ fun OwnerMenuScreen(
             ?: remember { mutableStateOf(SyncMonitoringSnapshot()) }
         )
 
+    val initialStoreName = LocalStoreIdentity.current.displayStoreName()
     var resolvedName by remember(name) { mutableStateOf(name.ifBlank { "Pemilik Toko" }) }
     var resolvedRole by remember(role) { mutableStateOf(role) }
-    var storeName by remember { mutableStateOf("Terminal Barokah Jaya") }
+    var storeName by remember(initialStoreName) { mutableStateOf(initialStoreName) }
 
     LaunchedEffect(authRepository, appContainer, name, role) {
         appContainer?.localAppSettingsDataSource?.let { settings ->
@@ -418,7 +421,7 @@ private fun TabletMenuLayout(
 }
 
 @Preview(
-    name = "Barokah Jaya Menu - Ponsel Terbuka (412x915)",
+    name = "Menu Owner - Ponsel Terbuka (412x915)",
     showBackground = true,
     widthDp = 412,
     heightDp = 915
@@ -436,7 +439,7 @@ internal fun OwnerMenuPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Menu - Ponsel Scrolled (412x915)",
+    name = "Menu Owner - Ponsel Scrolled (412x915)",
     showBackground = true,
     widthDp = 412,
     heightDp = 915
@@ -455,7 +458,7 @@ internal fun OwnerMenuPhoneScrolledPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Menu - Tablet (1024x768)",
+    name = "Menu Owner - Tablet (1024x768)",
     showBackground = true,
     widthDp = 1024,
     heightDp = 768

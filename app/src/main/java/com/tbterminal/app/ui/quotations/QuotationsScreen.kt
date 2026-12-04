@@ -91,6 +91,8 @@ import com.tbterminal.app.data.model.QuotationSummary
 import com.tbterminal.app.data.repository.QuotationRepository
 import com.tbterminal.app.navigation.AppAccessPolicy
 import com.tbterminal.app.navigation.AppCapability
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.components.HistoryDatePickerDialog
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import java.math.BigDecimal
@@ -172,7 +174,7 @@ private fun isQuotationExpired(validUntilIso: String?): Boolean {
 fun QuotationsScreen(
     role: String,
     quotationRepository: QuotationRepository,
-    storeName: String = "TB TERMINAL",
+    storeName: String = LocalStoreIdentity.current.displayStoreName(),
     onBackClick: () -> Unit,
     onConvertToTransaction: (QuotationDetail) -> Unit,
     viewModel: QuotationsViewModel = viewModel(
@@ -1500,12 +1502,14 @@ private fun QuotationDetailBottomSheet(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Toko", fontSize = 12.sp, color = Color(0xFF94A3B8))
-                            Text(storeName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1E293B))
+                        if (storeName.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Toko", fontSize = 12.sp, color = Color(0xFF94A3B8))
+                                Text(storeName.trim(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1E293B))
+                            }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),

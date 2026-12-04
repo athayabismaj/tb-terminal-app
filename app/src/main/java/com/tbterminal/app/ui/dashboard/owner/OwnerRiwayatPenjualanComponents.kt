@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import com.tbterminal.app.ui.components.offline.OfflineDataTimestampLabel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -542,10 +543,8 @@ internal fun OwnerHistoryResponsiveLayout(
 
                 if (!offlineDataLabel.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = offlineDataLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
+                    OfflineDataTimestampLabel(
+                        label = offlineDataLabel,
                         color = OwnerTextMuted,
                         modifier = Modifier.testTag("sales-history-offline-label"),
                     )

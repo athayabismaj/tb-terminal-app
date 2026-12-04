@@ -23,7 +23,7 @@ data class CheckoutUiState(
     val transactionDiscount: CheckoutDiscount? = null,
     val transactionDiscountAmount: BigDecimal = BigDecimal.ZERO,
     val totalDiscount: BigDecimal = BigDecimal.ZERO,
-    val storeName: String = "TB TERMINAL",
+    val storeName: String = "",
     val storeNpwp: String? = null,
     val taxEnabled: Boolean = false,
     val taxMode: String = "EXCLUDE",

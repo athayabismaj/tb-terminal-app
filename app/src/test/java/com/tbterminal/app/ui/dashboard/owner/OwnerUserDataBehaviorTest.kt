@@ -91,8 +91,8 @@ class OwnerUserDataBehaviorTest {
         composeRule.onNodeWithText("Andi Pratama").assertIsDisplayed()
         composeRule.onNodeWithText("@andi.kasir \u00B7 andi@tbterminal.id").assertIsDisplayed()
         composeRule.onNodeWithText("15 menit lalu").assertIsDisplayed()
-        composeRule.onNodeWithText("Budi Kasir").assertIsDisplayed()
-        composeRule.onNodeWithText("@budi.kasir").assertIsDisplayed()
+        composeRule.onNodeWithText("Rudi Kasir").assertIsDisplayed()
+        composeRule.onNodeWithText("@rudi.kasir").assertIsDisplayed()
         composeRule.onNodeWithText("Semua pengguna sudah ditampilkan").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Andi Pratama, aktif").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Sari Wijaya, nonaktif").assertIsDisplayed()
@@ -115,7 +115,7 @@ class OwnerUserDataBehaviorTest {
             roleFilter = UserRoleFilter.All,
             sortOrder = UserSortOrder.RECENT_LOGIN
         )
-        assertEquals(listOf("Budi Kasir", "Andi Pratama"), sortedRecent.map { it.name })
+        assertEquals(listOf("Rudi Kasir", "Andi Pratama"), sortedRecent.map { it.name })
     }
 
     @Test

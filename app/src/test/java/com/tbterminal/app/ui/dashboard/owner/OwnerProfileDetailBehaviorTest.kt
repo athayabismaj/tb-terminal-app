@@ -78,7 +78,7 @@ class OwnerProfileDetailBehaviorTest {
         composeRule.onNodeWithText("Info akun").assertIsDisplayed()
         composeRule.onNodeWithText("KSR-646").assertIsDisplayed()
         composeRule.onNodeWithTag("profile-role-value").assertIsDisplayed().assertTextEquals("Owner")
-        composeRule.onNodeWithText("Terminal Barokah Jaya").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile-store-value").assertIsDisplayed().assertTextEquals("-")
 
         assertEquals(null, resolveDisplayStoreName("TB TERMINAL"))
         assertEquals("Owner", formatProfileAccountRoleLabel("OWNER"))

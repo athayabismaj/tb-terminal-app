@@ -80,8 +80,8 @@ class OwnerDetailPelangganBehaviorTest {
 
         // Header & identity
         composeRule.onNode(hasText("Detail pelanggan") and isHeading()).assertIsDisplayed()
-        composeRule.onNodeWithText("BS").assertIsDisplayed()
-        composeRule.onNodeWithTag("detail-pelanggan-name").assertIsDisplayed().assertTextEquals("Budi Santoso")
+        composeRule.onNodeWithText("PC").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail-pelanggan-name").assertIsDisplayed().assertTextEquals("Pelanggan Contoh")
         composeRule.onNodeWithTag("detail-pelanggan-type-badge").assertIsDisplayed()
         composeRule.onNodeWithText("Kontraktor").assertIsDisplayed()
 

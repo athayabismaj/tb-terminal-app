@@ -73,6 +73,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -748,10 +750,11 @@ fun BackofficeSystemInfoModalSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val storeName = LocalStoreIdentity.current.displayStoreName()
                 BackofficeSystemDetailRow(
                     label = "Nama Toko",
-                    value = "TB Barokah Jaya",
-                    subValue = "(Pusat)",
+                    value = storeName.ifBlank { "Belum diatur" },
+                    subValue = "",
                 )
 
                 Row(

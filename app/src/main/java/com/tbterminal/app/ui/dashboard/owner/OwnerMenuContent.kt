@@ -52,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.data.model.UserProfile
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.components.TbLayoutInfo
 import com.tbterminal.app.ui.dashboard.LocalBackofficeAccountSheet
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
@@ -95,7 +97,12 @@ internal fun OwnerMenuContent(
     val groupStepSlidePx = remember(density) { with(density) { 4.dp.toPx() } }
     val displayName = profile?.name?.takeIf(String::isNotBlank) ?: sessionName
     val username = profile?.username?.takeIf(String::isNotBlank)
-    val roleLabel = if (username != null) "@$username · Pemilik Toko" else "Pemilik · TB Barokah Jaya"
+    val storeName = LocalStoreIdentity.current.displayStoreName()
+    val roleLabel = when {
+        username != null -> "@$username · Pemilik Toko"
+        storeName.isNotBlank() -> "Pemilik · $storeName"
+        else -> "Pemilik Toko"
+    }
 
     Column(
         modifier = modifier

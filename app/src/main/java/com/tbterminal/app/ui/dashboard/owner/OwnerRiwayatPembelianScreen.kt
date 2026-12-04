@@ -654,7 +654,7 @@ internal fun sampleReferencePurchasePayables(): Map<String, BigDecimal> = mapOf(
 )
 
 @Preview(
-    name = "Barokah Jaya Riwayat Pembelian - Kosong Ponsel (390x844)",
+    name = "Owner Riwayat Pembelian - Kosong Ponsel (390x844)",
     widthDp = 390,
     heightDp = 844,
     showBackground = true
@@ -685,7 +685,7 @@ internal fun OwnerRiwayatPembelianEmptyPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Riwayat Pembelian - Tidak Ditemukan Ponsel (390x844)",
+    name = "Owner Riwayat Pembelian - Tidak Ditemukan Ponsel (390x844)",
     widthDp = 390,
     heightDp = 844,
     showBackground = true
@@ -716,7 +716,7 @@ internal fun OwnerRiwayatPembelianNotFoundPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Riwayat Pembelian - Kosong Tablet (1024x768)",
+    name = "Owner Riwayat Pembelian - Kosong Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true
@@ -747,7 +747,7 @@ internal fun OwnerRiwayatPembelianEmptyTabletPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Riwayat Pembelian - Data Ponsel (390x880)",
+    name = "Owner Riwayat Pembelian - Data Ponsel (390x880)",
     widthDp = 390,
     heightDp = 880,
     showBackground = true
@@ -787,7 +787,7 @@ internal fun OwnerRiwayatPembelianDataPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Riwayat Pembelian - Data Tablet (1024x768)",
+    name = "Owner Riwayat Pembelian - Data Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

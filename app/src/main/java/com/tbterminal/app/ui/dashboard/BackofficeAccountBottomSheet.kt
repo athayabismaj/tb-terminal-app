@@ -973,7 +973,7 @@ private fun BackofficeAccountBottomSheetPhonePreview() {
     TbterminalappTheme {
         Box(modifier = Modifier.fillMaxSize().background(Color(0xFFF6F7F6))) {
             BackofficeAccountPopoverOverlay(
-                userName = "H. Barokah",
+                userName = "Pemilik Toko",
                 role = "OWNER",
                 offlineStatus = OfflineStatus(isInternetOnline = true, backendStatus = BackendStatus.CONNECTED),
                 devicePreferences = DevicePreferences(
@@ -1009,7 +1009,7 @@ private fun BackofficeAccountFloatingPopoverTabletPreview() {
     TbterminalappTheme {
         Box(modifier = Modifier.fillMaxSize().background(Color(0xFFF6F7F6))) {
             BackofficeAccountPopoverOverlay(
-                userName = "H. Barokah",
+                userName = "Pemilik Toko",
                 role = "OWNER",
                 offlineStatus = OfflineStatus(
                     isInternetOnline = false,

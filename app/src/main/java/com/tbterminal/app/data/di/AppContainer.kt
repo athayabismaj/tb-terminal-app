@@ -551,7 +551,10 @@ class DefaultAppContainer(
     }
 
     override val systemRepository: com.tbterminal.app.data.repository.SystemRepository by lazy {
-        com.tbterminal.app.data.repository.SystemRepository(networkModule.systemApi)
+        com.tbterminal.app.data.repository.SystemRepository(
+            systemApi = networkModule.systemApi,
+            localAppSettingsDataSource = localAppSettingsDataSource,
+        )
     }
 
     override val posReorderBridge: com.tbterminal.app.ui.checkout.PosReorderBridge by lazy {

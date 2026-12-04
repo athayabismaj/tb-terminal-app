@@ -59,7 +59,7 @@ private val MenuChevronColor = Color(0xFF3A3D3B)
 internal data class OwnerMenuUiState(
     val userName: String = "Pemilik Toko",
     val role: String = "OWNER",
-    val storeName: String = "Terminal Barokah Jaya",
+    val storeName: String = "",
     // TODO: Muat foto profil melingkar saat UserProfile menyediakan URL foto.
     val photoUrl: String? = null,
     val synced: Boolean = true,
@@ -78,7 +78,7 @@ internal fun sampleReferenceMenuState(
 ): OwnerMenuUiState = OwnerMenuUiState(
     userName = userName,
     role = role,
-    storeName = "Terminal Barokah Jaya",
+    storeName = "",
     photoUrl = null,
     synced = true,
     syncSubtitle = "Status sinkronisasi aktif"
@@ -343,27 +343,29 @@ internal fun OwnerMenuProfileCard(
                     modifier = Modifier.testTag("owner-menu-role-badge")
                 )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.testTag("owner-menu-store-name")
-                ) {
-                    OwnerVectorIcon(
-                        imageVector = OwnerIcons.StoreBuilding,
-                        tint = OnBrand,
-                        size = 14.dp
-                    )
-                    Text(
-                        text = state.storeName,
-                        style = ownerTextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Color.White.copy(alpha = 0.88f)
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (state.storeName.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.testTag("owner-menu-store-name")
+                    ) {
+                        OwnerVectorIcon(
+                            imageVector = OwnerIcons.StoreBuilding,
+                            tint = OnBrand,
+                            size = 14.dp
+                        )
+                        Text(
+                            text = state.storeName,
+                            style = ownerTextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color.White.copy(alpha = 0.88f)
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

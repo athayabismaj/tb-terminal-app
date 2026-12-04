@@ -48,6 +48,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -180,6 +182,7 @@ private fun QuickBillBottomSheetContent(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val storeName = LocalStoreIdentity.current.displayStoreName()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var selectedCustomerId by remember(initialCustomerId, customersWithDebt) {
@@ -200,7 +203,7 @@ private fun QuickBillBottomSheetContent(
     }
 
     // State teks pesan yang dapat diedit bebas oleh kasir
-    var editedMessageText by remember(selectedCustomer?.id, formatMode) {
+    var editedMessageText by remember(selectedCustomer?.id, formatMode, storeName) {
         val initialText = if (selectedCustomer != null) {
             buildWhatsAppReminderText(
                 customerName = selectedCustomer.name,
@@ -208,7 +211,8 @@ private fun QuickBillBottomSheetContent(
                 unpaidInvoices = selectedCustomer.unpaidInvoices,
                 overdueCount = selectedCustomer.overdueCount,
                 nearestDueDate = selectedCustomer.nearestDue,
-                mode = formatMode
+                mode = formatMode,
+                storeName = storeName
             )
         } else ""
         mutableStateOf(initialText)
@@ -539,7 +543,8 @@ private fun QuickBillBottomSheetContent(
                                                         unpaidInvoices = selectedCustomer.unpaidInvoices,
                                                         overdueCount = selectedCustomer.overdueCount,
                                                         nearestDueDate = selectedCustomer.nearestDue,
-                                                        mode = mode
+                                                        mode = mode,
+                                                        storeName = storeName
                                                     )
                                                 }
                                             },
@@ -591,7 +596,8 @@ private fun QuickBillBottomSheetContent(
                                                 unpaidInvoices = selectedCustomer.unpaidInvoices,
                                                 overdueCount = selectedCustomer.overdueCount,
                                                 nearestDueDate = selectedCustomer.nearestDue,
-                                                mode = formatMode
+                                                mode = formatMode,
+                                                storeName = storeName
                                             )
                                             Toast.makeText(context, "Format pesan dipulihkan", Toast.LENGTH_SHORT).show()
                                         },
@@ -721,16 +727,18 @@ private fun buildWhatsAppReminderText(
     overdueCount: Int,
     nearestDueDate: String?,
     mode: QuickBillFormatMode,
-    storeName: String = "Terminal Barokah Jaya"
+    storeName: String = ""
 ): String {
     val formattedNearestDue = formatDateIndo(nearestDueDate)
+    val cleanStoreName = storeName.trim()
 
     return when (mode) {
         QuickBillFormatMode.Summary -> {
             buildString {
                 appendLine("Halo Bapak/Ibu $customerName,")
                 appendLine()
-                appendLine("Kami menginformasikan rekap tagihan piutang Anda di $storeName:")
+                val introStoreSuffix = if (cleanStoreName.isNotBlank()) " di $cleanStoreName" else ""
+                appendLine("Kami menginformasikan rekap tagihan piutang Anda$introStoreSuffix:")
                 appendLine()
                 appendLine("• Total Sisa Tagihan: $totalRemainingText")
                 appendLine("• Jumlah Nota: ${unpaidInvoices.size} Nota Belum Lunas")
@@ -738,15 +746,21 @@ private fun buildWhatsAppReminderText(
                 appendLine()
                 appendLine("Pembayaran dapat dilakukan langsung di kasir toko atau transfer rekening.")
                 appendLine()
-                appendLine("Terima kasih atas kerja sama dan kepercayaannya.")
-                append(storeName)
+                if (cleanStoreName.isNotBlank()) {
+                    appendLine("Terima kasih atas kerja sama dan kepercayaannya.")
+                    append(cleanStoreName)
+                } else {
+                    append("Terima kasih atas kerja sama dan kepercayaannya.")
+                }
             }
         }
         QuickBillFormatMode.Detailed -> {
             val sortedInvoices = unpaidInvoices.sortedBy { it.dueDate }
             buildString {
                 appendLine("*PENGINGAT TAGIHAN PIUTANG*")
-                appendLine("*$storeName*")
+                if (cleanStoreName.isNotBlank()) {
+                    appendLine("*$cleanStoreName*")
+                }
                 appendLine("───────────────────────────────")
                 appendLine()
                 appendLine("Yth. *Bapak/Ibu $customerName*,")
@@ -795,7 +809,8 @@ private fun buildWhatsAppReminderText(
                 appendLine("💰 *TOTAL TAGIHAN : $totalRemainingText*")
                 appendLine()
                 appendLine("💳 *Metode Pembayaran:*")
-                appendLine("1. Langsung di kasir toko *$storeName*")
+                val storePhrase = if (cleanStoreName.isNotBlank()) "*$cleanStoreName*" else "kami"
+                appendLine("1. Langsung di kasir toko $storePhrase")
                 appendLine("2. Transfer via Bank/QRIS (hubungi kami untuk rekening tujuan)")
                 appendLine()
                 appendLine("_Apabila telah melakukan pembayaran, mohon konfirmasi bukti transfer atau abaikan pesan ini._")
@@ -803,7 +818,7 @@ private fun buildWhatsAppReminderText(
                 appendLine("Terima kasih atas kepercayaan dan kerja samanya.")
                 appendLine()
                 appendLine("Salam hangat,")
-                append("*Kasir $storeName*")
+                append(if (cleanStoreName.isNotBlank()) "*Kasir $cleanStoreName*" else "*Kasir Toko*")
             }
         }
     }

@@ -338,7 +338,7 @@ class CheckoutViewModel(
                         runCatching { localAppSettingsDataSource?.setCachedStoreConfig(settings) }
                         _uiState.update { state ->
                             state.copy(
-                                storeName = settings.storeName.ifBlank { "TB TERMINAL" },
+                                storeName = settings.storeName.trim(),
                                 storeNpwp = settings.storeNpwp,
                                 taxEnabled = settings.taxEnabled,
                                 taxMode = settings.taxMode,

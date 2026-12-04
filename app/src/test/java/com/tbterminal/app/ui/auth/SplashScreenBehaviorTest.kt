@@ -8,6 +8,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import com.tbterminal.app.ui.common.AppBranding
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,7 +40,7 @@ class SplashScreenBehaviorTest {
         composeRule.onNodeWithTag("splash-logo").assertIsDisplayed()
         composeRule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Heading, Unit))
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Barokah Jaya").assertIsDisplayed()
+        composeRule.onNodeWithText(AppBranding.PRODUCT_NAME).assertIsDisplayed()
         composeRule.onNodeWithText("Sistem Kasir & Inventaris").assertIsDisplayed()
         composeRule.onNodeWithTag("splash-loading-bar").assertIsDisplayed()
         composeRule.onNodeWithText("Terminal · v1.0.0").assertDoesNotExist()

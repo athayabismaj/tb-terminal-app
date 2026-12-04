@@ -59,13 +59,15 @@ import androidx.compose.ui.unit.sp
 import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
+import com.tbterminal.app.ui.common.AppBranding
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CashierAccountBottomSheet(
     userName: String,
     role: String = "Kasir",
-    terminalId: String = "TRM-01",
+    terminalId: String = AppBranding.UNREGISTERED_TERMINAL_LABEL,
+    storeName: String = "",
     offlineStatus: OfflineStatus,
     devicePreferences: DevicePreferences,
     hasActiveShift: Boolean,
@@ -82,10 +84,10 @@ fun CashierAccountBottomSheet(
 
     val displayName = remember(userName) {
         val trimmed = userName.trim()
-        when {
-            trimmed.isEmpty() || trimmed.equals("kasir", ignoreCase = true) -> "Kasir"
-            trimmed.equals("Budi", ignoreCase = true) -> "Budi Santoso"
-            else -> trimmed
+        if (trimmed.isEmpty() || trimmed.equals("kasir", ignoreCase = true)) {
+            "Kasir"
+        } else {
+            trimmed
         }
     }
 
@@ -161,8 +163,9 @@ fun CashierAccountBottomSheet(
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF1B5E3C)
                             )
+                            val storeSuffix = storeName.trim().takeIf(String::isNotBlank)?.let { " ($it)" }.orEmpty()
                             Text(
-                                text = "· $terminalId (Barokah Jaya)",
+                                text = "· $terminalId$storeSuffix",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = Color(0xFF64748B)
@@ -392,7 +395,7 @@ fun CashierAccountBottomSheet(
                     color = Color(0xFF94A3B8)
                 )
                 Text(
-                    text = "Terminal Barokah Jaya",
+                    text = storeName.trim().ifBlank { AppBranding.PRODUCT_NAME },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFF64748B)

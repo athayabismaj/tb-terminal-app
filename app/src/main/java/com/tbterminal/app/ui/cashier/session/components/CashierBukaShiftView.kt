@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tbterminal.app.ui.common.AppBranding
 
 private val CanvasBg = Color(0xFFF8FAF9)
 private val BrandGreen = Color(0xFF1B5E3C)
@@ -54,7 +55,7 @@ private val DangerRed = Color(0xFFDC2626)
 @Composable
 fun CashierBukaShiftView(
     cashierName: String,
-    terminalName: String = "Terminal Barokah Jaya",
+    terminalName: String = AppBranding.UNREGISTERED_TERMINAL_LABEL,
     openingCashInput: String,
     onOpeningCashChanged: (String) -> Unit,
     onOpenSession: () -> Unit,

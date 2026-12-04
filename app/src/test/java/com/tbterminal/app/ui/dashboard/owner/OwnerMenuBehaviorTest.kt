@@ -81,7 +81,7 @@ class OwnerMenuBehaviorTest {
         composeRule.onNodeWithTag("owner-menu-collapsed-avatar-btn").assertDoesNotExist()
         composeRule.onNodeWithText("Pemilik Toko").assertIsDisplayed()
         composeRule.onNodeWithText("Owner").assertIsDisplayed()
-        composeRule.onNodeWithText("Terminal Barokah Jaya").assertIsDisplayed()
+        composeRule.onNodeWithTag("owner-menu-store-name").assertDoesNotExist()
         composeRule.onNodeWithTag("owner-menu-sync-dot", useUnmergedTree = true).assertExists()
 
         // Touch target sizing checks

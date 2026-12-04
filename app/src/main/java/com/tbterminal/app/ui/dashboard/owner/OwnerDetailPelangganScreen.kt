@@ -1002,7 +1002,7 @@ internal fun DeactivateCustomerConfirmDialog(
 
 internal fun sampleDetailPelangganCustomer(isActive: Boolean = true): Customer = Customer(
     id = "cust-01",
-    name = "Budi Santoso",
+    name = "Pelanggan Contoh",
     phone = "081234567890",
     address = "Jl. Raya Sudirman No. 45, Kel. Kebon Jeruk, Jakarta Barat",
     isContractor = true,

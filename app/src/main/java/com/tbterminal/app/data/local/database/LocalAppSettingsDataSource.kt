@@ -27,7 +27,11 @@ data class DevicePreferences(
 )
 
 data class CachedStoreConfig(
-    val storeName: String = "TB TERMINAL",
+    val storeName: String = "",
+    val address: String? = null,
+    val phone: String? = null,
+    val receiptHeader: String? = null,
+    val receiptFooter: String? = null,
     val storeNpwp: String? = null,
     val taxEnabled: Boolean = false,
     val taxRate: BigDecimal = BigDecimal("11.00"),
@@ -129,23 +133,32 @@ class LocalAppSettingsDataSource(
     }
 
     suspend fun getCachedStoreConfig(): CachedStoreConfig {
+        return mapToCachedStoreConfig { key -> appSettingDao.getValue(key) }
+    }
+
+    fun observeCachedStoreConfig(): Flow<CachedStoreConfig> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                val byKey = settings.associate { it.key to it.value }
+                mapToCachedStoreConfig { key -> byKey[key] }
+            }
+            .distinctUntilChanged()
+    }
+
+    private inline fun mapToCachedStoreConfig(lookup: (String) -> String?): CachedStoreConfig {
         return CachedStoreConfig(
-            storeName = appSettingDao.getValue(AppSettingKeys.CACHED_STORE_NAME)
-                ?.takeIf(String::isNotBlank) ?: "TB TERMINAL",
-            storeNpwp = appSettingDao.getValue(AppSettingKeys.CACHED_STORE_NPWP)
-                ?.takeIf(String::isNotBlank),
-            taxEnabled = appSettingDao.getValue(AppSettingKeys.CACHED_TAX_ENABLED)
-                ?.toBooleanStrictOrNull() ?: false,
-            taxRate = appSettingDao.getValue(AppSettingKeys.CACHED_TAX_RATE)
-                ?.toBigDecimalOrNull() ?: BigDecimal("11.00"),
-            taxMode = appSettingDao.getValue(AppSettingKeys.CACHED_TAX_MODE)
-                ?.takeIf { it == "EXCLUDE" || it == "INCLUDE" } ?: "EXCLUDE",
-            taxLabel = appSettingDao.getValue(AppSettingKeys.CACHED_TAX_LABEL)
-                ?.takeIf(String::isNotBlank) ?: "PPN",
-            cashRoundingUnit = appSettingDao.getValue(AppSettingKeys.CACHED_CASH_ROUNDING_UNIT)
-                ?.toIntOrNull()?.takeIf { it in setOf(0, 100, 500, 1000) } ?: 0,
-            cashRoundingRule = appSettingDao.getValue(AppSettingKeys.CACHED_CASH_ROUNDING_RULE)
-                ?.takeIf { it in setOf("NEAREST", "DOWN", "UP") } ?: "NEAREST"
+            storeName = lookup(AppSettingKeys.CACHED_STORE_NAME)?.trim().orEmpty(),
+            address = lookup(AppSettingKeys.CACHED_STORE_ADDRESS)?.trim()?.takeIf(String::isNotBlank),
+            phone = lookup(AppSettingKeys.CACHED_STORE_PHONE)?.trim()?.takeIf(String::isNotBlank),
+            receiptHeader = lookup(AppSettingKeys.CACHED_STORE_RECEIPT_HEADER)?.trim()?.takeIf(String::isNotBlank),
+            receiptFooter = lookup(AppSettingKeys.CACHED_STORE_RECEIPT_FOOTER)?.trim()?.takeIf(String::isNotBlank),
+            storeNpwp = lookup(AppSettingKeys.CACHED_STORE_NPWP)?.trim()?.takeIf(String::isNotBlank),
+            taxEnabled = lookup(AppSettingKeys.CACHED_TAX_ENABLED)?.toBooleanStrictOrNull() ?: false,
+            taxRate = lookup(AppSettingKeys.CACHED_TAX_RATE)?.toBigDecimalOrNull() ?: BigDecimal("11.00"),
+            taxMode = lookup(AppSettingKeys.CACHED_TAX_MODE)?.takeIf { it == "EXCLUDE" || it == "INCLUDE" } ?: "EXCLUDE",
+            taxLabel = lookup(AppSettingKeys.CACHED_TAX_LABEL)?.takeIf(String::isNotBlank) ?: "PPN",
+            cashRoundingUnit = lookup(AppSettingKeys.CACHED_CASH_ROUNDING_UNIT)?.toIntOrNull()?.takeIf { it in setOf(0, 100, 500, 1000) } ?: 0,
+            cashRoundingRule = lookup(AppSettingKeys.CACHED_CASH_ROUNDING_RULE)?.takeIf { it in setOf("NEAREST", "DOWN", "UP") } ?: "NEAREST",
         )
     }
 
@@ -153,8 +166,12 @@ class LocalAppSettingsDataSource(
         val now = System.currentTimeMillis()
         appSettingDao.upsertAll(
             listOf(
-                AppSettingEntity(AppSettingKeys.CACHED_STORE_NAME, settings.storeName, now),
-                AppSettingEntity(AppSettingKeys.CACHED_STORE_NPWP, settings.storeNpwp.orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_NAME, settings.storeName.trim(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_ADDRESS, settings.address?.trim().orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_PHONE, settings.phone?.trim().orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_RECEIPT_HEADER, settings.receiptHeader?.trim().orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_RECEIPT_FOOTER, settings.receiptFooter?.trim().orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_NPWP, settings.storeNpwp?.trim().orEmpty(), now),
                 AppSettingEntity(AppSettingKeys.CACHED_TAX_ENABLED, settings.taxEnabled.toString(), now),
                 AppSettingEntity(AppSettingKeys.CACHED_TAX_RATE, settings.taxRate.toPlainString(), now),
                 AppSettingEntity(AppSettingKeys.CACHED_TAX_MODE, settings.taxMode, now),
@@ -324,6 +341,19 @@ class LocalAppSettingsDataSource(
             label = label,
             syncedAtMillis = syncedAt,
         )
+    }
+
+    fun observeTerminalConfig(): Flow<CachedTerminalConfig> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                val byKey = settings.associate { it.key to it.value }
+                CachedTerminalConfig(
+                    terminalCode = byKey[AppSettingKeys.TERMINAL_CODE]?.trim()?.takeIf(String::isNotBlank),
+                    label = byKey[AppSettingKeys.TERMINAL_LABEL]?.trim()?.takeIf(String::isNotBlank),
+                    syncedAtMillis = byKey[AppSettingKeys.TERMINAL_SYNCED_AT]?.toLongOrNull(),
+                )
+            }
+            .distinctUntilChanged()
     }
 
     suspend fun getTerminalCode(): String? {

@@ -671,7 +671,7 @@ internal fun PurchaseFilterReferenceFrame(
 }
 
 @Preview(
-    name = "Barokah Jaya Filter Pembelian - Ponsel (390x844)",
+    name = "Owner Filter Pembelian - Ponsel (390x844)",
     widthDp = 390,
     heightDp = 844,
     showBackground = true
@@ -684,7 +684,7 @@ internal fun OwnerPurchaseFilterPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Filter Pembelian - Tablet (1024x768)",
+    name = "Owner Filter Pembelian - Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

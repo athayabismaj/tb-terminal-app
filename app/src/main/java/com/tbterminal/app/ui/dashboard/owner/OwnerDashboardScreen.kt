@@ -818,7 +818,7 @@ private fun formatTrxTime(isoString: String): String {
 // PREVIEWS (390x1320 PONSEL FULL HEIGHT & 1024x768 TABLET)
 // ═════════════════════════════════════════════════════════════════════════════
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Ponsel (390x1320)",
+    name = "Owner Dashboard - Ponsel (390x1320)",
     widthDp = 390,
     heightDp = 1320,
     showBackground = true
@@ -849,7 +849,7 @@ fun OwnerDashboardPhoneReferencePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Ponsel Scrolled (412x915)",
+    name = "Owner Dashboard - Ponsel Scrolled (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -881,7 +881,7 @@ fun OwnerDashboardPhoneScrolledPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Ponsel Terbuka (412x915)",
+    name = "Owner Dashboard - Ponsel Terbuka (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -912,7 +912,7 @@ fun OwnerDashboardPhoneExpandedPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Tablet (1024x768)",
+    name = "Owner Dashboard - Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true
@@ -959,7 +959,7 @@ internal fun OwnerDashboardPeriodOpenReferenceFrame(isTablet: Boolean) {
 }
 
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Filter Periode Terbuka Ponsel (390x844)",
+    name = "Owner Dashboard - Filter Periode Terbuka Ponsel (390x844)",
     widthDp = 390,
     heightDp = 844,
     showBackground = true
@@ -972,7 +972,7 @@ fun OwnerDashboardPeriodOpenPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Filter Periode Terbuka Tablet (1024x768)",
+    name = "Owner Dashboard - Filter Periode Terbuka Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

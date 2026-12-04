@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
 /**
- * SVG line icons converted directly from the Barokah Jaya Owner Dashboard HTML reference
+ * SVG line icons converted directly from the Owner Dashboard HTML reference
  * (viewBox 24x24, stroke 1.8, round cap & join).
  */
 internal object OwnerIcons {

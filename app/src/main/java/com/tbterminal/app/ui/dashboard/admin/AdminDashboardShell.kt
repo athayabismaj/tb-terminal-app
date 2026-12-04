@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.navigation.AppAccessPolicy
 import com.tbterminal.app.navigation.AppCapability
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 
 internal val LocalAdminDestinationNavigator = staticCompositionLocalOf<((AdminDestination) -> Unit)?> { null }
 
@@ -112,6 +114,7 @@ fun AdminDashboardShell(
         return
     }
 
+    val storeName = LocalStoreIdentity.current.displayStoreName()
     BackofficeAdaptiveShell(
         userName = userName,
         role = role,
@@ -124,7 +127,7 @@ fun AdminDashboardShell(
         onLogout = onLogout,
         pageTitle = pageTitle ?: activeDestination.backofficePageTitleRes()?.let { stringResource(it) }
             ?: activeDestination.backofficeHeaderTitle(role),
-        pageSubtitle = activeDestination.backofficeHeaderSubtitle(role),
+        pageSubtitle = activeDestination.backofficeHeaderSubtitle(role, storeName),
         onBack = onBack,
         topBarActions = topBarActions,
         showPageHeader = showPageHeader,
@@ -358,4 +361,7 @@ internal fun AdminDestination.backofficeHeaderTitle(role: String? = null): Strin
 }
 
 @Suppress("UNUSED_PARAMETER")
-internal fun AdminDestination.backofficeHeaderSubtitle(role: String? = null): String = "Terminal Barokah Jaya"
+internal fun AdminDestination.backofficeHeaderSubtitle(
+    role: String? = null,
+    storeName: String = "",
+): String = storeName.trim()

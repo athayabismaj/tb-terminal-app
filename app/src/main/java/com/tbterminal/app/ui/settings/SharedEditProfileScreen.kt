@@ -722,7 +722,7 @@ private fun EditProfileFormContent(
             value = username,
             onValueChange = onUsernameChange,
             enabled = !isSaving,
-            placeholder = "mis. owner.barokah",
+            placeholder = "mis. nama.pengguna",
             leadingIcon = Icons.Outlined.AlternateEmail,
             errorText = usernameError,
             helperText = "Digunakan untuk masuk ke aplikasi (huruf, angka, . _ -)",
@@ -987,7 +987,7 @@ internal fun EditProfilPhonePreview() {
                 isLoading = false,
                 profile = UserProfile(
                     id = "KSR-646",
-                    username = "owner.barokah",
+                    username = "pemilik.toko",
                     name = "Pemilik Toko",
                     role = "OWNER",
                     email = "owner@gmail.com",
@@ -1013,7 +1013,7 @@ internal fun EditProfilTabletPreview() {
                 isLoading = false,
                 profile = UserProfile(
                     id = "KSR-646",
-                    username = "owner.barokah",
+                    username = "pemilik.toko",
                     name = "Pemilik Toko",
                     role = "OWNER",
                     email = "owner@gmail.com",

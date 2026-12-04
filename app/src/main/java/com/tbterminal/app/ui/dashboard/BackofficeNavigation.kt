@@ -63,6 +63,8 @@ import androidx.compose.ui.platform.testTag
 import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.sync.OfflineStatus
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -173,7 +175,8 @@ fun BackofficeAdaptiveShell(
     val pageNavigation = LocalBackofficePageNavigation.current
     val sidebarState = LocalBackofficeSidebarState.current
     val effectiveTitle = pageTitle ?: pageNavigation.title ?: activeSection.defaultRootTitle()
-    val effectiveSubtitle = pageSubtitle ?: activeSection.defaultRootSubtitle()
+    val storeName = LocalStoreIdentity.current.displayStoreName()
+    val effectiveSubtitle = pageSubtitle ?: storeName.ifBlank { activeSection.defaultRootSubtitle() }
     val effectiveBack = onBack ?: pageNavigation.onBack
     val effectiveShowProfileMenu = showProfileMenu && effectiveBack == null
     var showSystemInfoSheet by rememberSaveable { mutableStateOf(false) }
@@ -368,7 +371,7 @@ private fun BackofficeSection.defaultRootTitle(): String = when (this) {
     BackofficeSection.MENU -> "Menu"
 }
 
-private fun BackofficeSection.defaultRootSubtitle(): String = "Terminal Barokah Jaya"
+private fun BackofficeSection.defaultRootSubtitle(): String = ""
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -468,10 +471,12 @@ private fun BackofficeTopBar(
         )
     }
 
+    val storeName = LocalStoreIdentity.current.displayStoreName()
+    val roleSubtitle = if (storeName.isNotBlank()) "PEMILIK · ${storeName.uppercase()}" else "PEMILIK TOKO"
     BrandedRoleTopBar(
         displayName = displayName,
         defaultInitial = "P",
-        roleSubtitle = "PEMILIK · BAROKAH JAYA",
+        roleSubtitle = roleSubtitle,
         statusBadgeText = "Online · Akses Penuh",
         title = pageTitle,
         subtitle = pageSubtitle,

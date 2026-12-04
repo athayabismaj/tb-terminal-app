@@ -563,7 +563,7 @@ class CashierShellQuickPinLockTest {
 
     private fun triggerShellPinLock() {
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("KASIR · BAROKAH JAYA").performClick()
+        composeRule.onNode(hasText("KASIR") and hasClickAction()).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Kunci Layar (PIN)").performClick()
         composeRule.waitForIdle()

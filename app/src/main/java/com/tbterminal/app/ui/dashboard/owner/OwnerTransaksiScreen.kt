@@ -688,7 +688,7 @@ private fun formatIsoDayMonth(iso: String): String {
 // PREVIEWS (5 KONDISI: PONSEL 412x915 PENJUALAN/PEMBELIAN/SCROLLED & TABLET 1024x768)
 // ═════════════════════════════════════════════════════════════════════════════
 @Preview(
-    name = "Barokah Jaya Transaksi - Penjualan Ponsel (412x915)",
+    name = "Owner Transaksi - Penjualan Ponsel (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -709,7 +709,7 @@ fun OwnerTransaksiSalesPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Transaksi - Pembelian Ponsel (412x915)",
+    name = "Owner Transaksi - Pembelian Ponsel (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -734,7 +734,7 @@ fun OwnerTransaksiPurchasePhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Transaksi - Penjualan Ponsel Scrolled (412x915)",
+    name = "Owner Transaksi - Penjualan Ponsel Scrolled (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -756,7 +756,7 @@ fun OwnerTransaksiSalesPhoneScrolledPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Transaksi - Pembelian Ponsel Scrolled (412x915)",
+    name = "Owner Transaksi - Pembelian Ponsel Scrolled (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -778,7 +778,7 @@ fun OwnerTransaksiPurchasePhoneScrolledPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Transaksi - Penjualan Tablet (1024x768)",
+    name = "Owner Transaksi - Penjualan Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true
@@ -799,7 +799,7 @@ fun OwnerTransaksiSalesTabletPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Transaksi - Pembelian Tablet (1024x768)",
+    name = "Owner Transaksi - Pembelian Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

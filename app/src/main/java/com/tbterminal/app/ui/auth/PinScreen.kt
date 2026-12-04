@@ -43,6 +43,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.tbterminal.app.ui.common.AppBranding
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -592,7 +595,7 @@ private fun TabletPinLayout(
                 )
                 Spacer(modifier = Modifier.height(28.dp))
                 HeroTitle(
-                    text = "Barokah Jaya",
+                    text = LocalStoreIdentity.current.displayStoreName().ifBlank { AppBranding.PRODUCT_NAME },
                     fontSize = heroTitleSize,
                     lineBoxHeight = (heroTitleSize.value * 1.1f).dp
                 )
@@ -1443,7 +1446,7 @@ private fun PinBackspaceIcon(modifier: Modifier = Modifier) {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - Kosong (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "PIN - Kosong (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun PinEmptyDesignPreview() {
     TbterminalappTheme {
@@ -1457,7 +1460,7 @@ fun PinEmptyDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - 3 Digit Terisi (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "PIN - 3 Digit Terisi (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun PinFilled3DesignPreview() {
     TbterminalappTheme {
@@ -1471,7 +1474,7 @@ fun PinFilled3DesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
+@Preview(name = "PIN - Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
 @Composable
 fun PinTabletDesignPreview() {
     TbterminalappTheme {
@@ -1485,7 +1488,7 @@ fun PinTabletDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - Error PIN Salah (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "PIN - Error PIN Salah (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun PinErrorDesignPreview() {
     TbterminalappTheme {
@@ -1499,14 +1502,14 @@ fun PinErrorDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - Terkunci Ponsel (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "PIN - Terkunci Ponsel (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun PinLockedPhoneDesignPreview() {
     TbterminalappTheme {
         PinScreen(
             state = PinUiState(
-                userName = "budi",
-                initials = "BU",
+                userName = "kasir1",
+                initials = "K1",
                 isLockedOut = true,
                 lockoutSecondsRemaining = 26L
             ),
@@ -1518,14 +1521,14 @@ fun PinLockedPhoneDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - Terkunci Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
+@Preview(name = "PIN - Terkunci Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
 @Composable
 fun PinLockedTabletDesignPreview() {
     TbterminalappTheme {
         PinScreen(
             state = PinUiState(
-                userName = "budi",
-                initials = "BU",
+                userName = "kasir1",
+                initials = "K1",
                 isLockedOut = true,
                 lockoutSecondsRemaining = 26L
             ),
@@ -1537,14 +1540,14 @@ fun PinLockedTabletDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - Terkunci Tablet Portrait (800x1280)", widthDp = 800, heightDp = 1280, showBackground = true)
+@Preview(name = "PIN - Terkunci Tablet Portrait (800x1280)", widthDp = 800, heightDp = 1280, showBackground = true)
 @Composable
 fun PinLockedTabletPortraitDesignPreview() {
     TbterminalappTheme {
         PinScreen(
             state = PinUiState(
-                userName = "budi",
-                initials = "BU",
+                userName = "kasir1",
+                initials = "K1",
                 isLockedOut = true,
                 lockoutSecondsRemaining = 26L
             ),
@@ -1556,7 +1559,7 @@ fun PinLockedTabletPortraitDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - AppAlert Error (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "PIN - AppAlert Error (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun PinAlertErrorDesignPreview() {
     TbterminalappTheme {

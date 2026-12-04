@@ -279,7 +279,7 @@ private fun ReceivableLedgerRow(
 internal fun sampleReferenceOwnerReceivableCustomer(): Customer = Customer(
     id = "cust-1",
     name = "TB Sumber Rejeki",
-    phone = "0812-3456-7890",
+    phone = "0800-0000-0000",
     address = "Jl. Merdeka No. 12",
     isContractor = true,
     creditLimit = BigDecimal("25000000"),

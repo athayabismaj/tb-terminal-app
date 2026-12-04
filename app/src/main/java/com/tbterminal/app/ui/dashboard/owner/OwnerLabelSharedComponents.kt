@@ -215,17 +215,19 @@ internal fun OwnerLabelStickerPreviewCard(
                             .padding(end = 12.dp)
                             .testTag("$tagPrefix-preview-name")
                     )
-                    Text(
-                        text = storeName.uppercase(),
-                        style = ownerTextStyle(
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Muted,
-                            letterSpacing = 0.06.em
-                        ),
-                        maxLines = 1
-                    )
+                    if (storeName.isNotBlank()) {
+                        Text(
+                            text = storeName.trim().uppercase(),
+                            style = ownerTextStyle(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Muted,
+                                letterSpacing = 0.06.em
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))

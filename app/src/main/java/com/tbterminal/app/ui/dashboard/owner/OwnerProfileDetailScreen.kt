@@ -63,6 +63,8 @@ import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
 import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.settings.CredentialChangeDialog
@@ -93,7 +95,7 @@ internal data class ProfileDetailUiState(
     val role: String = "OWNER",
     val email: String? = "owner@gmail.com",
     val userId: String = "KSR-646",
-    val storeName: String = "Terminal Barokah Jaya",
+    val storeName: String = "",
     // TODO: Muat foto profil melingkar 64dp saat model UserProfile menyediakan field photoUrl.
     val photoUrl: String? = null,
     val synced: Boolean = true
@@ -113,7 +115,7 @@ internal fun sampleReferenceProfileState(): ProfileDetailUiState = ProfileDetail
     role = "OWNER",
     email = "owner@gmail.com",
     userId = "KSR-646",
-    storeName = "Terminal Barokah Jaya",
+    storeName = "",
     photoUrl = null,
     synced = true
 )
@@ -190,7 +192,8 @@ fun OwnerProfileDetailRoute(
             ?: remember { mutableStateOf(OfflineStatus()) }
         )
 
-    var storeName by remember { mutableStateOf("Terminal Barokah Jaya") }
+    val initialStoreName = LocalStoreIdentity.current.displayStoreName()
+    var storeName by remember(initialStoreName) { mutableStateOf(initialStoreName) }
     LaunchedEffect(appContainer) {
         val cachedName = runCatching {
             appContainer?.localAppSettingsDataSource?.getCachedStoreConfig()?.storeName
@@ -574,7 +577,7 @@ private fun DetailProfilBody(
         )
         InfoRow(
             label = "Toko",
-            value = state.storeName,
+            value = state.storeName.ifBlank { "-" },
             tabularValue = true,
             valueTestTag = "profile-store-value"
         )
