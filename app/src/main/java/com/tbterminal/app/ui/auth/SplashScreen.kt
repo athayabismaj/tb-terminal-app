@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tbterminal.app.ui.common.AppBranding
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.OnBrand
@@ -49,7 +50,7 @@ import com.tbterminal.app.ui.theme.TbterminalappTheme
 
 /**
  * Branded splash screen aligned with the Login and PIN visual system
- * (Brand green canvas, concentric rings, fading dot matrix, and Barokah Jaya mark).
+ * (Brand green canvas, concentric rings, fading dot matrix, and product mark).
  */
 @Composable
 fun SplashScreen(
@@ -139,7 +140,7 @@ fun SplashScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             HeroTitle(
-                text = "Barokah Jaya",
+                text = AppBranding.PRODUCT_NAME,
                 fontSize = 34.sp,
                 lineBoxHeight = (34f * 1.1f).dp,
                 textAlign = TextAlign.Center,
@@ -213,7 +214,7 @@ private fun SplashLoadingBar(
     }
 }
 
-@Preview(name = "Barokah Jaya Splash - Ponsel (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "Splash - Ponsel (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun SplashPhoneDesignPreview() {
     TbterminalappTheme {
@@ -221,7 +222,7 @@ fun SplashPhoneDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya Splash - Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
+@Preview(name = "Splash - Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
 @Composable
 fun SplashTabletDesignPreview() {
     TbterminalappTheme {

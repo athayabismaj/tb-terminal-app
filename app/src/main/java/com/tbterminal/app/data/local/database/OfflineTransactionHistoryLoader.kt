@@ -13,22 +13,19 @@ import com.tbterminal.app.data.model.CashTransactionPage
 import com.tbterminal.app.data.model.TransactionPaymentDetail
 import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.sync.runSuspendCatching
+import com.tbterminal.app.ui.components.offline.formatOfflineTimestamp
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 private val OFFLINE_WIB_ZONE: ZoneId = ZoneId.of("Asia/Jakarta")
-private val OFFLINE_LABEL_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("dd MMM HH:mm", Locale.forLanguageTag("id-ID"))
 
 private val SyncPayloadReadJson = Json {
     ignoreUnknownKeys = true
@@ -50,10 +47,7 @@ object LocalTransactionRouteId {
 }
 
 fun formatOfflineDataLabel(timestampMillis: Long): String {
-    val formatted = Instant.ofEpochMilli(timestampMillis)
-        .atZone(OFFLINE_WIB_ZONE)
-        .format(OFFLINE_LABEL_FORMATTER)
-    return "Data offline per $formatted"
+    return "Data offline per ${formatOfflineTimestamp(timestampMillis)}"
 }
 
 /**

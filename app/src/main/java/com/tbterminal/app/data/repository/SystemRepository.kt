@@ -1,5 +1,6 @@
 package com.tbterminal.app.data.repository
 
+import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
 import com.tbterminal.app.data.model.AuditLogPage
 import com.tbterminal.app.data.model.PosTerminalDto
 import com.tbterminal.app.data.model.ReassignTerminalRequestDto
@@ -16,7 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class SystemRepository(
-    private val systemApi: SystemApi
+    private val systemApi: SystemApi,
+    private val localAppSettingsDataSource: LocalAppSettingsDataSource? = null,
 ) {
     suspend fun getAuditLogs(
         page: Int = 1,
@@ -28,11 +30,23 @@ class SystemRepository(
     }
 
     suspend fun getStoreSettings(): NetworkResult<ApiResponse<StoreSettings>> = withContext(Dispatchers.IO) {
-        safeApiCall { systemApi.getStoreSettings() }
+        val result = safeApiCall { systemApi.getStoreSettings() }
+        if (result is NetworkResult.Success && result.data.success) {
+            result.data.data?.let { settings ->
+                runCatching { localAppSettingsDataSource?.setCachedStoreConfig(settings) }
+            }
+        }
+        result
     }
 
     suspend fun updateStoreSettings(command: UpdateStoreSettingsCommand): NetworkResult<ApiResponse<StoreSettings>> = withContext(Dispatchers.IO) {
-        safeApiCall { systemApi.updateStoreSettings(command) }
+        val result = safeApiCall { systemApi.updateStoreSettings(command) }
+        if (result is NetworkResult.Success && result.data.success) {
+            result.data.data?.let { settings ->
+                runCatching { localAppSettingsDataSource?.setCachedStoreConfig(settings) }
+            }
+        }
+        result
     }
 
     suspend fun getTerminals(): NetworkResult<ApiResponse<List<PosTerminalDto>>> = withContext(Dispatchers.IO) {

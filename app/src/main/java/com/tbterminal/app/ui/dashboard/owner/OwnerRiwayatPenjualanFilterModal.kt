@@ -1060,7 +1060,7 @@ internal fun SalesFilterReferenceFrame(
 }
 
 @Preview(
-    name = "Barokah Jaya Filter Penjualan - Ponsel (390x844)",
+    name = "Owner Filter Penjualan - Ponsel (390x844)",
     widthDp = 390,
     heightDp = 844,
     showBackground = true
@@ -1073,7 +1073,7 @@ internal fun OwnerSalesFilterPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Filter Penjualan - Tablet (1024x768)",
+    name = "Owner Filter Penjualan - Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

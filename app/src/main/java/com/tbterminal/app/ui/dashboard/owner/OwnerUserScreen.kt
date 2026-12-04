@@ -749,10 +749,10 @@ internal fun sampleReferenceUsers(): List<StaffMember> = listOf(
     ),
     StaffMember(
         id = "u2",
-        name = "Budi Kasir",
+        name = "Rudi Kasir",
         email = "Email belum diisi",
         rawEmail = null,
-        username = "budi.kasir",
+        username = "rudi.kasir",
         roleId = "r-kasir",
         role = StaffRole.Kasir,
         status = StaffStatus.Active,

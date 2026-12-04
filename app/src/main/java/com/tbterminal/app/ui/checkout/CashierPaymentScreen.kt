@@ -845,7 +845,7 @@ fun CashierPaymentScreen(
                                         )
                                     }
                                     Text(
-                                        text = "BCA: 0123-456-789 a.n. TB Terminal Barokah Jaya",
+                                        text = "Rekening transfer mengikuti daftar rekening toko yang diatur pemilik.",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color(0xFF334155)

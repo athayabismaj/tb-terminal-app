@@ -16,6 +16,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.outlined.FactCheck
 import com.tbterminal.app.ui.components.TbPagination
+import com.tbterminal.app.ui.components.offline.OfflineDataTimestampLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -1521,11 +1522,8 @@ private fun SalesHistorySectionHeader(
                 letterSpacing = (-0.2).sp
             )
             if (!offlineDataLabel.isNullOrBlank()) {
-                Text(
-                    text = offlineDataLabel,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF64748B),
+                OfflineDataTimestampLabel(
+                    label = offlineDataLabel,
                     modifier = Modifier.testTag("sales-history-offline-label"),
                 )
             }
@@ -2107,7 +2105,7 @@ private fun TransactionHistoryPreview() {
 private val previewTransactions = listOf(
     CashTransaction(
         id = "sale-1", receiptId = "TRX-20260912-001", sessionId = "session-1",
-        customerId = "customer-1", customerName = "Budi Santoso", cashierName = "Dian",
+        customerId = "customer-1", customerName = "Pelanggan Contoh", cashierName = "Dian",
         paymentMethods = listOf("tunai"), type = "SALE", status = "Lunas",
         total = BigDecimal("125000"), paidAmount = BigDecimal("125000"),
         createdAt = "2026-09-12T09:15:00+07:00",

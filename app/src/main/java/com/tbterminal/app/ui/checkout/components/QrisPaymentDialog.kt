@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.common.toRupiahText
 import java.math.BigDecimal
 import kotlinx.coroutines.delay
@@ -45,7 +47,7 @@ private val BrandGreen = Color(0xFF10B981)
 @Composable
 fun QrisPaymentDialog(
     amount: BigDecimal,
-    storeName: String = "TB TERMINAL",
+    storeName: String = LocalStoreIdentity.current.displayStoreName(),
     invoiceNo: String? = null,
     onConfirmPayment: () -> Unit,
     onDismissRequest: () -> Unit
@@ -137,12 +139,14 @@ fun QrisPaymentDialog(
                                 )
                             }
                         }
-                        Text(
-                            text = storeName,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = QrisNavy
-                        )
+                        if (storeName.isNotBlank()) {
+                            Text(
+                                text = storeName,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = QrisNavy
+                            )
+                        }
                         Text(
                             text = "NMID: ID1020038829101",
                             fontSize = 10.sp,

@@ -33,13 +33,16 @@ class ThermalPrinterManager(
             return@withContext PrinterResult.Error("USE_SYSTEM_PRINT")
         }
 
+        val cachedConfig = if (storeSettings == null) localAppSettingsDataSource.getCachedStoreConfig() else null
+        val resolvedStoreName = storeSettings?.storeName ?: cachedConfig?.storeName.orEmpty()
         val receiptBytes = ReceiptEscPosFormatter.buildReceiptBytes(
             transaction = transaction,
-            storeName = storeSettings?.storeName ?: "TB TERMINAL",
-            storeAddress = storeSettings?.address.orEmpty(),
-            storePhone = storeSettings?.phone.orEmpty(),
-            receiptHeader = storeSettings?.receiptHeader.orEmpty(),
-            receiptFooter = storeSettings?.receiptFooter.orEmpty().ifBlank { "Terima kasih telah berbelanja." },
+            storeName = resolvedStoreName,
+            storeAddress = storeSettings?.address ?: cachedConfig?.address.orEmpty(),
+            storePhone = storeSettings?.phone ?: cachedConfig?.phone.orEmpty(),
+            receiptHeader = storeSettings?.receiptHeader ?: cachedConfig?.receiptHeader.orEmpty(),
+            receiptFooter = (storeSettings?.receiptFooter ?: cachedConfig?.receiptFooter).orEmpty()
+                .ifBlank { "Terima kasih telah berbelanja." },
             paperSize = prefs.paperSize,
             openDrawer = prefs.openCashDrawer,
             autoCut = prefs.autoCutPaper
@@ -58,8 +61,10 @@ class ThermalPrinterManager(
             return@withContext PrinterResult.Error("USE_SYSTEM_PRINT")
         }
 
+        val resolvedStoreName = storeSettings?.storeName
+            ?: localAppSettingsDataSource.getCachedStoreConfig().storeName
         val testBytes = ReceiptEscPosFormatter.buildTestReceipt(
-            storeName = storeSettings?.storeName ?: "TB TERMINAL",
+            storeName = resolvedStoreName,
             paperSize = prefs.paperSize,
             openDrawer = prefs.openCashDrawer,
             autoCut = prefs.autoCutPaper

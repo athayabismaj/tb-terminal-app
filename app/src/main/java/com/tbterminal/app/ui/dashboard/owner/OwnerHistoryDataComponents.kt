@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import com.tbterminal.app.ui.components.offline.OfflineDataTimestampLabel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -180,15 +181,10 @@ internal fun <T> OwnerHistoryDataLayout(
                 )
                 if (!offlineDataLabel.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = offlineDataLabel,
-                        style = ownerTextStyle(
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = OwnerTextMuted
-                        ),
-                        modifier = Modifier.testTag("sales-history-offline-label")
+                    OfflineDataTimestampLabel(
+                        label = offlineDataLabel,
+                        color = OwnerTextMuted,
+                        modifier = Modifier.testTag("sales-history-offline-label"),
                     )
                 }
             }

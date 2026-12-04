@@ -890,7 +890,7 @@ internal fun sampleReferenceLaporanBisnisState(
             ),
             cashiers = listOf(
                 CashierSalesSummaryDto("u1", "Siti Aminah", 46, BigDecimal("4580000"), BigDecimal("1090000")),
-                CashierSalesSummaryDto("u2", "Budi Santoso", 28, BigDecimal("2880000"), BigDecimal("700000"))
+                CashierSalesSummaryDto("u2", "Rudi Hartono", 28, BigDecimal("2880000"), BigDecimal("700000"))
             ),
             receivables = SalesReceivableSummaryDto(
                 createdReceivableAmount = BigDecimal("940000"),
@@ -921,7 +921,7 @@ internal fun sampleReferenceLaporanBisnisState(
                 sessionId = "s1",
                 customerId = "c1",
                 customerName = "Toko Berkah",
-                cashierName = "Budi Santoso",
+                cashierName = "Rudi Hartono",
                 paymentMethods = listOf("DP"),
                 type = "SALE",
                 status = "DP",
@@ -938,7 +938,7 @@ internal fun sampleReferenceLaporanBisnisState(
     )
 }
 
-@Preview(name = "Barokah Jaya Laporan Bisnis - Ponsel (390x844)", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "Owner Laporan Bisnis - Ponsel (390x844)", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 private fun OwnerLaporanBisnisPhonePreview() {
     TbterminalappTheme {
@@ -959,7 +959,7 @@ private fun OwnerLaporanBisnisPhonePreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya Laporan Bisnis - Tablet (1024x768)", showBackground = true, widthDp = 1024, heightDp = 768)
+@Preview(name = "Owner Laporan Bisnis - Tablet (1024x768)", showBackground = true, widthDp = 1024, heightDp = 768)
 @Composable
 private fun OwnerLaporanBisnisTabletPreview() {
     TbterminalappTheme {

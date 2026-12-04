@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -110,7 +112,7 @@ internal fun filterBatchPrintActiveProducts(
 @Composable
 internal fun OwnerBatchPriceTagModal(
     products: List<ProductStock>,
-    storeName: String = "TB TERMINAL",
+    storeName: String = LocalStoreIdentity.current.displayStoreName(),
     thermalPrinterManager: ThermalPrinterManager? = null,
     onDismissRequest: () -> Unit,
     initialSelectedIds: Set<String> = emptySet(),
@@ -152,7 +154,7 @@ internal fun OwnerBatchPriceTagModal(
             ?: selectedEntries.firstOrNull()
     }
     val selectedCount = queue.size
-    val resolvedStore = storeName.ifBlank { "TB TERMINAL" }
+    val resolvedStore = storeName.trim()
 
     val triggerPdfPrint: () -> Unit = {
         val tagItems = toPriceTagItems(queue, showPrice = labelMode.showPrice)

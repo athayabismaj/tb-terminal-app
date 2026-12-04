@@ -102,6 +102,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tbterminal.app.data.local.database.CachedStoreConfig
 import com.tbterminal.app.data.model.CashTransactionDetail
 import com.tbterminal.app.data.model.CashTransactionItem
 import com.tbterminal.app.data.model.TransactionRefundResult
@@ -115,6 +116,12 @@ import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryUiSta
 import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryViewModel
 import com.tbterminal.app.ui.cashier.transactions.TransactionActionDialogs
 import com.tbterminal.app.ui.cashier.transactions.transactionActionAccess
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayContactLine
+import com.tbterminal.app.ui.common.displayReceiptSubtitle
+import com.tbterminal.app.ui.common.displayReceiptTitle
+import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.components.offline.OfflineDataTimestampLabel
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
@@ -215,7 +222,7 @@ internal fun copyReceiptNumberToClipboard(context: Context, receiptNumber: Strin
     Toast.makeText(context, "Nomor struk disalin: $receiptNumber", Toast.LENGTH_SHORT).show()
 }
 
-internal fun shareReceiptText(context: Context, transaction: CashTransactionDetail, storeName: String = "TB TERMINAL") {
+internal fun shareReceiptText(context: Context, transaction: CashTransactionDetail, storeName: String = "") {
     val text = buildReceiptShareText(transaction, storeName)
     val sendIntent = Intent().apply {
         action = Intent.ACTION_SEND
@@ -259,7 +266,7 @@ internal fun CashTransactionDetail.taxRateLabel(): String {
     return "$label ${taxRate.stripTrailingZeros().toPlainString()}%"
 }
 
-internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName: String = "TB TERMINAL"): String {
+internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName: String = ""): String {
     val isVoided = transaction.status.equals("voided", true)
     val isRefunded = transaction.status.equals("refunded", true)
     val remaining = transaction.remainingAmount()
@@ -274,7 +281,9 @@ internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName
     }
 
     val sb = StringBuilder()
-    sb.appendLine("*$storeName*")
+    if (storeName.isNotBlank()) {
+        sb.appendLine("*${storeName.trim()}*")
+    }
     sb.appendLine("Bukti Transaksi Pembayaran")
     sb.appendLine("================================")
     sb.appendLine("No. Struk : ${transaction.receiptNumber()}")
@@ -370,7 +379,11 @@ internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName
         sb.appendLine("Alasan Void: ${transaction.voidReason}")
     }
     sb.appendLine("================================")
-    sb.appendLine("Terima kasih telah berbelanja di $storeName.")
+    if (storeName.isNotBlank()) {
+        sb.appendLine("Terima kasih telah berbelanja di ${storeName.trim()}.")
+    } else {
+        sb.appendLine("Terima kasih telah berbelanja.")
+    }
     return sb.toString()
 }
 
@@ -620,11 +633,10 @@ private fun ReceiptDetailContent(
                     state.selectedTransaction == null -> ReceiptMessageCard("Struk $transactionId belum dapat dimuat.")
                     else -> {
                         val context = LocalContext.current
+                        val storeIdentity = LocalStoreIdentity.current
                         if (!state.offlineDataLabel.isNullOrBlank()) {
-                            Text(
-                                text = state.offlineDataLabel,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
+                            OfflineDataTimestampLabel(
+                                label = state.offlineDataLabel,
                                 color = TextSecondary,
                                 modifier = Modifier.testTag("receipt-offline-label"),
                             )
@@ -637,8 +649,12 @@ private fun ReceiptDetailContent(
                             transaction = state.selectedTransaction,
                             role = role,
                             onPrintClick = { showPrintDialog = true },
-                            onPrintPdfClick = { printTransactionReceiptPdf(context, state.selectedTransaction) },
-                            onShareClick = { shareReceiptText(context, state.selectedTransaction) },
+                            onPrintPdfClick = {
+                                printTransactionReceiptPdf(context, state.selectedTransaction, storeIdentity)
+                            },
+                            onShareClick = {
+                                shareReceiptText(context, state.selectedTransaction, storeIdentity.displayStoreName())
+                            },
                             onWhatsAppClick = { showWhatsAppDialog = true },
                             onDeliveryOrderClick = onDeliveryOrderClick,
                             onShowPayDebt = onShowPayDebt,
@@ -662,12 +678,14 @@ private fun ReceiptDetailContent(
 
     if (showWhatsAppDialog && state.selectedTransaction != null) {
         val context = LocalContext.current
+        val storeName = LocalStoreIdentity.current.displayStoreName()
         WhatsAppReceiptDialog(
             transaction = state.selectedTransaction,
+            storeName = storeName,
             onDismissRequest = { showWhatsAppDialog = false },
             onSend = { phone ->
                 showWhatsAppDialog = false
-                WhatsAppReceiptHelper.sendViaWhatsApp(context, state.selectedTransaction, phone)
+                WhatsAppReceiptHelper.sendViaWhatsApp(context, state.selectedTransaction, phone, storeName)
             }
         )
     }
@@ -747,28 +765,38 @@ internal fun ReceiptSummaryCard(
                     }
                 }
 
-                Text(
-                    text = "TB TERMINAL BAROKAH JAYA",
-                    color = Color(0xFF131B2E),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "Bahan Bangunan & Material",
-                    color = Color(0xFF404944),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "Jl. Raya Barokah No. 12, Jawa Timur • 0812-3456-7890",
-                    color = Color(0xFF64748B),
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
+                val storeIdentity = LocalStoreIdentity.current
+                val receiptStoreTitle = storeIdentity.displayReceiptTitle()
+                val receiptStoreHeader = storeIdentity.displayReceiptSubtitle()
+                val receiptStoreContact = storeIdentity.displayContactLine()
+                if (receiptStoreTitle.isNotBlank()) {
+                    Text(
+                        text = receiptStoreTitle,
+                        color = Color(0xFF131B2E),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                if (receiptStoreHeader.isNotBlank()) {
+                    Text(
+                        text = receiptStoreHeader,
+                        color = Color(0xFF404944),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                if (receiptStoreContact.isNotBlank()) {
+                    Text(
+                        text = receiptStoreContact,
+                        color = Color(0xFF64748B),
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
 
                 // Status Pill
                 val badge = getStatusBadgeStyle(transaction.status, transaction.remainingAmount())
@@ -1999,9 +2027,10 @@ fun CetakStrukPreviewDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val storeIdentity = LocalStoreIdentity.current
                 // Tombol 1: Cetak ke Printer Thermal
                 Button(
-                    onClick = { printTransactionReceipt(context, transaction) },
+                    onClick = { printTransactionReceipt(context, transaction, storeConfig = storeIdentity) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
@@ -2036,13 +2065,14 @@ fun CetakStrukPreviewDialog(
 internal fun printTransactionReceipt(
     context: Context,
     transaction: CashTransactionDetail,
-    coroutineScope: CoroutineScope? = null
+    coroutineScope: CoroutineScope? = null,
+    storeConfig: CachedStoreConfig = CachedStoreConfig(),
 ) {
     val app = context.applicationContext as? com.tbterminal.app.TbTerminalApplication
     val printerManager = app?.appContainer?.thermalPrinterManager
 
     if (printerManager == null) {
-        printTransactionReceiptPdf(context, transaction)
+        printTransactionReceiptPdf(context, transaction, storeConfig)
         return
     }
 
@@ -2055,7 +2085,7 @@ internal fun printTransactionReceipt(
             }
             is com.tbterminal.app.data.printer.PrinterResult.Error -> {
                 if (result.message == "USE_SYSTEM_PRINT") {
-                    printTransactionReceiptPdf(context, transaction)
+                    printTransactionReceiptPdf(context, transaction, storeConfig)
                 } else {
                     Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
                 }
@@ -2064,11 +2094,15 @@ internal fun printTransactionReceipt(
     }
 }
 
-internal fun printTransactionReceiptPdf(context: Context, transaction: CashTransactionDetail) {
+internal fun printTransactionReceiptPdf(
+    context: Context,
+    transaction: CashTransactionDetail,
+    storeConfig: CachedStoreConfig = CachedStoreConfig(),
+) {
     val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
     printManager.print(
         "${if (transaction.status.equals("voided", true)) "Void" else "Faktur"}-${transaction.receiptNumber()}",
-        TransactionReceiptPrintAdapter(context, transaction),
+        TransactionReceiptPrintAdapter(context, transaction, storeConfig),
         PrintAttributes.Builder()
             .setMediaSize(PrintAttributes.MediaSize.ISO_A5)
             .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
@@ -2078,7 +2112,8 @@ internal fun printTransactionReceiptPdf(context: Context, transaction: CashTrans
 
 private class TransactionReceiptPrintAdapter(
     private val context: Context,
-    private val transaction: CashTransactionDetail
+    private val transaction: CashTransactionDetail,
+    private val storeConfig: CachedStoreConfig = CachedStoreConfig(),
 ) : PrintDocumentAdapter() {
     private lateinit var attributes: PrintAttributes
 
@@ -2226,12 +2261,20 @@ private class TransactionReceiptPrintAdapter(
 
         var y = 28f
 
+        val storeTitle = storeConfig.displayReceiptTitle()
+        val storeHeader = storeConfig.displayReceiptSubtitle()
+        val storeContact = storeConfig.displayContactLine()
+
         // 1. Header Bagian Atas
-        canvas.drawText("TB TERMINAL BAROKAH JAYA", left, y, storeTitlePaint)
+        if (storeTitle.isNotBlank()) {
+            canvas.drawText(storeTitle, left, y, storeTitlePaint)
+        }
         canvas.drawText(if (isVoided) "FAKTUR PENJUALAN (BATAL)" else "FAKTUR PENJUALAN", right, y, docTitlePaint)
         y += 11f
 
-        canvas.drawText("Pusat Perlengkapan & Bahan Bangunan Berkualitas", left, y, storeSubPaint)
+        if (storeHeader.isNotBlank()) {
+            canvas.drawText(storeHeader, left, y, storeSubPaint)
+        }
 
         // Status Badge di sebelah kanan
         val statusText: String
@@ -2276,7 +2319,9 @@ private class TransactionReceiptPrintAdapter(
         canvas.drawText(statusText, badgeRect.centerX(), y + 1f, badgeTextPaint)
         y += 10f
 
-        canvas.drawText("Jl. Raya Terminal No. 45 | Telp: (031) 8921123 / WA: 0812-3456-7890", left, y, storeSubPaint)
+        if (storeContact.isNotBlank()) {
+            canvas.drawText(storeContact, left, y, storeSubPaint)
+        }
         canvas.drawText("Dicetak: ${java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale("id", "ID")).format(java.util.Date())}", right, y, rightMutedPaint)
         y += 8f
 
@@ -2444,7 +2489,8 @@ private class TransactionReceiptPrintAdapter(
         yLeft += 9f
         canvas.drawText("2. Klaim kerusakan/kekurangan fisik maksimal 1x24 jam sejak barang diterima.", left, yLeft + 2f, policyTextPaint)
         yLeft += 9f
-        canvas.drawText("3. Faktur ini merupakan bukti pembayaran resmi yang sah dari TB Terminal.", left, yLeft + 2f, policyTextPaint)
+        val issuerSuffix = if (storeTitle.isNotBlank()) " dari $storeTitle" else ""
+        canvas.drawText("3. Faktur ini merupakan bukti pembayaran resmi yang sah$issuerSuffix.", left, yLeft + 2f, policyTextPaint)
 
         // Sisi Kanan: Rincian Keuangan
         var yRight = y
@@ -2618,7 +2664,7 @@ private class TransactionReceiptPrintAdapter(
 
         val custSign = if (customerName != "Pelanggan Umum") "( ${customerName.take(22)} )" else "( ................................... )"
         canvas.drawText(custSign, xSigLeft, y, sigLinePaint)
-        val cashierSign = "( ${transaction.cashierName ?: "Kasir TB Terminal"} )"
+        val cashierSign = "( ${transaction.cashierName ?: "Kasir"} )"
         canvas.drawText(cashierSign, xSigRight, y, sigLinePaint)
 
         y += 14f
@@ -2631,6 +2677,13 @@ private class TransactionReceiptPrintAdapter(
             textAlign = Paint.Align.CENTER
             isAntiAlias = true
         }
-        canvas.drawText("*** Terima Kasih Atas Kunjungan & Kepercayaan Anda Berbelanja di TB Terminal ***", pageWidth / 2f, y, footerPaint)
+        val footerText = storeConfig.receiptFooter?.trim().orEmpty().ifBlank {
+            if (storeTitle.isNotBlank()) {
+                "*** Terima Kasih Atas Kunjungan & Kepercayaan Anda Berbelanja di $storeTitle ***"
+            } else {
+                "*** Terima Kasih Atas Kunjungan & Kepercayaan Anda ***"
+            }
+        }
+        canvas.drawText(footerText, pageWidth / 2f, y, footerPaint)
     }
 }

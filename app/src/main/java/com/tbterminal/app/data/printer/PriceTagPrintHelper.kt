@@ -46,7 +46,7 @@ object PriceTagPrintHelper {
     suspend fun printThermalLabels(
         context: Context,
         items: List<PriceTagItem>,
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
         thermalPrinterManager: ThermalPrinterManager? = null,
     ): PrinterResult {
         if (items.isEmpty()) {
@@ -71,7 +71,7 @@ object PriceTagPrintHelper {
     fun printPriceTagSheetPdf(
         context: Context,
         items: List<PriceTagItem>,
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
     ) {
         if (items.isEmpty()) return
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
@@ -85,7 +85,7 @@ object PriceTagPrintHelper {
             PriceTagSheetPrintAdapter(
                 context = context,
                 items = items,
-                storeName = storeName.ifBlank { "TB TERMINAL" },
+                storeName = storeName.trim(),
             ),
             PrintAttributes.Builder()
                 .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
@@ -144,7 +144,7 @@ private class PriceTagSheetPrintAdapter(
             return
         }
         val pageCount = ((expandedLabels.size + perPage - 1) / perPage).coerceAtLeast(1)
-        val info = PrintDocumentInfo.Builder("label_harga_tb_terminal.pdf")
+        val info = PrintDocumentInfo.Builder("label_harga.pdf")
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
             .setPageCount(pageCount)
             .build()
@@ -263,7 +263,9 @@ private class PriceTagSheetPrintAdapter(
             canvas.drawRoundRect(rect, 4f, 4f, fillPaint)
             canvas.drawRoundRect(rect, 4f, 4f, borderPaint)
 
-            canvas.drawText(storeName.take(22), centerX, top + 12f, storePaint)
+            if (storeName.isNotBlank()) {
+                canvas.drawText(storeName.take(22), centerX, top + 12f, storePaint)
+            }
             canvas.drawText(label.productName.take(26), centerX, top + 24f, titlePaint)
 
             val barcodeBmp = bitmapCache.getOrPut(label.code) {

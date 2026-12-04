@@ -1099,7 +1099,7 @@ internal fun sampleReferencePurchasePayable(): SupplierPayable = SupplierPayable
 )
 
 @Preview(
-    name = "Barokah Jaya Detail Nota Pembelian - Ponsel (390x844)",
+    name = "Owner Detail Nota Pembelian - Ponsel (390x844)",
     widthDp = 390,
     heightDp = 844,
     showBackground = true
@@ -1123,7 +1123,7 @@ internal fun OwnerDetailNotaPembelianPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Detail Nota Pembelian - Tablet (1024x768)",
+    name = "Owner Detail Nota Pembelian - Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

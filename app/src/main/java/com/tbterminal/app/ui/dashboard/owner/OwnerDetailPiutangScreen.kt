@@ -1160,7 +1160,7 @@ internal fun sampleReferenceOwnerDetailPiutangState(
             entryType = "PAYMENT",
             reversedPaymentId = null,
             receivedBy = "u1",
-            receivedByName = "Budi Santoso",
+            receivedByName = "Petugas Kasir",
             balanceBefore = BigDecimal("2500000"),
             balanceAfter = BigDecimal("1750000"),
             isReversed = false,
@@ -1170,7 +1170,7 @@ internal fun sampleReferenceOwnerDetailPiutangState(
     )
     return ReceivableCustomerDetailUiState(
         isLoading = false,
-        customerPhone = "0812-3456-7890",
+        customerPhone = "0800-0000-0000",
         receivables = receivables,
         payments = payments
     )

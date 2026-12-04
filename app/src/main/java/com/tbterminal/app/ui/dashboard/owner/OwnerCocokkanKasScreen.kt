@@ -1423,7 +1423,7 @@ internal fun sampleReferenceOwnerCocokkanKasState(): CashReconciliationDetailUiS
     val session = CashSession(
         id = "ses-91a8b20c",
         userId = "u1",
-        userName = "Budi Santoso",
+        userName = "Kasir Shift Siang",
         openedAt = "2026-12-02T01:00:00Z",
         closedAt = "2026-12-02T09:15:00Z",
         openingCash = BigDecimal("500000"),
@@ -1440,7 +1440,7 @@ internal fun sampleReferenceOwnerCocokkanKasState(): CashReconciliationDetailUiS
             id = "exp-1",
             sessionId = "ses-91a8b20c",
             userId = "u1",
-            userName = "Budi Santoso",
+            userName = "Kasir Shift Siang",
             amount = BigDecimal("180000"),
             description = "Beli solar truk pengantar pagi",
             createdAt = "2026-12-02T01:30:00Z"
@@ -1449,7 +1449,7 @@ internal fun sampleReferenceOwnerCocokkanKasState(): CashReconciliationDetailUiS
             id = "exp-2",
             sessionId = "ses-91a8b20c",
             userId = "u1",
-            userName = "Budi Santoso",
+            userName = "Kasir Shift Siang",
             amount = BigDecimal("45000"),
             description = "Air mineral galon & kopi gudang",
             createdAt = "2026-12-02T03:15:00Z"

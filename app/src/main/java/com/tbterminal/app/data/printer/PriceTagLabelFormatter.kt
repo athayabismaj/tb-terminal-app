@@ -29,7 +29,7 @@ object PriceTagLabelFormatter {
         barcode: String? = null,
         price: BigDecimal,
         unitName: String = "Pcs",
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
         paperSize: String = "58mm",
         copies: Int = 1,
         symbology: EscPosBuilder.BarcodeSymbology = EscPosBuilder.BarcodeSymbology.AUTO,
@@ -53,7 +53,7 @@ object PriceTagLabelFormatter {
 
     fun buildBatchPriceTagBytes(
         items: List<PriceTagItem>,
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
         paperSize: String = "58mm",
         symbology: EscPosBuilder.BarcodeSymbology = EscPosBuilder.BarcodeSymbology.AUTO,
     ): ByteArray {
@@ -62,7 +62,7 @@ object PriceTagLabelFormatter {
         val dateFormatter = SimpleDateFormat("dd/MM/yyyy HH:mm", localeId)
         val formattedDate = dateFormatter.format(Date())
         val numberFormatter = NumberFormat.getNumberInstance(localeId)
-        val cleanStoreName = storeName.ifBlank { "TB TERMINAL" }
+        val cleanStoreName = storeName.trim()
 
         items.forEach { item ->
             val totalCopies = item.copies.coerceIn(1, 50)
@@ -75,10 +75,12 @@ object PriceTagLabelFormatter {
                 builder.align(EscPosBuilder.Alignment.CENTER)
 
                 // Header Toko
-                builder.bold(true)
-                    .textLine("* $cleanStoreName *")
-                    .bold(false)
-                    .lineSeparator('=')
+                if (cleanStoreName.isNotBlank()) {
+                    builder.bold(true)
+                        .textLine("* $cleanStoreName *")
+                        .bold(false)
+                        .lineSeparator('=')
+                }
 
                 // Nama Produk
                 builder.bold(true)

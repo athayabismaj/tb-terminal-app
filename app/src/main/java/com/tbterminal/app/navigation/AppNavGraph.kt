@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -12,9 +14,13 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.tbterminal.app.data.di.AppContainer
+import com.tbterminal.app.data.local.database.CachedStoreConfig
+import com.tbterminal.app.data.local.database.CachedTerminalConfig
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.ui.auth.AuthViewModel
 import com.tbterminal.app.ui.auth.LocalPinUnlockService
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.LocalTerminalIdentity
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.dashboard.BackofficePageNavigation
@@ -39,8 +45,20 @@ fun AppNavGraph(
 ) {
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     val sessionRole = sessionManager.readSessionUser()?.role
+    val storeIdentity by remember(appContainer) {
+        appContainer.localAppSettingsDataSource.observeCachedStoreConfig()
+    }.collectAsState(initial = CachedStoreConfig())
+    val terminalIdentity by remember(appContainer) {
+        appContainer.localAppSettingsDataSource.observeTerminalConfig()
+    }.collectAsState(initial = CachedTerminalConfig())
     val backofficeSidebarState = rememberBackofficeSidebarState()
     val pendingProductSearch = remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(sessionRole) {
+        if (!sessionRole.isNullOrBlank()) {
+            runCatching { appContainer.systemRepository.getStoreSettings() }
+        }
+    }
 
     LaunchedEffect(currentRoute, sessionRole) {
         if (currentRoute != null && !AppRouteAccessPolicy.isAllowed(currentRoute, sessionRole)) {
@@ -78,6 +96,8 @@ fun AppNavGraph(
         LocalPendingProductSearch provides pendingProductSearch,
         LocalCashierSyncNavigator provides cashierSyncNavigator,
         LocalPinUnlockService provides appContainer.pinUnlockService,
+        LocalStoreIdentity provides storeIdentity,
+        LocalTerminalIdentity provides terminalIdentity,
         LocalBackofficePageNavigation provides BackofficePageNavigation(
             title = if (isOwnerPersona(sessionRole)) {
                 backofficeRouteTitleRes(currentRoute, sessionRole)?.let { stringResource(it) }

@@ -28,6 +28,8 @@ import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.printer.CashSessionSummaryFormatter
 import com.tbterminal.app.data.printer.PrinterResult
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.salestransactions.WhatsAppGreen
 import com.tbterminal.app.ui.salestransactions.WhatsAppReceiptHelper
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +46,7 @@ fun ShiftSettlementDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val storeName = LocalStoreIdentity.current.displayStoreName()
     val scope = rememberCoroutineScope()
     var isPrinting by remember { mutableStateOf(false) }
 
@@ -118,14 +121,16 @@ fun ShiftSettlementDialog(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = "TB TERMINAL",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A),
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center
-                        )
+                        if (storeName.isNotBlank()) {
+                            Text(
+                                text = storeName.uppercase(),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A),
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
+                            )
+                        }
                         Text(
                             text = "*** REKAPITULASI PENUTUPAN KAS ***",
                             fontSize = 11.sp,
@@ -219,7 +224,7 @@ fun ShiftSettlementDialog(
                                 val paperSize = withContext(Dispatchers.IO) { printerManager.getPaperSize() }
                                 val bytes = CashSessionSummaryFormatter.buildShiftSettlementBytes(
                                     session = session,
-                                    storeName = "TB TERMINAL",
+                                    storeName = storeName,
                                     paperSize = paperSize
                                 )
                                 val result = printerManager.printCustomBytes(context, bytes)
@@ -255,7 +260,10 @@ fun ShiftSettlementDialog(
                     // 2. Kirim WhatsApp ke Owner
                     Button(
                         onClick = {
-                            val text = CashSessionSummaryFormatter.buildShiftSettlementWhatsAppText(session)
+                            val text = CashSessionSummaryFormatter.buildShiftSettlementWhatsAppText(
+                                session = session,
+                                storeName = storeName
+                            )
                             try {
                                 val encoded = java.net.URLEncoder.encode(text, "UTF-8")
                                 val uri = android.net.Uri.parse("https://api.whatsapp.com/send?text=$encoded")

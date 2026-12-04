@@ -27,6 +27,8 @@ import com.tbterminal.app.data.model.CashTransactionDetail
 import com.tbterminal.app.data.model.receiptNumber
 import com.tbterminal.app.data.model.remainingAmount
 import com.tbterminal.app.data.printer.DeliveryOrderFormatter
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.common.toDisplayDateTime
 import com.tbterminal.app.ui.common.toRupiahText
 import java.math.BigDecimal
@@ -52,7 +54,7 @@ object WhatsAppReceiptHelper {
 
     fun buildWhatsAppReceiptText(
         transaction: CashTransactionDetail,
-        storeName: String = "TB TERMINAL"
+        storeName: String = ""
     ): String {
         val isVoided = transaction.status.equals("voided", true)
         val remaining = transaction.remainingAmount()
@@ -66,7 +68,9 @@ object WhatsAppReceiptHelper {
         }
 
         val sb = StringBuilder()
-        sb.appendLine("*$storeName*")
+        if (storeName.isNotBlank()) {
+            sb.appendLine("*${storeName.trim()}*")
+        }
         sb.appendLine("Nota Transaksi Pembelian Digital")
         sb.appendLine("================================")
         sb.appendLine("No. Struk : ${transaction.receiptNumber()}")
@@ -186,7 +190,11 @@ object WhatsAppReceiptHelper {
             sb.appendLine("Sisa Tagihan  : ${remaining.toRupiahText()}")
         }
         sb.appendLine("================================")
-        sb.appendLine("Terima kasih telah berbelanja di *$storeName*!")
+        if (storeName.isNotBlank()) {
+            sb.appendLine("Terima kasih telah berbelanja di *${storeName.trim()}*!")
+        } else {
+            sb.appendLine("Terima kasih telah berbelanja!")
+        }
         sb.appendLine("Simpan pesan ini sebagai bukti transaksi sah.")
         return sb.toString()
     }
@@ -195,7 +203,7 @@ object WhatsAppReceiptHelper {
         context: Context,
         transaction: CashTransactionDetail,
         targetPhoneNumber: String? = null,
-        storeName: String = "TB TERMINAL"
+        storeName: String = ""
     ) {
         val text = buildWhatsAppReceiptText(transaction, storeName)
         val formattedPhone = targetPhoneNumber?.let { formatPhoneNumber(it) }.orEmpty()
@@ -239,7 +247,7 @@ object WhatsAppReceiptHelper {
 fun WhatsAppReceiptDialog(
     transaction: CashTransactionDetail,
     defaultPhoneNumber: String = "",
-    storeName: String = "TB TERMINAL",
+    storeName: String = LocalStoreIdentity.current.displayStoreName(),
     onDismissRequest: () -> Unit,
     onSend: (String) -> Unit
 ) {

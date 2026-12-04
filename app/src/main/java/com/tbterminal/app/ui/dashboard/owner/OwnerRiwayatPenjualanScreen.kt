@@ -624,7 +624,7 @@ internal fun sampleReferenceSalesTransactions(): List<CashTransaction> = listOf(
         receiptId = "TRX-20261120-002",
         sessionId = "s1",
         customerId = "c5",
-        customerName = "Budi Santoso",
+        customerName = "Pelanggan Contoh",
         cashierName = "Dian",
         paymentMethods = listOf("transfer"),
         type = "SALE",
@@ -652,7 +652,7 @@ internal fun sampleReferenceSalesTransactions(): List<CashTransaction> = listOf(
 )
 
 @Preview(
-    name = "Barokah Jaya Riwayat Penjualan - Hasil Kosong Ponsel (390x844)",
+    name = "Owner Riwayat Penjualan - Hasil Kosong Ponsel (390x844)",
     widthDp = 390,
     heightDp = 844,
     showBackground = true
@@ -683,7 +683,7 @@ internal fun OwnerRiwayatPenjualanEmptyPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Riwayat Penjualan - Hasil Kosong Tablet (1024x768)",
+    name = "Owner Riwayat Penjualan - Hasil Kosong Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true
@@ -714,7 +714,7 @@ internal fun OwnerRiwayatPenjualanEmptyTabletPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Riwayat Penjualan - Data Ponsel (390x880)",
+    name = "Owner Riwayat Penjualan - Data Ponsel (390x880)",
     widthDp = 390,
     heightDp = 880,
     showBackground = true
@@ -750,7 +750,7 @@ internal fun OwnerRiwayatPenjualanDataPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Riwayat Penjualan - Data Tablet (1024x768)",
+    name = "Owner Riwayat Penjualan - Data Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

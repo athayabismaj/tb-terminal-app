@@ -849,7 +849,7 @@ private fun QuickAddCustomerDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    placeholder = { Text("Contoh: Budi Pratama", fontSize = 12.sp, color = Slate400) },
+                    placeholder = { Text("Contoh: Nama pelanggan", fontSize = 12.sp, color = Slate400) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),

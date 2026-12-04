@@ -841,7 +841,7 @@ private fun UserFormFieldsColumn(
                         label = "Nama lengkap",
                         value = fullName,
                         onValueChange = onFullNameChange,
-                        placeholder = "cth. Budi Santoso",
+                        placeholder = "Contoh: Nama karyawan",
                         errorText = fullNameError,
                         enabled = !isSaving,
                         keyboardOptions = KeyboardOptions(
@@ -860,7 +860,7 @@ private fun UserFormFieldsColumn(
                         label = "Username",
                         value = username,
                         onValueChange = onUsernameChange,
-                        placeholder = "cth. budi.kasir",
+                        placeholder = "mis. nama.pengguna",
                         errorText = usernameError,
                         enabled = !isSaving,
                         keyboardOptions = KeyboardOptions(
@@ -880,7 +880,7 @@ private fun UserFormFieldsColumn(
                     label = "Nama lengkap",
                     value = fullName,
                     onValueChange = onFullNameChange,
-                    placeholder = "cth. Budi Santoso",
+                    placeholder = "Contoh: Nama karyawan",
                     errorText = fullNameError,
                     enabled = !isSaving,
                     keyboardOptions = KeyboardOptions(
@@ -922,7 +922,7 @@ private fun UserFormFieldsColumn(
                 optional = true,
                 value = email,
                 onValueChange = onEmailChange,
-                placeholder = "cth. budi@toko.id",
+                placeholder = "mis. nama@toko.id",
                 errorText = emailError,
                 enabled = !isSaving,
                 keyboardOptions = KeyboardOptions(

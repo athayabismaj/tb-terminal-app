@@ -67,6 +67,7 @@ import com.tbterminal.app.data.printer.DeliveryOrderFormatter
 import com.tbterminal.app.data.printer.PrinterResult
 import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
+import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.dashboard.owner.DashboardNavDestination
 import com.tbterminal.app.ui.dashboard.owner.OwnerIcons
 import com.tbterminal.app.ui.dashboard.owner.OwnerTabletNavRail
@@ -119,6 +120,7 @@ fun DeliveryOrderScreen(
     }
 
     val context = LocalContext.current
+    val storeIdentity = LocalStoreIdentity.current
     val scope = rememberCoroutineScope()
     var activeTab by remember(transaction.id, initialPhoneTab) {
         mutableIntStateOf(initialPhoneTab ?: resolveInitialDeliveryOrderTab(transaction.notes))
@@ -141,7 +143,8 @@ fun DeliveryOrderScreen(
         DeliveryOrderFormatter.printDeliveryOrderPdf(
             context = context,
             transaction = transaction,
-            deliveryData = deliveryData
+            deliveryData = deliveryData,
+            storeConfig = storeIdentity
         )
     }
 
@@ -159,7 +162,9 @@ fun DeliveryOrderScreen(
             val paperSize = withContext(Dispatchers.IO) { printerManager.getPaperSize() }
             val bytes = DeliveryOrderFormatter.buildDeliveryOrderBytes(
                 transaction = transaction,
-                storeName = "TB TERMINAL",
+                storeName = storeIdentity.storeName,
+                storeAddress = storeIdentity.address.orEmpty(),
+                storePhone = storeIdentity.phone.orEmpty(),
                 paperSize = paperSize,
                 deliveryData = deliveryData
             )
@@ -234,16 +239,17 @@ fun DeliveryOrderScreen(
     }
 
     if (showWhatsAppModal) {
-        val waText = remember(deliveryData, transaction) {
+        val waText = remember(deliveryData, transaction, storeIdentity) {
             DeliveryOrderFormatter.buildDeliveryOrderWhatsAppText(
                 transaction = transaction,
-                storeName = "TB TERMINAL",
+                storeName = storeIdentity.storeName,
                 deliveryData = deliveryData
             )
         }
         WhatsAppReceiptDialog(
             transaction = transaction,
             defaultPhoneNumber = deliveryData.recipientPhone,
+            storeName = storeIdentity.storeName,
             onDismissRequest = { showWhatsAppModal = false },
             onSend = { phone ->
                 showWhatsAppModal = false
@@ -699,7 +705,7 @@ internal fun sampleDeliveryOrderPreviewTransaction(): CashTransactionDetail = Ca
     sessionId = "sess-29",
     customerId = null,
     customerName = "Pelanggan Umum",
-    cashierName = "Budi Santoso",
+    cashierName = "Kasir Shift Pagi",
     type = "PENJUALAN",
     status = "completed",
     total = BigDecimal("1805000"),

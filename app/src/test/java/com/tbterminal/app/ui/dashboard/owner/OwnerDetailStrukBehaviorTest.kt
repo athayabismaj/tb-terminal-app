@@ -20,7 +20,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.tbterminal.app.data.local.database.CachedStoreConfig
 import com.tbterminal.app.data.model.CashTransactionDetail
+import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.data.model.CashTransactionItem
 import com.tbterminal.app.data.model.RefundDisposition
 import com.tbterminal.app.data.model.TransactionPaymentDetail
@@ -152,7 +154,7 @@ class OwnerDetailStrukBehaviorTest {
         composeRule.onNodeWithTag("detail-receipt-receivable").assertTextEquals("Rp 0")
 
         composeRule.onNodeWithTag("detail-receipt-customer", useUnmergedTree = true)
-            .assertTextEquals("Budi Santoso")
+            .assertTextEquals("Pelanggan Contoh")
         composeRule.onNodeWithTag("detail-receipt-cashier").assertTextEquals("Rina Kasir")
         composeRule.onNodeWithTag("detail-receipt-date").assertTextEquals("23 Nov 2026, 18:32")
         composeRule.onNodeWithTag("detail-receipt-payment-method").assertTextEquals("Tunai")
@@ -484,17 +486,21 @@ class OwnerDetailStrukBehaviorTest {
         var previewDismissed = 0
 
         composeRule.setContent {
-            TbterminalappTheme {
-                CetakStrukPreviewDialog(
-                    transaction = sample,
-                    onDismiss = { previewDismissed++ }
-                )
+            CompositionLocalProvider(
+                LocalStoreIdentity provides CachedStoreConfig(storeName = "TB Maju Jaya")
+            ) {
+                TbterminalappTheme {
+                    CetakStrukPreviewDialog(
+                        transaction = sample,
+                        onDismiss = { previewDismissed++ }
+                    )
+                }
             }
         }
 
         composeRule.onNodeWithTag("cetak-struk-preview-modal").assertIsDisplayed()
         composeRule.onNodeWithText("Pratinjau Struk Kasir").assertIsDisplayed()
-        composeRule.onNodeWithText("TB TERMINAL BAROKAH JAYA").assertIsDisplayed()
+        composeRule.onNodeWithText("TB MAJU JAYA").assertIsDisplayed()
         composeRule.onNodeWithText("NO. TRANSAKSI").assertIsDisplayed()
         composeRule.onNodeWithText("22 Nov 2026, 16:41").assertIsDisplayed()
         composeRule.onNodeWithText("DAFTAR BARANG").assertIsDisplayed()
@@ -515,16 +521,20 @@ class OwnerDetailStrukBehaviorTest {
     fun printPreviewLunasTunaiHidesRedundantPaidRowAndUsesWibTime() {
         val sample = sampleReferenceReceiptLunas()
         composeRule.setContent {
-            TbterminalappTheme {
-                CetakStrukPreviewDialog(
-                    transaction = sample,
-                    onDismiss = {}
-                )
+            CompositionLocalProvider(
+                LocalStoreIdentity provides CachedStoreConfig(storeName = "TB Maju Jaya")
+            ) {
+                TbterminalappTheme {
+                    CetakStrukPreviewDialog(
+                        transaction = sample,
+                        onDismiss = {}
+                    )
+                }
             }
         }
 
         composeRule.onNodeWithTag("cetak-struk-preview-modal").assertIsDisplayed()
-        composeRule.onNodeWithText("TB TERMINAL BAROKAH JAYA").assertIsDisplayed()
+        composeRule.onNodeWithText("TB MAJU JAYA").assertIsDisplayed()
         composeRule.onNodeWithText("23 Nov 2026, 18:32").assertIsDisplayed()
         composeRule.onNodeWithText("2 Jenis • 6 Pcs").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("TOTAL BELANJA").performScrollTo().assertIsDisplayed()
@@ -553,12 +563,16 @@ class OwnerDetailStrukBehaviorTest {
 
         var backClicks = 0
         composeRule.setContent {
-            TbterminalappTheme {
-                DeliveryOrderScreen(
-                    transaction = sampleReferenceReceiptHutang(),
-                    role = "KASIR",
-                    onBack = { backClicks++ }
-                )
+            CompositionLocalProvider(
+                LocalStoreIdentity provides CachedStoreConfig(storeName = "TB Maju Jaya")
+            ) {
+                TbterminalappTheme {
+                    DeliveryOrderScreen(
+                        transaction = sampleReferenceReceiptHutang(),
+                        role = "KASIR",
+                        onBack = { backClicks++ }
+                    )
+                }
             }
         }
 
@@ -591,7 +605,7 @@ class OwnerDetailStrukBehaviorTest {
         composeRule.onNodeWithTag("delivery-order-mode-selector-sheet").assertDoesNotExist()
         composeRule.onNodeWithText("Pratinjau").assertIsDisplayed()
         composeRule.onNodeWithText("SURAT JALAN").assertIsDisplayed()
-        composeRule.onNodeWithText("TB Terminal Barokah Jaya").assertIsDisplayed()
+        composeRule.onNodeWithText("TB Maju Jaya").assertIsDisplayed()
         composeRule.onNodeWithText("TUJUAN PENGIRIMAN").assertIsDisplayed()
         composeRule.onNodeWithText("LOGISTIK & ARMADA").assertIsDisplayed()
         composeRule.onNodeWithText("*** SURAT JALAN / DELIVERY ORDER ***").assertDoesNotExist()

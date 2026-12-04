@@ -29,6 +29,8 @@ import com.tbterminal.app.data.printer.PriceTagItem
 import com.tbterminal.app.data.printer.PriceTagPrintHelper
 import com.tbterminal.app.data.printer.PrinterResult
 import com.tbterminal.app.data.printer.ThermalPrinterManager
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.common.toRupiahText
 import java.math.BigDecimal
 import kotlinx.coroutines.launch
@@ -48,7 +50,7 @@ fun PriceTagDialog(
     barcode: String? = null,
     price: BigDecimal,
     unitName: String = "Pcs",
-    storeName: String = "TB TERMINAL",
+    storeName: String = LocalStoreIdentity.current.displayStoreName(),
     thermalPrinterManager: ThermalPrinterManager? = null,
     onDismissRequest: () -> Unit
 ) {
@@ -123,15 +125,17 @@ fun PriceTagDialog(
                             .padding(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = storeName,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF854D0E),
-                            letterSpacing = 1.sp
-                        )
+                        if (storeName.isNotBlank()) {
+                            Text(
+                                text = storeName.trim(),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF854D0E),
+                                letterSpacing = 1.sp
+                            )
 
-                        Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(4.dp))
+                        }
 
                         Text(
                             text = productName,

@@ -448,7 +448,7 @@ private fun StoreIdentityPanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = uiState.storeName.ifBlank { "TB Terminal" },
+                            text = uiState.storeName.ifBlank { "Nama toko belum diatur" },
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = Slate900,
@@ -1070,7 +1070,7 @@ private fun ReceiptEditorCard(
                     onValueChange = onReceiptHeaderChanged,
                     placeholder = {
                         Text(
-                            text = "Contoh: TB Terminal",
+                            text = "Contoh: Nama usaha / kop struk",
                             fontSize = 14.sp,
                             color = Slate400,
                         )
@@ -1217,31 +1217,38 @@ private fun ReceiptPreview(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text(
-                            text = (if (uiState.receiptHeader.isNotBlank()) uiState.receiptHeader else uiState.storeName.ifBlank { "TB TERMINAL" }).uppercase(),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Slate900,
-                            fontFamily = FontFamily.Monospace,
-                            textAlign = TextAlign.Center,
-                            letterSpacing = 0.5.sp,
-                        )
-                        Text(
-                            text = uiState.address.ifBlank { "Jl. Raya Bangunan No. 88" },
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Slate500,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = uiState.phone.ifBlank { "0812-3456-7890" }.let {
-                                if (it.startsWith("Telp")) it else "Telp: $it"
-                            },
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Slate400,
-                            textAlign = TextAlign.Center,
-                        )
+                        val previewTitle = (uiState.receiptHeader.ifBlank { uiState.storeName }).trim()
+                        if (previewTitle.isNotBlank()) {
+                            Text(
+                                text = previewTitle.uppercase(),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate900,
+                                fontFamily = FontFamily.Monospace,
+                                textAlign = TextAlign.Center,
+                                letterSpacing = 0.5.sp,
+                            )
+                        }
+                        if (uiState.address.isNotBlank()) {
+                            Text(
+                                text = uiState.address.trim(),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Slate500,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        if (uiState.phone.isNotBlank()) {
+                            Text(
+                                text = uiState.phone.trim().let {
+                                    if (it.startsWith("Telp")) it else "Telp: $it"
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Slate400,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
 
                     DashedDivider(color = Slate300)
@@ -2607,7 +2614,7 @@ private fun SharedSettingsScreenPreview() {
             selectedPage = null,
             onPageSelected = {},
             onPageBack = {},
-            uiState = SettingsUiState(storeName = "Toko Berkah", phone = "0812 3456 7890"),
+            uiState = SettingsUiState(storeName = "Toko Contoh", phone = "0800-0000-0000"),
             onReload = {}, onSaveStoreSettings = {}, onSaveLocalPreferences = {},
             onStoreNameChanged = {}, onAddressChanged = {}, onPhoneChanged = {},
             onReceiptHeaderChanged = {}, onReceiptFooterChanged = {}, onPrinterSizeChanged = {},

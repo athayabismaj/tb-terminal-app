@@ -1,5 +1,9 @@
 package com.tbterminal.app.ui.cashier.session.components
 
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.LocalTerminalIdentity
+import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.common.displayTerminalLabel
 import com.tbterminal.app.ui.common.parseWholeRupiahInput
 
 import androidx.compose.foundation.BorderStroke
@@ -1194,9 +1198,11 @@ fun OpenShiftForm(
     onOpenSession: () -> Unit
 ) {
     if (uiState.canOpenCashSession) {
+        val storeName = LocalStoreIdentity.current.displayStoreName()
+        val terminalName = LocalTerminalIdentity.current.displayTerminalLabel(storeName)
         CashierBukaShiftView(
             cashierName = "Kasir",
-            terminalName = "Terminal Barokah Jaya",
+            terminalName = terminalName,
             openingCashInput = uiState.openingCashInput,
             onOpeningCashChanged = onOpeningCashChanged,
             onOpenSession = onOpenSession,

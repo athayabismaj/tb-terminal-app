@@ -310,14 +310,14 @@ class OwnerPelangganBehaviorTest {
         composeRule.onNodeWithText("Urut: Nama A\u2013Z").assertIsDisplayed()
 
         // Content formatting
-        composeRule.onNodeWithText("Budi Santoso").assertIsDisplayed()
+        composeRule.onNodeWithText("Pelanggan Contoh").assertIsDisplayed()
         composeRule.onNodeWithText("Kontraktor \u00B7 0812-3456-7890").assertIsDisplayed()
         composeRule.onNodeWithText("Rp 5 jt").assertIsDisplayed()
         composeRule.onNodeWithText("Limit \u00B7 14 hari").assertIsDisplayed()
 
         // Inactive customer + accessibility status description
         composeRule.onNodeWithContentDescription("Dewi Wulandari, nonaktif").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Budi Santoso, aktif").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Pelanggan Contoh, aktif").assertIsDisplayed()
 
         // Empty phone + single-word initials
         composeRule.onNodeWithText("Umum \u00B7 Tanpa nomor HP").assertIsDisplayed()
@@ -377,7 +377,7 @@ class OwnerPelangganBehaviorTest {
             statusFilter = CustomerStatusFilter.ACTIVE,
             sortOrder = CustomerSortOrder.CREDIT_DESC
         )
-        assertEquals(listOf("CV Maju Bangun", "Budi Santoso"), byCreditDesc.map { it.name })
+        assertEquals(listOf("CV Maju Bangun", "Pelanggan Contoh"), byCreditDesc.map { it.name })
     }
 
     @Test
@@ -457,14 +457,14 @@ class OwnerPelangganBehaviorTest {
         assertEquals(CustomerStatusFilter.INACTIVE, selectedFilter)
         composeRule.onNodeWithText("Pelanggan nonaktif").assertIsDisplayed()
         composeRule.onNodeWithText("Dewi Wulandari").assertIsDisplayed()
-        composeRule.onNodeWithText("Budi Santoso").assertDoesNotExist()
+        composeRule.onNodeWithText("Pelanggan Contoh").assertDoesNotExist()
 
         // Re-open popup and Reset -> returns to Semua pelanggan
         composeRule.onNodeWithTag("customer-open-filters").performClick()
         composeRule.onNodeWithTag("customer-filter-reset").performClick()
         assertEquals(CustomerStatusFilter.ALL, selectedFilter)
         composeRule.onNodeWithText("Semua pelanggan").assertIsDisplayed()
-        composeRule.onNodeWithText("Budi Santoso").assertIsDisplayed()
+        composeRule.onNodeWithText("Pelanggan Contoh").assertIsDisplayed()
     }
 
     @Test

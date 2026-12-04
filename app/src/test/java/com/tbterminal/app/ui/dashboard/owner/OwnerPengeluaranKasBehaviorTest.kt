@@ -218,7 +218,7 @@ class OwnerPengeluaranKasBehaviorTest {
         composeRule.onNodeWithTag("expense-filter-modal").assertIsDisplayed()
         composeRule.onNodeWithTag("expense-filter-period-all").performClick()
         composeRule.onNodeWithTag("expense-filter-sort-highest_amount").performClick()
-        composeRule.onNodeWithTag("expense-filter-cashier-Budi Santoso").performClick()
+        composeRule.onNodeWithTag("expense-filter-cashier-Kasir Shift Siang").performClick()
         composeRule.onNodeWithTag("expense-filter-apply").performClick()
 
         composeRule.onNodeWithTag("expense-row-exp-1").assertIsDisplayed()

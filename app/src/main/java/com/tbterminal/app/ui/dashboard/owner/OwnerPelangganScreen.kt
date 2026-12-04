@@ -769,7 +769,7 @@ private fun TabletPelangganDataLayout(
 internal fun sampleReferenceCustomers(): List<Customer> = listOf(
     Customer(
         id = "c1",
-        name = "Budi Santoso",
+        name = "Pelanggan Contoh",
         phone = "081234567890",
         address = null,
         isContractor = true,
@@ -926,7 +926,7 @@ internal fun OwnerPelangganEmptyTabletPreview() {
 @Composable
 internal fun OwnerPelangganSearchNotFoundPhonePreview() {
     TbterminalappTheme {
-        val query = "Pak Budi"
+        val query = "Contoh"
         val spec = emptyStateSpecFor(searchQuery = query, isFiltered = false)
         OwnerPelangganScreen(
             summary = PelangganSummaryUiState(),

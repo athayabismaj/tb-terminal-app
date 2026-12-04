@@ -74,6 +74,8 @@ import com.tbterminal.app.ui.cashier.transactions.CashierPayDebtDialog
 import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryUiState
 import com.tbterminal.app.ui.cashier.transactions.TransactionActionDialogs
 import com.tbterminal.app.ui.cashier.transactions.transactionActionAccess
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
@@ -246,6 +248,7 @@ internal fun OwnerDetailStrukHost(
     onNavSelect: (DashboardNavDestination) -> Unit
 ) {
     val context = LocalContext.current
+    val storeIdentity = LocalStoreIdentity.current
     var copiedReceiptValue by remember { mutableStateOf<String?>(null) }
     var showPrintDialog by remember { mutableStateOf(false) }
     var showWhatsAppDialog by remember { mutableStateOf(false) }
@@ -282,11 +285,11 @@ internal fun OwnerDetailStrukHost(
             onPrintClick = { showPrintDialog = true },
             onWhatsAppClick = { showWhatsAppDialog = true },
             onPrintPdfClick = {
-                selectedTx?.let { printTransactionReceiptPdf(context, it) }
+                selectedTx?.let { printTransactionReceiptPdf(context, it, storeIdentity) }
             },
             onDeliveryOrderClick = { showDeliveryOrderPage = true },
             onShareClick = {
-                selectedTx?.let { shareReceiptText(context, it) }
+                selectedTx?.let { shareReceiptText(context, it, storeIdentity.displayStoreName()) }
             },
             onShowPayDebt = onShowPayDebt,
             onShowVoid = onShowVoid,
@@ -324,12 +327,14 @@ internal fun OwnerDetailStrukHost(
     }
 
     if (showWhatsAppDialog && selectedTx != null) {
+        val storeName = storeIdentity.displayStoreName()
         WhatsAppReceiptDialog(
             transaction = selectedTx,
+            storeName = storeName,
             onDismissRequest = { showWhatsAppDialog = false },
             onSend = { phone ->
                 showWhatsAppDialog = false
-                WhatsAppReceiptHelper.sendViaWhatsApp(context, selectedTx, phone)
+                WhatsAppReceiptHelper.sendViaWhatsApp(context, selectedTx, phone, storeName)
             }
         )
     }

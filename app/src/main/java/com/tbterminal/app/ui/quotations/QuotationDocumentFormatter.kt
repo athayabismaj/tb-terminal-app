@@ -49,10 +49,12 @@ fun formatQuotationDate(iso: String?): String {
 
 fun buildQuotationShareText(
     quotation: QuotationDetail,
-    storeName: String = "TB TERMINAL",
+    storeName: String = "",
 ): String {
     val sb = StringBuilder()
-    sb.appendLine("*$storeName*")
+    if (storeName.isNotBlank()) {
+        sb.appendLine("*${storeName.trim()}*")
+    }
     sb.appendLine("*PENAWARAN HARGA (RAB)*")
     sb.appendLine("================================")
     sb.appendLine("No. Penawaran : ${quotation.quotationNumber}")
@@ -105,7 +107,7 @@ fun buildQuotationShareText(
 fun shareQuotationText(
     context: Context,
     quotation: QuotationDetail,
-    storeName: String = "TB TERMINAL",
+    storeName: String = "",
 ) {
     val text = buildQuotationShareText(quotation, storeName)
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
@@ -119,7 +121,7 @@ fun shareQuotationText(
 fun printQuotationPdf(
     context: Context,
     quotation: QuotationDetail,
-    storeName: String = "TB TERMINAL",
+    storeName: String = "",
 ) {
     val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
     val jobName = "Penawaran_${quotation.quotationNumber}"
@@ -219,7 +221,9 @@ private class QuotationPdfAdapter(
         val linePaint = Paint().apply { color = Color.rgb(203, 213, 225); strokeWidth = 0.8f }
         val fillPaint = Paint().apply { style = Paint.Style.FILL }
 
-        canvas.drawText(storeName.uppercase(), left, y + 12f, titlePaint)
+        if (storeName.isNotBlank()) {
+            canvas.drawText(storeName.trim().uppercase(), left, y + 12f, titlePaint)
+        }
         canvas.drawText("PENAWARAN HARGA (RAB)", right, y + 12f, docPaint)
         y += 20f
 

@@ -86,6 +86,11 @@ import com.tbterminal.app.ui.auth.LocalQuickPinLockClockConfig
 import com.tbterminal.app.ui.auth.QuickPinLockController
 import com.tbterminal.app.ui.auth.QuickPinLockUiState
 import com.tbterminal.app.ui.auth.QuickPinLockViewModel
+import com.tbterminal.app.ui.common.AppBranding
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.LocalTerminalIdentity
+import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.common.displayTerminalCode
 import com.tbterminal.app.ui.dashboard.BrandedRoleTopBar
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
 import com.tbterminal.app.ui.dashboard.RoleHeaderDropdownItem
@@ -211,6 +216,10 @@ fun CashierDashboardShell(
     }
 
     var showTerminalModal by rememberSaveable { mutableStateOf(false) }
+    val storeIdentity = LocalStoreIdentity.current
+    val terminalIdentity = LocalTerminalIdentity.current
+    val resolvedStoreName = storeIdentity.displayStoreName()
+    val resolvedTerminalCode = terminalIdentity.displayTerminalCode()
     val effectivePinUnlockService = pinUnlockService ?: LocalPinUnlockService.current ?: appContainer?.pinUnlockService
     val clockConfig = LocalQuickPinLockClockConfig.current
     val viewModelStoreOwner = LocalViewModelStoreOwner.current
@@ -286,6 +295,7 @@ fun CashierDashboardShell(
                 CashierShellSidebar(
                     userName = userName,
                     role = role,
+                    storeName = resolvedStoreName,
                     activeDestination = activeDestination,
                     onDashboardClick = onDashboardClick,
                     onPosClick = onPosClick,
@@ -319,7 +329,7 @@ fun CashierDashboardShell(
                             userName = userName,
                             role = role,
                             title = pageTitle ?: "Kas Harian & Shift",
-                            subtitle = "Terminal Barokah Jaya",
+                            subtitle = resolvedStoreName.ifBlank { AppBranding.PRODUCT_NAME },
                             offlineStatus = offlineStatus,
                             devicePreferences = devicePreferences,
                             onAccountClick = { showAccountBottomSheet = true },
@@ -339,7 +349,8 @@ fun CashierDashboardShell(
                                 CashierDestination.SyncData -> "Sinkron Data"
                                 else -> "POS"
                             },
-                            subtitle = "Terminal Barokah Jaya",
+                            subtitle = resolvedStoreName.ifBlank { AppBranding.PRODUCT_NAME },
+                            storeName = resolvedStoreName,
                             topBarActions = topBarActions,
                             showProfileMenu = false,
                             onBackClick = onBackClick,
@@ -369,7 +380,8 @@ fun CashierDashboardShell(
             CashierAccountBottomSheet(
                 userName = userName,
                 role = role,
-                terminalId = "TRM-01",
+                terminalId = resolvedTerminalCode,
+                storeName = resolvedStoreName,
                 offlineStatus = offlineStatus,
                 devicePreferences = devicePreferences,
                 hasActiveShift = hasActiveShift,
@@ -387,6 +399,8 @@ fun CashierDashboardShell(
         if (showTerminalModal) {
             CashierTerminalInfoModalSheet(
                 userName = userName,
+                storeName = resolvedStoreName,
+                terminalCode = resolvedTerminalCode,
                 syncBadgeCount = syncBadgeCount,
                 onSyncDataClick = openSyncData,
                 onDismiss = { showTerminalModal = false }
@@ -425,10 +439,10 @@ internal fun CashierKasTopBar(
 ) {
     val displayName = remember(userName) {
         val trimmed = userName.trim()
-        when {
-            trimmed.isEmpty() || trimmed.equals("kasir", ignoreCase = true) -> "Kasir"
-            trimmed.equals("Budi", ignoreCase = true) -> "Budi Santoso"
-            else -> trimmed
+        if (trimmed.isEmpty() || trimmed.equals("kasir", ignoreCase = true)) {
+            "Kasir"
+        } else {
+            trimmed
         }
     }
     val userInitial = remember(displayName) {
@@ -649,8 +663,9 @@ fun CashierPrinterStatusChip(
 private fun CashierCompactTopBar(
     userName: String,
     role: String,
-    title: String = "Terminal Barokah Jaya",
+    title: String = AppBranding.PRODUCT_NAME,
     subtitle: String = "Terminal Kasir",
+    storeName: String = "",
     topBarActions: (@Composable () -> Unit)? = null,
     showProfileMenu: Boolean = true,
     onBackClick: (() -> Unit)? = null,
@@ -662,10 +677,10 @@ private fun CashierCompactTopBar(
 ) {
     val displayName = remember(userName) {
         val trimmed = userName.trim()
-        when {
-            trimmed.isEmpty() || trimmed.equals("kasir", ignoreCase = true) -> "Kasir"
-            trimmed.equals("Budi", ignoreCase = true) -> "Budi Santoso"
-            else -> trimmed
+        if (trimmed.isEmpty() || trimmed.equals("kasir", ignoreCase = true)) {
+            "Kasir"
+        } else {
+            trimmed
         }
     }
 
@@ -675,10 +690,14 @@ private fun CashierCompactTopBar(
         null
     }
 
+    val roleSubtitle = remember(storeName) {
+        storeName.trim().takeIf(String::isNotBlank)?.let { "KASIR · ${it.uppercase()}" } ?: "KASIR"
+    }
+
     BrandedRoleTopBar(
         displayName = displayName,
         defaultInitial = "K",
-        roleSubtitle = "KASIR · BAROKAH JAYA",
+        roleSubtitle = roleSubtitle,
         statusBadgeText = "Online",
         title = title,
         subtitle = subtitle,
@@ -846,6 +865,7 @@ private data class CashierBottomNavItem(
 private fun CashierShellSidebar(
     userName: String,
     role: String,
+    storeName: String = "",
     activeDestination: CashierDestination,
     onDashboardClick: () -> Unit,
     onPosClick: () -> Unit,
@@ -868,7 +888,10 @@ private fun CashierShellSidebar(
             .fillMaxHeight()
             .background(CashierSidebarBackground)
     ) {
-        CashierSidebarBrand(onTerminalInfoClick = onTerminalInfoClick)
+        CashierSidebarBrand(
+            storeName = storeName,
+            onTerminalInfoClick = onTerminalInfoClick,
+        )
         Text(
             text = "TERMINAL KASIR",
             color = CashierSidebarTextSecondary,
@@ -934,6 +957,7 @@ private fun CashierShellSidebar(
         CashierSidebarProfileSection(
             userName = userName,
             role = role,
+            storeName = storeName,
             onProfileClick = onProfileClick,
             onSettingsClick = onSettingsClick,
             onLogout = onLogout,
@@ -944,6 +968,7 @@ private fun CashierShellSidebar(
 
 @Composable
 private fun CashierSidebarBrand(
+    storeName: String = "",
     onTerminalInfoClick: () -> Unit = {}
 ) {
     Row(
@@ -990,7 +1015,7 @@ private fun CashierSidebarBrand(
         Spacer(modifier = Modifier.width(11.dp))
         Column(verticalArrangement = Arrangement.spacedBy((-1).dp)) {
             Text(
-                text = "Terminal Barokah Jaya",
+                text = storeName.trim().ifBlank { AppBranding.PRODUCT_NAME },
                 color = Color(0xFF0F172A),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
@@ -1066,6 +1091,7 @@ private fun CashierShellSidebarItem(
 private fun CashierSidebarProfileSection(
     userName: String,
     role: String,
+    storeName: String = "",
     onProfileClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onLogout: () -> Unit,
@@ -1180,7 +1206,7 @@ private fun CashierSidebarProfileSection(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "KASIR · BAROKAH JAYA",
+                    text = storeName.trim().takeIf(String::isNotBlank)?.let { "KASIR · ${it.uppercase()}" } ?: "KASIR",
                     color = Color(0xFF64748B),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
@@ -1202,6 +1228,8 @@ private fun CashierSidebarProfileSection(
 @Composable
 fun CashierTerminalInfoModalSheet(
     userName: String,
+    storeName: String = "",
+    terminalCode: String = AppBranding.UNREGISTERED_TERMINAL_LABEL,
     syncBadgeCount: Int = 0,
     onSyncDataClick: () -> Unit = {},
     onDismiss: () -> Unit
@@ -1351,8 +1379,8 @@ fun CashierTerminalInfoModalSheet(
             ) {
                 TerminalDetailRow(
                     label = "Nama Toko",
-                    value = "TB Barokah Jaya",
-                    subValue = "(Cabang Utama)"
+                    value = storeName.trim().ifBlank { "-" },
+                    subValue = ""
                 )
 
                 Row(
@@ -1377,7 +1405,7 @@ fun CashierTerminalInfoModalSheet(
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "TRM-01 ",
+                                    text = "$terminalCode ",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0F172A)

@@ -29,6 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.ui.cash.CashReconciliationUiState
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.LocalTerminalIdentity
+import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.common.displayTerminalLabel
 import com.tbterminal.app.ui.cashier.session.components.CashierBukaShiftView
 import com.tbterminal.app.ui.cashier.session.components.LocalCashSessionBadges
 import com.tbterminal.app.ui.cashier.session.components.ShiftClosureBottomSheetModal
@@ -125,10 +129,11 @@ fun CashierCashSessionScreen(
                     )
                 } else if (!uiState.hasActiveSession) {
                     if (uiState.canOpenCashSession) {
-                        // FORM BUKA SESI SHIFT BARU (Keputusan 2)
+                        val storeName = LocalStoreIdentity.current.displayStoreName()
+                        val terminalName = LocalTerminalIdentity.current.displayTerminalLabel(storeName)
                         CashierBukaShiftView(
                             cashierName = "Kasir",
-                            terminalName = "Terminal Barokah Jaya",
+                            terminalName = terminalName,
                             openingCashInput = uiState.openingCashInput,
                             onOpeningCashChanged = onOpeningCashChanged,
                             onOpenSession = onOpenSession,

@@ -461,7 +461,7 @@ private fun TabletStokLayout(
 }
 
 @Preview(
-    name = "Barokah Jaya Stok - Ponsel Terbuka (412x915)",
+    name = "Owner Stok - Ponsel Terbuka (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -479,7 +479,7 @@ fun OwnerStokPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Stok - Ponsel Scrolled (412x915)",
+    name = "Owner Stok - Ponsel Scrolled (412x915)",
     widthDp = 412,
     heightDp = 915,
     showBackground = true
@@ -498,7 +498,7 @@ fun OwnerStokPhoneScrolledPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Stok - Tablet (1024x768)",
+    name = "Owner Stok - Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

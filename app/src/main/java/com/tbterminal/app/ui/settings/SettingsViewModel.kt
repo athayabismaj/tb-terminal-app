@@ -36,11 +36,11 @@ data class SettingsUiState(
     val isSaving: Boolean = false,
     val error: String? = null,
     val message: String? = null,
-    val storeName: String = "TB Terminal",
+    val storeName: String = "",
     val address: String = "",
     val phone: String = "",
-    val receiptHeader: String = "TB Terminal",
-    val receiptFooter: String = "Terima kasih telah berbelanja.",
+    val receiptHeader: String = "",
+    val receiptFooter: String = "",
     val taxEnabled: Boolean = false,
     val taxRateInput: String = "11",
     val taxMode: String = "EXCLUDE",
@@ -556,7 +556,7 @@ class SettingsViewModel(
     fun testPrint(context: Context) {
         val state = _uiState.value
         if (state.printerConnectionType == PrinterConnectionType.SYSTEM) {
-            if (launchAndroidPrintDialog(context, state.printerSize)) {
+            if (launchAndroidPrintDialog(context, state.printerSize, state.storeName)) {
                 onPrinterFrameworkOpened()
             } else {
                 onPrinterFrameworkFailed()
