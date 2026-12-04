@@ -19,7 +19,10 @@ class AppRouteAccessPolicyTest {
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.Customers.route, "kasir"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.Receivables.route, "kasir"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.ReceivablePayments.route, "kasir"))
-        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierStockCheck.route, "kasir"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierStockCheck.route, "kasir"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.StockReport.route, "kasir"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.StockOpname.route, "kasir"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.PriceManagement.route, "kasir"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.SupplierForm.route, "kasir"))
     }
 
@@ -147,6 +150,8 @@ class AppRouteAccessPolicyTest {
     @Test
     fun sharedActionsUseCentralCapabilities() {
         assertTrue(AppAccessPolicy.can("KASIR", AppCapability.MANAGE_CUSTOMERS))
+        assertTrue(AppAccessPolicy.can("KASIR", AppCapability.STOCK_VIEW))
+        assertFalse(AppAccessPolicy.can("KASIR", AppCapability.STOCK))
         assertFalse(AppAccessPolicy.can("KASIR", AppCapability.MANAGE_INVENTORY))
         assertFalse(AppAccessPolicy.can("KASIR", AppCapability.ADJUST_RECEIVABLES))
         assertFalse(AppAccessPolicy.can("KASIR", AppCapability.REVERSE_RECEIVABLE_PAYMENTS))

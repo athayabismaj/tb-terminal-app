@@ -96,6 +96,7 @@ fun CashierStockCheckScreen(
     onStockCheckClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
+    onBackClick: (() -> Unit)? = null,
     onLogout: () -> Unit,
     viewModel: CashierStockCheckViewModel = viewModel(
         factory = CashierStockCheckViewModel.factory(inventoryRepository)
@@ -118,6 +119,7 @@ fun CashierStockCheckScreen(
         onStockCheckClick = onStockCheckClick,
         onProfileClick = onProfileClick,
         onSettingsClick = onSettingsClick,
+        onBackClick = onBackClick,
         onLogout = onLogout
     ) { contentModifier ->
         BoxWithConstraints(contentModifier.fillMaxSize().background(Color.White)) {

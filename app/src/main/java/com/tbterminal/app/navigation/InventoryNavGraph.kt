@@ -114,6 +114,13 @@ internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, se
                             launchSingleTop = true
                         }
                     },
+                    onBackClick = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(AppRoute.Dashboard.route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
                     onLogout = logout
                 )
             }

@@ -7,6 +7,7 @@ internal enum class AppCapability {
     POS,
     PRODUCTS,
     STOCK,
+    STOCK_VIEW,
     SUPPLIERS,
     PURCHASES,
     PAYABLES,
@@ -86,6 +87,7 @@ internal object AppAccessPolicy {
         AppCapability.OWN_TRANSACTIONS,
         AppCapability.CASH_SESSIONS,
         AppCapability.CASHIER_SHIFT,
+        AppCapability.STOCK_VIEW,
         AppCapability.DEVICE_SETTINGS,
         AppCapability.CASHIER_SYNC,
         AppCapability.ACCOUNT,
@@ -138,7 +140,7 @@ internal object AppRouteAccessPolicy {
             value == AppRoute.CashierPos.route || value == AppRoute.CashierCart.route || value == AppRoute.CashierPayment.route -> AppCapability.POS
             value == AppRoute.CashierCashSession.route -> AppCapability.CASHIER_SHIFT
             value == AppRoute.CashierSync.route -> AppCapability.CASHIER_SYNC
-            value == AppRoute.CashierStockCheck.route -> AppCapability.STOCK
+            value == AppRoute.CashierStockCheck.route -> AppCapability.STOCK_VIEW
             value == AppRoute.CashierTransactionHistory.route ||
                 value.matchesRoute(AppRoute.CashierReceiptDetail.route) -> AppCapability.OWN_TRANSACTIONS
 

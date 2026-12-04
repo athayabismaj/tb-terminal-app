@@ -346,6 +346,7 @@ fun CashierDashboardShell(
                                 CashierDestination.Receivables -> "Piutang Pelanggan"
                                 CashierDestination.ReceivablePayments -> "Riwayat Pembayaran Piutang"
                                 CashierDestination.Customers -> "Pelanggan"
+                                CashierDestination.StockCheck -> "Cek Stok"
                                 CashierDestination.SyncData -> "Sinkron Data"
                                 else -> "POS"
                             },
