@@ -224,25 +224,6 @@ internal fun formatMenuSyncSubtitle(
 }
 
 @Composable
-internal fun MenuScreen(
-    state: OwnerMenuUiState,
-    onProfileClick: () -> Unit,
-    onDestinationClick: (AdminDestination) -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit,
-    modifier: Modifier = Modifier,
-    onNotificationClick: () -> Unit = {}
-) {
-    MenuScreenContent(
-        state = state,
-        onProfileClick = onProfileClick,
-        onDestinationClick = onDestinationClick,
-        onNavSelect = onNavSelect,
-        modifier = modifier,
-        onNotificationClick = onNotificationClick
-    )
-}
-
-@Composable
 internal fun MenuScreenContent(
     state: OwnerMenuUiState,
     onProfileClick: () -> Unit,
@@ -429,7 +410,7 @@ private fun TabletMenuLayout(
 @Composable
 internal fun OwnerMenuPhonePreview() {
     TbterminalappTheme {
-        MenuScreen(
+        MenuScreenContent(
             state = sampleReferenceMenuState(),
             onProfileClick = {},
             onDestinationClick = {},
@@ -466,7 +447,7 @@ internal fun OwnerMenuPhoneScrolledPreview() {
 @Composable
 internal fun OwnerMenuTabletPreview() {
     TbterminalappTheme {
-        MenuScreen(
+        MenuScreenContent(
             state = sampleReferenceMenuState(),
             onProfileClick = {},
             onDestinationClick = {},

@@ -195,7 +195,7 @@ class OwnerProfileDetailBehaviorTest {
                         onNavSelect = {}
                     )
                 } else {
-                    MenuScreen(
+                    MenuScreenContent(
                         state = sampleReferenceMenuState(),
                         onProfileClick = { showDetailProfil = true },
                         onDestinationClick = {},

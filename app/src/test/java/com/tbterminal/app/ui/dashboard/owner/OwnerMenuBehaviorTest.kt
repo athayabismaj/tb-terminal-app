@@ -65,7 +65,7 @@ class OwnerMenuBehaviorTest {
 
         composeRule.setContent {
             TbterminalappTheme {
-                MenuScreen(
+                MenuScreenContent(
                     state = sampleReferenceMenuState(),
                     onProfileClick = { profileClicked = true },
                     onDestinationClick = { clickedDestinations += it },
@@ -213,7 +213,7 @@ class OwnerMenuBehaviorTest {
 
         composeRule.setContent {
             TbterminalappTheme {
-                MenuScreen(
+                MenuScreenContent(
                     state = longState,
                     onProfileClick = {},
                     onDestinationClick = {},
@@ -239,7 +239,7 @@ class OwnerMenuBehaviorTest {
     fun cashierRoleHidesUserManagementBackupAndSecurityLog() {
         composeRule.setContent {
             TbterminalappTheme {
-                MenuScreen(
+                MenuScreenContent(
                     state = sampleReferenceMenuState(role = "KASIR", userName = "Kasir Pagi"),
                     onProfileClick = {},
                     onDestinationClick = {},
@@ -264,7 +264,7 @@ class OwnerMenuBehaviorTest {
 
         composeRule.setContent {
             TbterminalappTheme {
-                MenuScreen(
+                MenuScreenContent(
                     state = sampleReferenceMenuState(),
                     onProfileClick = {},
                     onDestinationClick = { clickedDestination = it },

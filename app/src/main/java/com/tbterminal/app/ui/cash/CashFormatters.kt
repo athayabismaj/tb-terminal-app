@@ -29,9 +29,9 @@ internal fun String.displayTime(): String {
 
 internal fun statusColor(status: String): Color {
     return when (status.lowercase()) {
-        "lunas", "open" -> CashPrimary
-        "dp" -> CashInfo
-        "hutang" -> CashWarning
-        else -> CashMuted
+        "lunas", "open" -> Color(0xFF059669)
+        "dp" -> Color(0xFF2563EB)
+        "hutang" -> Color(0xFFF59E0B)
+        else -> Color(0xFF64748B)
     }
 }

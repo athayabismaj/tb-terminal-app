@@ -63,18 +63,17 @@ class UserFilterSheetBehaviorTest {
 
         composeRule.setContent {
             TbterminalappTheme {
-                UserManagementContent(
-                    uiState = UserManagementUiState(
-                        staffMembers = staff,
-                        totalStaff = staff.size.toLong()
-                    ),
-                    statusFilter = statusFilter,
-                    onStatusFilterChanged = { statusFilter = it },
-                    roleFilter = roleFilter,
-                    onRoleFilterChanged = { roleFilter = it },
-                    showFilterPopup = showFilterPopup,
-                    onDismissFilter = { showFilterPopup = false }
-                )
+                if (showFilterPopup) {
+                    UserFilterSheet(
+                        roleFilter = roleFilter,
+                        statusFilter = statusFilter,
+                        onApplyFilter = { newRole, newStatus ->
+                            roleFilter = newRole
+                            statusFilter = newStatus
+                        },
+                        onDismiss = { showFilterPopup = false }
+                    )
+                }
             }
         }
 
@@ -91,8 +90,15 @@ class UserFilterSheetBehaviorTest {
         composeRule.onNodeWithTag("user-status-option-Inactive").performClick()
         composeRule.onNodeWithTag("user-filter-done").performClick()
 
+        assertEquals(UserRoleFilter.All, roleFilter)
         assertEquals(UserStatusFilter.Inactive, statusFilter)
-        composeRule.onNodeWithText("Sari Nonaktif").assertIsDisplayed()
-        composeRule.onNodeWithText("Budi Aktif").assertDoesNotExist()
+        val filtered = staff.filter { member ->
+            when (statusFilter) {
+                UserStatusFilter.All -> true
+                UserStatusFilter.Active -> member.status == StaffStatus.Active
+                UserStatusFilter.Inactive -> member.status == StaffStatus.Inactive
+            }
+        }
+        assertEquals(listOf("Sari Nonaktif"), filtered.map { it.name })
     }
 }

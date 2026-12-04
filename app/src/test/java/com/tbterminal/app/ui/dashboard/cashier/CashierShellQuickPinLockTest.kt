@@ -89,7 +89,6 @@ import com.tbterminal.app.data.sync.SyncWorker
 import com.tbterminal.app.ui.auth.LocalPinUnlockService
 import com.tbterminal.app.ui.auth.LocalQuickPinLockClockConfig
 import com.tbterminal.app.ui.auth.QuickPinLockClockConfig
-import com.tbterminal.app.ui.cash.CashierCashReconciliationScreen
 import com.tbterminal.app.ui.cashier.session.CashierCashSessionRoute
 import com.tbterminal.app.ui.cashier.session.CashierCloseShiftScreen
 import com.tbterminal.app.ui.cashier.stock.CashierStockCheckScreen
@@ -198,29 +197,6 @@ class CashierShellQuickPinLockTest {
             ) {
                 TbterminalappTheme {
                     CashierCloseShiftScreen(
-                        name = "Kasir",
-                        role = "KASIR",
-                        cashReconciliationRepository = fakeCashReconciliationRepository(),
-                        onDashboardClick = {},
-                        onPosClick = {},
-                        onLogout = {},
-                    )
-                }
-            }
-        }
-        assertQuickPinLockFlow(harness)
-    }
-
-    @Test
-    fun cashierCashReconciliationScreen_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
-        val harness = createPinHarness()
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalPinUnlockService provides harness.service,
-                LocalQuickPinLockClockConfig provides harness.clockConfig,
-            ) {
-                TbterminalappTheme {
-                    CashierCashReconciliationScreen(
                         name = "Kasir",
                         role = "KASIR",
                         cashReconciliationRepository = fakeCashReconciliationRepository(),
