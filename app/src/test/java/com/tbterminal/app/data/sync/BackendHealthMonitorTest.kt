@@ -7,7 +7,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +49,8 @@ class BackendHealthMonitorTest {
         val connectivity = FakeConnectivity(true)
         val api = FakeHealthApi(Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))))
         val monitor = BackendHealthMonitor(api, connectivity, throttleMillis = 30_000L, timeoutMillis = 1_000)
+        // init memicu refresh async saat online; tunggu selesai agar tidak menimpa status di bawah (flaky).
+        withTimeout(5_000) { monitor.status.first { it == BackendStatus.CONNECTED } }
 
         monitor.markConnected()
         assertEquals(BackendStatus.CONNECTED, monitor.status.value)
