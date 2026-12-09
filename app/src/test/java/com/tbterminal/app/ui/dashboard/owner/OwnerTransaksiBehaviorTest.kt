@@ -1,9 +1,11 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import android.app.Application
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -20,10 +22,15 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.ui.theme.TbterminalappTheme
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,8 +49,8 @@ class OwnerTransaksiBehaviorTest {
     val composeRule = createComposeRule()
 
     @Test
-    @Config(qualifiers = "w390dp-h844dp-mdpi")
-    fun phoneTabsPrivacyTouchTargetsAndEmptyLoadingStatesWork() {
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun phoneSegmentedTabsPrivacyTouchTargetsAndEmptyLoadingStatesWork() {
         var state by mutableStateOf(sampleReferenceTransaksiState(TransaksiTab.PENJUALAN, isTablet = false))
         var primaryActionTab: TransaksiTab? = null
         var seeHistoryTab: TransaksiTab? = null
@@ -66,23 +73,28 @@ class OwnerTransaksiBehaviorTest {
             }
         }
 
-        // Sales mode content with "Transaksi" heading matching other hub screens, dropdown capsule, and profile avatar
+        // Heading, segmented control, avatar, and Penjualan summary
         composeRule.onNode(hasText("Transaksi") and isHeading()).assertIsDisplayed()
-        composeRule.onNodeWithTag("transaksi-type-dropdown").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList) and
-                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Tertutup")
-        )
-        composeRule.onNodeWithContentDescription("Jenis transaksi: Penjualan").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Jenis transaksi").assertIsDisplayed()
+        composeRule.onNodeWithTag("transaksi-segment-PENJUALAN")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsSelected()
+        composeRule.onNodeWithTag("transaksi-segment-PEMBELIAN")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsNotSelected()
         composeRule.onNodeWithTag("dashboard-owner-avatar-btn").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Akun Pemilik Toko, tersinkron").assertIsDisplayed()
         composeRule.onNodeWithTag("owner-sync-dot", useUnmergedTree = true).assertExists()
+
         composeRule.onNodeWithText("Ringkasan penjualan").assertIsDisplayed()
+        composeRule.onNodeWithText("Hari ini").assertIsDisplayed()
         composeRule.onNodeWithText("Rp 2.450.000").assertIsDisplayed()
+        composeRule.onNodeWithText("Total transaksi").assertIsDisplayed()
         composeRule.onNodeWithText("24 struk").assertIsDisplayed()
         composeRule.onNodeWithText("Catat jual").assertDoesNotExist()
         composeRule.onNodeWithText("Aktivitas penjualan").assertIsDisplayed()
 
-        // Touch target verification: eye 48x48, avatar 48x48, dropdown >= 48h, Lihat riwayat 48h
+        // Touch target verification: >= 48dp for eye, avatar, segmented tabs, and Lihat riwayat
         val eyeBounds = composeRule.onNodeWithTag("owner-dashboard-toggle-privacy").getBoundsInRoot()
         assertTrue((eyeBounds.right - eyeBounds.left) >= 48.dp)
         assertTrue((eyeBounds.bottom - eyeBounds.top) >= 48.dp)
@@ -91,59 +103,45 @@ class OwnerTransaksiBehaviorTest {
         assertTrue((avatarBounds.right - avatarBounds.left) >= 48.dp)
         assertTrue((avatarBounds.bottom - avatarBounds.top) >= 48.dp)
 
-        val dropdownBounds = composeRule.onNodeWithTag("transaksi-type-dropdown").getBoundsInRoot()
-        assertTrue((dropdownBounds.bottom - dropdownBounds.top) >= 48.dp)
-        assertTrue((dropdownBounds.right - dropdownBounds.left) < 200.dp)
+        val segPenjualanBounds = composeRule.onNodeWithTag("transaksi-segment-PENJUALAN").getBoundsInRoot()
+        val segPembelianBounds = composeRule.onNodeWithTag("transaksi-segment-PEMBELIAN").getBoundsInRoot()
+        assertTrue((segPenjualanBounds.bottom - segPenjualanBounds.top) >= 44.dp)
+        assertTrue((segPembelianBounds.bottom - segPembelianBounds.top) >= 44.dp)
+        assertEquals((segPenjualanBounds.right - segPenjualanBounds.left).value, (segPembelianBounds.right - segPembelianBounds.left).value, 1f)
 
         val historyBounds = composeRule.onNodeWithTag("transaksi-see-history").getBoundsInRoot()
         assertTrue((historyBounds.bottom - historyBounds.top) >= 48.dp)
 
-        // Eye toggle hides big amount only; row amounts stay visible
+        // Eye toggle hides big amount in both modes; row amounts stay visible
         composeRule.onNodeWithContentDescription("Sembunyikan nominal").assertIsDisplayed()
         composeRule.onNodeWithTag("owner-dashboard-toggle-privacy").performClick()
         composeRule.onNodeWithContentDescription("Tampilkan nominal").assertIsDisplayed()
         composeRule.onNodeWithText("Rp 2.450.000").assertDoesNotExist()
+        composeRule.onNodeWithText("Rp •••••").assertIsDisplayed()
         composeRule.onNodeWithText("Rp 185.000").assertIsDisplayed()
 
-        // Opening dropdown shows bottom sheet with handle; tapping scrim closes without changing selection
-        composeRule.onNodeWithTag("transaksi-type-dropdown").performClick()
-        composeRule.onNodeWithTag("transaksi-type-dropdown").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Terbuka")
-        )
-        composeRule.onNodeWithText("Jenis transaksi").assertIsDisplayed()
-        composeRule.onNodeWithTag("transaksi-selector-handle", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithTag("transaksi-option-PENJUALAN").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
-        ).assertIsSelected()
-        composeRule.onNodeWithTag("transaksi-option-PEMBELIAN").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
-        ).assertIsNotSelected()
-
-        // Tapping scrim closes selector without changing selection
-        composeRule.onNodeWithTag("transaksi-selector-scrim").performClick()
-        composeRule.onNodeWithTag("transaksi-selector-sheet").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Jenis transaksi: Penjualan").assertIsDisplayed()
-
-        // Clicking active option closes without changing tab
-        composeRule.onNodeWithTag("transaksi-type-dropdown").performClick()
-        composeRule.onNodeWithTag("transaksi-option-PENJUALAN").performClick()
-        composeRule.onNodeWithTag("transaksi-selector-sheet").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Jenis transaksi: Penjualan").assertIsDisplayed()
-
-        // Selecting Pembelian updates summary, CTA ("Tambah barang masuk"), section title, and list
-        composeRule.onNodeWithTag("transaksi-type-dropdown").performClick()
-        composeRule.onNodeWithTag("transaksi-option-PEMBELIAN").performClick()
-        composeRule.onNodeWithTag("transaksi-selector-sheet").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Jenis transaksi: Pembelian").assertIsDisplayed()
+        // Switching to Pembelian via segmented button updates summary while keeping hidden state
+        composeRule.onNodeWithTag("transaksi-segment-PEMBELIAN").performClick()
+        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.onNodeWithTag("transaksi-segment-PEMBELIAN").assertIsSelected()
+        composeRule.onNodeWithTag("transaksi-segment-PENJUALAN").assertIsNotSelected()
         composeRule.onNodeWithText("Total pembelian bulan ini").assertIsDisplayed()
-        composeRule.onNodeWithText("Tambah barang masuk").assertIsDisplayed()
-        val ctaBounds = composeRule.onNodeWithTag("transaksi-primary-cta").getBoundsInRoot()
+        composeRule.onNodeWithText("Bulan berjalan").assertIsDisplayed()
+        composeRule.onNodeWithText("Rp •••••").assertIsDisplayed()
+        composeRule.onNodeWithText("6 faktur").assertIsDisplayed()
+        composeRule.onNodeWithTag("transaksi-primary-cta").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Tambah barang masuk").assertIsDisplayed()
+        val ctaBounds = composeRule.onNodeWithTag("transaksi-floating-cta").getBoundsInRoot()
         assertTrue((ctaBounds.bottom - ctaBounds.top) >= 48.dp)
         composeRule.onNodeWithText("Aktivitas pembelian").assertIsDisplayed()
         composeRule.onNodeWithText("14 Nov · Belum lunas").assertIsDisplayed()
 
+        // Untoggle eye reveals Pembelian amount
+        composeRule.onNodeWithTag("owner-dashboard-toggle-privacy").performClick()
+        composeRule.onNodeWithText("Rp 6.800.000").assertIsDisplayed()
+
         // Callbacks
-        composeRule.onNodeWithTag("transaksi-primary-cta").performClick()
+        composeRule.onNodeWithTag("transaksi-floating-cta").performClick()
         assertEquals(TransaksiTab.PEMBELIAN, primaryActionTab)
 
         composeRule.onNodeWithTag("transaksi-see-history").performClick()
@@ -163,8 +161,8 @@ class OwnerTransaksiBehaviorTest {
         composeRule.onNodeWithText("Belum ada pembelian").assertIsDisplayed()
         composeRule.onNodeWithText("Faktur barang masuk akan muncul di sini setelah dicatat.").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("transaksi-type-dropdown").performClick()
-        composeRule.onNodeWithTag("transaksi-option-PENJUALAN").performClick()
+        composeRule.onNodeWithTag("transaksi-segment-PENJUALAN").performClick()
+        composeRule.mainClock.advanceTimeBy(250)
         composeRule.onNodeWithText("Belum ada penjualan").assertIsDisplayed()
         composeRule.onNodeWithText("Penjualan kasir yang selesai akan muncul otomatis di sini.").assertIsDisplayed()
 
@@ -175,8 +173,112 @@ class OwnerTransaksiBehaviorTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun phoneScrollPinsTopBarAndSegmentedButtonBelowStatusBar() {
+        var state by mutableStateOf(sampleReferenceTransaksiState(TransaksiTab.PENJUALAN, isTablet = false))
+        val scrollState = ScrollState(initial = 0)
+        var primaryActionTab: TransaksiTab? = null
+        lateinit var scope: kotlinx.coroutines.CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            TbterminalappTheme {
+                TransaksiScreenContent(
+                    state = state,
+                    onTabChange = { tab -> state = state.copy(tab = tab) },
+                    onToggleHidden = {},
+                    onPrimaryAction = { primaryActionTab = it },
+                    onSeeHistory = {},
+                    onItemClick = {},
+                    onNavSelect = {},
+                    phoneScrollState = scrollState
+                )
+            }
+        }
+
+        // Expanded at scroll = 0
+        composeRule.onNodeWithText("Ringkasan penjualan").assertIsDisplayed()
+        val expandedTitleBounds = composeRule.onNodeWithTag("green-header-title").getBoundsInRoot()
+        assertTrue(expandedTitleBounds.top >= 24.dp)
+
+        // Touch swipe up collapses summary while keeping title, avatar, and segmented button pinned
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = 620f, endY = 420f, durationMillis = 120)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Ringkasan penjualan").assertDoesNotExist()
+        composeRule.onNodeWithTag("green-header-title").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-owner-avatar-btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("transaksi-segment-PENJUALAN").assertIsDisplayed()
+        composeRule.onNodeWithTag("transaksi-segment-PEMBELIAN").assertIsDisplayed()
+
+        val pinnedBarBounds = composeRule.onNodeWithTag("green-collapsing-pinned-bar").getBoundsInRoot()
+        val collapsedTitleBounds = composeRule.onNodeWithTag("green-header-title").getBoundsInRoot()
+        val collapsedSegBounds = composeRule.onNodeWithTag("transaksi-segmented-control").getBoundsInRoot()
+        assertTrue(collapsedTitleBounds.top >= 24.dp)
+        assertTrue(collapsedSegBounds.top >= collapsedTitleBounds.bottom)
+        assertTrue(collapsedSegBounds.bottom <= pinnedBarBounds.bottom)
+        val activityTitleBounds = composeRule.onNodeWithText("Aktivitas penjualan").getBoundsInRoot()
+        assertTrue(activityTitleBounds.top >= pinnedBarBounds.bottom + 24.dp)
+
+        // Switching mode directly from pinned segmented control updates bottom-right floating "Barang masuk" pill above bottom nav
+        composeRule.onNodeWithTag("transaksi-segment-PEMBELIAN").performClick()
+        composeRule.mainClock.advanceTimeBy(450)
+        composeRule.onNodeWithTag("transaksi-primary-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("transaksi-collapsed-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("transaksi-floating-cta").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Tambah barang masuk").assertIsDisplayed()
+        composeRule.onNodeWithText("Aktivitas pembelian").assertIsDisplayed()
+
+        val rootBounds = composeRule.onRoot().getBoundsInRoot()
+        val floatingCtaBounds = composeRule.onNodeWithTag("transaksi-floating-cta").getBoundsInRoot()
+        val bottomNavBounds = composeRule.onNodeWithTag("nav-HOME").getBoundsInRoot()
+        assertTrue(floatingCtaBounds.left >= (rootBounds.right - rootBounds.left) / 2f)
+        assertTrue(floatingCtaBounds.bottom <= bottomNavBounds.top)
+        assertTrue((floatingCtaBounds.bottom - floatingCtaBounds.top) >= 48.dp)
+
+        composeRule.onNodeWithTag("transaksi-floating-cta").performClick()
+        assertEquals(TransaksiTab.PEMBELIAN, primaryActionTab)
+
+        // Swipe down at top re-expands summary while keeping floating pill permanent
+        composeRule.onRoot().performTouchInput {
+            swipeDown(startY = 480f, endY = 680f, durationMillis = 150)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Total pembelian bulan ini").assertIsDisplayed()
+        composeRule.onNodeWithTag("transaksi-primary-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("transaksi-floating-cta").assertIsDisplayed()
+
+        // Programmatic scroll on scrollable Penjualan list collapses and re-expands header
+        composeRule.onNodeWithTag("transaksi-segment-PENJUALAN").performClick()
+        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.runOnIdle {
+            scope.launch {
+                scrollState.scrollTo(40)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ringkasan penjualan").assertDoesNotExist()
+        composeRule.onNodeWithTag("transaksi-segment-PENJUALAN").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            scope.launch {
+                scrollState.scrollTo(0)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ringkasan penjualan").assertIsDisplayed()
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-mdpi")
-    fun tabletDisplaysEightSalesAndSixPurchasesWithRailAndCenteredDialog() {
+    fun tabletDisplaysRailBottomPinnedSummarySegmentedControlAndEmptyPurchaseState() {
         var state by mutableStateOf(
             sampleReferenceTransaksiState(TransaksiTab.PENJUALAN, isTablet = true).copy(
                 userName = "Budi Santoso",
@@ -204,27 +306,37 @@ class OwnerTransaksiBehaviorTest {
         composeRule.onNodeWithContentDescription("Akun Budi Santoso, offline").assertIsDisplayed()
         composeRule.onNodeWithTag("dashboard-owner-avatar-btn").performClick()
         assertEquals(1, profileClicked)
+
+        // Summary is pinned below the segmented control in the green panel
+        val segBounds = composeRule.onNodeWithTag("transaksi-segmented-control").getBoundsInRoot()
+        val summaryLabelBounds = composeRule.onNodeWithText("Ringkasan penjualan").getBoundsInRoot()
+        assertTrue(summaryLabelBounds.top > segBounds.bottom + 100.dp)
+
+        // Penjualan sheet shows meta text and 8 sales rows
+        composeRule.onNodeWithText("Hari ini · 24 struk").assertIsDisplayed()
         composeRule.onNodeWithText("Penjualan #0117").assertIsDisplayed()
 
-        // Open selector on tablet: centered 480dp dialog without drag handle
-        composeRule.onNodeWithTag("transaksi-type-dropdown").performClick()
-        composeRule.onNodeWithTag("transaksi-selector-handle").assertDoesNotExist()
-        val sheetBounds = composeRule.onNodeWithTag("transaksi-selector-sheet").getBoundsInRoot()
-        assertEquals(480.dp.value, (sheetBounds.right - sheetBounds.left).value, 1f)
-
-        composeRule.onNodeWithTag("transaksi-option-PEMBELIAN").performClick()
+        // Switching to Pembelian updates summary and right-panel content
+        composeRule.onNodeWithTag("transaksi-segment-PEMBELIAN").performClick()
+        composeRule.mainClock.advanceTimeBy(250)
         composeRule.onNodeWithText("Rp 6.800.000").assertIsDisplayed()
+        composeRule.onNodeWithText("Tambah barang masuk").assertIsDisplayed()
         composeRule.onNodeWithText("Faktur #0026").assertIsDisplayed()
+
+        // Empty Pembelian state on tablet
+        state = state.copy(purchaseItems = emptyList())
+        composeRule.onNodeWithText("Belum ada pembelian").assertIsDisplayed()
+        composeRule.onNodeWithText("Faktur barang masuk akan muncul di sini setelah dicatat.").assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp-mdpi")
-    fun narrowScreenLargeFontKeepsCapsuleAndAvatarIntact() {
+    fun narrowScreenLargeFontKeepsSegmentedButtonsSummaryAndAvatarIntact() {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1.6f)) {
                 TbterminalappTheme {
                     TransaksiScreen(
-                        state = sampleReferenceTransaksiState(TransaksiTab.PENJUALAN, isTablet = false),
+                        state = sampleReferenceTransaksiState(TransaksiTab.PEMBELIAN, isTablet = false),
                         onTabChange = {},
                         onToggleHidden = {},
                         onPrimaryAction = {},
@@ -236,11 +348,11 @@ class OwnerTransaksiBehaviorTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Jenis transaksi: Penjualan").assertIsDisplayed()
+        composeRule.onNodeWithTag("transaksi-segment-PENJUALAN").assertIsDisplayed()
+        composeRule.onNodeWithTag("transaksi-segment-PEMBELIAN").assertIsDisplayed()
+        composeRule.onNodeWithText("Bulan berjalan").assertIsDisplayed()
         composeRule.onNodeWithTag("dashboard-owner-avatar-btn").assertIsDisplayed()
-        val dropdownBounds = composeRule.onNodeWithTag("transaksi-type-dropdown").getBoundsInRoot()
         val avatarBounds = composeRule.onNodeWithTag("dashboard-owner-avatar-btn").getBoundsInRoot()
         assertTrue((avatarBounds.right - avatarBounds.left) >= 44.dp)
-        assertTrue(dropdownBounds.right <= avatarBounds.left)
     }
 }

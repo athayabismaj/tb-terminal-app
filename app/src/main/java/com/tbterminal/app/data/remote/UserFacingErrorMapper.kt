@@ -16,6 +16,9 @@ internal object UserFacingErrorMapper {
 
         return when {
             normalizedCode == "NETWORK_TIMEOUT" -> "Request terlalu lama. Periksa koneksi lalu coba lagi."
+            normalizedCode == "NETWORK_UNAVAILABLE" -> "Tidak ada koneksi internet. Periksa Wi-Fi atau data seluler."
+            normalizedCode == "CONNECTION_FAILED" || normalizedCode == "CONNECT_TIMEOUT" ->
+                "Server tidak merespons. Pastikan server aktif atau coba lagi nanti."
             normalizedCode in NETWORK_CODES -> "Koneksi bermasalah. Periksa jaringan dan status server."
             normalizedCode in INVALID_RESPONSE_CODES -> "Respons server tidak dapat diproses. Silakan coba lagi."
             normalizedCode == "TOO_MANY_ATTEMPTS" -> {
@@ -103,11 +106,29 @@ internal object UserFacingErrorMapper {
         }
     }
 
+    fun isNetworkOrServerMessage(message: String?): Boolean {
+        if (message.isNullOrBlank()) return false
+        val lower = message.lowercase()
+        return NETWORK_OR_SERVER_KEYWORDS.any { it in lower }
+    }
+
     private val NETWORK_CODES = setOf(
-        "NETWORK_UNAVAILABLE",
-        "CONNECTION_FAILED",
-        "CONNECT_TIMEOUT",
         "CONNECTION_INTERRUPTED",
     )
     private val INVALID_RESPONSE_CODES = setOf("INVALID_RESPONSE", "EMPTY_BODY")
+    private val NETWORK_OR_SERVER_KEYWORDS = listOf(
+        "koneksi",
+        "jaringan",
+        "internet",
+        "terhubung",
+        "terputus",
+        "tersambung",
+        "timeout",
+        "terlalu lama",
+        "network",
+        "offline",
+        "server",
+        "gangguan",
+        "tidak merespons",
+    )
 }

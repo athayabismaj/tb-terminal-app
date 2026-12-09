@@ -85,6 +85,9 @@ Temuan berikut diidentifikasi saat pengerjaan Fase B2c-min namun tidak diubah pa
 - **[WAJIB / KONTRAK API]** Endpoint pengeluaran kas `POST /api/sales/sessions/expenses` pada backend Go **wajib** mendukung `idempotencyKey` (8–100 karakter `[A-Za-z0-9._:-]`), mengembalikan hasil transaksi pertama dengan `idempotentReplay: true` bila key + payload (`amount`, `description` yang dinormalisasi) sama, serta menjawab HTTP 400 `VALIDATION_ERROR` bila key yang sama dipakai untuk payload berbeda (pola sama dengan `/api/sales/transactions/{id}/pay` dan `/api/purchasing/payables/payments`). Disarankan dukungan `idempotencyKey` yang sama juga untuk `POST /api/sales/sessions/open` agar retry setelah timeout/504 aman dari duplikasi.
 - **[WAJIB / KONTRAK API]** Endpoint refund `POST /api/sales/transactions/{id}/refund` pada backend Go **wajib** menjawab konflik refund (transaksi sudah direfund dengan `idempotencyKey` berbeda, termasuk tabrakan unique constraint `uq_transaction_refund_transaction` / SQLState `23505`) dengan error bisnis terstruktur **HTTP 409 Conflict** `code: "TRANSACTION_ALREADY_REFUNDED"` dan pesan `"Transaksi sudah pernah direfund"` — bukan unique violation generik (`DUPLICATE_DATA`) atau `VALIDATION_ERROR` 400. Selain itu, replay idempoten pada `idempotencyKey` yang sama **tidak boleh gagal** semata-mata karena `managerApprovalId` berbeda setelah approval lama kedaluwarsa atau terpakai (validasi kesamaan cukup pada aktor, `transactionId`, `reason`, dan `returnDisposition`).
 - **[WAJIB / KONTRAK API]** Padanan untuk endpoint void `POST /api/sales/transactions/{id}/void` pada backend Go: konflik void (transaksi sudah di-void dengan `idempotencyKey` berbeda, termasuk tabrakan unique constraint transaksi void) **wajib** dijawab dengan error bisnis terstruktur **HTTP 409 Conflict** `code: "TRANSACTION_ALREADY_VOIDED"` dan pesan `"Transaksi sudah pernah dibatalkan"` — bukan unique violation generik (`DUPLICATE_DATA`) atau `VALIDATION_ERROR` 400. Replay idempoten pada `idempotencyKey` yang sama juga **tidak boleh gagal** semata-mata karena `managerApprovalId` berbeda setelah approval lama kedaluwarsa atau terpakai.
+- **[WAJIB / OTORISASI]** Hanya 2 role (`OWNER`, `KASIR`); persetujuan manager hanya `OWNER`; pertimbangkan izin tambahan per kasir (setujui refund/void, terima barang) bila owner sering tidak di toko; putuskan apakah owner boleh membuka sesi kas & berjualan.
+- **[WAJIB / KEAMANAN]** Log keamanan per tenant dengan event khusus (login berhasil/gagal, PIN salah, lockout, ganti password/PIN, perubahan role, registrasi terminal, sesi/perangkat aktif & cabut sesi), tanpa detail teknis tabel.
+- **[WAJIB / SAAS PLATFORM]** Backup otomatis dikelola platform (snapshot harian/PITR, uji restore) dan ekspor data lengkap per tenant (CSV/Excel) untuk owner.
 
 ## Temuan di Luar Scope (Fase B2e1)
 
@@ -109,4 +112,72 @@ Temuan berikut diidentifikasi saat pengerjaan Fase B2c-min namun tidak diubah pa
 - Redesain: pertimbangkan gabung halaman Sinkronisasi (SyncCenter) dengan Sinkron Data.
 - Redesain: perapian UI kasir (B2g-B).
 - Backend Go: saat online setelah reboot, sisa lockout PIN mengikuti server (423 + sisa detik).
+- Owner dengan kunci Mati: tindakan sensitif (manajemen user, pengaturan terminal, ubah harga massal) meminta PIN/biometrik ulang — pertimbangkan setelah stabil.
 
+## Backlog Pasca-Hapus Role Admin
+
+- [RENDAH] Setelah redesain masuk main: hapus cabang legacy non-owner (unreachable) di `AdminPriceManagementScreen`, `Product*Route`, `PurchaseHistoryRoute`, `AdminReceiptDetailScreen`, `AdminTransactionHistoryScreen`.
+
+## Catatan Reliabilitas Pengujian
+
+- [RENDAH] `BackendHealthMonitorTest` flaky (timing) — ganti ke clock palsu/deterministik (`BackendHealthMonitorTest.kt:62`).
+
+
+## Kontrak Backend & Android — Identitas & Pembayaran Toko Bagian B (Desain Terkunci)
+
+### 1. Kondisi Baseline Saat Ini
+- **Tabel Ktor (`V6` + `V37` + `V40` + `V46`)**: `system.store_settings` (singleton row) menyimpan `store_name`, `address`, `phone`, `receipt_header`, `receipt_footer`, `tax_enabled`, `tax_rate`, `tax_mode`, `tax_label`, `store_npwp`, `cashier_discount_limit_percent`, `cash_rounding_unit`, `cash_rounding_rule`. Migrasi terakhir backend Ktor adalah `V49__pos_terminals_and_receipt_sequence.sql`.
+- **RBAC**: `GET /api/system/settings` dan `/api/system/store-profile` menggunakan `Permission.READ_STORE_PROFILE` (semua role termasuk `KASIR`); `PUT` menggunakan `Permission.UPDATE_STORE_PROFILE` (`OWNER` / `ADMIN`; pada redesain hanya `OWNER`).
+- **Infrastruktur Unggah Gambar**: `CloudinaryMediaStorage` (`inventory/CloudinaryMediaStorage.kt`) memakai konfigurasi `PRODUCT_PHOTO_ENABLED` dan `CLOUDINARY_*` (signed multipart upload + destroy via `public_id`), dapat dipakai ulang tanpa infrastruktur baru untuk `logo` dan `qris` toko (disimpan di folder Cloudinary terpisah, mis. `tbterminal/store`).
+
+### 2. Migrasi & Aturan Skema (Ktor V50+ & Go Multi-Tenant)
+- **[WAJIB]** Buat migrasi **baru** `V50__store_payment_and_media.sql` (jangan mengubah migrasi lama `V1`–`V49`).
+- Tabel baru `system.store_bank_accounts`:
+  - `id UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+  - `bank_name VARCHAR(60) NOT NULL`
+  - `account_number VARCHAR(50) NOT NULL`
+  - `account_holder VARCHAR(120) NOT NULL`
+  - `is_active BOOLEAN NOT NULL DEFAULT TRUE`
+  - `sort_order INT NOT NULL DEFAULT 0`
+  - `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`, `updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+- Tambahan kolom pada `system.store_settings`:
+  - `qris_image_url TEXT NULL`, `qris_image_public_id VARCHAR(255) NULL`, `qris_merchant_name VARCHAR(120) NULL`
+  - `logo_image_url TEXT NULL`, `logo_image_public_id VARCHAR(255) NULL`
+- **[ATURAN BACKEND GO MULTI-TENANT]**:
+  - `store_bank_accounts` **wajib** memiliki kolom `tenant_id` (`NOT NULL`), index `(tenant_id, is_active, sort_order)`, serta unique/lookup scoped per `tenant_id`. `tenant_id` **selalu** diambil dari konteks token/session server — dilarang mempercayai `tenant_id` dari payload klien.
+  - Kunci/folder unggah gambar media wajib terisolasi per tenant (`tenants/{tenant_id}/store/...`).
+
+### 3. Kontrak Endpoint & Validasi Media
+- `GET /api/system/settings` (`Permission.READ_STORE_PROFILE`): sertakan `bankAccounts: List<StoreBankAccountDto>` (terurut `sortOrder ASC`), `qrisImageUrl`, `qrisMerchantName`, dan `logoImageUrl`.
+- Manajemen rekening (`Permission.UPDATE_STORE_PROFILE` / `OWNER` only):
+  - `POST /api/system/settings/bank-accounts` `{ bankName, accountNumber, accountHolder, isActive, sortOrder }`
+  - `PUT /api/system/settings/bank-accounts/{id}` (update field/urutan/status aktif)
+  - `DELETE /api/system/settings/bank-accounts/{id}`
+- Manajemen gambar (`Permission.UPDATE_STORE_PROFILE` / `OWNER` only; multipart `file` PNG/JPG/WebP maks. 2 MB; kembalikan error terstruktur jika `PRODUCT_PHOTO_ENABLED=false` / storage nonaktif):
+  - `POST /api/system/settings/qris-image` (+ optional field `qrisMerchantName`): deteksi opsional kode QR menggunakan decoder ZXing di server. **Jika gambar tidak terbaca memiliki kode QR, kembalikan response sukses `warnings: ["QR_NOT_DETECTED"]` (peringatan non-blocking di UI pemilik, BUKAN penolakan upload).**
+  - `DELETE /api/system/settings/qris-image`
+  - `POST /api/system/settings/logo-image` & `DELETE /api/system/settings/logo-image`
+
+### 4. Kontrak Tampilan Android & Cache Lokal (Tahap Implementasi Bagian B)
+- **Pengaturan Toko (`SharedSettingsScreen` / `SettingsViewModel`)**: tab/seksi khusus pemilik untuk kelola daftar rekening bank (tambah/edit/hapus/aktif/urut), unggah/hapus QRIS statis (+ tampilkan banner peringatan bila `warnings` berisi `QR_NOT_DETECTED`), dan unggah/hapus logo struk. Simpan cache JSON rekening + URL/file lokal QRIS & logo agar tetap tampil saat offline.
+- **Layar Pembayaran Kasir (`CashierPaymentScreen`)**:
+  - Metode **Transfer**: tampilkan daftar rekening aktif berurutan (`bankName`, `accountNumber`, `accountHolder`, tombol salin nomor rekening). Bila kosong, tampilkan pesan netral belum diatur.
+  - Metode **QRIS (`QrisPaymentDialog`)**: tampilkan gambar QRIS statis + `qrisMerchantName` dari `StoreSettings`/cache bila tersedia (fallback ke generator QR lokal yang ada hanya bila belum diunggah).
+- **Struk, PDF, WhatsApp, dan Surat Jalan**:
+  - **PDF Faktur (`AdminReceiptDetailScreen`) & Surat Jalan (`DeliveryOrderFormatter` / `DeliveryOrderComponents`)**: cetak logo toko di header kanan/kiri bila bitmap cache tersedia.
+  - **WhatsApp / Bagikan teks (`WhatsAppReceiptComponents`, `QuickBillBottomSheet`)**: gunakan teks nama usaha + catatan rekening transfer aktif dari cache bila metode transfer/hutang relevan.
+  - **Printer Thermal 58mm / 80mm (`ThermalPrinterManager`, `ReceiptEscPosFormatter`, `EscPosBuilder`)**: **cetak logo pada struk thermal default OFF (opt-in per perangkat lewat `DevicePreferences.printLogoOnThermal = false`)**. Batasan printer: membutuhkan rasterisasi ESC/POS `GS v 0`, konversi ke bitmap monokrom 1-bit *dithered* (Floyd-Steinberg/threshold), lebar maks. 384 px (58mm) / 576 px (80mm), dan transmisi BLE/USB lebih lambat dibanding teks polos.
+
+## Panduan Komponen Siap Pakai B3 (`OfflineStatusComponents.kt`)
+
+File komponen: `app/src/main/java/com/tbterminal/app/ui/components/offline/OfflineStatusComponents.kt`
+Preview debug: `app/src/debug/java/com/tbterminal/app/ui/components/offline/OfflineStatusComponentsPreviews.kt`
+
+Komponen berikut **siap dipakai** (belum dipasang ke layar bisnis selain label B2h yang sudah ada):
+1. **`CatalogDiscountOfflineBadge(modifier)`**: Badge `"Diskon katalog"` untuk item keranjang/katalog yang mendapat diskon dari cache saat offline.
+   - Pemakaian: letakkan di baris badge item produk/keranjang POS.
+2. **`CachedCreditLimitInfoRow(remainingLimit, cachedAtMillis, modifier)`**: Menampilkan `"Batas kredit: Rp… · data per DD MMM HH:mm"` dari cache batas kredit pelanggan.
+   - Pemakaian: letakkan di panel pilih pelanggan checkout atau detail piutang saat offline.
+3. **`UnsyncedCustomerBadge(modifier)`**: Badge `"Belum tersinkron"` untuk pelanggan baru yang dibuat lokal saat offline.
+   - Pemakaian: letakkan di samping nama pelanggan pada daftar/detail pelanggan & pemilih pelanggan POS.
+4. **`OfflineDataTimestampLabel(label, modifier, color)`** & overload **`OfflineDataTimestampLabel(timestampMillis, modifier, color)`**: Menampilkan `"Data per DD MMM HH:mm"` (atau teks `offlineDataLabel` terformat dari B2h; formatter timestamp bersama `formatOfflineTimestamp(timestampMillis)` dipakai juga oleh `OfflineTransactionHistoryLoader.kt`).

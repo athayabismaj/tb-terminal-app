@@ -130,7 +130,6 @@ class OwnerRiwayatPembelianBehaviorTest {
         var backClicks = 0
         var searchClicks = 0
         var filterClicks = 0
-        var reportClicks = 0
 
         composeRule.setContent {
             TbterminalappTheme {
@@ -142,15 +141,12 @@ class OwnerRiwayatPembelianBehaviorTest {
                     ),
                     isSearchExpanded = false,
                     showFilterPopup = false,
-                    showSummaryPopup = false,
                     onOpenSearch = { searchClicks++ },
                     onCloseSearch = {},
                     onSearchChanged = {},
                     onOpenFilter = { filterClicks++ },
                     onDismissFilter = {},
                     onApplyFilter = { _, _, _, _, _ -> },
-                    onOpenSummary = { reportClicks++ },
-                    onDismissSummary = {},
                     onRefresh = {},
                     onShowDetail = {},
                     onDismissDetail = {},
@@ -183,31 +179,30 @@ class OwnerRiwayatPembelianBehaviorTest {
         composeRule.onNodeWithText("Pembelian tidak ditemukan").assertDoesNotExist()
         composeRule.onNodeWithText("Catat").assertDoesNotExist()
         composeRule.onNodeWithText("Reset Filter").assertDoesNotExist()
+        composeRule.onNodeWithTag("purchase-history-summary").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Ringkasan pembelian").assertDoesNotExist()
 
-        // Verify touch target dimensions (48x48 back, 44x48 action buttons)
+        // Verify touch target dimensions (48x48 back & action buttons)
         val backBounds = composeRule.onNodeWithTag("purchase-history-back-btn").getBoundsInRoot()
         assertEquals(48.dp, backBounds.right - backBounds.left)
         assertEquals(48.dp, backBounds.bottom - backBounds.top)
 
         listOf(
             "purchase-history-toggle-search",
-            "purchase-history-open-filters",
-            "purchase-history-summary"
+            "purchase-history-open-filters"
         ).forEach { tag ->
             val bounds = composeRule.onNodeWithTag(tag).getBoundsInRoot()
-            assertEquals(44.dp, bounds.right - bounds.left)
+            assertEquals(48.dp, bounds.right - bounds.left)
             assertEquals(48.dp, bounds.bottom - bounds.top)
         }
 
         composeRule.onNodeWithTag("purchase-history-back-btn").performClick()
         composeRule.onNodeWithTag("purchase-history-toggle-search").performClick()
         composeRule.onNodeWithTag("purchase-history-open-filters").performClick()
-        composeRule.onNodeWithTag("purchase-history-summary").performClick()
 
         assertEquals(1, backClicks)
         assertEquals(1, searchClicks)
         assertEquals(1, filterClicks)
-        assertEquals(1, reportClicks)
     }
 
     @Test
@@ -224,15 +219,12 @@ class OwnerRiwayatPembelianBehaviorTest {
                     ),
                     isSearchExpanded = false,
                     showFilterPopup = false,
-                    showSummaryPopup = false,
                     onOpenSearch = {},
                     onCloseSearch = {},
                     onSearchChanged = {},
                     onOpenFilter = {},
                     onDismissFilter = {},
                     onApplyFilter = { _, _, _, _, _ -> },
-                    onOpenSummary = {},
-                    onDismissSummary = {},
                     onRefresh = {},
                     onShowDetail = {},
                     onDismissDetail = {},
@@ -280,7 +272,6 @@ class OwnerRiwayatPembelianBehaviorTest {
                     onCloseSearch = {},
                     onSearchChanged = {},
                     onOpenFilter = {},
-                    onReportClick = {},
                     onNavSelect = { navSelections.add(it) },
                     autoFocusSearch = false
                 )
@@ -294,6 +285,7 @@ class OwnerRiwayatPembelianBehaviorTest {
         composeRule.onNodeWithTag("purchase-summary-paid").assertTextEquals("Rp 10 jt")
         composeRule.onNodeWithTag("purchase-summary-debt").assertTextEquals("Rp 2,5 jt")
         composeRule.onNodeWithTag("purchase-history-sort-label").assertTextEquals("Urut: Terbesar")
+        composeRule.onNodeWithTag("purchase-history-summary").assertDoesNotExist()
 
         composeRule.onNodeWithTag("nav-HOME").performClick()
         assertEquals(listOf(DashboardNavDestination.BERANDA), navSelections)
@@ -319,15 +311,12 @@ class OwnerRiwayatPembelianBehaviorTest {
                     ),
                     isSearchExpanded = false,
                     showFilterPopup = false,
-                    showSummaryPopup = false,
                     onOpenSearch = {},
                     onCloseSearch = {},
                     onSearchChanged = {},
                     onOpenFilter = {},
                     onDismissFilter = {},
                     onApplyFilter = { _, _, _, _, _ -> },
-                    onOpenSummary = {},
-                    onDismissSummary = {},
                     onRefresh = {},
                     onShowDetail = { clickedIds.add(it) },
                     onDismissDetail = {},
@@ -344,6 +333,7 @@ class OwnerRiwayatPembelianBehaviorTest {
         }
 
         composeRule.onNodeWithTag("nav-TRANSACTIONS").assertIsDisplayed()
+        composeRule.onNodeWithTag("purchase-history-summary").assertDoesNotExist()
         composeRule.onNodeWithTag("owner-purchase-lazy-list").assertIsDisplayed()
         composeRule.onNodeWithTag("purchase-row-p1").assertIsDisplayed()
         composeRule.onNodeWithTag("purchase-row-p2").assertIsDisplayed()
@@ -409,7 +399,6 @@ class OwnerRiwayatPembelianBehaviorTest {
                         onCloseSearch = {},
                         onSearchChanged = {},
                         onOpenFilter = {},
-                        onReportClick = {},
                         onPurchaseClick = {},
                         onLoadMore = {},
                         onRetryLoadMore = {},
@@ -476,15 +465,12 @@ class OwnerRiwayatPembelianBehaviorTest {
                     uiState = state,
                     isSearchExpanded = false,
                     showFilterPopup = false,
-                    showSummaryPopup = false,
                     onOpenSearch = {},
                     onCloseSearch = {},
                     onSearchChanged = {},
                     onOpenFilter = {},
                     onDismissFilter = {},
                     onApplyFilter = { _, _, _, _, _ -> },
-                    onOpenSummary = {},
-                    onDismissSummary = {},
                     onRefresh = {},
                     onShowDetail = {},
                     onDismissDetail = {},
@@ -515,7 +501,8 @@ class OwnerRiwayatPembelianBehaviorTest {
         composeRule.onNodeWithTag("owner-purchase-lazy-list").performScrollToIndex(11)
         composeRule.onNodeWithTag("purchase-row-p11").assertIsDisplayed()
         composeRule.onNodeWithText("Semua pembelian sudah ditampilkan").assertIsDisplayed()
-        composeRule.onNode(hasTestTag("purchase-row-p1")).assertExists()
+        composeRule.onNodeWithTag("owner-purchase-lazy-list").performScrollToIndex(0)
+        composeRule.onNode(hasTestTag("purchase-row-p1")).assertIsDisplayed()
     }
 
     @Test
@@ -547,7 +534,6 @@ class OwnerRiwayatPembelianBehaviorTest {
                         onCloseSearch = {},
                         onSearchChanged = {},
                         onOpenFilter = {},
-                        onReportClick = {},
                         onNavSelect = {},
                         autoFocusSearch = false
                     )
@@ -556,7 +542,7 @@ class OwnerRiwayatPembelianBehaviorTest {
         }
 
         val titleBounds = composeRule.onNodeWithText("Riwayat Pembelian").getBoundsInRoot()
-        assertTrue(titleBounds.top >= 56.dp)
+        assertTrue(titleBounds.top >= 24.dp)
         assertTrue((titleBounds.bottom - titleBounds.top) < 42.dp)
 
         val heroBounds = composeRule.onNodeWithTag("purchase-summary-total-amount").getBoundsInRoot()

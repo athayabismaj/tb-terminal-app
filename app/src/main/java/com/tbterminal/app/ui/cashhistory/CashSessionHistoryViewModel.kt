@@ -25,33 +25,83 @@ class CashSessionHistoryViewModel(
     }
 
     fun loadSessions(page: Int = 1) {
+        fetchSessions(page = page, append = false)
+    }
+
+    fun refresh() = fetchSessions(page = 1, append = false)
+
+    fun loadNextPage() {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore || state.page >= state.totalPages) return
+        fetchSessions(page = state.page + 1, append = true)
+    }
+
+    fun retryLoadMore(page: Int) {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore) return
+        fetchSessions(page = page.coerceAtLeast(2), append = true)
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(errorMessage = null, loadMoreError = null) }
+    }
+
+    private fun fetchSessions(page: Int, append: Boolean) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val safePage = page.coerceAtLeast(1)
+            _uiState.update {
+                if (append) {
+                    it.copy(isLoadingMore = true, loadMoreError = null)
+                } else {
+                    it.copy(
+                        isLoading = true,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                        loadMoreError = null,
+                        page = safePage
+                    )
+                }
+            }
             val state = _uiState.value
             val status = state.statusFilter.takeUnless { it == "Semua" }
             val startDate = state.startDate ?: state.selectedDate
             val endDate = state.endDate ?: state.selectedDate
-            when (val result = repository.getSessions(page, state.pageSize, status, startDate, endDate)) {
-                is RepositoryResult.Success -> _uiState.update {
-                    it.copy(
-                        sessions = result.data.data,
-                        page = result.data.page,
+            when (val result = repository.getSessions(safePage, state.pageSize, status, startDate, endDate)) {
+                is RepositoryResult.Success -> _uiState.update { current ->
+                    val mergedSessions = if (append) {
+                        (current.sessions + result.data.data).distinctBy { it.id }
+                    } else {
+                        result.data.data
+                    }
+                    current.copy(
+                        sessions = mergedSessions,
+                        page = result.data.page.coerceAtLeast(1),
                         totalPages = result.data.totalPages.coerceAtLeast(1),
-                        totalSessions = result.data.total,
-                        isLoading = false
+                        totalSessions = maxOf(result.data.total, mergedSessions.size.toLong()),
+                        isLoading = false,
+                        isLoadingMore = false,
+                        errorMessage = null,
+                        loadMoreError = null
                     )
                 }
                 is RepositoryResult.Error -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = result.message)
+                    if (append) {
+                        it.copy(isLoadingMore = false, loadMoreError = result.message)
+                    } else {
+                        it.copy(isLoading = false, isLoadingMore = false, errorMessage = result.message)
+                    }
                 }
                 is RepositoryResult.Exception -> _uiState.update {
-                    it.copy(isLoading = false, errorMessage = "Koneksi ke server gagal.")
+                    val err = "Koneksi ke server gagal."
+                    if (append) {
+                        it.copy(isLoadingMore = false, loadMoreError = err)
+                    } else {
+                        it.copy(isLoading = false, isLoadingMore = false, errorMessage = err)
+                    }
                 }
             }
         }
     }
-
-    fun refresh() = loadSessions(_uiState.value.page)
 
     fun setStatusFilter(status: String) {
         _uiState.update { it.copy(statusFilter = status, page = 1) }

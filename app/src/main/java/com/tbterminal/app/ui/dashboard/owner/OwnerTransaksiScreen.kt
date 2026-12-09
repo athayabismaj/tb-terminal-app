@@ -1,26 +1,16 @@
 package com.tbterminal.app.ui.dashboard.owner
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,15 +22,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
@@ -50,15 +36,15 @@ import com.tbterminal.app.data.repository.AnalyticsRepository
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.PurchasingRepository
 import com.tbterminal.app.data.repository.RepositoryResult
-import com.tbterminal.app.ui.dashboard.admin.AdminDestination
-import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
+import com.tbterminal.app.navigation.AppAccessPolicy
+import com.tbterminal.app.navigation.AppCapability
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
-import com.tbterminal.app.ui.auth.DotsPattern
-import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.components.RefreshableContent
-import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTabletSheetBg
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
@@ -247,7 +233,16 @@ internal fun OwnerTransaksiRoute(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    OwnerAccountPopoverContainer(
+        showSheet = showAccountSheet,
+        userName = displayName,
+        role = role,
+        offlineStatus = accountContext.offlineStatus,
+        devicePreferences = accountContext.devicePreferences,
+        onDismiss = { showAccountSheet = false },
+        onNavigate = ::navigateDest,
+        onLogout = onLogout
+    ) {
         RefreshableContent(
             isRefreshing = uiState.loading,
             onRefresh = { refreshTrigger++ },
@@ -258,12 +253,17 @@ internal fun OwnerTransaksiRoute(
                     userName = displayName,
                     synced = accountContext.isSynced,
                     tab = selectedTab,
-                    balanceHidden = balanceHidden
+                    balanceHidden = balanceHidden,
+                    canCreateSale = AppAccessPolicy.can(role, AppCapability.POS)
                 ),
                 onTabChange = { selectedTab = it },
                 onToggleHidden = { balanceHidden = !balanceHidden },
                 onPrimaryAction = { tab ->
-                    if (tab == TransaksiTab.PENJUALAN) onNewSaleClick() else onNewPurchaseClick()
+                    if (tab == TransaksiTab.PENJUALAN) {
+                        if (AppAccessPolicy.can(role, AppCapability.POS)) onNewSaleClick()
+                    } else {
+                        onNewPurchaseClick()
+                    }
                 },
                 onSeeHistory = { tab ->
                     if (tab == TransaksiTab.PENJUALAN) onSalesHistoryClick() else onPurchasesHistoryClick()
@@ -296,17 +296,6 @@ internal fun OwnerTransaksiRoute(
                 .align(Alignment.TopCenter)
                 .padding(top = 16.dp, start = 20.dp, end = 20.dp)
                 .zIndex(99f)
-        )
-
-        OwnerAccountSheetHost(
-            visible = showAccountSheet,
-            userName = displayName,
-            role = role,
-            offlineStatus = accountContext.offlineStatus,
-            devicePreferences = accountContext.devicePreferences,
-            onDismiss = { showAccountSheet = false },
-            onNavigate = ::navigateDest,
-            onLogout = onLogout
         )
     }
 }
@@ -353,8 +342,8 @@ internal fun TransaksiScreenContent(
     onProfile: () -> Unit = {},
     onDismissError: () -> Unit = {},
     onRetryError: () -> Unit = {},
-    initialSelectorExpanded: Boolean = false,
-    renderSelectorInOverlay: Boolean = false
+    phoneScrollState: ScrollState? = null,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -362,28 +351,11 @@ internal fun TransaksiScreenContent(
             .background(SurfaceWhite)
     ) {
         val isTablet = maxWidth >= 600.dp
-        var selectorExpanded by rememberSaveable { mutableStateOf(initialSelectorExpanded) }
-        var selectorOpenedOnce by remember { mutableStateOf(false) }
-        val dropdownFocusRequester = remember { FocusRequester() }
-
-        LaunchedEffect(selectorExpanded) {
-            if (!selectorExpanded && selectorOpenedOnce) {
-                selectorOpenedOnce = false
-                runCatching { dropdownFocusRequester.requestFocus() }
-            }
-        }
-
-        val openSelector: () -> Unit = {
-            selectorOpenedOnce = true
-            selectorExpanded = true
-        }
 
         if (isTablet) {
             TabletTransaksiLayout(
                 state = state,
-                dropdownExpanded = selectorExpanded,
-                dropdownFocusRequester = dropdownFocusRequester,
-                onOpenSelector = openSelector,
+                onTabChange = onTabChange,
                 onToggleHidden = onToggleHidden,
                 onPrimaryAction = onPrimaryAction,
                 onSeeHistory = onSeeHistory,
@@ -394,40 +366,16 @@ internal fun TransaksiScreenContent(
         } else {
             PhoneTransaksiLayout(
                 state = state,
-                dropdownExpanded = selectorExpanded,
-                dropdownFocusRequester = dropdownFocusRequester,
-                onOpenSelector = openSelector,
+                onTabChange = onTabChange,
                 onToggleHidden = onToggleHidden,
                 onPrimaryAction = onPrimaryAction,
                 onSeeHistory = onSeeHistory,
                 onItemClick = onItemClick,
                 onNavSelect = onNavSelect,
-                onProfile = onProfile
+                onProfile = onProfile,
+                scrollState = phoneScrollState ?: rememberScrollState(),
+                initialHeaderCollapsed = initialPhoneHeaderCollapsed
             )
-        }
-
-        if (selectorExpanded) {
-            val selectAction: (TransaksiTab) -> Unit = { selected ->
-                if (selected != state.tab) {
-                    onTabChange(selected)
-                }
-                selectorExpanded = false
-            }
-            if (renderSelectorInOverlay) {
-                TransactionTypeSelectorFrame(
-                    selectedTab = state.tab,
-                    isTablet = isTablet,
-                    onSelect = selectAction,
-                    onDismiss = { selectorExpanded = false }
-                )
-            } else {
-                TransactionTypeSelector(
-                    selectedTab = state.tab,
-                    isTablet = isTablet,
-                    onSelect = selectAction,
-                    onDismiss = { selectorExpanded = false }
-                )
-            }
         }
 
         AppAlert(
@@ -435,6 +383,7 @@ internal fun TransaksiScreenContent(
             title = "Gagal memuat transaksi",
             message = state.error.orEmpty(),
             actionLabel = "Coba lagi",
+            isRetrying = state.loading,
             onAction = onRetryError,
             onDismiss = onDismissError,
             visible = !state.error.isNullOrBlank(),
@@ -448,168 +397,109 @@ internal fun TransaksiScreenContent(
 @Composable
 private fun PhoneTransaksiLayout(
     state: TransaksiUiState,
-    dropdownExpanded: Boolean,
-    dropdownFocusRequester: FocusRequester,
-    onOpenSelector: () -> Unit,
+    onTabChange: (TransaksiTab) -> Unit,
     onToggleHidden: () -> Unit,
     onPrimaryAction: (TransaksiTab) -> Unit,
     onSeeHistory: (TransaksiTab) -> Unit,
     onItemClick: (String) -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
-    onProfile: () -> Unit
+    onProfile: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
+    initialHeaderCollapsed: Boolean = false
 ) {
     val activeSummary = if (state.tab == TransaksiTab.PENJUALAN) state.sales else state.purchases
     val activeItems = if (state.tab == TransaksiTab.PENJUALAN) state.salesItems else state.purchaseItems
+    val showPrimaryCta = state.tab == TransaksiTab.PEMBELIAN || (state.tab == TransaksiTab.PENJUALAN && state.canCreateSale)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            // 1. Header hijau (ikut scroll bersama isi)
+    GreenCollapsingHeader(
+        expandedTitle = "Transaksi",
+        collapsedTitle = "Transaksi",
+        expandedTitleFontSize = 24.sp,
+        collapsedTitleFontSize = 20.sp,
+        scrollState = scrollState,
+        initialCollapsed = initialHeaderCollapsed,
+        pinnedBottomPaddingCollapsed = 12.dp,
+        heroTopPadding = 20.dp,
+        heroBottomPadding = 32.dp,
+        sheetBackgroundColor = OwnerPageBg,
+        avatar = { avatarSize ->
+            GreenHeaderAvatar(
+                userName = state.userName,
+                synced = state.synced,
+                avatarSize = avatarSize,
+                onClick = onProfile
+            )
+        },
+        pinnedSubHeader = {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brand)
-                    .clipToBounds()
+                    .padding(start = 16.dp, top = 8.dp, end = 16.dp)
             ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                DotsPattern(
-                    dotRadius = 1.5.dp,
-                    step = 20.dp,
-                    maskAtBottomRight = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(width = 190.dp, height = 110.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 56.dp)
-                ) {
-                    TransaksiDropdownHeaderRow(
-                        activeType = state.tab,
-                        expanded = dropdownExpanded,
-                        userName = state.userName,
-                        synced = state.synced,
-                        onDropdownClick = onOpenSelector,
-                        onProfileClick = onProfile,
-                        dropdownFocusRequester = dropdownFocusRequester
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OwnerNetSalesLabelRow(
-                            balanceHidden = state.balanceHidden,
-                            onToggleHidden = onToggleHidden,
-                            label = activeSummary.label
-                        )
-
-                        TransaksiPeriodStatusChip(label = activeSummary.periodChip)
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    if (state.loading) {
-                        Box(
-                            modifier = Modifier
-                                .width(220.dp)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.20f))
-                        )
-                    } else {
-                        Text(
-                            text = if (state.balanceHidden) "Rp ••••••" else formatRupiahIdr(activeSummary.amount),
-                            style = ownerTextStyle(
-                                fontSize = 40.sp,
-                                lineHeight = 46.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = OnBrand,
-                                letterSpacing = (-0.03).em,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            modifier = Modifier
-                                .height(46.dp)
-                                .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    TransaksiSummaryFooterRow(
-                        label = activeSummary.footerLabel,
-                        value = if (state.loading) "—" else activeSummary.footerValue
-                    )
-                }
-            }
-
-            // 2. Panel putih menumpuk 28dp ke atas header hijau (sudut atas radius 32dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val overlapPx = 28.dp.roundToPx()
-                        layout(placeable.width, (placeable.height - overlapPx).coerceAtLeast(0)) {
-                            placeable.placeRelative(0, -overlapPx)
-                        }
-                    }
-                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                    .background(SurfaceWhite)
-                    .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 80.dp)
-            ) {
-                if (state.tab == TransaksiTab.PEMBELIAN) {
-                    TransaksiPrimaryCtaButton(
-                        tab = state.tab,
-                        invertedOnGreen = false,
-                        onClick = { onPrimaryAction(state.tab) }
-                    )
-
-                    Spacer(modifier = Modifier.height(28.dp))
-                }
-
-                TransaksiActivitySectionHeader(
-                    tab = state.tab,
-                    isTablet = false,
-                    onSeeHistory = { onSeeHistory(state.tab) }
-                )
-
-                TransaksiActivityList(
-                    tab = state.tab,
-                    items = activeItems,
-                    loading = state.loading,
-                    isTablet = false,
-                    onItemClick = onItemClick
+                TransaksiSegmentedControl(
+                    selectedTab = state.tab,
+                    onTabChange = onTabChange
                 )
             }
+        },
+        summaryContent = {
+            GreenHeaderSummaryBlock(
+                label = activeSummary.label,
+                value = if (state.balanceHidden) "Rp •••••" else formatRupiahIdr(activeSummary.amount),
+                balanceHidden = state.balanceHidden,
+                onToggleHidden = onToggleHidden,
+                isLoading = state.loading,
+                isTablet = false,
+                statusPill = {
+                    GreenHeaderStatusPill(
+                        label = activeSummary.periodChip,
+                        isTablet = false
+                    )
+                }
+            )
+        },
+        statsContent = {
+            GreenHeaderSingleStatCard(
+                label = activeSummary.footerLabel,
+                value = activeSummary.footerValue,
+                isTablet = false,
+                isLoading = state.loading
+            )
+        },
+        floatingAction = if (showPrimaryCta) {
+            {
+                OwnerSecondaryFloatingAddPill(
+                    visible = true,
+                    label = if (state.tab == TransaksiTab.PENJUALAN) "Catat jual" else "Barang masuk",
+                    contentDescription = if (state.tab == TransaksiTab.PENJUALAN) "Catat jual" else "Tambah barang masuk",
+                    testTag = "transaksi-floating-cta",
+                    icon = if (state.tab == TransaksiTab.PENJUALAN) OwnerIcons.Cart else OwnerIcons.Plus,
+                    bottomPadding = 96.dp,
+                    onClick = { onPrimaryAction(state.tab) }
+                )
+            }
+        } else {
+            null
+        },
+        bottomBar = {
+            OwnerPhoneBottomNav(
+                activeDestination = state.selectedNav,
+                onNavSelect = onNavSelect
+            )
         }
+    ) {
+        TransaksiActivitySectionHeader(
+            tab = state.tab,
+            isTablet = false,
+            onSeeHistory = { onSeeHistory(state.tab) }
+        )
 
-        // 3. Menu bawah menempel di dasar layar (tinggi 80dp)
-        OwnerPhoneBottomNav(
-            activeDestination = state.selectedNav,
-            onNavSelect = onNavSelect,
-            modifier = Modifier.align(Alignment.BottomCenter)
+        TransaksiActivityList(
+            tab = state.tab,
+            items = activeItems,
+            loading = state.loading,
+            isTablet = false,
+            onItemClick = onItemClick
         )
     }
 }
@@ -617,9 +507,7 @@ private fun PhoneTransaksiLayout(
 @Composable
 private fun TabletTransaksiLayout(
     state: TransaksiUiState,
-    dropdownExpanded: Boolean,
-    dropdownFocusRequester: FocusRequester,
-    onOpenSelector: () -> Unit,
+    onTabChange: (TransaksiTab) -> Unit,
     onToggleHidden: () -> Unit,
     onPrimaryAction: (TransaksiTab) -> Unit,
     onSeeHistory: (TransaksiTab) -> Unit,
@@ -630,140 +518,121 @@ private fun TabletTransaksiLayout(
     val activeSummary = if (state.tab == TransaksiTab.PENJUALAN) state.sales else state.purchases
     val activeItems = if (state.tab == TransaksiTab.PENJUALAN) state.salesItems else state.purchaseItems
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        // 1. Menu samping tetap (88dp)
-        OwnerTabletNavRail(
-            activeDestination = state.selectedNav,
-            onNavSelect = onNavSelect
-        )
+    GreenTabletSplitScaffold(
+        navRail = {
+            OwnerTabletNavRail(
+                activeDestination = state.selectedNav,
+                onNavSelect = onNavSelect
+            )
+        },
+        title = "Transaksi",
+        titleFontSize = 20.sp,
+        avatar = {
+            GreenHeaderAvatar(
+                userName = state.userName,
+                synced = state.synced,
+                avatarSize = 40.dp,
+                onClick = onProfile
+            )
+        },
+        heroTopContent = {
+            TransaksiSegmentedControl(
+                selectedTab = state.tab,
+                onTabChange = onTabChange
+            )
+        },
+        summaryAtBottom = true,
+        summaryContent = {
+            GreenHeaderSummaryBlock(
+                label = activeSummary.label,
+                value = if (state.balanceHidden) "Rp •••••" else formatRupiahIdr(activeSummary.amount),
+                balanceHidden = state.balanceHidden,
+                onToggleHidden = onToggleHidden,
+                isLoading = state.loading,
+                isTablet = true,
+                statusPill = {
+                    GreenHeaderStatusPill(
+                        label = activeSummary.periodChip,
+                        isTablet = true
+                    )
+                }
+            )
+        },
+        statsContent = {
+            GreenHeaderSingleStatCard(
+                label = activeSummary.footerLabel,
+                value = activeSummary.footerValue,
+                isTablet = true,
+                isLoading = state.loading
+            )
+        },
+        sheetBackgroundColor = OwnerTabletSheetBg,
+        sheetTopPadding = if (state.tab == TransaksiTab.PEMBELIAN) 40.dp else 32.dp,
+        sheetFillViewportContent = { minContentHeight ->
+            TabletTransaksiSheetBody(
+                state = state,
+                activeSummary = activeSummary,
+                activeItems = activeItems,
+                minContentHeight = minContentHeight,
+                onPrimaryAction = onPrimaryAction,
+                onSeeHistory = onSeeHistory,
+                onItemClick = onItemClick
+            )
+        }
+    )
+}
 
-        // 2 & 3. Panel hijau 432dp + Panel putih menumpuk 32dp ke kiri
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            // 2. Panel hijau tetap 432dp (isi 352dp: kiri 24dp, kanan 56dp), hanya lingkaran
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
+@Composable
+private fun TabletTransaksiSheetBody(
+    state: TransaksiUiState,
+    activeSummary: TransaksiSummary,
+    activeItems: List<TransaksiItemUi>,
+    minContentHeight: Dp,
+    onPrimaryAction: (TransaksiTab) -> Unit,
+    onSeeHistory: (TransaksiTab) -> Unit,
+    onItemClick: (String) -> Unit
+) {
+    val density = LocalDensity.current
+    val minHeightPx = with(density) { minContentHeight.roundToPx() }
+    val showEmptyCentered = activeItems.isEmpty() && !state.loading
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    TransaksiDropdownHeaderRow(
-                        activeType = state.tab,
-                        expanded = dropdownExpanded,
-                        userName = state.userName,
-                        synced = state.synced,
-                        onDropdownClick = onOpenSelector,
-                        onProfileClick = onProfile,
-                        dropdownFocusRequester = dropdownFocusRequester
+    Layout(
+        content = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (state.tab == TransaksiTab.PEMBELIAN || (state.tab == TransaksiTab.PENJUALAN && state.canCreateSale)) {
+                    TransaksiPrimaryCtaButton(
+                        tab = state.tab,
+                        onClick = { onPrimaryAction(state.tab) }
                     )
 
-                    // Blok ringkasan dipusatkan vertikal di sisa ruang
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OwnerNetSalesLabelRow(
-                                balanceHidden = state.balanceHidden,
-                                onToggleHidden = onToggleHidden,
-                                label = activeSummary.label
-                            )
-
-                            TransaksiPeriodStatusChip(label = activeSummary.periodChip)
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        if (state.loading) {
-                            Box(
-                                modifier = Modifier
-                                    .width(240.dp)
-                                    .height(54.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.20f))
-                            )
-                        } else {
-                            Text(
-                                text = if (state.balanceHidden) "Rp ••••••" else formatRupiahIdr(activeSummary.amount),
-                                style = ownerTextStyle(
-                                    fontSize = 48.sp,
-                                    lineHeight = 54.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OnBrand,
-                                    letterSpacing = (-0.03).em,
-                                    tabularNumbers = true
-                                ),
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .height(54.dp)
-                                    .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        TransaksiSummaryFooterRow(
-                            label = activeSummary.footerLabel,
-                            value = if (state.loading) "—" else activeSummary.footerValue
-                        )
-                    }
-
-                    if (state.tab == TransaksiTab.PEMBELIAN) {
-                        // Tombol CTA tablet khusus Pembelian: latar putih, teks & ikon hijau
-                        TransaksiPrimaryCtaButton(
-                            tab = state.tab,
-                            invertedOnGreen = true,
-                            onClick = { onPrimaryAction(state.tab) }
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
-            }
 
-            // 3. Panel putih menumpuk 32dp ke panel hijau (432 - 32 = 400dp), sudut kiri radius 32dp
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 400.dp)
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp)
-            ) {
                 TransaksiActivitySectionHeader(
                     tab = state.tab,
                     isTablet = true,
-                    onSeeHistory = { onSeeHistory(state.tab) }
+                    onSeeHistory = { onSeeHistory(state.tab) },
+                    tabletMetaText = if (state.tab == TransaksiTab.PENJUALAN && !state.loading) {
+                        "${activeSummary.periodChip} · ${activeSummary.footerValue}"
+                    } else {
+                        null
+                    }
                 )
+            }
 
+            if (showEmptyCentered) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 96.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TransaksiEmptyState(
+                        tab = state.tab,
+                        isTablet = true
+                    )
+                }
+            } else {
                 TransaksiActivityList(
                     tab = state.tab,
                     items = activeItems,
@@ -772,6 +641,21 @@ private fun TabletTransaksiLayout(
                     onItemClick = onItemClick
                 )
             }
+        }
+    ) { measurables, constraints ->
+        val headerPlaceable = measurables[0].measure(constraints.copy(minHeight = 0))
+        val remainingMinPx = if (showEmptyCentered) {
+            (minHeightPx - headerPlaceable.height).coerceAtLeast(0)
+        } else {
+            0
+        }
+        val bodyPlaceable = measurables[1].measure(
+            constraints.copy(minHeight = remainingMinPx)
+        )
+        val totalHeight = headerPlaceable.height + bodyPlaceable.height
+        layout(constraints.maxWidth, totalHeight) {
+            headerPlaceable.placeRelative(0, 0)
+            bodyPlaceable.placeRelative(0, headerPlaceable.height)
         }
     }
 }
@@ -802,12 +686,12 @@ private fun formatIsoDayMonth(iso: String): String {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// PREVIEWS (4 KONDISI: PONSEL 390x844 & TABLET 1024x768, PENJUALAN & PEMBELIAN)
+// PREVIEWS (5 KONDISI: PONSEL 412x915 PENJUALAN/PEMBELIAN/SCROLLED & TABLET 1024x768)
 // ═════════════════════════════════════════════════════════════════════════════
 @Preview(
-    name = "Barokah Jaya Transaksi - Penjualan Ponsel (390x844)",
-    widthDp = 390,
-    heightDp = 844,
+    name = "Owner Transaksi - Penjualan Ponsel (412x915)",
+    widthDp = 412,
+    heightDp = 915,
     showBackground = true
 )
 @Composable
@@ -826,16 +710,20 @@ fun OwnerTransaksiSalesPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Transaksi - Pembelian Ponsel (390x844)",
-    widthDp = 390,
-    heightDp = 844,
+    name = "Owner Transaksi - Pembelian Ponsel (412x915)",
+    widthDp = 412,
+    heightDp = 915,
     showBackground = true
 )
 @Composable
 fun OwnerTransaksiPurchasePhonePreview() {
     TbterminalappTheme {
         TransaksiScreen(
-            state = sampleReferenceTransaksiState(tab = TransaksiTab.PEMBELIAN, isTablet = false),
+            state = sampleReferenceTransaksiState(
+                tab = TransaksiTab.PEMBELIAN,
+                isTablet = false,
+                purchaseEmpty = true
+            ),
             onTabChange = {},
             onToggleHidden = {},
             onPrimaryAction = {},
@@ -847,7 +735,51 @@ fun OwnerTransaksiPurchasePhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Transaksi - Penjualan Tablet (1024x768)",
+    name = "Owner Transaksi - Penjualan Ponsel Scrolled (412x915)",
+    widthDp = 412,
+    heightDp = 915,
+    showBackground = true
+)
+@Composable
+fun OwnerTransaksiSalesPhoneScrolledPreview() {
+    TbterminalappTheme {
+        TransaksiScreenContent(
+            state = sampleReferenceTransaksiState(tab = TransaksiTab.PENJUALAN, isTablet = false),
+            onTabChange = {},
+            onToggleHidden = {},
+            onPrimaryAction = {},
+            onSeeHistory = {},
+            onItemClick = {},
+            onNavSelect = {},
+            initialPhoneHeaderCollapsed = true
+        )
+    }
+}
+
+@Preview(
+    name = "Owner Transaksi - Pembelian Ponsel Scrolled (412x915)",
+    widthDp = 412,
+    heightDp = 915,
+    showBackground = true
+)
+@Composable
+fun OwnerTransaksiPurchasePhoneScrolledPreview() {
+    TbterminalappTheme {
+        TransaksiScreenContent(
+            state = sampleReferenceTransaksiState(tab = TransaksiTab.PEMBELIAN, isTablet = false),
+            onTabChange = {},
+            onToggleHidden = {},
+            onPrimaryAction = {},
+            onSeeHistory = {},
+            onItemClick = {},
+            onNavSelect = {},
+            initialPhoneHeaderCollapsed = true
+        )
+    }
+}
+
+@Preview(
+    name = "Owner Transaksi - Penjualan Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true
@@ -868,7 +800,7 @@ fun OwnerTransaksiSalesTabletPreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Transaksi - Pembelian Tablet (1024x768)",
+    name = "Owner Transaksi - Pembelian Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true
@@ -877,7 +809,11 @@ fun OwnerTransaksiSalesTabletPreview() {
 fun OwnerTransaksiPurchaseTabletPreview() {
     TbterminalappTheme {
         TransaksiScreen(
-            state = sampleReferenceTransaksiState(tab = TransaksiTab.PEMBELIAN, isTablet = true),
+            state = sampleReferenceTransaksiState(
+                tab = TransaksiTab.PEMBELIAN,
+                isTablet = true,
+                purchaseEmpty = true
+            ),
             onTabChange = {},
             onToggleHidden = {},
             onPrimaryAction = {},
@@ -885,49 +821,5 @@ fun OwnerTransaksiPurchaseTabletPreview() {
             onItemClick = {},
             onNavSelect = {}
         )
-    }
-}
-
-@Composable
-internal fun OwnerTransaksiDropdownOpenReferenceFrame(
-    isTablet: Boolean,
-    tab: TransaksiTab = TransaksiTab.PENJUALAN
-) {
-    TransaksiScreenContent(
-        state = sampleReferenceTransaksiState(tab = tab, isTablet = isTablet),
-        onTabChange = {},
-        onToggleHidden = {},
-        onPrimaryAction = {},
-        onSeeHistory = {},
-        onItemClick = {},
-        onNavSelect = {},
-        initialSelectorExpanded = true,
-        renderSelectorInOverlay = true
-    )
-}
-
-@Preview(
-    name = "Barokah Jaya Transaksi - Dropdown Terbuka Ponsel (390x844)",
-    widthDp = 390,
-    heightDp = 844,
-    showBackground = true
-)
-@Composable
-fun OwnerTransaksiDropdownOpenPhonePreview() {
-    TbterminalappTheme {
-        OwnerTransaksiDropdownOpenReferenceFrame(isTablet = false)
-    }
-}
-
-@Preview(
-    name = "Barokah Jaya Transaksi - Dropdown Terbuka Tablet (1024x768)",
-    widthDp = 1024,
-    heightDp = 768,
-    showBackground = true
-)
-@Composable
-fun OwnerTransaksiDropdownOpenTabletPreview() {
-    TbterminalappTheme {
-        OwnerTransaksiDropdownOpenReferenceFrame(isTablet = true)
     }
 }

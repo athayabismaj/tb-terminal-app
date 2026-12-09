@@ -92,8 +92,8 @@ import com.tbterminal.app.ui.theme.TbterminalappTheme
 internal enum class CredentialDialog { PASSWORD, PIN }
 
 private val MODAL_TABLET_BREAKPOINT = 840.dp
-private val ModalScrimColor = Color(0x7A14201B)
-private val ModalDragHandleColor = Color(0xFFD5DBD7)
+private val ModalScrimColor = com.tbterminal.app.ui.dashboard.owner.FilterModalScrimColor
+private val ModalDragHandleColor = com.tbterminal.app.ui.dashboard.owner.FilterSheetHandleColor
 private val MutedPlaceholderColor = Color(0xFF8A938E)
 
 @Immutable
@@ -295,7 +295,7 @@ internal fun AdaptiveSheet(
                 Box(
                     modifier = Modifier
                         .padding(top = 12.dp, bottom = 8.dp)
-                        .size(width = 32.dp, height = 4.dp)
+                        .size(width = 36.dp, height = 4.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(ModalDragHandleColor)
                 )
@@ -336,8 +336,8 @@ private fun SheetHeaderRow(
         Text(
             text = title,
             style = ownerTextStyle(
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Ink,
                 letterSpacing = (-0.01).em
@@ -346,7 +346,7 @@ private fun SheetHeaderRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f, fill = false)
-                .cssLineBoxHeight(22.dp)
+                .cssLineBoxHeight(26.dp)
                 .semantics { heading() }
         )
 
@@ -1278,8 +1278,8 @@ internal fun PasswordPopupReferenceFrame(
                         onForgotPasswordClick = {},
                         onSubmit = { _, _, _ -> },
                         initialCurrent = "kasirlama1",
-                        initialNew = "barokah25",
-                        initialConfirm = "barokah2",
+                        initialNew = "sandibaru25",
+                        initialConfirm = "sandibaru2",
                         initialNewFocused = true,
                         fillSpaceAboveButton = true
                     )
@@ -1310,8 +1310,8 @@ internal fun PasswordPopupReferenceFrame(
                         onForgotPasswordClick = {},
                         onSubmit = { _, _, _ -> },
                         initialCurrent = "kasirlama1",
-                        initialNew = "barokah25",
-                        initialConfirm = "barokah2",
+                        initialNew = "sandibaru25",
+                        initialConfirm = "sandibaru2",
                         initialNewFocused = true,
                         fillSpaceAboveButton = true
                     )

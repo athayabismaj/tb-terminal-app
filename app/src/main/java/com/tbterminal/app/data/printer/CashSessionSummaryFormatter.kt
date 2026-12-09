@@ -1,6 +1,7 @@
 package com.tbterminal.app.data.printer
 
 import com.tbterminal.app.data.model.CashSession
+import com.tbterminal.app.ui.common.AppBranding
 import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -40,7 +41,7 @@ object CashSessionSummaryFormatter {
      */
     fun buildShiftSettlementBytes(
         session: CashSession,
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
         paperSize: String = "58mm"
     ): ByteArray {
         val builder = EscPosBuilder(paperSize)
@@ -48,11 +49,13 @@ object CashSessionSummaryFormatter {
         // 1. Header Rekapitulasi Shift
         builder.reset()
         builder.align(EscPosBuilder.Alignment.CENTER)
-            .bold(true)
-            .doubleSize(true)
-            .textLine(storeName.ifBlank { "TB TERMINAL" }.uppercase())
-            .doubleSize(false)
-            .bold(false)
+        if (storeName.isNotBlank()) {
+            builder.bold(true)
+                .doubleSize(true)
+                .textLine(storeName.trim().uppercase())
+                .doubleSize(false)
+                .bold(false)
+        }
 
         builder.lineSeparator('=')
         builder.bold(true)
@@ -138,7 +141,7 @@ object CashSessionSummaryFormatter {
      */
     fun buildShiftSettlementWhatsAppText(
         session: CashSession,
-        storeName: String = "TB TERMINAL"
+        storeName: String = ""
     ): String {
         val cashier = session.userName ?: session.userId
         val systemCash = session.systemCash ?: session.openingCash
@@ -152,7 +155,9 @@ object CashSessionSummaryFormatter {
         }
 
         val sb = StringBuilder()
-        sb.appendLine("*$storeName - LAPORAN TUTUP SHIFT KASIR*")
+        val cleanStore = storeName.trim()
+        val header = if (cleanStore.isNotBlank()) "*$cleanStore - LAPORAN TUTUP SHIFT KASIR*" else "*LAPORAN TUTUP SHIFT KASIR*"
+        sb.appendLine(header)
         sb.appendLine("ID Sesi      : ${session.id}")
         sb.appendLine("Kasir        : $cashier")
         sb.appendLine("Waktu Buka   : ${formatTimestamp(session.openedAt)}")
@@ -175,7 +180,7 @@ object CashSessionSummaryFormatter {
             sb.appendLine("Catatan Shift       : ${session.notes}")
         }
         sb.appendLine("--------------------------------")
-        sb.appendLine("Laporan dikirim otomatis dari TB Terminal App.")
+        sb.appendLine("Laporan dikirim otomatis dari ${AppBranding.PRODUCT_NAME}.")
 
         return sb.toString().trimEnd()
     }

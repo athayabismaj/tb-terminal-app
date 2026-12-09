@@ -8,7 +8,6 @@ import androidx.annotation.StringRes
 import com.tbterminal.app.R
 import com.tbterminal.app.ui.dashboard.BackofficeAdaptiveShell
 import com.tbterminal.app.ui.dashboard.BackofficeSection
-import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardShell
 import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.navigation.AppAccessPolicy
 import com.tbterminal.app.navigation.AppCapability
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 
 internal val LocalAdminDestinationNavigator = staticCompositionLocalOf<((AdminDestination) -> Unit)?> { null }
 
@@ -33,9 +34,7 @@ fun AdminDashboardShell(
     onCashReconciliationClick: () -> Unit = {},
     onSalesTransactionsClick: () -> Unit = {},
     onReportsClick: () -> Unit = {},
-    onLocalReportsClick: () -> Unit = onReportsClick,
     onSyncCenterClick: () -> Unit = {},
-    onBackupRestoreClick: () -> Unit = onSyncCenterClick,
     onPriceManagementClick: () -> Unit = {},
     onStockOpnameClick: () -> Unit = {},
     onStockOpnameFormClick: () -> Unit = onStockOpnameClick,
@@ -77,7 +76,6 @@ fun AdminDashboardShell(
             BackofficeSection.TRANSACTIONS -> navigateOrFallback(AdminDestination.TransactionsHub, onSalesTransactionsClick)()
             BackofficeSection.FINANCE -> navigateOrFallback(AdminDestination.FinanceHub, onReceivablesClick)()
             BackofficeSection.STOCK -> navigateOrFallback(AdminDestination.StockHub, onProductsClick)()
-            BackofficeSection.MORE -> navigateOrFallback(AdminDestination.MoreHub, onSettingsClick)()
             BackofficeSection.MENU -> navigateOrFallback(AdminDestination.MoreHub, onSettingsClick)()
         }
     }
@@ -93,6 +91,7 @@ fun AdminDashboardShell(
             onPosClick = navigateOrFallback(AdminDestination.NewTransaction, onSalesTransactionsClick),
             onCashSessionClick = navigateOrFallback(AdminDestination.CashierCashSession, onCashReconciliationClick),
             onTransactionHistoryClick = navigateOrFallback(AdminDestination.CashierTransactionHistory, onSalesTransactionsClick),
+            onStockCheckClick = navigateOrFallback(AdminDestination.Products, onProductsClick),
             onReceivablesClick = navigateOrFallback(AdminDestination.Receivables, onReceivablesClick),
             onCustomersClick = navigateOrFallback(AdminDestination.Customers, onCustomersClick),
             onReceivablePaymentsClick = navigateOrFallback(AdminDestination.ReceivablePayments, onReceivablePaymentsClick),
@@ -114,6 +113,7 @@ fun AdminDashboardShell(
         return
     }
 
+    val storeName = LocalStoreIdentity.current.displayStoreName()
     BackofficeAdaptiveShell(
         userName = userName,
         role = role,
@@ -126,7 +126,7 @@ fun AdminDashboardShell(
         onLogout = onLogout,
         pageTitle = pageTitle ?: activeDestination.backofficePageTitleRes()?.let { stringResource(it) }
             ?: activeDestination.backofficeHeaderTitle(role),
-        pageSubtitle = activeDestination.backofficeHeaderSubtitle(role),
+        pageSubtitle = activeDestination.backofficeHeaderSubtitle(role, storeName),
         onBack = onBack,
         topBarActions = topBarActions,
         showPageHeader = showPageHeader,
@@ -139,7 +139,8 @@ fun AdminDashboardShell(
 }
 
 internal fun AdminDestination.toCashierDestination(): CashierDestination = when (this) {
-    AdminDestination.NewTransaction -> CashierDestination.Pos
+    AdminDestination.NewTransaction,
+    AdminDestination.Products -> CashierDestination.Pos
     AdminDestination.CashierCashSession,
     AdminDestination.CashReconciliation,
     AdminDestination.CashSessionHistory,
@@ -156,6 +157,7 @@ internal fun AdminDestination.toCashierDestination(): CashierDestination = when 
     AdminDestination.Profile -> CashierDestination.Profile
     AdminDestination.Settings,
     AdminDestination.DeviceSettings -> CashierDestination.Settings
+    AdminDestination.MoreHub -> CashierDestination.Menu
     else -> CashierDestination.Dashboard
 }
 
@@ -173,7 +175,8 @@ internal fun AdminDestination.isCashierPrimaryDestination(): Boolean = when (thi
     AdminDestination.NewTransaction,
     AdminDestination.CashierCashSession,
     AdminDestination.CashierTransactionHistory,
-    AdminDestination.Receivables -> true
+    AdminDestination.Receivables,
+    AdminDestination.MoreHub -> true
     else -> false
 }
 
@@ -189,7 +192,7 @@ enum class AdminDestination {
     CashReconciliation,
     SalesTransactions,
     Reports,
-    LocalReports,
+    ExportData,
     Products,
     AddProduct,
     ProductCategories,
@@ -197,7 +200,6 @@ enum class AdminDestination {
     PriceManagement,
     StockOpname,
     StockOpnameForm,
-    IncomingGoods,
     IncomingGoodsForm,
     Suppliers,
     SupplierForm,
@@ -215,45 +217,44 @@ enum class AdminDestination {
     AdjustmentReceivableForm,
     Customers,
     CustomerForm,
+    Quotations,
     OperationalAudit,
     SyncCenter,
-    BackupRestore,
     UserManagement,
-    SecurityLog,
     Profile,
     Settings,
     StoreSettings,
-    DeviceSettings
+    DeviceSettings,
+    ReceiptSettings
 }
 
 private val ownerMenuDestinations = setOf(
     AdminDestination.MoreHub,
     AdminDestination.Customers,
     AdminDestination.CustomerForm,
+    AdminDestination.Quotations,
     AdminDestination.Suppliers,
     AdminDestination.SupplierForm,
-    AdminDestination.LocalReports,
-    AdminDestination.BackupRestore,
+    AdminDestination.ExportData,
     AdminDestination.Settings,
     AdminDestination.StoreSettings,
     AdminDestination.DeviceSettings,
+    AdminDestination.ReceiptSettings,
     AdminDestination.SyncCenter,
     AdminDestination.OperationalAudit,
     AdminDestination.UserManagement,
-    AdminDestination.SecurityLog,
     AdminDestination.Profile,
 )
 
 /** Single source of truth for destination-to-primary-section mapping. */
-internal fun AdminDestination.backofficeSection(role: String? = null): BackofficeSection {
-    if (isOwnerPersona(role) && this in ownerMenuDestinations) return BackofficeSection.MENU
+internal fun AdminDestination.backofficeSection(@Suppress("UNUSED_PARAMETER") role: String? = null): BackofficeSection {
+    if (this in ownerMenuDestinations) return BackofficeSection.MENU
     return when (this) {
     AdminDestination.Dashboard -> BackofficeSection.HOME
     AdminDestination.TransactionsHub,
     AdminDestination.NewTransaction,
     AdminDestination.SalesTransactions,
     AdminDestination.PurchaseHistory,
-    AdminDestination.IncomingGoods,
     AdminDestination.IncomingGoodsForm -> BackofficeSection.TRANSACTIONS
     AdminDestination.FinanceHub,
     AdminDestination.Receivables,
@@ -277,7 +278,7 @@ internal fun AdminDestination.backofficeSection(role: String? = null): Backoffic
     AdminDestination.StockOpname,
     AdminDestination.StockOpnameForm,
     AdminDestination.StockReport -> BackofficeSection.STOCK
-    else -> BackofficeSection.MORE
+    else -> BackofficeSection.MENU
     }
 }
 
@@ -294,11 +295,12 @@ internal fun AdminDestination.backofficePageTitle(): String? = when (this) {
     AdminDestination.ProductUnits -> "Satuan"
     AdminDestination.PriceManagement -> "Harga produk"
     AdminDestination.StockOpname, AdminDestination.StockOpnameForm -> "Sesuaikan stok"
-    AdminDestination.IncomingGoods, AdminDestination.IncomingGoodsForm -> "Barang masuk"
+    AdminDestination.IncomingGoodsForm -> "Barang masuk"
     AdminDestination.StockReport -> "Kartu stok"
     AdminDestination.Suppliers -> "Supplier"
     AdminDestination.SupplierForm -> "Form supplier"
     AdminDestination.Customers, AdminDestination.CustomerForm -> "Pelanggan"
+    AdminDestination.Quotations -> "Penawaran"
     AdminDestination.Receivables -> "Piutang pelanggan"
     AdminDestination.OpeningReceivableForm -> "Saldo awal piutang"
     AdminDestination.AdjustmentReceivableForm -> "Penyesuaian piutang"
@@ -311,15 +313,14 @@ internal fun AdminDestination.backofficePageTitle(): String? = when (this) {
     AdminDestination.CashSessionHistory -> "Riwayat kas"
     AdminDestination.CashExpenses -> "Pengeluaran kas"
     AdminDestination.Reports -> "Laporan"
-    AdminDestination.LocalReports -> "Laporan lokal"
+    AdminDestination.ExportData -> "Ekspor data"
     AdminDestination.OperationalAudit -> "Riwayat aktivitas"
     AdminDestination.UserManagement -> "Pengguna & akses"
-    AdminDestination.SecurityLog -> "Log keamanan"
     AdminDestination.SyncCenter -> "Sinkronisasi"
-    AdminDestination.BackupRestore -> "Cadangan data"
     AdminDestination.Settings -> "Pengaturan aplikasi"
     AdminDestination.StoreSettings -> "Identitas toko"
-    AdminDestination.DeviceSettings -> "Perangkat & struk"
+    AdminDestination.DeviceSettings -> "Perangkat & printer"
+    AdminDestination.ReceiptSettings -> "Tampilan struk"
     AdminDestination.NewTransaction -> "Transaksi baru"
 }
 
@@ -328,28 +329,31 @@ internal fun AdminDestination.backofficePageTitleRes(): Int? = when (this) {
     AdminDestination.Profile -> R.string.profile_title
     AdminDestination.UserManagement -> R.string.owner_menu_users
     AdminDestination.Reports -> R.string.owner_menu_reports
-    AdminDestination.LocalReports -> R.string.owner_menu_device_reports
-    AdminDestination.BackupRestore -> R.string.owner_menu_backup
+    AdminDestination.ExportData -> R.string.owner_menu_export_data
     AdminDestination.Settings -> R.string.owner_menu_settings
     AdminDestination.StoreSettings -> R.string.owner_menu_store_settings
     AdminDestination.DeviceSettings -> R.string.owner_menu_device_settings
+    AdminDestination.ReceiptSettings -> R.string.owner_menu_receipt_settings
     AdminDestination.SyncCenter -> R.string.owner_menu_sync
     AdminDestination.OperationalAudit -> R.string.owner_menu_activity
-    AdminDestination.SecurityLog -> R.string.owner_menu_security_log
+    AdminDestination.Quotations -> R.string.owner_menu_quotations
     else -> null
 }
 
+@Suppress("UNUSED_PARAMETER")
 internal fun AdminDestination.backofficeHeaderTitle(role: String? = null): String? {
-    val owner = isOwnerPersona(role)
     return when (this) {
         AdminDestination.Dashboard -> "Dashboard"
         AdminDestination.TransactionsHub -> "Transaksi"
         AdminDestination.FinanceHub -> "Keuangan"
         AdminDestination.StockHub -> "Stok"
-        AdminDestination.MoreHub -> if (owner) "Menu" else "Lainnya"
+        AdminDestination.MoreHub -> "Menu"
         else -> null
     } ?: backofficePageTitle()
 }
 
 @Suppress("UNUSED_PARAMETER")
-internal fun AdminDestination.backofficeHeaderSubtitle(role: String? = null): String = "Terminal Barokah Jaya"
+internal fun AdminDestination.backofficeHeaderSubtitle(
+    role: String? = null,
+    storeName: String = "",
+): String = storeName.trim()

@@ -148,64 +148,6 @@ internal object ThousandSeparatorVisualTransformation : VisualTransformation {
 }
 
 @Composable
-internal fun TambahPelangganTopBar(
-    title: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    backTestTag: String = "tambah-pelanggan-back-btn"
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(width = 36.dp, height = 48.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .wrapContentSize(align = Alignment.CenterEnd, unbounded = true)
-                    .size(48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onBack
-                    )
-                    .semantics { contentDescription = "Kembali" }
-                    .testTag(backTestTag),
-                contentAlignment = Alignment.Center
-            ) {
-                OwnerVectorIcon(
-                    imageVector = OwnerIcons.ChevronLeft,
-                    tint = OnBrand,
-                    size = 24.dp
-                )
-            }
-        }
-
-        Text(
-            text = title,
-            style = ownerTextStyle(
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = OnBrand,
-                letterSpacing = (-0.01).em
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .cssLineBoxHeight(22.dp)
-                .semantics { heading() }
-        )
-    }
-}
-
-@Composable
 internal fun <T> RadioCardGroup(
     options: List<RadioCardOption<T>>,
     selected: T,
@@ -672,95 +614,17 @@ internal fun DiscardCustomerDialog(
     continueTestTag: String = "discard-customer-continue",
     discardTestTag: String = "discard-customer-confirm"
 ) {
-    Dialog(onDismissRequest = onContinueEditing) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(SurfaceWhite)
-                .padding(24.dp)
-                .testTag(dialogTestTag)
-        ) {
-            Text(
-                text = title,
-                style = ownerTextStyle(
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = message,
-                style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted
-                )
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onContinueEditing
-                        )
-                        .padding(horizontal = 16.dp)
-                        .testTag(continueTestTag),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Lanjut mengisi",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand
-                        )
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(FieldErrorColor)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onDiscard
-                        )
-                        .padding(horizontal = 20.dp)
-                        .testTag(discardTestTag),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Buang",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        )
-                    )
-                }
-            }
-        }
-    }
+    com.tbterminal.app.ui.components.AppAlertDialog(
+        title = title,
+        message = message,
+        onDismiss = onContinueEditing,
+        confirmText = "Buang",
+        onConfirm = onDiscard,
+        dismissText = "Lanjut mengisi",
+        onDismissClick = onContinueEditing,
+        isDestructive = true,
+        dialogTestTag = dialogTestTag,
+        dismissTestTag = continueTestTag,
+        confirmTestTag = discardTestTag
+    )
 }

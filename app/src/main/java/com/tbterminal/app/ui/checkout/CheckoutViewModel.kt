@@ -125,7 +125,11 @@ class CheckoutViewModel(
     private val terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
-        CheckoutUiState(canOpenCashSession = AppAccessPolicy.canOpenCashSession(actorRole))
+        CheckoutUiState(
+            canOpenCashSession = AppAccessPolicy.canOpenCashSession(actorRole),
+            isCashSessionLoading = true,
+            isProductLoading = true,
+        )
     )
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
 
@@ -338,7 +342,7 @@ class CheckoutViewModel(
                         runCatching { localAppSettingsDataSource?.setCachedStoreConfig(settings) }
                         _uiState.update { state ->
                             state.copy(
-                                storeName = settings.storeName.ifBlank { "TB TERMINAL" },
+                                storeName = settings.storeName.trim(),
                                 storeNpwp = settings.storeNpwp,
                                 taxEnabled = settings.taxEnabled,
                                 taxMode = settings.taxMode,
@@ -372,7 +376,7 @@ class CheckoutViewModel(
         syncTerminalStateBestEffort()
         if (!hasCompletedInitialCashSessionLoad) return
         if (cashSessionLoadJob?.isActive == true) return
-        loadCashSession()
+        loadCashSessionInternal(showLoading = false)
     }
 
     private fun syncTerminalStateBestEffort() {
@@ -385,11 +389,22 @@ class CheckoutViewModel(
     }
 
     fun loadCashSession() {
+        loadCashSessionInternal(showLoading = true)
+    }
+
+    private fun loadCashSessionInternal(showLoading: Boolean) {
         cashSessionLoadJob?.cancel()
         cashSessionLoadJob = viewModelScope.launch {
             try {
-                _uiState.update { state ->
-                    state.copy(isCashSessionLoading = true, cashSessionError = null)
+                clearSessionIfClosedLocally()
+                if (showLoading) {
+                    _uiState.update { state ->
+                        state.copy(isCashSessionLoading = true, cashSessionError = null)
+                    }
+                } else {
+                    _uiState.update { state ->
+                        state.copy(cashSessionError = null)
+                    }
                 }
 
                 if (shouldUseLocalCheckout()) {
@@ -460,6 +475,33 @@ class CheckoutViewModel(
                 }
             } finally {
                 hasCompletedInitialCashSessionLoad = true
+            }
+        }
+    }
+
+    private suspend fun clearSessionIfClosedLocally() {
+        val currentActive = _uiState.value.activeCashSession ?: return
+        val localDataSource = cashSessionLocalDataSource ?: return
+        val serverId = currentActive.serverId.trim()
+        val isLocalOnly = serverId.isBlank() || serverId.startsWith("LOCAL-", ignoreCase = true)
+        val isClosed = if (!isLocalOnly) {
+            val cached = runSuspendCatching {
+                localDataSource.getCachedCashSessionByServerId(serverId)
+            }.getOrNull()
+            cached != null && !cached.status.equals("OPEN", ignoreCase = true)
+        } else {
+            val openLocal = runSuspendCatching {
+                localDataSource.getLatestOpenSession(resolveCashierUserId())
+            }.getOrNull()
+            openLocal == null
+        }
+        if (isClosed) {
+            _uiState.update { state ->
+                state.copy(
+                    activeCashSession = null,
+                    hasActiveCashSession = false,
+                    cashSessionError = null
+                )
             }
         }
     }
@@ -2461,16 +2503,6 @@ class CheckoutViewModel(
                     }
                     return
                 }
-                is ReceiptAllocationResult.RecoveryRequiredAfterRestore -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isPreviewLoading = false,
-                            errorEvent = UiText.DynamicString(res.message),
-                        )
-                    }
-                    return
-                }
                 is ReceiptAllocationResult.Failed -> {
                     _uiState.update {
                         it.copy(
@@ -2963,7 +2995,7 @@ class CheckoutViewModel(
             "INVALID_DISCOUNT" -> "Diskon tidak valid. Periksa jenis dan nilainya."
             "DISCOUNT_EXCEEDS_AMOUNT" -> "Diskon melebihi nilai barang atau transaksi."
             "DISCOUNT_OVERRIDE_REQUIRED", "MANAGER_APPROVAL_REQUIRED" -> {
-                "Diskon ini memerlukan persetujuan owner atau admin."
+                "Diskon ini memerlukan persetujuan owner."
             }
             "DISCOUNT_APPROVAL_SCOPE_MISMATCH", "MANAGER_APPROVAL_SCOPE_MISMATCH" -> {
                 "Persetujuan tidak lagi cocok karena keranjang atau harga berubah. Buat preview ulang."
@@ -3044,27 +3076,20 @@ class CheckoutViewModel(
 
     private suspend fun ensureTerminalReadyForCheckout(isOffline: Boolean): String? {
         val manager = terminalReceiptSequenceManager ?: return null
-        val needsRecovery = manager.isRecoveryRequiredAfterRestore()
         val hasValidTerminal = ReceiptNumberFormatter.isValidTerminalCode(
             manager.getCachedTerminalConfig().terminalCode
         )
-        if (!needsRecovery && hasValidTerminal) {
+        if (hasValidTerminal) {
             return null
         }
         if (isOffline) {
-            return if (needsRecovery) {
-                TerminalReceiptSequenceManager.RECOVERY_REQUIRED_MESSAGE
-            } else {
-                TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
-            }
+            return TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
         }
         return when (manager.syncFromServer()) {
             is TerminalSyncResult.Synced -> null
             is TerminalSyncResult.Unregistered -> TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
             is TerminalSyncResult.Failed -> {
-                if (manager.isRecoveryRequiredAfterRestore()) {
-                    TerminalReceiptSequenceManager.RECOVERY_REQUIRED_MESSAGE
-                } else if (!ReceiptNumberFormatter.isValidTerminalCode(manager.getCachedTerminalConfig().terminalCode)) {
+                if (!ReceiptNumberFormatter.isValidTerminalCode(manager.getCachedTerminalConfig().terminalCode)) {
                     TerminalReceiptSequenceManager.TERMINAL_NOT_REGISTERED_MESSAGE
                 } else {
                     null

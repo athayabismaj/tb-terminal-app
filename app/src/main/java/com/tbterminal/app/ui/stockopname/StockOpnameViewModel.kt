@@ -27,33 +27,106 @@ class StockOpnameViewModel(
     private var initialSelectionApplied = false
 
     init {
+        loadCategories()
         loadProducts()
     }
 
+    private fun loadCategories() {
+        viewModelScope.launch {
+            val result = runCatching { inventoryRepository.getCategories() }.getOrNull()
+            if (result is RepositoryResult.Success) {
+                _uiState.update { it.copy(categories = result.data) }
+            }
+        }
+    }
+
     fun loadProducts() {
+        loadStocksPage(page = 1, append = false, silent = false)
+    }
+
+    fun refreshSilently() {
+        loadStocksPage(page = 1, append = false, silent = true)
+    }
+
+    fun loadNextServerPage() {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore || state.page >= state.totalPages) return
+        loadStocksPage(page = state.page + 1, append = true, silent = false)
+    }
+
+    fun retryLoadMore(page: Int) {
+        val state = _uiState.value
+        if (state.isLoading || state.isLoadingMore) return
+        val targetPage = page.coerceAtLeast(2)
+        loadStocksPage(page = targetPage, append = true, silent = false)
+    }
+
+    private fun loadStocksPage(page: Int, append: Boolean, silent: Boolean) {
         viewModelScope.launch {
             val query = _uiState.value.searchQuery.trim().takeIf(String::isNotBlank)
-            _uiState.update { state -> state.copy(isLoading = true, errorMessage = null) }
+            val safePage = page.coerceAtLeast(1)
+            _uiState.update { state ->
+                when {
+                    append -> state.copy(isLoadingMore = true, loadMoreError = null)
+                    silent -> state.copy(errorMessage = null, loadMoreError = null)
+                    else -> state.copy(
+                        isLoading = true,
+                        isLoadingMore = false,
+                        loadMoreError = null,
+                        errorMessage = null,
+                        page = safePage
+                    )
+                }
+            }
 
             when (
                 val result = inventoryRepository.getProductStocks(
-                    page = 1,
+                    page = safePage,
                     limit = STOCK_OPNAME_PAGE_SIZE,
                     search = query
                 )
             ) {
                 is RepositoryResult.Success -> {
-                    applyProducts(result.data.data.filter(ProductStock::isActive))
-                    loadLatestAdjustments(query)
+                    val stockPage = result.data
+                    applyProducts(
+                        products = stockPage.data.filter(ProductStock::isActive),
+                        page = stockPage.page.coerceAtLeast(1),
+                        totalPages = stockPage.totalPages.coerceAtLeast(1),
+                        totalProducts = stockPage.total.coerceAtLeast(0L),
+                        append = append
+                    )
+                    if (!append) {
+                        loadLatestAdjustments(query)
+                    }
                 }
-                is RepositoryResult.Error -> setLoadError(result.message)
-                is RepositoryResult.Exception -> setLoadError("Koneksi ke server bermasalah. Data stok gagal dimuat.")
+                is RepositoryResult.Error -> {
+                    if (append) {
+                        _uiState.update { it.copy(isLoadingMore = false, loadMoreError = result.message) }
+                    } else {
+                        setLoadError(result.message)
+                    }
+                }
+                is RepositoryResult.Exception -> {
+                    val errMsg = "Koneksi ke server bermasalah. Data stok gagal dimuat."
+                    if (append) {
+                        _uiState.update { it.copy(isLoadingMore = false, loadMoreError = errMsg) }
+                    } else {
+                        setLoadError(errMsg)
+                    }
+                }
             }
         }
     }
 
     fun onSearchChanged(query: String) {
-        _uiState.update { state -> state.copy(searchQuery = query, currentPage = 1) }
+        _uiState.update { state ->
+            state.copy(
+                searchQuery = query,
+                currentPage = 1,
+                page = 1,
+                loadMoreError = null
+            )
+        }
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             delay(350)
@@ -163,17 +236,36 @@ class StockOpnameViewModel(
         _uiState.update { state -> state.copy(message = null, errorMessage = null) }
     }
 
-    private fun applyProducts(products: List<ProductStock>) {
+    private fun applyProducts(
+        products: List<ProductStock>,
+        page: Int,
+        totalPages: Int,
+        totalProducts: Long,
+        append: Boolean
+    ) {
         _uiState.update { state ->
-            val selected = resolveSelectedProduct(state, products)
+            val combinedProducts = if (append) {
+                (state.products + products).distinctBy { it.productId }
+            } else {
+                products
+            }
+            val selected = resolveSelectedProduct(state, combinedProducts)
             val categoryFilter = state.categoryFilter
-                ?.takeIf { filter -> products.any { it.categoryName == filter } }
+                ?.takeIf { filter ->
+                    combinedProducts.any { it.categoryName == filter } ||
+                        state.categories.any { it.name.equals(filter, ignoreCase = true) }
+                }
 
             state.copy(
-                products = products,
+                products = combinedProducts,
                 selectedProduct = selected,
                 categoryFilter = categoryFilter,
+                page = page,
+                totalPages = totalPages,
+                totalProducts = maxOf(totalProducts, combinedProducts.size.toLong()),
                 isLoading = false,
+                isLoadingMore = false,
+                loadMoreError = null,
                 errorMessage = null
             )
         }

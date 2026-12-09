@@ -182,21 +182,6 @@ class NetworkModule(
             .build()
     }
 
-    private val backupRetrofit: Retrofit by lazy {
-        Retrofit.Builder()
-            .baseUrl(normalizedBaseUrl)
-            .client(
-                okHttpClient.newBuilder()
-                    .readTimeout(BACKUP_READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
-                    .writeTimeout(BACKUP_WRITE_TIMEOUT_MINUTES, TimeUnit.MINUTES)
-                    .callTimeout(BACKUP_CALL_TIMEOUT_MINUTES, TimeUnit.MINUTES)
-                    .retryOnConnectionFailure(false)
-                    .build()
-            )
-            .addConverterFactory(json.asConverterFactory(JSON_MEDIA_TYPE))
-            .build()
-    }
-
     private val healthRetrofit: Retrofit by lazy {
         Retrofit.Builder()
             .baseUrl(normalizedBaseUrl)
@@ -273,10 +258,6 @@ class NetworkModule(
         healthRetrofit.create(HealthApi::class.java)
     }
 
-    val databaseBackupApi: DatabaseBackupApi by lazy {
-        backupRetrofit.create(DatabaseBackupApi::class.java)
-    }
-
     private companion object {
         val JSON_MEDIA_TYPE = "application/json".toMediaType()
         const val HEALTH_TIMEOUT_SECONDS = 2L
@@ -288,9 +269,6 @@ class NetworkModule(
         const val READ_TIMEOUT_SECONDS = 30L
         const val WRITE_TIMEOUT_SECONDS = 30L
         const val CALL_TIMEOUT_SECONDS = 45L
-        const val BACKUP_READ_TIMEOUT_MINUTES = 10L
-        const val BACKUP_WRITE_TIMEOUT_MINUTES = 10L
-        const val BACKUP_CALL_TIMEOUT_MINUTES = 15L
     }
 
     private fun OkHttpClient.Builder.applyStandardTimeouts(): OkHttpClient.Builder {

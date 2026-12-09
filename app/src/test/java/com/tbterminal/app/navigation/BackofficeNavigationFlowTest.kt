@@ -13,15 +13,24 @@ class BackofficeNavigationFlowTest {
             AppRoute.BackofficeStock, AppRoute.BackofficeMore).forEach {
             assertTrue(isBackofficePrimaryRoute(it.route, "OWNER"))
         }
-        listOf(AppRoute.AdminProfile, AppRoute.Customers, AppRoute.UserManagement,
-            AppRoute.AdminSettings, AppRoute.SecurityLog).forEach {
+        listOf(
+            AppRoute.AdminProfile,
+            AppRoute.Customers,
+            AppRoute.UserManagement,
+            AppRoute.AdminSettings,
+            AppRoute.AdminStoreSettings,
+            AppRoute.AdminDeviceSettings,
+            AppRoute.AdminReceiptSettings,
+            AppRoute.DataExport,
+        ).forEach {
             assertFalse(isBackofficePrimaryRoute(it.route, "OWNER"))
             assertEquals(AppRoute.BackofficeMore.route, ownerMenuParentRoute(it.route, "OWNER"))
         }
     }
 
-    @Test fun adminAndCashierKeepTheirNavigationPolicy() {
-        assertTrue(isBackofficePrimaryRoute(AppRoute.BackofficeMore.route, "ADMIN"))
+    @Test fun adminHasNoBackofficeAccessAndCashierKeepsPolicy() {
+        assertFalse(isBackofficePrimaryRoute(AppRoute.BackofficeMore.route, "ADMIN"))
+        assertFalse(isBackofficePrimaryRoute(AppRoute.Dashboard.route, "ADMIN"))
         assertFalse(isBackofficePrimaryRoute(AppRoute.AdminProfile.route, "ADMIN"))
         assertFalse(isBackofficePrimaryRoute(AppRoute.Dashboard.route, "KASIR"))
         assertFalse(isBackofficePrimaryRoute(AppRoute.Dashboard.route, "unknown"))
@@ -30,9 +39,11 @@ class BackofficeNavigationFlowTest {
     @Test fun childHeadersDescribeActualPageAndNotOtherMenu() {
         assertNull(backofficeRouteTitle(null, "OWNER"))
         assertEquals("Pengguna & akses", backofficeRouteTitle(AppRoute.UserManagement.route, "OWNER"))
-        assertEquals("Log keamanan", backofficeRouteTitle(AppRoute.SecurityLog.route, "OWNER"))
+        assertEquals("Ekspor data", backofficeRouteTitle(AppRoute.DataExport.route, "OWNER"))
         assertEquals("Kartu stok", backofficeRouteTitle(AppRoute.StockReport.route, "OWNER"))
         assertEquals("Pelanggan", backofficeRouteTitle(AppRoute.Customers.route, "OWNER"))
+        assertEquals("Perangkat & printer", backofficeRouteTitle(AppRoute.AdminDeviceSettings.route, "OWNER"))
+        assertEquals("Tampilan struk", backofficeRouteTitle(AppRoute.AdminReceiptSettings.route, "OWNER"))
         assertEquals("Profil", backofficeRouteTitle(AppRoute.AdminProfile.route, "OWNER"))
     }
 
@@ -46,11 +57,11 @@ class BackofficeNavigationFlowTest {
         assertEquals(R.string.profile_title, backofficeRouteTitleRes(AppRoute.AdminProfile.route, "OWNER"))
         assertEquals(R.string.owner_menu_users, backofficeRouteTitleRes(AppRoute.UserManagement.route, "OWNER"))
         assertEquals(R.string.owner_menu_reports, backofficeRouteTitleRes(AppRoute.Reports.route, "OWNER"))
-        assertEquals(R.string.owner_menu_device_reports, backofficeRouteTitleRes(AppRoute.OfflineReports.route, "OWNER"))
-        assertEquals(R.string.owner_menu_backup, backofficeRouteTitleRes(AppRoute.BackupRestore.route, "OWNER"))
+        assertEquals(R.string.owner_menu_export_data, backofficeRouteTitleRes(AppRoute.DataExport.route, "OWNER"))
         assertEquals(R.string.owner_menu_settings, backofficeRouteTitleRes(AppRoute.AdminSettings.route, "OWNER"))
         assertEquals(R.string.owner_menu_store_settings, backofficeRouteTitleRes(AppRoute.AdminStoreSettings.route, "OWNER"))
         assertEquals(R.string.owner_menu_device_settings, backofficeRouteTitleRes(AppRoute.AdminDeviceSettings.route, "OWNER"))
+        assertEquals(R.string.owner_menu_receipt_settings, backofficeRouteTitleRes(AppRoute.AdminReceiptSettings.route, "OWNER"))
     }
 
     @Test fun `cashier route and navbar destination map cash session properly`() {
@@ -58,11 +69,19 @@ class BackofficeNavigationFlowTest {
         assertEquals(AppRoute.CashierCashSession.route, AdminDestination.CashReconciliation.adminRouteOrNull("kasir"))
         assertEquals(AppRoute.CashierCashSession.route, AdminDestination.CashSessionHistory.adminRouteOrNull("kasir"))
         assertEquals(AppRoute.CashierTransactionHistory.route, AdminDestination.SalesTransactions.adminRouteOrNull("kasir"))
-        assertEquals(AppRoute.CashReconciliation.route, AdminDestination.CashReconciliation.adminRouteOrNull("admin"))
+        assertNull(AdminDestination.CashReconciliation.adminRouteOrNull("admin"))
+        assertNull(AdminDestination.AddProduct.adminRouteOrNull("admin"))
+        assertNull(AdminDestination.Quotations.adminRouteOrNull("admin"))
+        assertEquals(AppRoute.Quotations.route, AdminDestination.Quotations.adminRouteOrNull("kasir"))
         assertEquals(AppRoute.CashReconciliation.route, AdminDestination.CashReconciliation.adminRouteOrNull("owner"))
-        assertEquals(AppRoute.AddProduct.route, AdminDestination.AddProduct.adminRouteOrNull("admin"))
-        assertEquals(AppRoute.IncomingGoodsForm.createRoute(), AdminDestination.IncomingGoodsForm.adminRouteOrNull("admin"))
-        assertEquals(AppRoute.StockOpnameForm.createRoute(), AdminDestination.StockOpnameForm.adminRouteOrNull("admin"))
+        assertEquals(AppRoute.AddProduct.route, AdminDestination.AddProduct.adminRouteOrNull("owner"))
+        assertEquals(AppRoute.IncomingGoodsForm.createRoute(), AdminDestination.IncomingGoodsForm.adminRouteOrNull("owner"))
+        assertEquals(AppRoute.StockOpnameForm.createRoute(), AdminDestination.StockOpnameForm.adminRouteOrNull("owner"))
+        assertEquals(AppRoute.Quotations.route, AdminDestination.Quotations.adminRouteOrNull("owner"))
+        assertEquals(AppRoute.AdminDeviceSettings.route, AdminDestination.DeviceSettings.adminRouteOrNull("owner"))
+        assertEquals(AppRoute.CashierSettings.route, AdminDestination.DeviceSettings.adminRouteOrNull("kasir"))
+        assertEquals(AppRoute.AdminReceiptSettings.route, AdminDestination.ReceiptSettings.adminRouteOrNull("owner"))
+        assertNull(AdminDestination.ReceiptSettings.adminRouteOrNull("admin"))
 
         assertEquals(CashierDestination.CashSession, AdminDestination.CashierCashSession.toCashierDestination())
         assertEquals(CashierDestination.CashSession, AdminDestination.CashReconciliation.toCashierDestination())

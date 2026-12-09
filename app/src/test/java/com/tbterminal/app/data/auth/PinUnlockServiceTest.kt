@@ -261,8 +261,9 @@ class PinUnlockServiceTest {
     }
 
     @Test
-    fun offlineOwnerAndAdminWrongPin_follows3Then60_300_900_1800_andDeletesAt10th() = runTest(testDispatcher) {
-        listOf("OWNER", "ADMIN").forEach { role ->
+    fun offlineOwnerWrongPin_follows3Then60_300_900_1800_andDeletesAt10th() = runTest(testDispatcher) {
+        val role = "OWNER"
+        run {
             var nowMillis = 1_800_000_000_000L
             val kvStore = InMemoryKvStore()
             val crypto = AesGcmJvmTestCrypto()

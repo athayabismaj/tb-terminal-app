@@ -1,5 +1,6 @@
 package com.tbterminal.app.navigation
 
+import androidx.navigation.NavHostController
 import com.tbterminal.app.data.session.SessionManager
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -65,8 +66,8 @@ sealed interface AppRoute {
         override val route = "admin/reports"
     }
 
-    data object OfflineReports : AppRoute {
-        override val route = "admin/reports/local"
+    data object DataExport : AppRoute {
+        override val route = "admin/data-export"
     }
 
     data object StockReport : AppRoute {
@@ -85,12 +86,7 @@ sealed interface AppRoute {
         override val route = "admin/sync-center"
     }
 
-    data object BackupRestore : AppRoute {
-        override val route = "admin/backup-restore"
-    }
-
     data object CashierProfile : AppRoute { override val route = "cashier_profile" }
-    data object CashierEditProfile : AppRoute { override val route = "cashier_profile/edit" }
     data object CashierSettings : AppRoute { override val route = "cashier_settings" }
     
     data object AdminProfile : AppRoute { override val route = "admin/profile" }
@@ -105,6 +101,10 @@ sealed interface AppRoute {
 
     data object AdminDeviceSettings : AppRoute {
         override val route = "admin/settings/device"
+    }
+
+    data object AdminReceiptSettings : AppRoute {
+        override val route = "admin/settings/receipt"
     }
 
     data object CashierPos : AppRoute {
@@ -123,12 +123,12 @@ sealed interface AppRoute {
         override val route = "cashier/payment"
     }
 
-    data object CashierStockCheck : AppRoute {
-        override val route = "cashier/stock-check"
-    }
-
     data object CashierSync : AppRoute {
         override val route = "cashier/sync"
+    }
+
+    data object CashierMenu : AppRoute {
+        override val route = "cashier/menu"
     }
 
     data object CashierTransactionHistory : AppRoute {
@@ -146,10 +146,6 @@ sealed interface AppRoute {
 
     data object UserManagement : AppRoute {
         override val route = "user-management"
-    }
-
-    data object SecurityLog : AppRoute {
-        override val route = "security-log"
     }
 
     data object Products : AppRoute {
@@ -201,10 +197,6 @@ sealed interface AppRoute {
                 "admin/stock-opname/form?$PRODUCT_ID_ARG=$productId"
             }
         }
-    }
-
-    data object IncomingGoods : AppRoute {
-        override val route = "admin/incoming-goods"
     }
 
     data object Suppliers : AppRoute {
@@ -396,33 +388,35 @@ sealed interface AppRoute {
             return "user-management/edit/$userId"
         }
     }
+}
 
-    data object ChangeUserPassword : AppRoute {
-        const val USER_ID_ARG = "userId"
-        override val route = "user-management/edit/{$USER_ID_ARG}/password"
 
-        fun createRoute(userId: String): String {
-            return "user-management/edit/$userId/password"
-        }
+internal fun resolveLandingRouteForRole(role: String?): String =
+    if (AppAccessPolicy.can(role, AppCapability.BACKOFFICE)) {
+        AppRoute.Dashboard.route
+    } else {
+        AppRoute.CashierPos.route
     }
 
-    data object ChangeUserPin : AppRoute {
-        const val USER_ID_ARG = "userId"
-        override val route = "user-management/edit/{$USER_ID_ARG}/pin"
-
-        fun createRoute(userId: String): String {
-            return "user-management/edit/$userId/pin"
+internal fun NavHostController.navigateToCashierPosRoot() {
+    if (!popBackStack(AppRoute.CashierPos.route, inclusive = false)) {
+        val graphId = runCatching { graph.id }.getOrNull()
+        navigate(AppRoute.CashierPos.route) {
+            if (graphId != null) {
+                popUpTo(graphId) { inclusive = true }
+            }
+            launchSingleTop = true
         }
     }
 }
-
 
 internal fun SessionManager.resolveStartDestination(): String {
     if (!hasAccessToken()) {
         return AppRoute.Login.route
     }
 
-    if (readSessionUser() == null) {
+    val sessionUser = readSessionUser()
+    if (sessionUser == null || !AppAccessPolicy.isSupportedRole(sessionUser.role)) {
         clearSession()
         return AppRoute.Login.route
     }
@@ -430,6 +424,6 @@ internal fun SessionManager.resolveStartDestination(): String {
     return if (requiresPinUnlock()) {
         AppRoute.Pin.route
     } else {
-        AppRoute.Dashboard.route
+        resolveLandingRouteForRole(sessionUser.role)
     }
 }

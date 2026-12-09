@@ -81,6 +81,24 @@ fun TabletPortraitPinPreview() {
     AuthPreviewTheme { PinPreviewContent() }
 }
 
+@Preview(name = "PIN Terkunci - Phone", widthDp = 390, heightDp = 844, showBackground = true)
+@Composable
+fun PhonePinLockedPreview() {
+    AuthPreviewTheme { PinLockedPreviewContent() }
+}
+
+@Preview(name = "PIN Terkunci - Tablet", widthDp = 1024, heightDp = 768, showBackground = true)
+@Composable
+fun TabletPinLockedPreview() {
+    AuthPreviewTheme { PinLockedPreviewContent() }
+}
+
+@Preview(name = "PIN Terkunci - Tablet Portrait", widthDp = 800, heightDp = 1280, showBackground = true)
+@Composable
+fun TabletPortraitPinLockedPreview() {
+    AuthPreviewTheme { PinLockedPreviewContent() }
+}
+
 @Composable
 private fun AuthPreviewTheme(content: @Composable () -> Unit) {
     TbterminalappTheme { content() }
@@ -101,6 +119,22 @@ private fun LoginPreviewContent() {
 private fun PinPreviewContent() {
     PinScreen(
         state = PinUiState(pin = "123"),
+        onDigit = {},
+        onBackspace = {},
+        onComplete = {},
+        onSwitchAccount = {}
+    )
+}
+
+@Composable
+private fun PinLockedPreviewContent() {
+    PinScreen(
+        state = PinUiState(
+            userName = "budi",
+            initials = "BU",
+            isLockedOut = true,
+            lockoutSecondsRemaining = 26L
+        ),
         onDigit = {},
         onBackspace = {},
         onComplete = {},

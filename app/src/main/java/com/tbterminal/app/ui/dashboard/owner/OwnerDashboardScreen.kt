@@ -1,24 +1,15 @@
 package com.tbterminal.app.ui.dashboard.owner
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
@@ -31,23 +22,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.remote.DailySalesSummaryDto
 import com.tbterminal.app.data.repository.AnalyticsRepository
@@ -55,8 +45,6 @@ import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.OfflineDashboardRepository
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
-import com.tbterminal.app.ui.auth.DotsPattern
-import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardUiState
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardViewModel
@@ -64,10 +52,15 @@ import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.dashboard.offline.OfflineDashboardViewModel
 import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
 import com.tbterminal.app.ui.theme.Ink
-import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTabletSheetBg
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -83,7 +76,6 @@ fun OwnerDashboardScreen(
     offlineDashboardRepository: OfflineDashboardRepository,
     onLogout: () -> Unit,
     onReportsClick: () -> Unit = {},
-    onLocalReportsClick: () -> Unit = onReportsClick,
     onStockReportClick: () -> Unit = {},
     onReceivablesClick: () -> Unit = {},
     onSupplierDebtsClick: () -> Unit = {},
@@ -93,9 +85,7 @@ fun OwnerDashboardScreen(
     onProductsClick: () -> Unit = onStockReportClick,
     onOperationalAuditClick: () -> Unit = {},
     onSyncCenterClick: () -> Unit = {},
-    onBackupRestoreClick: () -> Unit = onSyncCenterClick,
     onUserManagementClick: () -> Unit,
-    onSecurityLogClick: () -> Unit,
     onSettingsClick: () -> Unit = {},
     dashboardViewModel: AdminDashboardViewModel = viewModel(
         factory = AdminDashboardViewModel.factory(
@@ -110,8 +100,20 @@ fun OwnerDashboardScreen(
 ) {
     val dashboardUiState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val offlineUiState by offlineDashboardViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val appContainer = (context.applicationContext as? TbTerminalApplication)?.appContainer
+    val settingsDataSource = remember(appContainer) { appContainer?.localAppSettingsDataSource }
+    val coroutineScope = rememberCoroutineScope()
     var balanceHidden by rememberSaveable { mutableStateOf(false) }
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(settingsDataSource) {
+        if (settingsDataSource != null) {
+            settingsDataSource.observeOwnerBalanceHidden().collect { persistedHidden ->
+                balanceHidden = persistedHidden
+            }
+        }
+    }
 
     val accountContext = rememberOwnerAccountContextState()
     val isSynced = remember(accountContext.isNetworkHealthy, offlineUiState) {
@@ -131,7 +133,19 @@ fun OwnerDashboardScreen(
         destinationNavigator?.invoke(dest) ?: fallback()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    OwnerAccountPopoverContainer(
+        showSheet = showAccountSheet,
+        userName = mappedState.userName,
+        role = role,
+        offlineStatus = accountContext.offlineStatus,
+        devicePreferences = accountContext.devicePreferences,
+        onDismiss = { showAccountSheet = false },
+        onNavigate = ::navigateDestination,
+        onLogout = onLogout,
+        onSettingsClick = onSettingsClick,
+        onSyncCenterClick = onSyncCenterClick,
+        onReportsClick = onReportsClick
+    ) {
         RefreshableContent(
             isRefreshing = dashboardUiState.isLoading && dashboardUiState.metrics != null,
             onRefresh = dashboardViewModel::refresh,
@@ -151,7 +165,15 @@ fun OwnerDashboardScreen(
                         }
                     }
                 },
-                onToggleHidden = { balanceHidden = !balanceHidden },
+                onToggleHidden = {
+                    val nextHidden = !balanceHidden
+                    balanceHidden = nextHidden
+                    if (settingsDataSource != null) {
+                        coroutineScope.launch {
+                            settingsDataSource.setOwnerBalanceHidden(nextHidden)
+                        }
+                    }
+                },
                 onQuickAction = { action ->
                     when (action) {
                         QuickActionType.CATAT_BELI -> onSupplierDebtsClick()
@@ -184,20 +206,6 @@ fun OwnerDashboardScreen(
                 onRetryError = dashboardViewModel::refresh
             )
         }
-
-        OwnerAccountSheetHost(
-            visible = showAccountSheet,
-            userName = mappedState.userName,
-            role = role,
-            offlineStatus = accountContext.offlineStatus,
-            devicePreferences = accountContext.devicePreferences,
-            onDismiss = { showAccountSheet = false },
-            onNavigate = ::navigateDestination,
-            onSettingsClick = onSettingsClick,
-            onSyncCenterClick = onSyncCenterClick,
-            onReportsClick = onReportsClick,
-            onLogout = onLogout
-        )
     }
 }
 
@@ -245,7 +253,9 @@ internal fun DashboardScreenContent(
     onDismissError: () -> Unit = {},
     onRetryError: () -> Unit = {},
     initialPeriodSelectorExpanded: Boolean = false,
-    renderPeriodSelectorInOverlay: Boolean = false
+    renderPeriodSelectorInOverlay: Boolean = false,
+    phoneScrollState: ScrollState? = null,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     var showDateRangeDialog by remember { mutableStateOf(false) }
     var periodSelectorExpanded by rememberSaveable { mutableStateOf(initialPeriodSelectorExpanded) }
@@ -304,7 +314,9 @@ internal fun DashboardScreenContent(
                 onTileClick = onTileClick,
                 onSeeAll = onSeeAll,
                 onNavSelect = onNavSelect,
-                onProfile = onProfile
+                onProfile = onProfile,
+                scrollState = phoneScrollState ?: rememberScrollState(),
+                initialHeaderCollapsed = initialPhoneHeaderCollapsed
             )
         }
 
@@ -333,6 +345,7 @@ internal fun DashboardScreenContent(
             title = "Gagal memuat data",
             message = state.error.orEmpty(),
             actionLabel = "Coba lagi",
+            isRetrying = state.isLoading,
             onAction = onRetryError,
             onDismiss = onDismissError,
             visible = !state.error.isNullOrBlank(),
@@ -355,6 +368,38 @@ internal fun DashboardScreenContent(
 }
 
 @Composable
+private fun buildBerandaHeaderStats(state: DashboardUiState): List<GreenHeaderStatSpec> = remember(
+    state.transactionCount,
+    state.estimatedProfit,
+    state.cashIn,
+    state.balanceHidden,
+    state.isLoading
+) {
+    listOf(
+        GreenHeaderStatSpec(
+            label = "Transaksi",
+            value = if (state.isLoading) "—" else state.transactionCount.toString()
+        ),
+        GreenHeaderStatSpec(
+            label = "Estimasi laba",
+            value = when {
+                state.isLoading -> "—"
+                state.balanceHidden -> "Rp ••••••"
+                else -> formatRupiahCompact(state.estimatedProfit)
+            }
+        ),
+        GreenHeaderStatSpec(
+            label = "Kas masuk",
+            value = when {
+                state.isLoading -> "—"
+                state.balanceHidden -> "Rp ••••••"
+                else -> formatRupiahCompact(state.cashIn)
+            }
+        )
+    )
+}
+
+@Composable
 private fun PhoneOwnerDashboardLayout(
     state: DashboardUiState,
     periodDropdownExpanded: Boolean,
@@ -365,183 +410,134 @@ private fun PhoneOwnerDashboardLayout(
     onTileClick: (DashboardTileType) -> Unit,
     onSeeAll: () -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
-    onProfile: () -> Unit
+    onProfile: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
+    initialHeaderCollapsed: Boolean = false
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            // 1. Header hijau (ikut scroll, menyatu dengan panel putih yang menumpuk 28dp ke atas)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
+    val statsItems = buildBerandaHeaderStats(state)
 
-                DotsPattern(
-                    dotRadius = 1.5.dp,
-                    step = 20.dp,
-                    maskAtBottomRight = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(width = 190.dp, height = 110.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 56.dp)
-                ) {
-                    OwnerGreetingRow(
-                        userName = state.userName,
-                        synced = state.synced,
-                        selectedPeriod = state.period,
-                        customRange = state.customRange,
-                        periodDropdownExpanded = periodDropdownExpanded,
-                        onOpenPeriodSelector = onOpenPeriodSelector,
-                        periodDropdownFocusRequester = periodDropdownFocusRequester,
-                        onProfileClick = onProfile
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    OwnerNetSalesLabelRow(
-                        balanceHidden = state.balanceHidden,
-                        onToggleHidden = onToggleHidden
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    if (state.isLoading) {
-                        Box(
-                            modifier = Modifier
-                                .width(220.dp)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.20f))
-                        )
-                    } else {
-                        Text(
-                            text = if (state.balanceHidden) "Rp ••••••" else formatRupiahSpaced(state.netSales),
-                            style = ownerTextStyle(
-                                fontSize = 40.sp,
-                                lineHeight = 46.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = OnBrand,
-                                letterSpacing = (-0.03).em,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            modifier = Modifier
-                                .height(46.dp)
-                                .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
-                        )
-                    }
-
-                    if (!state.isLoading && state.deltaPercent != null) {
-                        Spacer(modifier = Modifier.height(12.dp))
+    GreenCollapsingHeader(
+        expandedTitle = "Halo, ${state.userName}",
+        collapsedTitle = "Beranda",
+        scrollState = scrollState,
+        initialCollapsed = initialHeaderCollapsed,
+        sheetBackgroundColor = OwnerPageBg,
+        trailingAction = {
+            OwnerPeriodDropdown(
+                selectedPeriod = state.period,
+                customRange = state.customRange,
+                expanded = periodDropdownExpanded,
+                onClick = onOpenPeriodSelector,
+                modifier = Modifier.focusRequester(periodDropdownFocusRequester)
+            )
+        },
+        avatar = { avatarSize ->
+            GreenHeaderAvatar(
+                userName = state.userName,
+                synced = state.synced,
+                avatarSize = avatarSize,
+                onClick = onProfile
+            )
+        },
+        summaryContent = {
+            GreenHeaderSummaryBlock(
+                label = "Penjualan bersih",
+                value = if (state.balanceHidden) "Rp ••••••" else formatRupiahSpaced(state.netSales),
+                balanceHidden = state.balanceHidden,
+                onToggleHidden = onToggleHidden,
+                isLoading = state.isLoading,
+                isTablet = false,
+                statusPill = state.deltaPercent?.let { delta ->
+                    {
                         OwnerDeltaChip(
-                            deltaPercent = state.deltaPercent,
+                            deltaPercent = delta,
                             period = state.period
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    OwnerHeroSummaryStatsRow(
-                        transactionCount = state.transactionCount,
-                        estimatedProfit = state.estimatedProfit,
-                        cashIn = state.cashIn,
-                        balanceHidden = state.balanceHidden,
-                        isLoading = state.isLoading,
-                        isTablet = false
-                    )
                 }
-            }
-
-            // 2. Panel putih menumpuk 28dp ke atas header hijau (sudut atas radius 32dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val overlapPx = 28.dp.roundToPx()
-                        layout(placeable.width, (placeable.height - overlapPx).coerceAtLeast(0)) {
-                            placeable.placeRelative(0, -overlapPx)
-                        }
-                    }
-                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                    .background(SurfaceWhite)
-                    .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 92.dp)
-            ) {
-                OwnerQuickActionsRow(
-                    isTablet = false,
-                    onQuickAction = onQuickAction
-                )
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                Text(
-                    text = "Perlu perhatian",
-                    style = ownerTextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Ink
+            )
+        },
+        statsContent = {
+            GreenHeaderStatsCard(items = statsItems)
+        },
+        floatingAction = {
+            OwnerSecondarySpeedDial(
+                visible = true,
+                actions = listOf(
+                    OwnerSpeedDialAction(
+                        label = "Laporan",
+                        icon = OwnerIcons.Chart,
+                        onClick = { onQuickAction(QuickActionType.LAPORAN) },
+                        testTag = "dashboard-speed-dial-LAPORAN"
                     ),
-                    modifier = Modifier.padding(bottom = 16.dp)
-                )
-
-                OwnerAttentionTilesRow(
-                    receivables = state.receivables,
-                    stockStatus = state.stockStatus,
-                    balanceHidden = state.balanceHidden,
-                    isLoading = state.isLoading,
-                    onTileClick = onTileClick
-                )
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                OwnerSalesTrendChart(
-                    chart = state.chart,
-                    balanceHidden = state.balanceHidden,
-                    isLoading = state.isLoading,
-                    onGreenBackground = false
-                )
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                OwnerRecentTransactionsSection(
-                    recent = state.recent,
-                    isTablet = false,
-                    isLoading = state.isLoading,
-                    balanceHidden = state.balanceHidden,
-                    onSeeAll = onSeeAll
-                )
-            }
+                    OwnerSpeedDialAction(
+                        label = "Cek stok",
+                        icon = OwnerIcons.Box,
+                        onClick = { onQuickAction(QuickActionType.CEK_STOK) },
+                        testTag = "dashboard-speed-dial-CEK_STOK"
+                    ),
+                    OwnerSpeedDialAction(
+                        label = "Catat beli",
+                        icon = OwnerIcons.Truck,
+                        onClick = { onQuickAction(QuickActionType.CATAT_BELI) },
+                        testTag = "dashboard-speed-dial-CATAT_BELI",
+                        isPrimary = true
+                    )
+                ),
+                mainButtonTestTag = "dashboard-speed-dial-fab",
+                mainContentDescription = "Aksi cepat",
+                bottomPadding = 96.dp
+            )
+        },
+        bottomBar = {
+            OwnerPhoneBottomNav(
+                activeDestination = DashboardNavDestination.BERANDA,
+                onNavSelect = onNavSelect
+            )
         }
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 21.dp)
+        ) {
+            Text(
+                text = "Perlu perhatian",
+                style = ownerTextStyle(
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = OwnerTextPrimary
+                ),
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
 
-        // 3. Menu bawah (80dp) ditempel ke dasar layar, tidak ikut scroll
-        OwnerPhoneBottomNav(
-            activeDestination = DashboardNavDestination.BERANDA,
-            onNavSelect = onNavSelect,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+            OwnerAttentionTilesRow(
+                receivables = state.receivables,
+                stockStatus = state.stockStatus,
+                balanceHidden = state.balanceHidden,
+                isLoading = state.isLoading,
+                onTileClick = onTileClick,
+                isTablet = false
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            OwnerSalesTrendChart(
+                chart = state.chart,
+                balanceHidden = state.balanceHidden,
+                isLoading = state.isLoading,
+                onGreenBackground = false
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            OwnerRecentTransactionsSection(
+                recent = state.recent,
+                isTablet = false,
+                isLoading = state.isLoading,
+                balanceHidden = state.balanceHidden,
+                onSeeAll = onSeeAll
+            )
+        }
     }
 }
 
@@ -558,158 +554,100 @@ private fun TabletOwnerDashboardLayout(
     onNavSelect: (DashboardNavDestination) -> Unit,
     onProfile: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        // 1. Menu samping (rail) lebar 88dp
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.BERANDA,
-            onNavSelect = onNavSelect
-        )
+    val statsItems = buildBerandaHeaderStats(state)
 
-        // 2 & 3. Panel hijau 432dp + Panel putih menumpuk 32dp ke kiri
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            // 2. Panel hijau lebar 432dp (isi lebar 352dp: kiri 24dp, kanan 56dp)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    OwnerGreetingRow(
-                        userName = state.userName,
-                        synced = state.synced,
-                        selectedPeriod = state.period,
-                        customRange = state.customRange,
-                        periodDropdownExpanded = periodDropdownExpanded,
-                        onOpenPeriodSelector = onOpenPeriodSelector,
-                        periodDropdownFocusRequester = periodDropdownFocusRequester,
-                        onProfileClick = onProfile
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    OwnerNetSalesLabelRow(
-                        balanceHidden = state.balanceHidden,
-                        onToggleHidden = onToggleHidden
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    if (state.isLoading) {
-                        Box(
-                            modifier = Modifier
-                                .width(240.dp)
-                                .height(54.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.20f))
-                        )
-                    } else {
-                        Text(
-                            text = if (state.balanceHidden) "Rp ••••••" else formatRupiahSpaced(state.netSales),
-                            style = ownerTextStyle(
-                                fontSize = 48.sp,
-                                lineHeight = 54.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = OnBrand,
-                                letterSpacing = (-0.03).em,
-                                tabularNumbers = true
-                            ),
-                            maxLines = 1,
-                            modifier = Modifier
-                                .height(54.dp)
-                                .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
-                        )
-                    }
-
-                    if (!state.isLoading && state.deltaPercent != null) {
-                        Spacer(modifier = Modifier.height(12.dp))
+    GreenTabletSplitScaffold(
+        navRail = {
+            OwnerTabletNavRail(
+                activeDestination = DashboardNavDestination.BERANDA,
+                onNavSelect = onNavSelect
+            )
+        },
+        title = "Halo, ${state.userName}",
+        trailingAction = {
+            OwnerPeriodDropdown(
+                selectedPeriod = state.period,
+                customRange = state.customRange,
+                expanded = periodDropdownExpanded,
+                onClick = onOpenPeriodSelector,
+                modifier = Modifier.focusRequester(periodDropdownFocusRequester)
+            )
+        },
+        avatar = {
+            GreenHeaderAvatar(
+                userName = state.userName,
+                synced = state.synced,
+                avatarSize = 40.dp,
+                onClick = onProfile
+            )
+        },
+        summaryContent = {
+            GreenHeaderSummaryBlock(
+                label = "Penjualan bersih",
+                value = if (state.balanceHidden) "Rp ••••••" else formatRupiahSpaced(state.netSales),
+                balanceHidden = state.balanceHidden,
+                onToggleHidden = onToggleHidden,
+                isLoading = state.isLoading,
+                isTablet = true,
+                statusPill = state.deltaPercent?.let { delta ->
+                    {
                         OwnerDeltaChip(
-                            deltaPercent = state.deltaPercent,
+                            deltaPercent = delta,
                             period = state.period
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    OwnerHeroSummaryStatsRow(
-                        transactionCount = state.transactionCount,
-                        estimatedProfit = state.estimatedProfit,
-                        cashIn = state.cashIn,
-                        balanceHidden = state.balanceHidden,
-                        isLoading = state.isLoading,
-                        isTablet = true
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    OwnerSalesTrendChart(
-                        chart = state.chart,
-                        balanceHidden = state.balanceHidden,
-                        isLoading = state.isLoading,
-                        onGreenBackground = true
-                    )
                 }
-            }
+            )
+        },
+        statsContent = {
+            GreenHeaderStatsCard(items = statsItems)
+        },
+        bottomHeroContent = {
+            OwnerSalesTrendChart(
+                chart = state.chart,
+                balanceHidden = state.balanceHidden,
+                isLoading = state.isLoading,
+                onGreenBackground = true
+            )
+        },
+        sheetBackgroundColor = OwnerTabletSheetBg
+    ) {
+        OwnerQuickActionsRow(
+            isTablet = true,
+            onQuickAction = onQuickAction
+        )
 
-            // 3. Panel putih menumpuk 32dp ke panel hijau (432 - 32 = 400dp), sudut kiri radius 32dp
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 400.dp)
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 32.dp)
-            ) {
-                OwnerQuickActionsRow(
-                    isTablet = true,
-                    onQuickAction = onQuickAction
-                )
+        Spacer(modifier = Modifier.height(28.dp))
 
-                Spacer(modifier = Modifier.height(24.dp))
+        Text(
+            text = "Perlu perhatian",
+            style = ownerTextStyle(
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OwnerTextPrimary
+            ),
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
 
-                OwnerAttentionTilesRow(
-                    receivables = state.receivables,
-                    stockStatus = state.stockStatus,
-                    balanceHidden = state.balanceHidden,
-                    isLoading = state.isLoading,
-                    onTileClick = onTileClick
-                )
+        OwnerAttentionTilesRow(
+            receivables = state.receivables,
+            stockStatus = state.stockStatus,
+            balanceHidden = state.balanceHidden,
+            isLoading = state.isLoading,
+            onTileClick = onTileClick,
+            isTablet = true
+        )
 
-                Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(28.dp))
 
-                OwnerRecentTransactionsSection(
-                    recent = state.recent,
-                    isTablet = true,
-                    isLoading = state.isLoading,
-                    balanceHidden = state.balanceHidden,
-                    onSeeAll = onSeeAll
-                )
-            }
-        }
+        OwnerRecentTransactionsSection(
+            recent = state.recent,
+            isTablet = true,
+            isLoading = state.isLoading,
+            balanceHidden = state.balanceHidden,
+            onSeeAll = onSeeAll
+        )
     }
 }
 
@@ -724,7 +662,9 @@ private fun OwnerCustomDateRangeDialog(
         initialSelectedStartDateMillis = initialRange?.first,
         initialSelectedEndDateMillis = initialRange?.second
     )
-    val canConfirm = pickerState.selectedStartDateMillis != null && pickerState.selectedEndDateMillis != null
+    val startMillis = pickerState.selectedStartDateMillis
+    val endMillis = pickerState.selectedEndDateMillis
+    val canConfirm = startMillis != null && endMillis != null
 
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -733,28 +673,71 @@ private fun OwnerCustomDateRangeDialog(
             TextButton(
                 enabled = canConfirm,
                 onClick = {
-                    val start = pickerState.selectedStartDateMillis
-                    val end = pickerState.selectedEndDateMillis
-                    if (start != null && end != null) {
-                        onConfirm(start, end)
+                    if (startMillis != null && endMillis != null) {
+                        onConfirm(startMillis, endMillis)
                     }
                 }
             ) {
                 Text(
                     text = "Terapkan",
-                    color = if (canConfirm) Brand else Ink.copy(alpha = 0.38f),
-                    fontWeight = FontWeight.SemiBold
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (canConfirm) Brand else Ink.copy(alpha = 0.38f)
+                    )
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "Batal", color = Ink)
+                Text(
+                    text = "Batal",
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    )
+                )
             }
         }
     ) {
         DateRangePicker(
             state = pickerState,
+            title = {
+                Text(
+                    text = "Pilih rentang tanggal",
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Muted
+                    ),
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
+                )
+            },
+            headline = {
+                val preview = if (startMillis != null && endMillis != null) {
+                    formatCustomRangeChipLabel(startMillis to endMillis)
+                } else {
+                    "Pilih tanggal mulai"
+                }
+                Text(
+                    text = preview,
+                    style = ownerTextStyle(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink,
+                        tabularNumbers = true
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+                )
+            },
+            showModeToggle = false,
             colors = DatePickerDefaults.colors(
                 containerColor = SurfaceWhite,
                 selectedDayContainerColor = Brand,
@@ -880,7 +863,7 @@ private fun formatTrxTime(isoString: String): String {
 // PREVIEWS (390x1320 PONSEL FULL HEIGHT & 1024x768 TABLET)
 // ═════════════════════════════════════════════════════════════════════════════
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Ponsel (390x1320)",
+    name = "Owner Dashboard - Ponsel (390x1320)",
     widthDp = 390,
     heightDp = 1320,
     showBackground = true
@@ -911,7 +894,70 @@ fun OwnerDashboardPhoneReferencePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Tablet (1024x768)",
+    name = "Owner Dashboard - Ponsel Scrolled (412x915)",
+    widthDp = 412,
+    heightDp = 915,
+    showBackground = true
+)
+@Composable
+fun OwnerDashboardPhoneScrolledPreview() {
+    val state = sampleReferenceDashboardState(recentCount = 5).copy(
+        chart = listOf(
+            DayPoint("16 Nov", 1_075_610.0, isToday = false),
+            DayPoint("17 Nov", 1_613_415.0, isToday = false),
+            DayPoint("18 Nov", 956_098.0, isToday = false),
+            DayPoint("19 Nov", 2_031_707.0, isToday = false),
+            DayPoint("20 Nov", 2_450_000.0, isToday = true)
+        )
+    )
+    TbterminalappTheme {
+        DashboardScreenContent(
+            state = state,
+            onPeriodChange = { _, _ -> },
+            onToggleHidden = {},
+            onQuickAction = {},
+            onTileClick = {},
+            onSeeAll = {},
+            onNavSelect = {},
+            onProfile = {},
+            initialPhoneHeaderCollapsed = true
+        )
+    }
+}
+
+@Preview(
+    name = "Owner Dashboard - Ponsel Terbuka (412x915)",
+    widthDp = 412,
+    heightDp = 915,
+    showBackground = true
+)
+@Composable
+fun OwnerDashboardPhoneExpandedPreview() {
+    val state = sampleReferenceDashboardState(recentCount = 5).copy(
+        chart = listOf(
+            DayPoint("16 Nov", 1_075_610.0, isToday = false),
+            DayPoint("17 Nov", 1_613_415.0, isToday = false),
+            DayPoint("18 Nov", 956_098.0, isToday = false),
+            DayPoint("19 Nov", 2_031_707.0, isToday = false),
+            DayPoint("20 Nov", 2_450_000.0, isToday = true)
+        )
+    )
+    TbterminalappTheme {
+        DashboardScreen(
+            state = state,
+            onPeriodChange = { _, _ -> },
+            onToggleHidden = {},
+            onQuickAction = {},
+            onTileClick = {},
+            onSeeAll = {},
+            onNavSelect = {},
+            onProfile = {}
+        )
+    }
+}
+
+@Preview(
+    name = "Owner Dashboard - Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true
@@ -958,7 +1004,7 @@ internal fun OwnerDashboardPeriodOpenReferenceFrame(isTablet: Boolean) {
 }
 
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Filter Periode Terbuka Ponsel (390x844)",
+    name = "Owner Dashboard - Filter Periode Terbuka Ponsel (390x844)",
     widthDp = 390,
     heightDp = 844,
     showBackground = true
@@ -971,7 +1017,7 @@ fun OwnerDashboardPeriodOpenPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Dashboard Owner - Filter Periode Terbuka Tablet (1024x768)",
+    name = "Owner Dashboard - Filter Periode Terbuka Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.tbterminal.app.data.auth.PinUnlockService
+import com.tbterminal.app.data.local.database.AutoLockPolicy
 import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
 import com.tbterminal.app.data.local.receipt.ReceiptNumberFormatter
@@ -18,7 +20,12 @@ import com.tbterminal.app.data.printer.PrinterDeviceItem
 import com.tbterminal.app.data.printer.PrinterResult
 import com.tbterminal.app.data.printer.ThermalPrinterManager
 import com.tbterminal.app.data.remote.NetworkResult
+import com.tbterminal.app.data.repository.AuthRepository
+import com.tbterminal.app.data.repository.PinUnlockResult
+import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.repository.SystemRepository
+import com.tbterminal.app.data.session.IdleLockTracker
+import com.tbterminal.app.data.validation.CredentialValidator
 import com.tbterminal.app.ui.common.parseWholeRupiahInput
 import com.tbterminal.app.ui.common.sanitizeWholeRupiahInput
 import com.tbterminal.app.ui.common.toWholeRupiahInputText
@@ -36,11 +43,11 @@ data class SettingsUiState(
     val isSaving: Boolean = false,
     val error: String? = null,
     val message: String? = null,
-    val storeName: String = "TB Terminal",
+    val storeName: String = "",
     val address: String = "",
     val phone: String = "",
-    val receiptHeader: String = "TB Terminal",
-    val receiptFooter: String = "Terima kasih telah berbelanja.",
+    val receiptHeader: String = "",
+    val receiptFooter: String = "",
     val taxEnabled: Boolean = false,
     val taxRateInput: String = "11",
     val taxMode: String = "EXCLUDE",
@@ -51,7 +58,11 @@ data class SettingsUiState(
     val cashRoundingRule: String = "NEAREST",
     val printerSize: String = "58mm",
     val cashTolerance: String = "0",
-    val autoLockMinutes: String = "15",
+    val autoLockMinutes: String = "5",
+    val ownerBiometricUnlock: Boolean = false,
+    val showPinSetupDialog: Boolean = false,
+    val isPinSetupSubmitting: Boolean = false,
+    val pinSetupError: String? = null,
     val autoPrintReceipt: Boolean = true,
     val selectedPrinterName: String = "Bluetooth Printer",
     val printerConnectionType: PrinterConnectionType = PrinterConnectionType.BLUETOOTH,
@@ -68,7 +79,6 @@ data class SettingsUiState(
     val terminalCode: String? = null,
     val terminalLabel: String? = null,
     val terminalSyncedAtMillis: Long? = null,
-    val requiresPostRestoreRecovery: Boolean = false,
     val isTerminalSyncing: Boolean = false,
     val isTerminalSubmitting: Boolean = false,
     val terminalCodeInput: String = "",
@@ -82,11 +92,21 @@ class SettingsViewModel(
     private val localAppSettingsDataSource: LocalAppSettingsDataSource,
     private val loadRemoteSettings: Boolean = true,
     private val terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
+    private val userRole: String? = null,
+    private val pinUnlockService: PinUnlockService? = null,
+    private val authRepository: AuthRepository? = null,
+    private val idleLockTracker: IdleLockTracker? = null,
+    private val isPinConfirmedProvider: (suspend () -> Boolean)? = null,
+    private val markPinConfirmedAction: (suspend () -> Unit)? = null,
 ) : ViewModel() {
+    private val isOwnerRole: Boolean = userRole?.trim().equals("OWNER", ignoreCase = true)
+    private var savedAutoLockMinutes: Int = AutoLockPolicy.defaultAutoLockMinutesForRole(userRole)
+    private var pendingPreferences: DevicePreferences? = null
     private val thermalPrinterManager = ThermalPrinterManager(localAppSettingsDataSource)
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             isLoading = loadRemoteSettings,
+            autoLockMinutes = AutoLockPolicy.defaultAutoLockMinutesForRole(userRole).toString(),
             deviceId = terminalReceiptSequenceManager?.getDeviceId().orEmpty(),
         )
     )
@@ -219,6 +239,7 @@ class SettingsViewModel(
             paperSize = state.printerSize,
             cashTolerance = state.cashTolerance,
             autoLockMinutes = state.autoLockMinutes,
+            ownerBiometricUnlock = isOwnerRole && state.ownerBiometricUnlock,
             printerConnectionType = state.printerConnectionType.name,
             printerBluetoothAddress = state.printerBluetoothAddress,
             printerBluetoothName = state.printerBluetoothName,
@@ -231,27 +252,172 @@ class SettingsViewModel(
             _uiState.update { it.copy(error = validated.error, message = null) }
             return
         }
-        val preferences = validated.preferences ?: return
+        val preferences = (validated.preferences ?: return).copy(autoPrintReceipt = state.autoPrintReceipt)
+        val enablingScreenLock = preferences.autoLockMinutes > 0 && savedAutoLockMinutes == 0
         viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true, error = null, message = null) }
-            runCatching {
-                localAppSettingsDataSource.setDevicePreferences(
-                    preferences.copy(autoPrintReceipt = state.autoPrintReceipt)
-                )
-            }.onSuccess {
-                com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.isSoundEnabled = preferences.scannerSoundFeedback
-                com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.isVibrateEnabled = preferences.scannerVibrateFeedback
-                _uiState.update {
-                    it.copy(
-                        isSaving = false,
-                        cashTolerance = normalizeLegacyCashToleranceInput(preferences.cashTolerance),
-                        autoLockMinutes = preferences.autoLockMinutes.toString(),
-                        message = "Preferensi perangkat berhasil disimpan pada terminal ini."
-                    )
+            if (enablingScreenLock && isPinConfirmedProvider != null) {
+                val confirmed = runCatching { isPinConfirmedProvider.invoke() }.getOrDefault(true)
+                if (!confirmed) {
+                    pendingPreferences = preferences
+                    _uiState.update {
+                        it.copy(
+                            showPinSetupDialog = true,
+                            isPinSetupSubmitting = false,
+                            pinSetupError = null,
+                            error = null,
+                            message = null,
+                        )
+                    }
+                    return@launch
                 }
-            }.onFailure {
-                _uiState.update {
-                    it.copy(isSaving = false, error = "Preferensi perangkat gagal disimpan.")
+            }
+            commitLocalPreferences(preferences)
+        }
+    }
+
+    private suspend fun commitLocalPreferences(preferences: DevicePreferences) {
+        _uiState.update { it.copy(isSaving = true, error = null, message = null) }
+        runCatching {
+            localAppSettingsDataSource.setDevicePreferences(preferences)
+        }.onSuccess {
+            savedAutoLockMinutes = preferences.autoLockMinutes
+            pendingPreferences = null
+            if (preferences.autoLockMinutes > 0) {
+                runCatching { idleLockTracker?.markSessionActiveNow() }
+            }
+            com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.isSoundEnabled = preferences.scannerSoundFeedback
+            com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.isVibrateEnabled = preferences.scannerVibrateFeedback
+            _uiState.update {
+                it.copy(
+                    isSaving = false,
+                    showPinSetupDialog = false,
+                    isPinSetupSubmitting = false,
+                    pinSetupError = null,
+                    cashTolerance = normalizeLegacyCashToleranceInput(preferences.cashTolerance),
+                    autoLockMinutes = preferences.autoLockMinutes.toString(),
+                    ownerBiometricUnlock = isOwnerRole && preferences.ownerBiometricUnlock && preferences.autoLockMinutes > 0,
+                    message = "Preferensi perangkat berhasil disimpan pada terminal ini."
+                )
+            }
+        }.onFailure {
+            _uiState.update {
+                it.copy(
+                    isSaving = false,
+                    isPinSetupSubmitting = false,
+                    error = "Preferensi perangkat gagal disimpan.",
+                )
+            }
+        }
+    }
+
+    fun dismissPinSetupDialog() {
+        pendingPreferences = null
+        _uiState.update {
+            it.copy(
+                showPinSetupDialog = false,
+                isPinSetupSubmitting = false,
+                pinSetupError = null,
+                autoLockMinutes = savedAutoLockMinutes.toString(),
+                ownerBiometricUnlock = if (savedAutoLockMinutes == 0) false else it.ownerBiometricUnlock,
+            )
+        }
+    }
+
+    fun submitCreatePinForScreenLock(currentPassword: String, newPin: String, confirmPin: String) {
+        if (currentPassword.isBlank()) {
+            _uiState.update { it.copy(pinSetupError = "Kata sandi saat ini wajib diisi.") }
+            return
+        }
+        if (!CredentialValidator.isValidPin(newPin)) {
+            _uiState.update {
+                it.copy(
+                    pinSetupError = "PIN baru harus terdiri dari ${CredentialValidator.PIN_MIN_LENGTH} sampai ${CredentialValidator.PIN_MAX_LENGTH} digit angka."
+                )
+            }
+            return
+        }
+        if (newPin != confirmPin) {
+            _uiState.update { it.copy(pinSetupError = "Konfirmasi PIN tidak cocok.") }
+            return
+        }
+        val repo = authRepository
+        if (repo == null) {
+            _uiState.update { it.copy(pinSetupError = "Layanan pembuatan PIN tidak tersedia.") }
+            return
+        }
+        val targetPreferences = pendingPreferences ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPinSetupSubmitting = true, pinSetupError = null) }
+            when (val result = repo.resetPinWithPassword(currentPassword, newPin)) {
+                is RepositoryResult.Success -> {
+                    runCatching { markPinConfirmedAction?.invoke() }
+                    commitLocalPreferences(targetPreferences)
+                }
+                is RepositoryResult.Error -> {
+                    _uiState.update {
+                        it.copy(isPinSetupSubmitting = false, pinSetupError = result.message)
+                    }
+                }
+                is RepositoryResult.Exception -> {
+                    _uiState.update {
+                        it.copy(
+                            isPinSetupSubmitting = false,
+                            pinSetupError = "Gagal menyimpan PIN. Periksa koneksi.",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun submitVerifyExistingPinForScreenLock(pin: String) {
+        if (!CredentialValidator.isValidPin(pin)) {
+            _uiState.update {
+                it.copy(
+                    pinSetupError = "PIN harus terdiri dari ${CredentialValidator.PIN_MIN_LENGTH} sampai ${CredentialValidator.PIN_MAX_LENGTH} digit angka."
+                )
+            }
+            return
+        }
+        val service = pinUnlockService
+        if (service == null) {
+            _uiState.update { it.copy(pinSetupError = "Layanan verifikasi PIN tidak tersedia.") }
+            return
+        }
+        val targetPreferences = pendingPreferences ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPinSetupSubmitting = true, pinSetupError = null) }
+            when (val result = service.unlock(pin)) {
+                is RepositoryResult.Success -> {
+                    when (val unlockData = result.data) {
+                        PinUnlockResult.Unlocked -> {
+                            runCatching { markPinConfirmedAction?.invoke() }
+                            commitLocalPreferences(targetPreferences)
+                        }
+                        is PinUnlockResult.Failed -> {
+                            _uiState.update {
+                                it.copy(isPinSetupSubmitting = false, pinSetupError = unlockData.message)
+                            }
+                        }
+                        is PinUnlockResult.ForceLogout -> {
+                            _uiState.update {
+                                it.copy(isPinSetupSubmitting = false, pinSetupError = unlockData.message)
+                            }
+                        }
+                    }
+                }
+                is RepositoryResult.Error -> {
+                    _uiState.update {
+                        it.copy(isPinSetupSubmitting = false, pinSetupError = result.message)
+                    }
+                }
+                is RepositoryResult.Exception -> {
+                    _uiState.update {
+                        it.copy(
+                            isPinSetupSubmitting = false,
+                            pinSetupError = "Verifikasi PIN gagal karena koneksi bermasalah.",
+                        )
+                    }
                 }
             }
         }
@@ -260,8 +426,9 @@ class SettingsViewModel(
     private fun loadLocalPreferences() {
         viewModelScope.launch {
             _uiState.update { it.copy(error = null) }
-            runCatching { localAppSettingsDataSource.getDevicePreferences() }
+            runCatching { localAppSettingsDataSource.getDevicePreferences(role = userRole) }
                 .onSuccess { preferences ->
+                    savedAutoLockMinutes = preferences.autoLockMinutes
                     com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.isSoundEnabled = preferences.scannerSoundFeedback
                     com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.isVibrateEnabled = preferences.scannerVibrateFeedback
                     val connType = when (preferences.printerConnectionType) {
@@ -285,6 +452,7 @@ class SettingsViewModel(
                             openCashDrawer = preferences.openCashDrawer,
                             cashTolerance = normalizeLegacyCashToleranceInput(preferences.cashTolerance),
                             autoLockMinutes = preferences.autoLockMinutes.toString(),
+                            ownerBiometricUnlock = isOwnerRole && preferences.ownerBiometricUnlock && preferences.autoLockMinutes > 0,
                             autoPrintReceipt = preferences.autoPrintReceipt,
                             scannerSoundFeedback = preferences.scannerSoundFeedback,
                             scannerVibrateFeedback = preferences.scannerVibrateFeedback
@@ -325,14 +493,12 @@ class SettingsViewModel(
         val manager = terminalReceiptSequenceManager ?: return
         viewModelScope.launch {
             val cached = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
-            val recoveryRequired = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
             _uiState.update {
                 it.copy(
                     deviceId = manager.getDeviceId(),
                     terminalCode = cached?.terminalCode,
                     terminalLabel = cached?.label,
                     terminalSyncedAtMillis = cached?.syncedAtMillis,
-                    requiresPostRestoreRecovery = recoveryRequired,
                     isTerminalSyncing = syncRemote,
                 )
             }
@@ -340,7 +506,6 @@ class SettingsViewModel(
 
             val syncResult = manager.syncFromServer()
             val refreshed = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
-            val refreshedRecovery = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
             val allTerminals = when (val listRes = manager.listAllTerminals()) {
                 is TerminalActionResult.Success -> listRes.data
                 is TerminalActionResult.Error -> _uiState.value.registeredTerminals
@@ -360,7 +525,6 @@ class SettingsViewModel(
                         terminalCode = syncResult.terminal.terminalCode,
                         terminalLabel = syncResult.terminal.label,
                         terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                        requiresPostRestoreRecovery = refreshedRecovery,
                         isTerminalSyncing = false,
                         registeredTerminals = allTerminals,
                         terminalCodeInput = resolvedCodeInput,
@@ -376,7 +540,6 @@ class SettingsViewModel(
                         terminalCode = null,
                         terminalLabel = null,
                         terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                        requiresPostRestoreRecovery = refreshedRecovery,
                         isTerminalSyncing = false,
                         registeredTerminals = allTerminals,
                         terminalCodeInput = resolvedCodeInput,
@@ -388,7 +551,6 @@ class SettingsViewModel(
                         terminalCode = refreshed?.terminalCode,
                         terminalLabel = refreshed?.label,
                         terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                        requiresPostRestoreRecovery = refreshedRecovery,
                         isTerminalSyncing = false,
                         registeredTerminals = allTerminals,
                         terminalCodeInput = resolvedCodeInput,
@@ -415,7 +577,6 @@ class SettingsViewModel(
             when (val result = manager.registerTerminal(paddedCode, label)) {
                 is TerminalActionResult.Success -> {
                     val refreshed = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
-                    val recovery = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
                     val list = (manager.listAllTerminals() as? TerminalActionResult.Success)?.data
                         ?: _uiState.value.registeredTerminals
                     _uiState.update {
@@ -424,7 +585,6 @@ class SettingsViewModel(
                             terminalCode = result.data.terminalCode,
                             terminalLabel = result.data.label,
                             terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                            requiresPostRestoreRecovery = recovery,
                             terminalCodeInput = result.data.terminalCode,
                             terminalLabelInput = result.data.label.orEmpty(),
                             registeredTerminals = list,
@@ -456,7 +616,6 @@ class SettingsViewModel(
             when (val result = manager.reassignTerminal(paddedCode, label)) {
                 is TerminalActionResult.Success -> {
                     val refreshed = runCatching { manager.getCachedTerminalConfig() }.getOrNull()
-                    val recovery = runCatching { manager.isRecoveryRequiredAfterRestore() }.getOrDefault(false)
                     val list = (manager.listAllTerminals() as? TerminalActionResult.Success)?.data
                         ?: _uiState.value.registeredTerminals
                     val serverWarning = result.data.warning.trim().ifBlank {
@@ -468,7 +627,6 @@ class SettingsViewModel(
                             terminalCode = result.data.terminal.terminalCode,
                             terminalLabel = result.data.terminal.label,
                             terminalSyncedAtMillis = refreshed?.syncedAtMillis,
-                            requiresPostRestoreRecovery = recovery,
                             terminalCodeInput = result.data.terminal.terminalCode,
                             terminalLabelInput = result.data.terminal.label.orEmpty(),
                             registeredTerminals = list,
@@ -505,7 +663,24 @@ class SettingsViewModel(
     fun onCashToleranceChanged(value: String) = _uiState.update {
         it.copy(cashTolerance = sanitizeWholeRupiahInput(value), error = null)
     }
-    fun onAutoLockMinutesChanged(value: String) = _uiState.update { it.copy(autoLockMinutes = value.filter(Char::isDigit), error = null) }
+    fun onAutoLockMinutesChanged(value: String) {
+        val digits = value.filter(Char::isDigit)
+        _uiState.update {
+            it.copy(
+                autoLockMinutes = digits,
+                ownerBiometricUnlock = if (digits == "0") false else it.ownerBiometricUnlock,
+                error = null,
+            )
+        }
+    }
+    fun onOwnerBiometricUnlockChanged(value: Boolean) {
+        _uiState.update {
+            it.copy(
+                ownerBiometricUnlock = value && isOwnerRole && it.autoLockMinutes != "0",
+                error = null,
+            )
+        }
+    }
     fun onAutoPrintReceiptChanged(value: Boolean) = _uiState.update { it.copy(autoPrintReceipt = value, error = null) }
     fun onScannerSoundFeedbackChanged(value: Boolean) = _uiState.update { it.copy(scannerSoundFeedback = value, error = null) }
     fun onScannerVibrateFeedbackChanged(value: Boolean) = _uiState.update { it.copy(scannerVibrateFeedback = value, error = null) }
@@ -556,7 +731,7 @@ class SettingsViewModel(
     fun testPrint(context: Context) {
         val state = _uiState.value
         if (state.printerConnectionType == PrinterConnectionType.SYSTEM) {
-            if (launchAndroidPrintDialog(context, state.printerSize)) {
+            if (launchAndroidPrintDialog(context, state.printerSize, state.storeName)) {
                 onPrinterFrameworkOpened()
             } else {
                 onPrinterFrameworkFailed()
@@ -651,6 +826,12 @@ class SettingsViewModel(
             localAppSettingsDataSource: LocalAppSettingsDataSource,
             loadRemoteSettings: Boolean = true,
             terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
+            userRole: String? = null,
+            pinUnlockService: PinUnlockService? = null,
+            authRepository: AuthRepository? = null,
+            idleLockTracker: IdleLockTracker? = null,
+            isPinConfirmedProvider: (suspend () -> Boolean)? = null,
+            markPinConfirmedAction: (suspend () -> Unit)? = null,
         ): ViewModelProvider.Factory {
             return viewModelFactory {
                 SettingsViewModel(
@@ -658,11 +839,25 @@ class SettingsViewModel(
                     localAppSettingsDataSource = localAppSettingsDataSource,
                     loadRemoteSettings = loadRemoteSettings,
                     terminalReceiptSequenceManager = terminalReceiptSequenceManager,
+                    userRole = userRole,
+                    pinUnlockService = pinUnlockService,
+                    authRepository = authRepository,
+                    idleLockTracker = idleLockTracker,
+                    isPinConfirmedProvider = isPinConfirmedProvider,
+                    markPinConfirmedAction = markPinConfirmedAction,
                 )
             }
         }
     }
 }
+
+data class SettingsPinLockDeps(
+    val pinUnlockService: PinUnlockService? = null,
+    val authRepository: AuthRepository? = null,
+    val idleLockTracker: IdleLockTracker? = null,
+    val isPinConfirmedProvider: (suspend () -> Boolean)? = null,
+    val markPinConfirmedAction: (suspend () -> Unit)? = null,
+)
 
 internal data class DevicePreferencesValidation(
     val preferences: DevicePreferences? = null,
@@ -673,6 +868,7 @@ internal fun validateDevicePreferences(
     paperSize: String,
     cashTolerance: String,
     autoLockMinutes: String,
+    ownerBiometricUnlock: Boolean = false,
     printerConnectionType: String = "BLUETOOTH",
     printerBluetoothAddress: String = "",
     printerBluetoothName: String = "",
@@ -690,8 +886,8 @@ internal fun validateDevicePreferences(
         return DevicePreferencesValidation(error = "Toleransi kas tidak boleh negatif.")
     }
     val lockMinutes = autoLockMinutes.toIntOrNull()
-        ?.takeIf { it in 1..120 }
-        ?: return DevicePreferencesValidation(error = "Auto-lock harus antara 1 dan 120 menit.")
+        ?.takeIf { it in AutoLockPolicy.ALLOWED_MINUTES }
+        ?: return DevicePreferencesValidation(error = "Pilih durasi kunci otomatis: Mati, 1, 5, atau 15 menit.")
     return DevicePreferencesValidation(
         preferences = DevicePreferences(
             paperSize = paperSize,
@@ -702,6 +898,7 @@ internal fun validateDevicePreferences(
             openCashDrawer = openCashDrawer,
             cashTolerance = tolerance.toWholeRupiahInputText(),
             autoLockMinutes = lockMinutes,
+            ownerBiometricUnlock = ownerBiometricUnlock && lockMinutes > 0,
             scannerSoundFeedback = scannerSoundFeedback,
             scannerVibrateFeedback = scannerVibrateFeedback
         )

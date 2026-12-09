@@ -1,5 +1,6 @@
 package com.tbterminal.app.ui.stockopname
 
+import com.tbterminal.app.data.model.ProductCategory
 import com.tbterminal.app.data.model.ProductStock
 import com.tbterminal.app.data.model.StockAdjustment
 import java.math.BigDecimal
@@ -7,6 +8,7 @@ import java.time.LocalDate
 
 data class StockOpnameUiState(
     val products: List<ProductStock> = emptyList(),
+    val categories: List<ProductCategory> = emptyList(),
     val latestAdjustmentsByProductId: Map<String, StockAdjustment> = emptyMap(),
     val selectedProduct: ProductStock? = null,
     val searchQuery: String = "",
@@ -16,7 +18,12 @@ data class StockOpnameUiState(
     val openingDateInput: String = LocalDate.now().toString(),
     val adjustmentType: StockAdjustmentType = StockAdjustmentType.OPNAME,
     val currentPage: Int = 1,
+    val page: Int = 1,
+    val totalPages: Int = 1,
+    val totalProducts: Long = 0L,
     val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val loadMoreError: String? = null,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val message: String? = null
@@ -28,7 +35,11 @@ data class StockOpnameUiState(
         get() = selectedProduct?.let { product -> actualQty?.subtract(product.quantity) }
 
     val categoryOptions: List<String>
-        get() = products.map(ProductStock::categoryName).distinct().sorted()
+        get() = (categories.map(ProductCategory::name) + products.map(ProductStock::categoryName))
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .distinct()
+            .sorted()
 
     val tableProducts: List<ProductStock>
         get() = products.filter { product ->

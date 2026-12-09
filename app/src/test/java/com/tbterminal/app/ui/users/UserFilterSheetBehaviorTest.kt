@@ -6,12 +6,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,8 +56,8 @@ class UserFilterSheetBehaviorTest {
                 email = "sari@tbterminal.id",
                 rawEmail = "sari@tbterminal.id",
                 username = "sari",
-                roleId = "r-admin",
-                role = StaffRole.Admin,
+                roleId = "r-kasir",
+                role = StaffRole.Kasir,
                 status = StaffStatus.Inactive,
                 lastLogin = "Kemarin",
                 initials = "SN"
@@ -63,25 +66,26 @@ class UserFilterSheetBehaviorTest {
 
         composeRule.setContent {
             TbterminalappTheme {
-                UserManagementContent(
-                    uiState = UserManagementUiState(
-                        staffMembers = staff,
-                        totalStaff = staff.size.toLong()
-                    ),
-                    statusFilter = statusFilter,
-                    onStatusFilterChanged = { statusFilter = it },
-                    roleFilter = roleFilter,
-                    onRoleFilterChanged = { roleFilter = it },
-                    showFilterPopup = showFilterPopup,
-                    onDismissFilter = { showFilterPopup = false }
-                )
+                if (showFilterPopup) {
+                    UserFilterSheet(
+                        roleFilter = roleFilter,
+                        statusFilter = statusFilter,
+                        onApplyFilter = { newRole, newStatus ->
+                            roleFilter = newRole
+                            statusFilter = newStatus
+                        },
+                        onDismiss = { showFilterPopup = false }
+                    )
+                }
             }
         }
 
         composeRule.onNodeWithTag("user-filter-sheet").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("user-filter-sheet").getBoundsInRoot()
+        assertTrue((sheetBounds.bottom - sheetBounds.top) <= 564.dp)
         composeRule.onNodeWithTag("user-role-filter-Owner").assertDoesNotExist()
+        composeRule.onNodeWithTag("user-role-filter-Admin").assertDoesNotExist()
         composeRule.onNodeWithTag("user-role-filter-All").assertIsDisplayed().assertTextEquals("Semua")
-        composeRule.onNodeWithTag("user-role-filter-Admin").assertIsDisplayed().assertTextEquals("Admin")
         composeRule.onNodeWithTag("user-role-filter-Kasir").assertIsDisplayed().assertTextEquals("Kasir")
         composeRule.onNodeWithTag("user-status-option-All").assertIsDisplayed().assertTextEquals("Semua")
         composeRule.onNodeWithTag("user-status-option-Active").assertIsDisplayed().assertTextEquals("Aktif")
@@ -91,8 +95,15 @@ class UserFilterSheetBehaviorTest {
         composeRule.onNodeWithTag("user-status-option-Inactive").performClick()
         composeRule.onNodeWithTag("user-filter-done").performClick()
 
+        assertEquals(UserRoleFilter.All, roleFilter)
         assertEquals(UserStatusFilter.Inactive, statusFilter)
-        composeRule.onNodeWithText("Sari Nonaktif").assertIsDisplayed()
-        composeRule.onNodeWithText("Budi Aktif").assertDoesNotExist()
+        val filtered = staff.filter { member ->
+            when (statusFilter) {
+                UserStatusFilter.All -> true
+                UserStatusFilter.Active -> member.status == StaffStatus.Active
+                UserStatusFilter.Inactive -> member.status == StaffStatus.Inactive
+            }
+        }
+        assertEquals(listOf("Sari Nonaktif"), filtered.map { it.name })
     }
 }

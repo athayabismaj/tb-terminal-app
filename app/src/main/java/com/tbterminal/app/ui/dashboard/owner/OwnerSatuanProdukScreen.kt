@@ -4,10 +4,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,9 +38,10 @@ import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.products.ProductUnitUiState
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.ChipBg
-import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerQuickActionSurface
+import com.tbterminal.app.ui.theme.OwnerTextMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.util.Locale
@@ -199,8 +206,8 @@ internal fun OwnerSatuanRoute(
                             )
                             else -> EmptyState(
                                 icon = if (emptySpec.isSearchNotFound) OwnerIcons.Search else OwnerIcons.RulerUnits,
-                                iconContainerColor = if (emptySpec.isSearchNotFound) ChipBg else SurfaceWhite,
-                                iconTint = if (emptySpec.isSearchNotFound) Muted else Brand,
+                                iconContainerColor = if (emptySpec.isSearchNotFound) OwnerQuickActionSurface else SurfaceWhite,
+                                iconTint = if (emptySpec.isSearchNotFound) OwnerTextMuted else OwnerGreenInk,
                                 title = emptySpec.title,
                                 description = emptySpec.description,
                                 showAddButton = !emptySpec.isSearchNotFound,
@@ -241,7 +248,8 @@ internal fun OwnerSatuanRoute(
             onDismiss = onDismissMessage,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
                 .zIndex(99f)
         )
     }
@@ -266,9 +274,12 @@ internal fun OwnerSatuanDataScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
     activeNavDestination: DashboardNavDestination = DashboardNavDestination.STOK,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    listState: LazyListState = rememberLazyListState(),
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     OwnerCatalogDataScreen(
+        title = "Satuan produk",
         items = units,
         itemKey = ProductUnit::id,
         footerStatus = footerStatus,
@@ -278,7 +289,8 @@ internal fun OwnerSatuanDataScreen(
         footerEndText = "Semua satuan sudah ditampilkan",
         footerTestTag = "satuan-list-footer",
         footerRetryTestTag = "satuan-footer-retry",
-        headerBar = {
+        headerBar = {},
+        topBar = {
             CatalogHeaderBar(
                 title = "Satuan produk",
                 isSearchExpanded = isSearchExpanded,
@@ -294,26 +306,54 @@ internal fun OwnerSatuanDataScreen(
                 onOpenSearch = onOpenSearch,
                 onCloseSearch = onCloseSearch,
                 onSearchChanged = onSearchChanged,
-                autoFocusSearch = autoFocusSearch
-            )
-        },
-        summaryStats = { isTablet -> SatuanSummaryStats(summary = summary, isTablet = isTablet) },
-        listHeaderSection = {
-            CatalogListHeaderSection(
-                addButtonLabel = "Tambah satuan",
-                addButtonTestTag = "unit-add",
-                sectionTitle = "Semua satuan",
-                sortLabel = "Urut: Nama A\u2013Z",
-                sortTestTag = "satuan-sort-label",
+                autoFocusSearch = autoFocusSearch,
+                showCollapsedAddCta = false,
+                collapsedAddTestTag = "satuan-collapsed-cta",
+                collapsedAddContentDescription = "Tambah satuan",
                 onAddClick = onAddUnitClick
             )
         },
+        summaryStats = { isTablet -> SatuanSummaryStats(summary = summary, isTablet = isTablet) },
+        listHeaderSection = {},
+        sectionHeaderContent = { isTablet ->
+            if (isTablet) {
+                CatalogListHeaderSection(
+                    addButtonLabel = "Tambah satuan",
+                    addButtonTestTag = "unit-add",
+                    sectionTitle = "Semua satuan",
+                    sortLabel = "Urut: Nama A\u2013Z",
+                    sortTestTag = "satuan-sort-label",
+                    onAddClick = onAddUnitClick,
+                    isTablet = true
+                )
+            } else {
+                OwnerSecondarySectionHeaderRow(
+                    sectionTitle = "Semua satuan",
+                    sortLabel = "Urut: Nama A\u2013Z",
+                    sortTestTag = "satuan-sort-label",
+                    isTablet = false
+                )
+            }
+        },
         rowContent = { unit -> UnitRow(unit = unit, onClick = { onUnitClick(unit) }) },
+        phoneFloatingActions = listOf(
+            OwnerSpeedDialAction(
+                label = "Tambah",
+                icon = OwnerIcons.Plus,
+                onClick = onAddUnitClick,
+                testTag = "satuan-floating-cta",
+                contentDescription = "Tambah satuan",
+                isPrimary = true
+            )
+        ),
+        showPhoneFloatingActions = !isSearchExpanded,
         onLoadMore = onLoadMore,
         onRetryLoadMore = onRetryLoadMore,
         onNavSelect = onNavSelect,
         modifier = modifier,
-        activeNavDestination = activeNavDestination
+        activeNavDestination = activeNavDestination,
+        listState = listState,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed
     )
 }
 
@@ -331,9 +371,11 @@ internal fun OwnerSatuanEmptyScreen(
     panelContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     activeNavDestination: DashboardNavDestination = DashboardNavDestination.STOK,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     OwnerCatalogEmptyScreen(
+        title = "Satuan produk",
         headerBar = {
             CatalogHeaderBar(
                 title = "Satuan produk",
@@ -358,7 +400,8 @@ internal fun OwnerSatuanEmptyScreen(
         centerPanelContent = centerPanelContent,
         panelContent = panelContent,
         modifier = modifier,
-        activeNavDestination = activeNavDestination
+        activeNavDestination = activeNavDestination,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed
     )
 }
 

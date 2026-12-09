@@ -98,9 +98,9 @@ class CashierTransactionActionViewModelTest {
     }
 
     @Test
-    fun adminRefundSendsDispositionAndRefreshesStatus() = runTest(dispatcher) {
+    fun ownerRefundSendsDispositionAndRefreshesStatus() = runTest(dispatcher) {
         val repository = FakeTransactionActionRepository()
-        val viewModel = loadedViewModel(repository, "ADMIN")
+        val viewModel = loadedViewModel(repository, "OWNER")
 
         viewModel.showRefundDialog()
         viewModel.onRefundDispositionChanged(RefundDisposition.DAMAGED)
@@ -155,7 +155,7 @@ class CashierTransactionActionViewModelTest {
     fun doubleRefundSubmitStartsOnlyOneRequest() = runTest(dispatcher) {
         val gate = CompletableDeferred<Unit>()
         val repository = FakeTransactionActionRepository(refundGate = gate)
-        val viewModel = loadedViewModel(repository, "ADMIN")
+        val viewModel = loadedViewModel(repository, "OWNER")
         viewModel.showRefundDialog()
         viewModel.onRefundReasonChanged("Pelanggan mengembalikan seluruh barang")
 

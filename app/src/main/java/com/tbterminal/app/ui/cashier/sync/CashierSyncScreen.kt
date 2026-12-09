@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -27,16 +29,19 @@ import com.tbterminal.app.data.repository.CashierSyncItemUi
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.ui.cashier.sync.components.CashierClockWarningBanner
 import com.tbterminal.app.ui.cashier.sync.components.CashierSyncEmptyCard
-import com.tbterminal.app.ui.cashier.sync.components.CashierSyncItemCard
+import com.tbterminal.app.ui.cashier.sync.components.CashierSyncItemRow
 import com.tbterminal.app.ui.cashier.sync.components.CashierSyncStatusCard
 import com.tbterminal.app.ui.cashier.sync.components.CashierSyncSummarySection
 import com.tbterminal.app.ui.components.OfflineSessionAgeBanner
 import com.tbterminal.app.ui.components.SkeletonCard
 import com.tbterminal.app.ui.components.SkeletonList
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
-
-private val ScreenBackground = Color(0xFFF8FAF9)
-private val SectionTitleColor = Color(0xFF0F172A)
 
 @Composable
 fun CashierSyncScreen(
@@ -49,7 +54,7 @@ fun CashierSyncScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(ScreenBackground),
+            .background(OwnerPageBg),
     ) {
         val compact = maxWidth < 700.dp
 
@@ -63,7 +68,7 @@ fun CashierSyncScreen(
                 horizontal = if (compact) 16.dp else 24.dp,
                 vertical = if (compact) 16.dp else 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (uiState.isInitialLoading) {
                 item { SkeletonCard() }
@@ -108,10 +113,14 @@ fun CashierSyncScreen(
 
                 item {
                     Text(
-                        text = "Daftar Data (${uiState.items.size})",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SectionTitleColor,
+                        text = "Antrean sinkronisasi (${uiState.items.size})",
+                        style = ownerTextStyle(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink,
+                            tabularNumbers = true,
+                        ),
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -121,11 +130,28 @@ fun CashierSyncScreen(
                         CashierSyncEmptyCard()
                     }
                 } else {
-                    items(
-                        items = uiState.items,
-                        key = { it.id },
-                    ) { item ->
-                        CashierSyncItemCard(item = item)
+                    item {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = SurfaceWhite,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, OwnerBorder),
+                        ) {
+                            androidx.compose.foundation.layout.Column(
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                uiState.items.forEachIndexed { index, item ->
+                                    CashierSyncItemRow(item = item)
+                                    if (index < uiState.items.lastIndex) {
+                                        HorizontalDivider(
+                                            color = OwnerLine,
+                                            thickness = 1.dp,
+                                            modifier = Modifier.padding(start = 64.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -156,25 +182,7 @@ private fun CashierSyncScreenPreview() {
                         summary = "TRX-20261128-A1B2 · Rp 125.000 (Lunas)",
                         createdAtMillis = 1_795_000_000_000L,
                         status = CashierSyncItemStatus.FAILED,
-                        failureReason = "Harga produk di server berubah. Minta admin meninjau transaksi ini.",
-                    ),
-                    CashierSyncItemUi(
-                        id = "queue-2",
-                        kind = CashierSyncItemKind.OPEN_CASH_SESSION,
-                        title = "Buka Sesi Kas",
-                        summary = "Modal awal Rp 200.000",
-                        createdAtMillis = 1_794_995_000_000L,
-                        status = CashierSyncItemStatus.PENDING,
-                    ),
-                    CashierSyncItemUi(
-                        id = "pending-kasir-refund",
-                        kind = CashierSyncItemKind.REFUND_TRANSACTION,
-                        title = "Refund Transaksi",
-                        summary = "Retur semen rusak",
-                        createdAtMillis = 1_794_990_000_000L,
-                        status = CashierSyncItemStatus.NEEDS_CHECK,
-                        failureReason = "Status di server belum pasti karena koneksi sempat terputus. Cek dulu di riwayat transaksi sebelum kirim ulang.",
-                        isPendingSubmission = true,
+                        failureReason = "Harga produk di server berubah. Minta owner meninjau transaksi ini.",
                     ),
                 ),
             ),

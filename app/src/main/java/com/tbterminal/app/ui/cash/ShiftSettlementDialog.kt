@@ -1,35 +1,42 @@
 package com.tbterminal.app.ui.cash
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.printer.CashSessionSummaryFormatter
 import com.tbterminal.app.data.printer.PrinterResult
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.components.AppSheetFooterContainer
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
 import com.tbterminal.app.ui.salestransactions.WhatsAppGreen
 import com.tbterminal.app.ui.salestransactions.WhatsAppReceiptHelper
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,8 +51,18 @@ fun ShiftSettlementDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val storeName = LocalStoreIdentity.current.displayStoreName()
     val scope = rememberCoroutineScope()
     var isPrinting by remember { mutableStateOf(false) }
+    var dialogFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+
+    LaunchedEffect(dialogFeedback) {
+        val current = dialogFeedback
+        if (current != null && !current.second) {
+            kotlinx.coroutines.delay(3000L)
+            if (dialogFeedback == current) dialogFeedback = null
+        }
+    }
 
     fun formatMoney(amount: BigDecimal?): String {
         val safeAmount = amount ?: BigDecimal.ZERO
@@ -54,151 +71,13 @@ fun ShiftSettlementDialog(
         return "Rp " + formatter.format(safeAmount)
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-            shape = RoundedCornerShape(20.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Header Dialog
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.Payments,
-                            contentDescription = null,
-                            tint = Color(0xFF0D9488),
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Rekapitulasi Shift Kasir",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A)
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Tutup",
-                            tint = Color(0xFF64748B)
-                        )
-                    }
-                }
-
-                // Slip Visual
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "TB TERMINAL",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A),
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "*** REKAPITULASI PENUTUPAN KAS ***",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0D9488),
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center
-                        )
-                        HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kasir", fontSize = 11.sp, color = Color(0xFF64748B))
-                            Text(session.userName ?: session.userId, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Status Sesi", fontSize = 11.sp, color = Color(0xFF64748B))
-                            Text(session.status.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (session.status.equals("closed", true)) Color(0xFF047857) else Color(0xFFD97706))
-                        }
-
-                        HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Modal Kas Awal", fontSize = 11.sp, color = Color(0xFF64748B))
-                            Text(formatMoney(session.openingCash), fontSize = 11.sp, color = Color.Black)
-                        }
-                        val systemCash = session.systemCash ?: session.openingCash
-                        val cashSales = systemCash.subtract(session.openingCash).coerceAtLeast(BigDecimal.ZERO)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Penjualan Tunai", fontSize = 11.sp, color = Color(0xFF64748B))
-                            Text(formatMoney(cashSales), fontSize = 11.sp, color = Color(0xFF047857))
-                        }
-                        if (session.totalExpenses > BigDecimal.ZERO) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Pengeluaran Kas", fontSize = 11.sp, color = Color(0xFF64748B))
-                                Text("- " + formatMoney(session.totalExpenses), fontSize = 11.sp, color = Color(0xFFDC2626))
-                            }
-                        }
-
-                        HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kas Diharapkan", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
-                            Text(formatMoney(systemCash), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kas Fisik Nyata", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
-                            Text(formatMoney(session.closingCash ?: systemCash), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                        }
-
-                        val difference = session.difference ?: BigDecimal.ZERO
-                        val diffColor = when {
-                            difference.compareTo(BigDecimal.ZERO) > 0 -> Color(0xFF047857)
-                            difference.compareTo(BigDecimal.ZERO) < 0 -> Color(0xFFDC2626)
-                            else -> Color(0xFF475569)
-                        }
-                        val diffText = when {
-                            difference.compareTo(BigDecimal.ZERO) > 0 -> "Lebih: +" + formatMoney(difference.abs())
-                            difference.compareTo(BigDecimal.ZERO) < 0 -> "Kurang: -" + formatMoney(difference.abs())
-                            else -> "Pas (Rp 0)"
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Selisih Kas", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = diffColor)
-                            Text(diffText, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = diffColor)
-                        }
-
-                        if (!session.notes.isNullOrBlank()) {
-                            HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
-                            Text("Catatan: ${session.notes}", fontSize = 11.sp, color = Color(0xFF64748B))
-                        }
-                    }
-                }
-
-                // Tombol Aksi
+    AppSheetModal(
+        title = "Rekapitulasi shift kasir",
+        subtitle = storeName.takeIf { it.isNotBlank() } ?: "Slip penutupan kasir",
+        onDismiss = onDismiss,
+        maxPhoneHeightFraction = 0.85f,
+        footer = { isTablet ->
+            AppSheetFooterContainer(isTablet = isTablet) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -212,24 +91,24 @@ fun ShiftSettlementDialog(
                                 val app = context.applicationContext as? TbTerminalApplication
                                 val printerManager = app?.appContainer?.thermalPrinterManager
                                 if (printerManager == null) {
-                                    Toast.makeText(context, "Layanan printer belum siap", Toast.LENGTH_SHORT).show()
+                                    dialogFeedback = "Layanan printer belum siap." to true
                                     isPrinting = false
                                     return@launch
                                 }
                                 val paperSize = withContext(Dispatchers.IO) { printerManager.getPaperSize() }
                                 val bytes = CashSessionSummaryFormatter.buildShiftSettlementBytes(
                                     session = session,
-                                    storeName = "TB TERMINAL",
+                                    storeName = storeName,
                                     paperSize = paperSize
                                 )
                                 val result = printerManager.printCustomBytes(context, bytes)
                                 isPrinting = false
                                 when (result) {
                                     is PrinterResult.Success -> {
-                                        Toast.makeText(context, "Slip Shift berhasil dicetak!", Toast.LENGTH_SHORT).show()
+                                        dialogFeedback = "Slip shift berhasil dicetak." to false
                                     }
                                     is PrinterResult.Error -> {
-                                        Toast.makeText(context, "Gagal mencetak: ${result.message}", Toast.LENGTH_LONG).show()
+                                        dialogFeedback = "Gagal mencetak: ${result.message}" to true
                                     }
                                 }
                             }
@@ -237,25 +116,35 @@ fun ShiftSettlementDialog(
                         enabled = !isPrinting,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0D9488))
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = OnBrand),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                     ) {
                         if (isPrinting) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(color = OnBrand, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("Mencetak Slip Shift...", color = Color.White)
+                            Text(
+                                text = "Mencetak slip shift...",
+                                style = ownerTextStyle(16.sp, 20.sp, FontWeight.SemiBold, OnBrand)
+                            )
                         } else {
-                            Icon(Icons.Outlined.Print, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Print, contentDescription = null, tint = OnBrand, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Cetak Slip Shift (Thermal)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(
+                                text = "Cetak slip shift (thermal)",
+                                style = ownerTextStyle(16.sp, 20.sp, FontWeight.SemiBold, OnBrand)
+                            )
                         }
                     }
 
                     // 2. Kirim WhatsApp ke Owner
                     Button(
                         onClick = {
-                            val text = CashSessionSummaryFormatter.buildShiftSettlementWhatsAppText(session)
+                            val text = CashSessionSummaryFormatter.buildShiftSettlementWhatsAppText(
+                                session = session,
+                                storeName = storeName
+                            )
                             try {
                                 val encoded = java.net.URLEncoder.encode(text, "UTF-8")
                                 val uri = android.net.Uri.parse("https://api.whatsapp.com/send?text=$encoded")
@@ -264,19 +153,169 @@ fun ShiftSettlementDialog(
                                 }
                                 context.startActivity(intent)
                             } catch (_: Exception) {
-                                Toast.makeText(context, "WhatsApp tidak terpasang di perangkat", Toast.LENGTH_SHORT).show()
+                                dialogFeedback = "WhatsApp tidak terpasang di perangkat." to true
                             }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen)
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = WhatsAppGreen, contentColor = OnBrand),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                     ) {
-                        Icon(Icons.Outlined.Phone, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Phone, contentDescription = null, tint = OnBrand, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Kirim Laporan Shift ke WhatsApp", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(
+                            text = "Kirim laporan shift ke WhatsApp",
+                            style = ownerTextStyle(16.sp, 20.sp, FontWeight.SemiBold, OnBrand)
+                        )
                     }
+
+                    dialogFeedback?.let { (feedbackText, isErrorFeedback) ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = SurfaceWhite,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isErrorFeedback) FieldErrorColor.copy(alpha = 0.4f) else OwnerBorder
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = feedbackText,
+                                    style = ownerTextStyle(
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isErrorFeedback) FieldErrorColor else Brand
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isErrorFeedback) {
+                                    IconButton(
+                                        onClick = { dialogFeedback = null },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = "Tutup",
+                                            tint = Muted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    ) {
+        // Slip Visual
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = SurfaceWhite,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, OwnerBorder)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (storeName.isNotBlank()) {
+                    Text(
+                        text = storeName.uppercase(),
+                        style = ownerTextStyle(14.sp, 20.sp, FontWeight.Bold, Ink),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Text(
+                    text = "*** REKAPITULASI PENUTUPAN KAS ***",
+                    style = ownerTextStyle(11.sp, 16.sp, FontWeight.SemiBold, Brand),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center
+                )
+                HorizontalDivider(color = OwnerDivider, modifier = Modifier.padding(vertical = 4.dp))
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Kasir", style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted))
+                    Text(
+                        text = session.userName ?: session.userId,
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.SemiBold, Ink)
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Status Sesi", style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted))
+                    Text(
+                        text = session.status.uppercase(),
+                        style = ownerTextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (session.status.equals("closed", true)) Brand else OwnerAmberInk
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = OwnerDivider, modifier = Modifier.padding(vertical = 4.dp))
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Modal Kas Awal", style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted))
+                    Text(formatMoney(session.openingCash), style = ownerTextStyle(13.sp, 18.sp, FontWeight.Medium, Ink, tabularNumbers = true))
+                }
+                val systemCash = session.systemCash ?: session.openingCash
+                val cashSales = systemCash.subtract(session.openingCash).coerceAtLeast(BigDecimal.ZERO)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Penjualan Tunai", style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted))
+                    Text(formatMoney(cashSales), style = ownerTextStyle(13.sp, 18.sp, FontWeight.Medium, Brand, tabularNumbers = true))
+                }
+                if (session.totalExpenses > BigDecimal.ZERO) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Pengeluaran Kas", style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted))
+                        Text("- " + formatMoney(session.totalExpenses), style = ownerTextStyle(13.sp, 18.sp, FontWeight.Medium, FieldErrorColor, tabularNumbers = true))
+                    }
+                }
+
+                HorizontalDivider(color = OwnerDivider, modifier = Modifier.padding(vertical = 4.dp))
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Kas Diharapkan", style = ownerTextStyle(13.sp, 18.sp, FontWeight.SemiBold, Ink))
+                    Text(formatMoney(systemCash), style = ownerTextStyle(13.sp, 18.sp, FontWeight.SemiBold, Ink, tabularNumbers = true))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Kas Fisik Nyata", style = ownerTextStyle(13.sp, 18.sp, FontWeight.SemiBold, Ink))
+                    Text(formatMoney(session.closingCash ?: systemCash), style = ownerTextStyle(14.sp, 20.sp, FontWeight.Bold, Brand, tabularNumbers = true))
+                }
+
+                val difference = session.difference ?: BigDecimal.ZERO
+                val diffColor = when {
+                    difference.compareTo(BigDecimal.ZERO) > 0 -> Brand
+                    difference.compareTo(BigDecimal.ZERO) < 0 -> FieldErrorColor
+                    else -> Muted
+                }
+                val diffText = when {
+                    difference.compareTo(BigDecimal.ZERO) > 0 -> "Lebih: +" + formatMoney(difference.abs())
+                    difference.compareTo(BigDecimal.ZERO) < 0 -> "Kurang: -" + formatMoney(difference.abs())
+                    else -> "Pas (Rp 0)"
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Selisih Kas", style = ownerTextStyle(13.sp, 18.sp, FontWeight.SemiBold, diffColor))
+                    Text(diffText, style = ownerTextStyle(14.sp, 20.sp, FontWeight.Bold, diffColor, tabularNumbers = true))
+                }
+
+                if (!session.notes.isNullOrBlank()) {
+                    HorizontalDivider(color = OwnerDivider, modifier = Modifier.padding(vertical = 4.dp))
+                    Text("Catatan: ${session.notes}", style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted))
                 }
             }
         }

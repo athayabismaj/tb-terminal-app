@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,7 +49,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -74,18 +74,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Muted
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,8 +109,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import com.tbterminal.app.data.validation.CredentialValidator
+import com.tbterminal.app.ui.auth.BiometricPromptMode
+import com.tbterminal.app.ui.auth.MaxPinLength
+import com.tbterminal.app.ui.auth.resolveOwnerBiometricMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -137,7 +152,7 @@ private val Slate100 = Color(0xFFF1F5F9)
 enum class SettingsPage(val key: String, val title: String, val subtitle: String) {
     STORE("store", "Identitas toko", "Nama dan informasi kontak toko"),
     RECEIPT("receipt", "Tampilan struk", "Teks pembuka dan penutup struk"),
-    DEVICE("device", "Perangkat & Struk", "Printer thermal, laci kasir, dan desain nota"),
+    DEVICE("device", "Perangkat & printer", "Printer thermal, laci kasir, dan terminal"),
 }
 
 internal fun visibleSettingsPages(role: String): List<SettingsPage> = buildList {
@@ -147,8 +162,12 @@ internal fun visibleSettingsPages(role: String): List<SettingsPage> = buildList 
     if (AppAccessPolicy.can(role, AppCapability.DEVICE_SETTINGS) || AppAccessPolicy.can(role, AppCapability.STORE_SETTINGS)) {
         add(SettingsPage.DEVICE)
     }
+    if (AppAccessPolicy.can(role, AppCapability.STORE_SETTINGS)) {
+        add(SettingsPage.RECEIPT)
+    }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SharedSettingsScreen(
     role: String,
@@ -175,6 +194,11 @@ fun SharedSettingsScreen(
     onPrinterSizeChanged: (String) -> Unit,
     onCashToleranceChanged: (String) -> Unit,
     onAutoLockMinutesChanged: (String) -> Unit,
+    onOwnerBiometricUnlockChanged: (Boolean) -> Unit = {},
+    onDismissPinSetupDialog: () -> Unit = {},
+    onSubmitCreatePinForLock: (String, String, String) -> Unit = { _, _, _ -> },
+    onSubmitVerifyExistingPinForLock: (String) -> Unit = {},
+    isDeviceBiometricAvailable: Boolean? = null,
     onAutoPrintReceiptChanged: (Boolean) -> Unit,
     onSelectPrinter: () -> Unit,
     onPrinterConnectionTypeChanged: (PrinterConnectionType) -> Unit = {},
@@ -194,15 +218,11 @@ fun SharedSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val pages = visibleSettingsPages(role)
-    val currentPage = selectedPage?.takeIf { it in pages }
+    val currentPage = (selectedPage ?: pages.firstOrNull())?.takeIf { it in pages }
     val handleBack: () -> Unit = {
-        if (currentPage != null && pages.size > 1) {
-            onPageBack()
-        } else {
-            onBack?.invoke() ?: onPageBack()
-        }
+        onBack?.invoke() ?: onPageBack()
     }
-    BackHandler(enabled = (currentPage != null && pages.size > 1) || onBack != null, onBack = handleBack)
+    BackHandler(enabled = onBack != null, onBack = handleBack)
 
     Column(
         modifier = modifier
@@ -212,8 +232,8 @@ fun SharedSettingsScreen(
     ) {
         if (showHeader) {
             SettingsScreenHeader(
-                title = headerTitle,
-                onBack = if (onBack != null || (currentPage != null && pages.size > 1)) handleBack else null,
+                title = currentPage?.title ?: headerTitle,
+                onBack = if (onBack != null) handleBack else null,
             )
         }
 
@@ -251,9 +271,6 @@ fun SharedSettingsScreen(
                         }
                     }
                 }
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    SettingsMenu(pages = pages, wide = wide, onPageSelected = onPageSelected)
-                }
             } else {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Column(
@@ -279,16 +296,22 @@ fun SharedSettingsScreen(
                                 onCashRoundingRuleChanged = onCashRoundingRuleChanged,
                                 onSave = onSaveStoreSettings,
                             )
-                            SettingsPage.RECEIPT, SettingsPage.DEVICE -> DeviceAndReceiptPanel(
-                                role = role,
-                                initialTab = if (currentPage == SettingsPage.RECEIPT) DeviceReceiptTab.RECEIPT else DeviceReceiptTab.DEVICE,
+                            SettingsPage.RECEIPT -> ReceiptPanel(
                                 uiState = uiState,
                                 wide = wide,
                                 onReceiptHeaderChanged = onReceiptHeaderChanged,
                                 onReceiptFooterChanged = onReceiptFooterChanged,
+                                onSave = onSaveStoreSettings,
+                            )
+                            SettingsPage.DEVICE -> DevicePanel(
+                                role = role,
+                                uiState = uiState,
+                                wide = wide,
                                 onPrinterSizeChanged = onPrinterSizeChanged,
                                 onCashToleranceChanged = onCashToleranceChanged,
                                 onAutoLockMinutesChanged = onAutoLockMinutesChanged,
+                                onOwnerBiometricUnlockChanged = onOwnerBiometricUnlockChanged,
+                                isDeviceBiometricAvailable = isDeviceBiometricAvailable,
                                 onAutoPrintReceiptChanged = onAutoPrintReceiptChanged,
                                 onPrinterConnectionTypeChanged = onPrinterConnectionTypeChanged,
                                 onPrinterDeviceSelected = onPrinterDeviceSelected,
@@ -300,8 +323,7 @@ fun SharedSettingsScreen(
                                 onTestPrint = onTestPrint,
                                 onTestCashDrawer = onTestCashDrawer,
                                 onSelectPrinter = onSelectPrinter,
-                                onSaveStoreSettings = onSaveStoreSettings,
-                                onSaveLocalPreferences = onSaveLocalPreferences,
+                                onSave = onSaveLocalPreferences,
                                 terminalActions = terminalActions,
                             )
                         }
@@ -318,10 +340,21 @@ fun SharedSettingsScreen(
             onDismiss = onDismissMessage,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
                 .zIndex(99f),
         )
     }
+    }
+
+    if (uiState.showPinSetupDialog) {
+        PinSetupForScreenLockDialog(
+            isSubmitting = uiState.isPinSetupSubmitting,
+            errorMessage = uiState.pinSetupError,
+            onDismiss = onDismissPinSetupDialog,
+            onCreatePin = onSubmitCreatePinForLock,
+            onVerifyExistingPin = onSubmitVerifyExistingPinForLock,
+        )
     }
 }
 
@@ -369,123 +402,6 @@ private fun SettingsScreenHeader(
             HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
         }
     }
-}
-
-@Composable
-private fun SettingsMenu(
-    pages: List<SettingsPage>,
-    wide: Boolean,
-    onPageSelected: (SettingsPage) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (wide) Modifier.widthIn(max = 720.dp) else Modifier)
-            .testTag("settings-menu"),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text(
-            text = "Pilih pengaturan yang ingin diubah.",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Normal,
-            color = Slate500,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Slate200),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                pages.forEachIndexed { index, page ->
-                    SettingsMenuItem(
-                        page = page,
-                        onPageSelected = onPageSelected,
-                    )
-                    if (index < pages.lastIndex) {
-                        HorizontalDivider(
-                            color = Slate100,
-                            thickness = 1.dp,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsMenuItem(
-    page: SettingsPage,
-    onPageSelected: (SettingsPage) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("settings-menu-${page.key}")
-            .clickable { onPageSelected(page) }
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brand100),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = page.icon(),
-                    contentDescription = null,
-                    tint = Brand500,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = page.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Slate900,
-                    lineHeight = 18.sp,
-                )
-                Text(
-                    text = page.subtitle,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Slate500,
-                )
-            }
-        }
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = "Buka ${page.title}",
-            tint = Slate400,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-private fun SettingsPage.icon(): ImageVector = when (this) {
-    SettingsPage.STORE -> Icons.Outlined.Storefront
-    SettingsPage.RECEIPT -> Icons.AutoMirrored.Outlined.ReceiptLong
-    SettingsPage.DEVICE -> Icons.Outlined.Print
 }
 
 @Composable
@@ -569,7 +485,7 @@ private fun StoreIdentityPanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = uiState.storeName.ifBlank { "TB Terminal" },
+                            text = uiState.storeName.ifBlank { "Nama toko belum diatur" },
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = Slate900,
@@ -902,7 +818,7 @@ private fun StoreIdentityPanel(
                             color = Slate900,
                         )
                         Text(
-                            text = "Diskon melebihi persentase ini otomatis meminta persetujuan (PIN/login) Admin atau Owner di kasir.",
+                            text = "Diskon melebihi persentase ini otomatis meminta persetujuan (PIN/login) Owner di kasir.",
                             fontSize = 12.sp,
                             color = Slate500,
                         )
@@ -1191,7 +1107,7 @@ private fun ReceiptEditorCard(
                     onValueChange = onReceiptHeaderChanged,
                     placeholder = {
                         Text(
-                            text = "Contoh: TB Terminal",
+                            text = "Contoh: Nama usaha / kop struk",
                             fontSize = 14.sp,
                             color = Slate400,
                         )
@@ -1265,7 +1181,7 @@ private fun ReceiptEditorCard(
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
-                    text = "Lebar kertas struk: ${uiState.printerSize} (dapat disesuaikan di tab Perangkat)",
+                    text = "Lebar kertas struk: ${uiState.printerSize} (dapat disesuaikan di Perangkat & printer)",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Normal,
                     color = Slate500,
@@ -1338,31 +1254,38 @@ private fun ReceiptPreview(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text(
-                            text = (if (uiState.receiptHeader.isNotBlank()) uiState.receiptHeader else uiState.storeName.ifBlank { "TB TERMINAL" }).uppercase(),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Slate900,
-                            fontFamily = FontFamily.Monospace,
-                            textAlign = TextAlign.Center,
-                            letterSpacing = 0.5.sp,
-                        )
-                        Text(
-                            text = uiState.address.ifBlank { "Jl. Raya Bangunan No. 88" },
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Slate500,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = uiState.phone.ifBlank { "0812-3456-7890" }.let {
-                                if (it.startsWith("Telp")) it else "Telp: $it"
-                            },
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Slate400,
-                            textAlign = TextAlign.Center,
-                        )
+                        val previewTitle = (uiState.receiptHeader.ifBlank { uiState.storeName }).trim()
+                        if (previewTitle.isNotBlank()) {
+                            Text(
+                                text = previewTitle.uppercase(),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate900,
+                                fontFamily = FontFamily.Monospace,
+                                textAlign = TextAlign.Center,
+                                letterSpacing = 0.5.sp,
+                            )
+                        }
+                        if (uiState.address.isNotBlank()) {
+                            Text(
+                                text = uiState.address.trim(),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Slate500,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        if (uiState.phone.isNotBlank()) {
+                            Text(
+                                text = uiState.phone.trim().let {
+                                    if (it.startsWith("Telp")) it else "Telp: $it"
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Slate400,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
 
                     DashedDivider(color = Slate300)
@@ -1557,205 +1480,7 @@ private fun ReceiptSaveActionSection(
     }
 }
 
-enum class DeviceReceiptTab {
-    DEVICE,
-    RECEIPT,
-}
-
-@Composable
-private fun DeviceAndReceiptPanel(
-    role: String,
-    initialTab: DeviceReceiptTab,
-    uiState: SettingsUiState,
-    wide: Boolean,
-    onReceiptHeaderChanged: (String) -> Unit,
-    onReceiptFooterChanged: (String) -> Unit,
-    onTaxEnabledChanged: (Boolean) -> Unit = {},
-    onTaxRateChanged: (String) -> Unit = {},
-    onTaxModeChanged: (String) -> Unit = {},
-    onTaxLabelChanged: (String) -> Unit = {},
-    onStoreNpwpChanged: (String) -> Unit = {},
-    onCashierDiscountLimitChanged: (String) -> Unit = {},
-    onCashRoundingUnitChanged: (Int) -> Unit = {},
-    onCashRoundingRuleChanged: (String) -> Unit = {},
-    onPrinterSizeChanged: (String) -> Unit,
-    onCashToleranceChanged: (String) -> Unit,
-    onAutoLockMinutesChanged: (String) -> Unit,
-    onAutoPrintReceiptChanged: (Boolean) -> Unit,
-    onPrinterConnectionTypeChanged: (PrinterConnectionType) -> Unit,
-    onPrinterDeviceSelected: (PrinterDeviceItem) -> Unit,
-    onAutoCutPaperChanged: (Boolean) -> Unit,
-    onOpenCashDrawerChanged: (Boolean) -> Unit,
-    onScannerSoundFeedbackChanged: (Boolean) -> Unit = {},
-    onScannerVibrateFeedbackChanged: (Boolean) -> Unit = {},
-    onScanPrinters: () -> Unit,
-    onTestPrint: () -> Unit,
-    onTestCashDrawer: () -> Unit,
-    onSelectPrinter: () -> Unit,
-    onSaveStoreSettings: () -> Unit,
-    onSaveLocalPreferences: () -> Unit,
-    terminalActions: TerminalCardActions? = null,
-) {
-    val canEditReceipt = AppAccessPolicy.can(role, AppCapability.STORE_SETTINGS)
-    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (canEditReceipt) {
-            DeviceReceiptSegmentedTab(
-                selectedTab = selectedTab,
-                onTabSelected = { selectedTab = it },
-            )
-        }
-
-        AnimatedContent(
-            targetState = if (canEditReceipt) selectedTab else DeviceReceiptTab.DEVICE,
-            transitionSpec = {
-                if (targetState == DeviceReceiptTab.RECEIPT) {
-                    (fadeIn(animationSpec = tween(220)) + slideInHorizontally(animationSpec = tween(220)) { width -> width / 12 })
-                        .togetherWith(fadeOut(animationSpec = tween(150)) + slideOutHorizontally(animationSpec = tween(150)) { width -> -width / 12 })
-                } else {
-                    (fadeIn(animationSpec = tween(220)) + slideInHorizontally(animationSpec = tween(220)) { width -> -width / 12 })
-                        .togetherWith(fadeOut(animationSpec = tween(150)) + slideOutHorizontally(animationSpec = tween(150)) { width -> width / 12 })
-                }
-            },
-            label = "DeviceReceiptTabTransition",
-        ) { currentTab ->
-            if (currentTab == DeviceReceiptTab.RECEIPT && canEditReceipt) {
-                ReceiptPanel(
-                    uiState = uiState,
-                    wide = wide,
-                    onReceiptHeaderChanged = onReceiptHeaderChanged,
-                    onReceiptFooterChanged = onReceiptFooterChanged,
-                    onSave = onSaveStoreSettings,
-                )
-            } else {
-                DevicePanel(
-                    role = role,
-                    uiState = uiState,
-                    wide = wide,
-                    onPrinterSizeChanged = onPrinterSizeChanged,
-                    onCashToleranceChanged = onCashToleranceChanged,
-                    onAutoLockMinutesChanged = onAutoLockMinutesChanged,
-                    onAutoPrintReceiptChanged = onAutoPrintReceiptChanged,
-                    onPrinterConnectionTypeChanged = onPrinterConnectionTypeChanged,
-                    onPrinterDeviceSelected = onPrinterDeviceSelected,
-                    onAutoCutPaperChanged = onAutoCutPaperChanged,
-                    onOpenCashDrawerChanged = onOpenCashDrawerChanged,
-                    onScannerSoundFeedbackChanged = onScannerSoundFeedbackChanged,
-                    onScannerVibrateFeedbackChanged = onScannerVibrateFeedbackChanged,
-                    onScanPrinters = onScanPrinters,
-                    onTestPrint = onTestPrint,
-                    onTestCashDrawer = onTestCashDrawer,
-                    onSelectPrinter = onSelectPrinter,
-                    onSave = onSaveLocalPreferences,
-                    terminalActions = terminalActions,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DeviceReceiptSegmentedTab(
-    selectedTab: DeviceReceiptTab,
-    onTabSelected: (DeviceReceiptTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFF1F5F9),
-        border = BorderStroke(1.dp, Slate200.copy(alpha = 0.5f)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val isDevice = selectedTab == DeviceReceiptTab.DEVICE
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .then(
-                        if (isDevice) {
-                            Modifier
-                                .shadow(elevation = 1.dp, shape = RoundedCornerShape(9.dp))
-                                .background(Color.White)
-                        } else {
-                            Modifier.background(Color.Transparent)
-                        }
-                    )
-                    .clickable { onTabSelected(DeviceReceiptTab.DEVICE) }
-                    .testTag("tab-device"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Print,
-                        contentDescription = null,
-                        tint = if (isDevice) Brand500 else Slate400,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Perangkat",
-                        fontSize = 13.sp,
-                        fontWeight = if (isDevice) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isDevice) Slate900 else Slate500,
-                    )
-                }
-            }
-
-            val isReceipt = selectedTab == DeviceReceiptTab.RECEIPT
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .then(
-                        if (isReceipt) {
-                            Modifier
-                                .shadow(elevation = 1.dp, shape = RoundedCornerShape(9.dp))
-                                .background(Color.White)
-                        } else {
-                            Modifier.background(Color.Transparent)
-                        }
-                    )
-                    .clickable { onTabSelected(DeviceReceiptTab.RECEIPT) }
-                    .testTag("tab-receipt"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
-                        contentDescription = null,
-                        tint = if (isReceipt) Brand500 else Slate400,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Tampilan Struk",
-                        fontSize = 13.sp,
-                        fontWeight = if (isReceipt) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isReceipt) Slate900 else Slate500,
-                    )
-                }
-            }
-        }
-    }
-}
-
+@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun DevicePanel(
     role: String,
@@ -1764,6 +1489,8 @@ private fun DevicePanel(
     onPrinterSizeChanged: (String) -> Unit,
     onCashToleranceChanged: (String) -> Unit,
     onAutoLockMinutesChanged: (String) -> Unit,
+    onOwnerBiometricUnlockChanged: (Boolean) -> Unit = {},
+    isDeviceBiometricAvailable: Boolean? = null,
     onAutoPrintReceiptChanged: (Boolean) -> Unit,
     onPrinterConnectionTypeChanged: (PrinterConnectionType) -> Unit,
     onPrinterDeviceSelected: (PrinterDeviceItem) -> Unit,
@@ -1860,15 +1587,22 @@ private fun DevicePanel(
         )
 
         val cashToleranceError = if (uiState.error?.contains("Toleransi", ignoreCase = true) == true) "Harus berupa angka positif" else null
-        val autoLockError = if (uiState.error?.contains("kunci", ignoreCase = true) == true) "Harus berupa angka menit" else null
+        val autoLockError = if (uiState.error?.contains("kunci", ignoreCase = true) == true) uiState.error else null
+        val isOwnerRole = role.trim().equals("OWNER", ignoreCase = true)
+        val biometricAvailable = isDeviceBiometricAvailable
+            ?: remember(context) { resolveOwnerBiometricMode(context) != BiometricPromptMode.UNAVAILABLE }
 
         TerminalPreferencesCard(
+            isOwnerRole = isOwnerRole,
             cashTolerance = uiState.cashTolerance,
             autoLockMinutes = uiState.autoLockMinutes,
+            ownerBiometricUnlock = uiState.ownerBiometricUnlock,
+            biometricAvailable = biometricAvailable,
             cashToleranceError = cashToleranceError,
             autoLockError = autoLockError,
             onCashToleranceChanged = onCashToleranceChanged,
             onAutoLockMinutesChanged = onAutoLockMinutesChanged,
+            onOwnerBiometricUnlockChanged = onOwnerBiometricUnlockChanged,
         )
 
         DeviceSaveButton(
@@ -2536,6 +2270,8 @@ private fun HardwareSwitchItem(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    switchTestTag: String? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -2552,7 +2288,7 @@ private fun HardwareSwitchItem(
                 text = title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Slate800,
+                color = if (enabled) Slate800 else Slate400,
                 lineHeight = 18.sp,
             )
             Text(
@@ -2566,6 +2302,8 @@ private fun HardwareSwitchItem(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = Brand500,
@@ -2687,13 +2425,24 @@ private fun HardwareTestCard(
 
 @Composable
 private fun TerminalPreferencesCard(
+    isOwnerRole: Boolean,
     cashTolerance: String,
     autoLockMinutes: String,
+    ownerBiometricUnlock: Boolean,
+    biometricAvailable: Boolean,
     cashToleranceError: String? = null,
     autoLockError: String? = null,
     onCashToleranceChanged: (String) -> Unit,
     onAutoLockMinutesChanged: (String) -> Unit,
+    onOwnerBiometricUnlockChanged: (Boolean) -> Unit,
 ) {
+    val autoLockOptions = listOf(
+        "0" to "Mati",
+        "1" to "1 menit",
+        "5" to "5 menit",
+        "15" to "15 menit",
+    )
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -2714,127 +2463,284 @@ private fun TerminalPreferencesCard(
                 color = Slate700,
                 letterSpacing = 0.5.sp,
             )
+
+            // Box 1: Toleransi selisih
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (cashToleranceError != null) Color(0xFFFEF2F2) else SurfaceMuted)
+                        .border(
+                            1.dp,
+                            if (cashToleranceError != null) Color(0xFFEF4444) else Slate200,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Toleransi selisih",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (cashToleranceError != null) Color(0xFFDC2626) else Slate500,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Rp",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (cashToleranceError != null) Color(0xFFDC2626) else Slate400,
+                        )
+                        BasicTextField(
+                            value = cashTolerance,
+                            onValueChange = onCashToleranceChanged,
+                            textStyle = TextStyle(
+                                fontFamily = com.tbterminal.app.ui.theme.KawanSans,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate900,
+                            ),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                if (cashToleranceError != null) {
+                    Text(
+                        text = cashToleranceError,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFDC2626),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+
+            // Box 2: Kunci layar saat tidak dipakai
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Kunci layar saat tidak dipakai",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Slate800,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    autoLockOptions.forEach { (minutesValue, label) ->
+                        ConnectionTypeOption(
+                            label = label,
+                            isSelected = autoLockMinutes == minutesValue,
+                            onClick = { onAutoLockMinutesChanged(minutesValue) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings-autolock-$minutesValue"),
+                        )
+                    }
+                }
+                if (autoLockError != null) {
+                    Text(
+                        text = autoLockError,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFDC2626),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+
+            if (isOwnerRole) {
+                HorizontalDivider(color = Slate100, thickness = 1.dp)
+                HardwareSwitchItem(
+                    title = "Buka kunci dengan biometrik",
+                    subtitle = "Semua sidik jari/wajah yang terdaftar di HP ini dapat membuka aplikasi.",
+                    checked = ownerBiometricUnlock && autoLockMinutes != "0",
+                    enabled = autoLockMinutes != "0" && biometricAvailable,
+                    onCheckedChange = onOwnerBiometricUnlockChanged,
+                    switchTestTag = "settings-owner-biometric-toggle",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinSetupForScreenLockDialog(
+    isSubmitting: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onCreatePin: (currentPassword: String, newPin: String, confirmPin: String) -> Unit,
+    onVerifyExistingPin: (pin: String) -> Unit,
+) {
+    var modeCreate by remember { mutableStateOf(true) }
+    var currentPassword by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var existingPin by remember { mutableStateOf("") }
+
+    fun clearInputs() {
+        currentPassword = ""
+        newPin = ""
+        confirmPin = ""
+        existingPin = ""
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { clearInputs() }
+    }
+
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) {
+            clearInputs()
+        }
+    }
+
+    AppSheetModal(
+        title = if (modeCreate) "Buat PIN kunci layar" else "Verifikasi PIN saat ini",
+        subtitle = "Kunci layar membutuhkan PIN untuk membuka aplikasi kembali.",
+        onDismiss = {
+            if (!isSubmitting) {
+                clearInputs()
+                onDismiss()
+            }
+        },
+        dismissOnClickOutside = !isSubmitting,
+        maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+        sheetTestTag = "settings-pin-setup-dialog",
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = if (isSubmitting) "Memproses..." else "Simpan",
+                onPrimaryClick = {
+                    if (modeCreate) {
+                        val pwd = currentPassword
+                        val pin = newPin
+                        val confirm = confirmPin
+                        clearInputs()
+                        onCreatePin(pwd, pin, confirm)
+                    } else {
+                        val pin = existingPin
+                        clearInputs()
+                        onVerifyExistingPin(pin)
+                    }
+                },
+                secondaryText = "Batal",
+                onSecondaryClick = {
+                    clearInputs()
+                    onDismiss()
+                },
+                primaryEnabled = !isSubmitting,
+                secondaryEnabled = !isSubmitting,
+                isLoading = isSubmitting,
+                secondaryTestTag = "settings-pin-setup-cancel",
+                primaryTestTag = "settings-pin-setup-submit"
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Box 1: Toleransi selisih
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (cashToleranceError != null) Color(0xFFFEF2F2) else SurfaceMuted)
-                            .border(
-                                1.dp,
-                                if (cashToleranceError != null) Color(0xFFEF4444) else Slate200,
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "Toleransi selisih",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (cashToleranceError != null) Color(0xFFDC2626) else Slate500,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = "Rp",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (cashToleranceError != null) Color(0xFFDC2626) else Slate400,
-                            )
-                            BasicTextField(
-                                value = cashTolerance,
-                                onValueChange = onCashToleranceChanged,
-                                textStyle = TextStyle(fontFamily = com.tbterminal.app.ui.theme.KawanSans, 
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Slate900,
-                                ),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                    if (cashToleranceError != null) {
-                        Text(
-                            text = cashToleranceError,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFFDC2626),
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    }
-                }
+                ConnectionTypeOption(
+                    label = "Buat PIN baru",
+                    isSelected = modeCreate,
+                    onClick = { if (!isSubmitting) modeCreate = true },
+                    modifier = Modifier.weight(1f).testTag("settings-pin-mode-create"),
+                )
+                ConnectionTypeOption(
+                    label = "Sudah punya PIN",
+                    isSelected = !modeCreate,
+                    onClick = { if (!isSubmitting) modeCreate = false },
+                    modifier = Modifier.weight(1f).testTag("settings-pin-mode-verify"),
+                )
+            }
 
-                // Box 2: Kunci otomatis
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (autoLockError != null) Color(0xFFFEF2F2) else SurfaceMuted)
-                            .border(
-                                1.dp,
-                                if (autoLockError != null) Color(0xFFEF4444) else Slate200,
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "Kunci otomatis",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (autoLockError != null) Color(0xFFDC2626) else Slate500,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            BasicTextField(
-                                value = autoLockMinutes,
-                                onValueChange = onAutoLockMinutesChanged,
-                                textStyle = TextStyle(fontFamily = com.tbterminal.app.ui.theme.KawanSans, 
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Slate900,
-                                ),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "menit",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (autoLockError != null) Color(0xFFDC2626) else Slate400,
-                            )
-                        }
-                    }
-                    if (autoLockError != null) {
-                        Text(
-                            text = autoLockError,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFFDC2626),
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    }
-                }
+            if (modeCreate) {
+                OutlinedTextField(
+                    value = currentPassword,
+                    onValueChange = { currentPassword = it },
+                    enabled = !isSubmitting,
+                    label = { Text("Kata sandi saat ini") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Next,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-password"),
+                )
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { newPin = it.filter(Char::isDigit).take(MaxPinLength) },
+                    enabled = !isSubmitting,
+                    label = { Text("PIN baru (4–6 digit)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Next,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-new"),
+                )
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { confirmPin = it.filter(Char::isDigit).take(MaxPinLength) },
+                    enabled = !isSubmitting,
+                    label = { Text("Konfirmasi PIN baru") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-confirm"),
+                )
+            } else {
+                OutlinedTextField(
+                    value = existingPin,
+                    onValueChange = {
+                        existingPin = it.filter(Char::isDigit).take(CredentialValidator.PIN_MAX_LENGTH)
+                    },
+                    enabled = !isSubmitting,
+                    label = { Text("Masukkan PIN Anda (4–6 digit)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("settings-pin-verify-input"),
+                )
+            }
+
+            if (errorMessage != null) {
+                Text(
+                    text = errorMessage,
+                    style = ownerTextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = FieldErrorColor
+                    ),
+                    modifier = Modifier.testTag("settings-pin-setup-error"),
+                )
             }
         }
     }
@@ -2926,7 +2832,7 @@ private fun SharedSettingsScreenPreview() {
             selectedPage = null,
             onPageSelected = {},
             onPageBack = {},
-            uiState = SettingsUiState(storeName = "Toko Berkah", phone = "0812 3456 7890"),
+            uiState = SettingsUiState(storeName = "Toko Contoh", phone = "0800-0000-0000"),
             onReload = {}, onSaveStoreSettings = {}, onSaveLocalPreferences = {},
             onStoreNameChanged = {}, onAddressChanged = {}, onPhoneChanged = {},
             onReceiptHeaderChanged = {}, onReceiptFooterChanged = {}, onPrinterSizeChanged = {},

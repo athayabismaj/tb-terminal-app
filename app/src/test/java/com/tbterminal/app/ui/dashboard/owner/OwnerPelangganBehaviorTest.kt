@@ -3,10 +3,12 @@ package com.tbterminal.app.ui.dashboard.owner
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
@@ -17,8 +19,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.ui.customers.CustomerCategoryFilter
@@ -95,13 +101,17 @@ class OwnerPelangganBehaviorTest {
         composeRule.onNodeWithText("Daftar pelanggan").assertDoesNotExist()
         composeRule.onNodeWithText("Belum Ada Pelanggan").assertDoesNotExist()
 
-        // Header & hero stats
+        // Header & hero stats + 2-column breakdown card
         composeRule.onNode(hasText("Pelanggan") and isHeading()).assertIsDisplayed()
         composeRule.onNodeWithText("Total pelanggan").assertIsDisplayed()
         composeRule.onNodeWithTag("pelanggan-total-count").assertIsDisplayed()
-        composeRule.onNodeWithText("orang").assertIsDisplayed()
+        composeRule.onNodeWithText("pelanggan").assertIsDisplayed()
         composeRule.onNodeWithText("Umum").assertIsDisplayed()
         composeRule.onNodeWithText("Kontraktor").assertIsDisplayed()
+        composeRule.onNodeWithTag("pelanggan-stat-general").assertIsDisplayed()
+        composeRule.onNodeWithTag("pelanggan-stat-contractor").assertIsDisplayed()
+        composeRule.onAllNodesWithText("0").assertCountEquals(3)
+        composeRule.onNodeWithTag("pelanggan-segmented-control").assertDoesNotExist()
         composeRule.onNodeWithText("Limit kredit").assertDoesNotExist()
         composeRule.onNodeWithText("Rp 0").assertDoesNotExist()
 
@@ -196,7 +206,11 @@ class OwnerPelangganBehaviorTest {
 
         composeRule.onNodeWithTag("nav-HOME").performClick()
         assertEquals(DashboardNavDestination.BERANDA, selectedNav)
-        composeRule.onAllNodesWithText("0 orang").let { }
+        composeRule.onNodeWithTag("pelanggan-total-count").assertIsDisplayed()
+        composeRule.onNodeWithText("pelanggan").assertIsDisplayed()
+        composeRule.onNodeWithTag("pelanggan-stat-general").assertIsDisplayed()
+        composeRule.onNodeWithTag("pelanggan-stat-contractor").assertIsDisplayed()
+        composeRule.onAllNodesWithText("0").assertCountEquals(3)
     }
 
     @Test
@@ -235,6 +249,7 @@ class OwnerPelangganBehaviorTest {
         assertEquals(2L, summary.totalCustomers)
         assertEquals(1, summary.generalCount)
         assertEquals(1, summary.contractorCount)
+        assertEquals(2, summary.activeCount)
     }
 
     @Test
@@ -289,19 +304,20 @@ class OwnerPelangganBehaviorTest {
         composeRule.onNodeWithText("Limit kredit").assertDoesNotExist()
 
         // New controls & section header
-        composeRule.onNodeWithText("Tambah pelanggan").assertIsDisplayed()
+        composeRule.onNodeWithTag("customer-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("pelanggan-floating-cta").assertIsDisplayed()
         composeRule.onNodeWithText("Semua pelanggan").assertIsDisplayed()
         composeRule.onNodeWithText("Urut: Nama A\u2013Z").assertIsDisplayed()
 
         // Content formatting
-        composeRule.onNodeWithText("Budi Santoso").assertIsDisplayed()
+        composeRule.onNodeWithText("Pelanggan Contoh").assertIsDisplayed()
         composeRule.onNodeWithText("Kontraktor \u00B7 0812-3456-7890").assertIsDisplayed()
         composeRule.onNodeWithText("Rp 5 jt").assertIsDisplayed()
         composeRule.onNodeWithText("Limit \u00B7 14 hari").assertIsDisplayed()
 
         // Inactive customer + accessibility status description
         composeRule.onNodeWithContentDescription("Dewi Wulandari, nonaktif").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Budi Santoso, aktif").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Pelanggan Contoh, aktif").assertIsDisplayed()
 
         // Empty phone + single-word initials
         composeRule.onNodeWithText("Umum \u00B7 Tanpa nomor HP").assertIsDisplayed()
@@ -361,7 +377,7 @@ class OwnerPelangganBehaviorTest {
             statusFilter = CustomerStatusFilter.ACTIVE,
             sortOrder = CustomerSortOrder.CREDIT_DESC
         )
-        assertEquals(listOf("CV Maju Bangun", "Budi Santoso"), byCreditDesc.map { it.name })
+        assertEquals(listOf("CV Maju Bangun", "Pelanggan Contoh"), byCreditDesc.map { it.name })
     }
 
     @Test
@@ -431,6 +447,8 @@ class OwnerPelangganBehaviorTest {
 
         // Open filter popup -> Semua / Aktif / Nonaktif live inside popup
         composeRule.onNodeWithTag("customer-open-filters").performClick()
+        val sheetBounds = composeRule.onNodeWithTag("customer-filter-sheet").getBoundsInRoot()
+        assertTrue((sheetBounds.bottom - sheetBounds.top) <= 711.dp)
         composeRule.onNodeWithTag("customer-filter-status-all").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithTag("customer-filter-status-active").assertIsDisplayed()
         composeRule.onNodeWithTag("customer-filter-status-inactive").assertIsDisplayed()
@@ -441,13 +459,117 @@ class OwnerPelangganBehaviorTest {
         assertEquals(CustomerStatusFilter.INACTIVE, selectedFilter)
         composeRule.onNodeWithText("Pelanggan nonaktif").assertIsDisplayed()
         composeRule.onNodeWithText("Dewi Wulandari").assertIsDisplayed()
-        composeRule.onNodeWithText("Budi Santoso").assertDoesNotExist()
+        composeRule.onNodeWithText("Pelanggan Contoh").assertDoesNotExist()
 
         // Re-open popup and Reset -> returns to Semua pelanggan
         composeRule.onNodeWithTag("customer-open-filters").performClick()
         composeRule.onNodeWithTag("customer-filter-reset").performClick()
         assertEquals(CustomerStatusFilter.ALL, selectedFilter)
         composeRule.onNodeWithText("Semua pelanggan").assertIsDisplayed()
-        composeRule.onNodeWithText("Budi Santoso").assertIsDisplayed()
+        composeRule.onNodeWithText("Pelanggan Contoh").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun phoneScrollCollapsesHeroAndMovesAddButtonIntoPinnedBar() {
+        var addClicks = 0
+        val customers = sampleReferenceCustomers()
+
+        composeRule.setContent {
+            val listState = rememberLazyListState()
+            TbterminalappTheme {
+                OwnerPelangganDataScreen(
+                    summary = PelangganSummaryUiState(
+                        totalCustomers = 6L,
+                        generalCount = 4,
+                        contractorCount = 2,
+                        activeCount = 5
+                    ),
+                    customers = customers,
+                    sortLabel = CustomerSortOrder.NAME_ASC.label,
+                    categoryFilter = CustomerCategoryFilter.ALL,
+                    footerStatus = PelangganFooterStatus.END_OF_LIST,
+                    hasMorePages = false,
+                    canManage = true,
+                    isSearchExpanded = false,
+                    searchQuery = "",
+                    isFiltered = false,
+                    onBack = {},
+                    onOpenSearch = {},
+                    onCloseSearch = {},
+                    onSearchChanged = {},
+                    onOpenFilter = {},
+                    onAddCustomerClick = { addClicks++ },
+                    onCustomerClick = {},
+                    onLoadMore = {},
+                    onRetryLoadMore = {},
+                    onNavSelect = {},
+                    listState = listState
+                )
+            }
+        }
+
+        // Expanded state shows hero ("Total pelanggan", "6 pelanggan", "5 aktif") + 2-column stats card
+        composeRule.onNodeWithText("Total pelanggan").assertIsDisplayed()
+        composeRule.onNodeWithText("6").assertIsDisplayed()
+        composeRule.onNodeWithText("pelanggan").assertIsDisplayed()
+        composeRule.onNodeWithText("5 aktif").assertIsDisplayed()
+        composeRule.onNodeWithText("Umum").assertIsDisplayed()
+        composeRule.onNodeWithText("4").assertIsDisplayed()
+        composeRule.onNodeWithText("Kontraktor").assertIsDisplayed()
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+        composeRule.onNodeWithTag("pelanggan-stat-general").assertIsDisplayed()
+        composeRule.onNodeWithTag("pelanggan-stat-contractor").assertIsDisplayed()
+        composeRule.onNodeWithTag("customer-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("pelanggan-collapsed-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("pelanggan-floating-cta").assertIsDisplayed()
+        composeRule.onNodeWithTag("pelanggan-segmented-control").assertDoesNotExist()
+
+        val rootBounds = composeRule.onRoot().getBoundsInRoot()
+        val expandedSearchBounds = composeRule.onNodeWithTag("customer-toggle-search").getBoundsInRoot()
+        val expandedFilterBounds = composeRule.onNodeWithTag("customer-open-filters").getBoundsInRoot()
+
+        // Swipe up collapses hero + breakdown card and shows floating "+ Tambah" pill at bottom-right while keeping header icons fixed
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = 640f, endY = 360f, durationMillis = 120)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Total pelanggan").assertDoesNotExist()
+        composeRule.onNodeWithTag("pelanggan-stat-general").assertDoesNotExist()
+        composeRule.onNodeWithTag("pelanggan-stat-contractor").assertDoesNotExist()
+        composeRule.onNodeWithTag("customer-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("pelanggan-collapsed-cta").assertDoesNotExist()
+        composeRule.onNodeWithTag("pelanggan-floating-cta").assertIsDisplayed()
+        composeRule.onNodeWithTag("customer-toggle-search").assertIsDisplayed()
+        composeRule.onNodeWithTag("customer-open-filters").assertIsDisplayed()
+
+        val titleBounds = composeRule.onNodeWithTag("green-header-title").getBoundsInRoot()
+        val ctaBounds = composeRule.onNodeWithTag("pelanggan-floating-cta").getBoundsInRoot()
+        val collapsedSearchBounds = composeRule.onNodeWithTag("customer-toggle-search").getBoundsInRoot()
+        val collapsedFilterBounds = composeRule.onNodeWithTag("customer-open-filters").getBoundsInRoot()
+        assertTrue(titleBounds.top >= 24.dp)
+        assertEquals(expandedSearchBounds.left.value, collapsedSearchBounds.left.value, 0.5f)
+        assertEquals(expandedFilterBounds.left.value, collapsedFilterBounds.left.value, 0.5f)
+        val rootHalfWidth = (rootBounds.right - rootBounds.left) / 2f
+        val rootHalfHeight = (rootBounds.bottom - rootBounds.top) / 2f
+        assertTrue(ctaBounds.left >= rootHalfWidth)
+        assertTrue(ctaBounds.top >= rootHalfHeight)
+        assertTrue((ctaBounds.bottom - ctaBounds.top) >= 48.dp)
+
+        composeRule.onNodeWithTag("pelanggan-floating-cta").performClick()
+        assertEquals(1, addClicks)
+
+        // Swipe down re-expands hero + breakdown card and hides floating pill
+        composeRule.onRoot().performTouchInput {
+            swipeDown(startY = 420f, endY = 720f, durationMillis = 150)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Total pelanggan").assertIsDisplayed()
+        composeRule.onNodeWithTag("pelanggan-stat-general").assertIsDisplayed()
+        composeRule.onNodeWithTag("customer-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("pelanggan-floating-cta").assertIsDisplayed()
     }
 }

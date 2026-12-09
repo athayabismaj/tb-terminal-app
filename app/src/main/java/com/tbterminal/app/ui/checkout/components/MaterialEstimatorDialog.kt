@@ -3,7 +3,6 @@ package com.tbterminal.app.ui.checkout.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,19 +27,17 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,24 +58,34 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tbterminal.app.ui.components.AppSheetFooterContainer
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
 import java.util.Locale
 import kotlin.math.ceil
 
 // ═════════════════════════════════════════════════════════════════════════════
-// PALET WARNA REFERENSI TERMINAL BAROKAH JAYA
+// PALET WARNA REFERENSI APLIKASI
 // ═════════════════════════════════════════════════════════════════════════════
-private val BrandPrimary = Color(0xFF10533C)
-private val BrandMintIcon = Color(0xFFA7F3D0)
+private val BrandPrimary = com.tbterminal.app.ui.theme.Brand
+private val BrandMintIcon = com.tbterminal.app.ui.theme.BrandTint
 
-private val Slate900 = Color(0xFF0F172A)
-private val Slate800 = Color(0xFF1E293B)
-private val Slate700 = Color(0xFF334155)
-private val Slate500 = Color(0xFF64748B)
-private val Slate400 = Color(0xFF94A3B8)
-private val Slate300 = Color(0xFFCBD5E1)
-private val Slate200 = Color(0xFFE2E8F0)
-private val Slate100 = Color(0xFFF1F5F9)
-private val Slate50 = Color(0xFFF8FAFC)
+private val Slate900 = com.tbterminal.app.ui.theme.Ink
+private val Slate800 = com.tbterminal.app.ui.theme.Ink
+private val Slate700 = com.tbterminal.app.ui.theme.Ink
+private val Slate500 = com.tbterminal.app.ui.theme.Muted
+private val Slate400 = com.tbterminal.app.ui.theme.Muted
+private val Slate300 = com.tbterminal.app.ui.theme.OwnerBorder
+private val Slate200 = com.tbterminal.app.ui.theme.OwnerLine
+private val Slate100 = com.tbterminal.app.ui.theme.ChipBg
+private val Slate50 = com.tbterminal.app.ui.theme.OwnerPageBg
 
 /**
  * Kalkulator Cepat Estimasi Kebutuhan Material Bangunan di Layar POS & Dashboard Kasir.
@@ -87,7 +94,6 @@ private val Slate50 = Color(0xFFF8FAFC)
  * 2. Semen & Pasir (Panjang x Tinggi dinding, Plesteran / Pasang Bata, card hasil)
  * 3. Cat Dinding (Luas bidang + preset cepat, 1/2/3 lapisan, card hasil)
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MaterialEstimatorDialog(
     onDismiss: () -> Unit,
@@ -95,7 +101,6 @@ fun MaterialEstimatorDialog(
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // State Tab 1: Keramik
     var tileLengthInput by remember { mutableStateOf("4") }
@@ -167,188 +172,150 @@ fun MaterialEstimatorDialog(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 4.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .background(Slate300, CircleShape)
-            )
+    AppSheetModal(
+        title = "Kalkulator bahan",
+        subtitle = "Estimasi kebutuhan keramik, semen, dan cat",
+        onDismiss = onDismiss,
+        maxPhoneHeightFraction = 0.85f,
+        scrollable = false,
+        sheetTestTag = "material-estimator-sheet",
+        footer = { isTablet ->
+            AppSheetFooterContainer(isTablet = isTablet) {
+                var copiedResult by remember { mutableStateOf(false) }
+                LaunchedEffect(copiedResult) {
+                    if (copiedResult) {
+                        kotlinx.coroutines.delay(2000L)
+                        copiedResult = false
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText(activeActionData.clipboardLabel, activeActionData.clipboardText)
+                            )
+                            copiedResult = true
+                        },
+                        modifier = Modifier
+                            .weight(5f)
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, if (copiedResult) Brand else OwnerBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (copiedResult) Brand else Ink
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (copiedResult) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                            contentDescription = null,
+                            tint = if (copiedResult) Brand else Muted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (copiedResult) "Tersalin!" else "Salin hasil",
+                            style = ownerTextStyle(
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (copiedResult) Brand else Ink
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onApplySearchQuery(activeActionData.searchQuery)
+                        },
+                        modifier = Modifier
+                            .weight(7f)
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Brand,
+                            contentColor = OnBrand
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = OnBrand,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Cari di POS",
+                            style = ownerTextStyle(
+                                fontSize = 16.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = OnBrand
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
-    ) {
+    ) { isTablet ->
+        HorizontalDivider(color = OwnerDivider, thickness = 1.dp)
+
+        // ── 2. CLEAN UNDERLINE TAB NAVIGATION ──
+        EstimatorUnderlineTabs(
+            tabs = listOf("Keramik", "Semen & Pasir", "Cat Dinding"),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it }
+        )
+
+        // ── 3. SCROLLABLE VIEWPORT ──
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
-                .testTag("material-estimator-sheet")
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .testTag("modal-sheet-scroll")
+                .padding(horizontal = if (isTablet) 24.dp else 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // ── 1. MODAL HEADER ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = "Kalkulator Bahan",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate900,
-                        letterSpacing = (-0.3).sp
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Estimasi kebutuhan keramik, semen, dan cat",
-                        fontSize = 12.sp,
-                        color = Slate500
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Slate100)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Tutup modal",
-                        tint = Slate500,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            HorizontalDivider(color = Slate100, thickness = 1.dp)
-
-            // ── 2. CLEAN UNDERLINE TAB NAVIGATION ──
-            EstimatorUnderlineTabs(
-                tabs = listOf("Keramik", "Semen & Pasir", "Cat Dinding"),
-                selectedIndex = selectedTab,
-                onSelect = { selectedTab = it }
-            )
-
-            // ── 3. SCROLLABLE VIEWPORT ──
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                when (selectedTab) {
-                    0 -> TileEstimatorTab(
-                        lengthInput = tileLengthInput,
-                        widthInput = tileWidthInput,
-                        onLengthChange = { tileLengthInput = sanitizeDecimalInput(it) },
-                        onWidthChange = { tileWidthInput = sanitizeDecimalInput(it) },
-                        presets = tilePresets,
-                        selectedPresetIndex = selectedTilePreset,
-                        onSelectPreset = { selectedTilePreset = it },
-                        wastePercent = wastePercent,
-                        onSelectWaste = { wastePercent = it }
-                    )
-                    1 -> PlasterEstimatorTab(
-                        lengthInput = wallLengthInput,
-                        heightInput = wallHeightInput,
-                        onLengthChange = { wallLengthInput = sanitizeDecimalInput(it) },
-                        onHeightChange = { wallHeightInput = sanitizeDecimalInput(it) },
-                        workType = wallWorkType,
-                        onSelectWorkType = { wallWorkType = it }
-                    )
-                    else -> PaintEstimatorTab(
-                        areaInput = paintAreaInput,
-                        onAreaChange = { paintAreaInput = sanitizeDecimalInput(it) },
-                        coatsCount = coatsCount,
-                        onSelectCoats = { coatsCount = it }
-                    )
-                }
-            }
-
-            HorizontalDivider(color = Slate100, thickness = 1.dp)
-
-            // ── 4. BOTTOM ACTION BUTTONS (5 : 7 GRID PROPORTION) ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText(activeActionData.clipboardLabel, activeActionData.clipboardText)
-                        )
-                        Toast.makeText(context, "Hasil kalkulasi berhasil disalin!", Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier
-                        .weight(5f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Slate200),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Slate700),
-                    contentPadding = PaddingValues(horizontal = 12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = null,
-                        tint = Slate500,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Salin Hasil",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        onDismiss()
-                        onApplySearchQuery(activeActionData.searchQuery)
-                    },
-                    modifier = Modifier
-                        .weight(7f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BrandPrimary,
-                        contentColor = Color.White
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = BrandMintIcon,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Cari di POS",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            when (selectedTab) {
+                0 -> TileEstimatorTab(
+                    lengthInput = tileLengthInput,
+                    widthInput = tileWidthInput,
+                    onLengthChange = { tileLengthInput = sanitizeDecimalInput(it) },
+                    onWidthChange = { tileWidthInput = sanitizeDecimalInput(it) },
+                    presets = tilePresets,
+                    selectedPresetIndex = selectedTilePreset,
+                    onSelectPreset = { selectedTilePreset = it },
+                    wastePercent = wastePercent,
+                    onSelectWaste = { wastePercent = it }
+                )
+                1 -> PlasterEstimatorTab(
+                    lengthInput = wallLengthInput,
+                    heightInput = wallHeightInput,
+                    onLengthChange = { wallLengthInput = sanitizeDecimalInput(it) },
+                    onHeightChange = { wallHeightInput = sanitizeDecimalInput(it) },
+                    workType = wallWorkType,
+                    onSelectWorkType = { wallWorkType = it }
+                )
+                else -> PaintEstimatorTab(
+                    areaInput = paintAreaInput,
+                    onAreaChange = { paintAreaInput = sanitizeDecimalInput(it) },
+                    coatsCount = coatsCount,
+                    onSelectCoats = { coatsCount = it }
+                )
             }
         }
     }

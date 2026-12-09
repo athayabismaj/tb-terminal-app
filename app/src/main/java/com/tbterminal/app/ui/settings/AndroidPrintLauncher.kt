@@ -12,9 +12,10 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.print.pdf.PrintedPdfDocument
+import com.tbterminal.app.ui.common.AppBranding
 import java.io.FileOutputStream
 
-fun launchAndroidPrintDialog(context: Context, paperSize: String): Boolean {
+fun launchAndroidPrintDialog(context: Context, paperSize: String, storeName: String = ""): Boolean {
     return runCatching {
         val widthMils = if (paperSize == "80mm") 3_150 else 2_283
         val mediaSize = PrintAttributes.MediaSize(
@@ -30,8 +31,8 @@ fun launchAndroidPrintDialog(context: Context, paperSize: String): Boolean {
             .build()
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
         printManager.print(
-            "TB Terminal - Uji Printer",
-            SettingsTestPrintAdapter(context, paperSize),
+            "${AppBranding.PRODUCT_NAME} - Uji Printer",
+            SettingsTestPrintAdapter(context, paperSize, storeName),
             attributes
         )
     }.isSuccess
@@ -39,7 +40,8 @@ fun launchAndroidPrintDialog(context: Context, paperSize: String): Boolean {
 
 private class SettingsTestPrintAdapter(
     private val context: Context,
-    private val paperSize: String
+    private val paperSize: String,
+    private val storeName: String = "",
 ) : PrintDocumentAdapter() {
     private var document: PrintedPdfDocument? = null
 
@@ -86,7 +88,7 @@ private class SettingsTestPrintAdapter(
                 textSize = 18f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
-            page.canvas.drawText("TB TERMINAL", 20f, 40f, paint)
+            page.canvas.drawText(storeName.trim().ifBlank { AppBranding.PRODUCT_NAME }.uppercase(), 20f, 40f, paint)
             paint.textSize = 12f
             paint.typeface = Typeface.MONOSPACE
             page.canvas.drawText("Uji Android Print Framework", 20f, 66f, paint)

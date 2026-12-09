@@ -165,6 +165,7 @@ internal fun OwnerTambahKategoriRoute(
                 title = if (showNetworkToast) "Tidak dapat terhubung" else "Gagal memproses kategori",
                 message = uiState.message.orEmpty(),
                 actionLabel = if (showNetworkToast) "Coba lagi" else null,
+                isRetrying = uiState.isSaving,
                 onAction = { submitForm() },
                 visible = true,
                 onDismiss = {

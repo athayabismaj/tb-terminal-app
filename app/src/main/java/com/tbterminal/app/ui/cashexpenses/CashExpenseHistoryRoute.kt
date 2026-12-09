@@ -2,12 +2,14 @@ package com.tbterminal.app.ui.cashexpenses
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.CashReconciliationRepository
-import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
-import com.tbterminal.app.ui.dashboard.admin.AdminDestination
-import com.tbterminal.app.ui.components.RefreshableContent
+import com.tbterminal.app.ui.dashboard.owner.OwnerPengeluaranKasRoute
 
 @Composable
 fun AdminCashExpenseHistoryScreen(
@@ -30,42 +32,31 @@ fun AdminCashExpenseHistoryScreen(
     )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var showFilterPopup by remember { mutableStateOf(false) }
 
-    AdminDashboardShell(
-        userName = name,
-        role = role,
-        activeDestination = AdminDestination.CashExpenses,
-        pageTitle = "Pengeluaran Kas",
+    OwnerPengeluaranKasRoute(
+        uiState = uiState,
+        isSearchExpanded = isSearchExpanded,
+        showFilterPopup = showFilterPopup,
+        onOpenSearch = { isSearchExpanded = true },
+        onCloseSearch = {
+            isSearchExpanded = false
+            if (uiState.searchQuery.isNotEmpty()) {
+                viewModel.setSearchQuery("")
+            }
+        },
+        onSearchChanged = viewModel::setSearchQuery,
+        onOpenFilter = { showFilterPopup = true },
+        onDismissFilter = { showFilterPopup = false },
+        onApplyDateFilter = viewModel::applyDateFilter,
+        onRefresh = viewModel::refresh,
+        onLoadNextPage = viewModel::loadNextPage,
+        onRetryLoadMore = viewModel::retryLoadMore,
+        onShowSessionDetail = onShowSessionDetail,
+        onBack = null,
         onDashboardClick = onDashboardClick,
-        onProductsClick = onProductsClick,
-        onStockOpnameClick = onStockOpnameClick,
-        onIncomingGoodsClick = onIncomingGoodsClick,
-        onSupplierDebtsClick = onSupplierDebtsClick,
-        onReceivablesClick = onReceivablesClick,
-        onCustomersClick = onCustomersClick,
-        onReportsClick = onReportsClick,
-        onOperationalAuditClick = onOperationalAuditClick,
-        onLogout = onLogout
-    ) { modifier ->
-        RefreshableContent(
-            isRefreshing = uiState.isLoading && uiState.expenses.isNotEmpty(),
-            onRefresh = viewModel::refresh,
-            modifier = modifier,
-        ) {
-            CashExpenseHistoryScreen(
-            modifier = androidx.compose.ui.Modifier,
-            uiState = uiState,
-            onSearchChanged = viewModel::setSearchQuery,
-            onRefresh = viewModel::refresh,
-            onDateChanged = viewModel::setDate,
-            onDatePresetSelected = viewModel::setDatePreset,
-            onPreviousDate = viewModel::previousDate,
-            onNextDate = viewModel::nextDate,
-            onShowSessionDetail = onShowSessionDetail,
-            onPreviousPage = viewModel::previousPage,
-            onNextPage = viewModel::nextPage,
-            onDateRangeChanged = viewModel::setDateRange
-            )
-        }
-    }
+        onFinanceClick = onReceivablesClick,
+        onDismissError = viewModel::clearError
+    )
 }

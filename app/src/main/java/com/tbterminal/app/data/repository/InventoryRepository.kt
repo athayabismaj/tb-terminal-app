@@ -813,8 +813,10 @@ class RemoteInventoryRepository(
         } else {
             emptyMap()
         }
-        val needsLegacyFallbackCache = stockPage.data.any { it.baseUnitId.isNullOrBlank() }
-        val cachedById = if (needsLegacyFallbackCache) {
+        val needsCachedProducts = stockPage.data.any {
+            it.baseUnitId.isNullOrBlank() || it.photoUrl.isNullOrBlank()
+        }
+        val cachedById = if (needsCachedProducts) {
             loadCachedProductsByServerId(stockPage.data.map { it.productId })
         } else {
             emptyMap()
@@ -863,6 +865,10 @@ class RemoteInventoryRepository(
         val enrichedItems = basePage.data.mapIndexed { index, item ->
             val dto = stockPage.data[index]
             val remote = productsById[item.productId]
+            val cached = cachedById[item.productId]
+            val resolvedPhotoUrl = item.photoUrl?.trim()?.takeIf(String::isNotBlank)
+                ?: remote?.photoUrl?.trim()?.takeIf(String::isNotBlank)
+                ?: cached?.photoFilename?.trim()?.takeIf(String::isNotBlank)
             if (!dto.baseUnitId.isNullOrBlank()) {
                 val resolvedBaseUnitId = item.baseUnitId
                 val resolvedUnitName = item.unitName.takeIf(String::isNotBlank)
@@ -885,10 +891,10 @@ class RemoteInventoryRepository(
                     baseUnitId = resolvedBaseUnitId,
                     secondaryUnitId = resolvedSecondaryUnitId,
                     secondaryUnitName = resolvedSecondaryUnitName,
-                    secondaryUnitFactor = resolvedSecondaryFactor
+                    secondaryUnitFactor = resolvedSecondaryFactor,
+                    photoUrl = resolvedPhotoUrl
                 )
             } else {
-                val cached = cachedById[item.productId]
                 val resolvedBaseUnitId = item.baseUnitId?.takeIf(String::isNotBlank)
                     ?: remote?.baseUnitId?.trim()?.takeIf(String::isNotBlank)
                     ?: cached?.unitServerId?.trim()?.takeIf(String::isNotBlank)
@@ -907,7 +913,8 @@ class RemoteInventoryRepository(
                     baseUnitId = resolvedBaseUnitId,
                     secondaryUnitId = resolvedSecondaryUnitId,
                     secondaryUnitName = resolvedSecondaryUnitName,
-                    secondaryUnitFactor = resolvedSecondaryFactor
+                    secondaryUnitFactor = resolvedSecondaryFactor,
+                    photoUrl = resolvedPhotoUrl
                 )
             }
         }

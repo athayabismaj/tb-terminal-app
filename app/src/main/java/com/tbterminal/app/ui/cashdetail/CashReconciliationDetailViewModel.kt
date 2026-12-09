@@ -26,10 +26,37 @@ class CashReconciliationDetailViewModel(
     fun loadDetail(page: Int = 1) {
         if (sessionId.isBlank()) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    isLoadingMore = false,
+                    errorMessage = null,
+                    loadMoreError = null
+                )
+            }
             val session = loadSession() ?: return@launch
             val expenses = loadExpenses() ?: return@launch
-            loadTransactions(session, expenses, page)
+            loadTransactions(session, expenses, page, append = false)
+        }
+    }
+
+    fun loadNextPage() {
+        val state = _uiState.value
+        val session = state.session ?: return
+        if (sessionId.isBlank() || state.isLoading || state.isLoadingMore || state.page >= state.totalPages) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+            loadTransactions(session, state.expenses, page = state.page + 1, append = true)
+        }
+    }
+
+    fun retryLoadMore(page: Int) {
+        val state = _uiState.value
+        val session = state.session ?: return
+        if (sessionId.isBlank() || state.isLoading || state.isLoadingMore) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+            loadTransactions(session, state.expenses, page = page.coerceAtLeast(2), append = true)
         }
     }
 
@@ -48,22 +75,44 @@ class CashReconciliationDetailViewModel(
     private suspend fun loadTransactions(
         session: com.tbterminal.app.data.model.CashSession,
         expenses: List<com.tbterminal.app.data.model.CashExpense>,
-        page: Int
+        page: Int,
+        append: Boolean
     ) {
         when (val result = repository.getTransactions(page, 10, sessionId)) {
-            is RepositoryResult.Success -> _uiState.update {
-                it.copy(
+            is RepositoryResult.Success -> _uiState.update { current ->
+                val mergedTransactions = if (append) {
+                    (current.transactions + result.data.data).distinctBy { it.id }
+                } else {
+                    result.data.data
+                }
+                current.copy(
                     session = session,
                     expenses = expenses,
-                    transactions = result.data.data,
-                    page = result.data.page,
+                    transactions = mergedTransactions,
+                    page = result.data.page.coerceAtLeast(1),
                     totalPages = result.data.totalPages.coerceAtLeast(1),
-                    totalTransactions = result.data.total,
-                    isLoading = false
+                    totalTransactions = maxOf(result.data.total, mergedTransactions.size.toLong()),
+                    isLoading = false,
+                    isLoadingMore = false,
+                    errorMessage = null,
+                    loadMoreError = null
                 )
             }
-            is RepositoryResult.Error -> fail(result.message)
-            is RepositoryResult.Exception -> fail("Koneksi ke server gagal.")
+            is RepositoryResult.Error -> {
+                if (append) {
+                    _uiState.update { it.copy(isLoadingMore = false, loadMoreError = result.message) }
+                } else {
+                    fail(result.message)
+                }
+            }
+            is RepositoryResult.Exception -> {
+                val err = "Koneksi ke server gagal."
+                if (append) {
+                    _uiState.update { it.copy(isLoadingMore = false, loadMoreError = err) }
+                } else {
+                    fail(err)
+                }
+            }
         }
     }
 
@@ -86,6 +135,10 @@ class CashReconciliationDetailViewModel(
 
     fun dismissCloseDialog() {
         _uiState.update { it.copy(showCloseDialog = false, closeErrorMessage = null) }
+    }
+
+    fun clearCloseMessage() {
+        _uiState.update { it.copy(closeSuccessMessage = null, closeErrorMessage = null) }
     }
 
     fun forceCloseSession(endingCashPhysical: BigDecimal, notes: String?) {

@@ -204,7 +204,8 @@ class UserManagementViewModel(
 
     private fun handleRoles(roles: List<UserRole>) {
         val employeeRoles = roles.filterNot { role ->
-            role.name.equals(OWNER_ROLE_NAME, ignoreCase = true)
+            role.name.equals(OWNER_ROLE_NAME, ignoreCase = true) ||
+                role.name.equals(ADMIN_ROLE_NAME, ignoreCase = true)
         }
 
         _uiState.update { state ->
@@ -662,3 +663,4 @@ private const val MINUTE_SECONDS = 60
 private const val HOUR_MINUTES = 60
 private const val DAY_HOURS = 24
 private const val OWNER_ROLE_NAME = "OWNER"
+private const val ADMIN_ROLE_NAME = "ADMIN"

@@ -43,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.tbterminal.app.ui.common.AppBranding
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -416,7 +417,7 @@ private fun PhoneLoginLayout(
                         iconSize = 28.dp
                     )
                     Spacer(modifier = Modifier.height(24.dp))
-                    HeroTitle(text = "Barokah Jaya", fontSize = 34.sp, lineBoxHeight = (34f * 1.1f).dp)
+                    HeroTitle(text = AppBranding.PRODUCT_NAME, fontSize = 34.sp, lineBoxHeight = (34f * 1.1f).dp)
                     Spacer(modifier = Modifier.height(8.dp))
                     HeroSubtitle(text = "Sistem Kasir & Inventaris", fontSize = 15.sp, lineBoxHeight = (15f * 1.21f).dp)
                 }
@@ -434,7 +435,7 @@ private fun PhoneLoginLayout(
                         cornerRadius = 12.dp,
                         iconSize = 20.dp
                     )
-                    HeroTitle(text = "Barokah Jaya", fontSize = 24.sp, lineBoxHeight = (24f * 1.1f).dp)
+                    HeroTitle(text = AppBranding.PRODUCT_NAME, fontSize = 24.sp, lineBoxHeight = (24f * 1.1f).dp)
                 }
             }
         }
@@ -542,7 +543,7 @@ private fun TabletLoginLayout(
                     iconSize = 36.dp
                 )
                 Spacer(modifier = Modifier.height(32.dp))
-                HeroTitle(text = "Barokah Jaya", fontSize = 48.sp, lineBoxHeight = (48f * 1.1f).dp)
+                HeroTitle(text = AppBranding.PRODUCT_NAME, fontSize = 48.sp, lineBoxHeight = (48f * 1.1f).dp)
                 Spacer(modifier = Modifier.height(12.dp))
                 HeroSubtitle(text = "Sistem Kasir & Inventaris", fontSize = 18.sp, lineBoxHeight = (18f * 1.21f).dp)
             }
@@ -621,7 +622,7 @@ private fun LoginFormContent(
             label = "Nama pengguna",
             value = username,
             onValueChange = onUsernameChange,
-            placeholder = "Contoh: admin.toko",
+            placeholder = "Contoh: kasir.toko",
             errorMessage = usernameError,
             isError = isUsernameError,
             inputHeight = inputHeight,
@@ -1041,7 +1042,7 @@ private fun openAdminWhatsApp(context: Context) {
     try {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             data = Uri.parse(
-                "https://wa.me/?text=Halo%20Admin%20Terminal%20Barokah%20Jaya,%20saya%20membutuhkan%20bantuan%20reset%20kata%20sandi%20kasir."
+                "https://wa.me/?text=Halo%20Owner%20Toko,%20saya%20membutuhkan%20bantuan%20reset%20kata%20sandi%20kasir."
             )
         }
         context.startActivity(intent)
@@ -1049,7 +1050,7 @@ private fun openAdminWhatsApp(context: Context) {
     }
 }
 
-@Preview(name = "Barokah Jaya Login - Ponsel Default (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "Login - Ponsel Default (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun LoginPhoneDesignPreview() {
     TbterminalappTheme {
@@ -1063,7 +1064,7 @@ fun LoginPhoneDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya Login - Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
+@Preview(name = "Login - Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
 @Composable
 fun LoginTabletDesignPreview() {
     TbterminalappTheme {
@@ -1077,7 +1078,7 @@ fun LoginTabletDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya Login - Ponsel + Alert Error (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "Login - Ponsel + Alert Error (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun LoginPhoneAlertErrorPreview() {
     TbterminalappTheme {
@@ -1100,7 +1101,7 @@ fun LoginPhoneAlertErrorPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya Login - Ponsel + Keyboard + Error (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "Login - Ponsel + Keyboard + Error (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun LoginPhoneKeyboardErrorPreview() {
     TbterminalappTheme {

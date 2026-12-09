@@ -1,11 +1,16 @@
 package com.tbterminal.app.ui.dashboard.owner
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,10 +61,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -67,12 +75,19 @@ import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.ui.customers.CustomerListUiState
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.BrandSoftText
-import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.FieldErrorColor
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerAmberWarning
 import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
+import com.tbterminal.app.ui.theme.OwnerOnlineDot
+import com.tbterminal.app.ui.theme.OwnerQuickActionSurface
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.Placeholder
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
@@ -97,7 +112,8 @@ internal enum class PelangganFooterStatus {
 internal data class PelangganSummaryUiState(
     val totalCustomers: Long = 0L,
     val generalCount: Int = 0,
-    val contractorCount: Int = 0
+    val contractorCount: Int = 0,
+    val activeCount: Int = 0
 )
 
 internal fun CustomerListUiState.toPelangganSummary(): PelangganSummaryUiState {
@@ -105,7 +121,8 @@ internal fun CustomerListUiState.toPelangganSummary(): PelangganSummaryUiState {
     return PelangganSummaryUiState(
         totalCustomers = totalCustomers,
         generalCount = customers.count { !it.isContractor },
-        contractorCount = contractorCount
+        contractorCount = contractorCount,
+        activeCount = customers.count { it.isActive }
     )
 }
 
@@ -388,8 +405,92 @@ internal fun SearchTopBar(
 }
 
 /**
- * Ringkasan hero di header hijau: Total pelanggan + angka 40/700 + satuan "orang" sejajar baseline,
- * garis pemisah putih 18%, lalu 2 kolom metrik (Umum, Kontraktor).
+ * Top bar adaptif halaman Pelanggan mengikuti gaya 5 halaman utama:
+ * - Mode normal: tombol kembali, judul "Pelanggan" (20sp Bold), tombol kompak "+ Tambah" saat header collapsed,
+ *   serta ikon Cari & Filter (48dp touch target).
+ * - Mode pencarian: diganti [SearchTopBar].
+ */
+@Composable
+internal fun PelangganTopBar(
+    isSearchExpanded: Boolean,
+    searchQuery: String,
+    isFiltered: Boolean,
+    showCollapsedAddCta: Boolean,
+    onBack: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onSearchChanged: (String) -> Unit,
+    onOpenFilter: () -> Unit,
+    onAddCustomerClick: () -> Unit,
+    autoFocusSearch: Boolean,
+    modifier: Modifier = Modifier
+) {
+    OwnerSecondaryTopBar(
+        title = "Pelanggan",
+        isSearchExpanded = isSearchExpanded,
+        searchQuery = searchQuery,
+        isFiltered = isFiltered,
+        showCollapsedAddCta = showCollapsedAddCta,
+        onBack = onBack,
+        onOpenSearch = onOpenSearch,
+        onCloseSearch = onCloseSearch,
+        onSearchChanged = onSearchChanged,
+        onOpenFilter = onOpenFilter,
+        onAddClick = onAddCustomerClick,
+        autoFocusSearch = autoFocusSearch,
+        backTestTag = "pelanggan-back-btn",
+        searchTestTag = "customer-toggle-search",
+        filterTestTag = "customer-open-filters",
+        searchBackTestTag = "customer-search-back",
+        searchInputTestTag = "customer-search-input",
+        searchClearTestTag = "customer-search-clear",
+        searchPlaceholder = "Cari nama atau nomor HP...",
+        searchContentDescription = "Cari pelanggan",
+        filterContentDescription = "Filter pelanggan",
+        collapsedAddTestTag = "pelanggan-collapsed-cta",
+        collapsedAddContentDescription = "Tambah pelanggan",
+        modifier = modifier
+    )
+}
+
+/**
+ * Tombol aksi utama versi kompak di bar header hijau saat di-scroll di HP.
+ */
+@Composable
+internal fun PelangganCollapsedHeaderCta(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OwnerSecondaryCollapsedAddCta(
+        contentDescription = "Tambah pelanggan",
+        testTag = "pelanggan-collapsed-cta",
+        onClick = onClick,
+        modifier = modifier
+    )
+}
+
+/**
+ * Tombol aksi utama "+ Tambah pelanggan" gaya baru (tinggi 56dp, radius 18dp, latar OwnerHeroGreen).
+ */
+@Composable
+internal fun PelangganPrimaryAddButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "customer-add",
+    label: String = "Tambah pelanggan"
+) {
+    OwnerSecondaryPrimaryAddButton(
+        label = label,
+        testTag = testTag,
+        onClick = onClick,
+        modifier = modifier
+    )
+}
+
+/**
+ * Ringkasan hero di header hijau untuk halaman turunan:
+ * - Baris label "Total pelanggan" + pill status jumlah aktif di kanan
+ * - Angka KPI besar (36sp HP / 40sp tablet) + satuan "pelanggan" di baseline.
  */
 @Composable
 internal fun SummaryStats(
@@ -397,94 +498,49 @@ internal fun SummaryStats(
     modifier: Modifier = Modifier,
     isTablet: Boolean = false
 ) {
-    val lineColor = Color.White.copy(alpha = 0.18f)
-    val countFontSize = if (isTablet) 48.sp else 40.sp
-    val countLineHeight = if (isTablet) 54.sp else 46.sp
-    val countBoxHeight = if (isTablet) 54.dp else 46.dp
+    OwnerSecondaryHeroSummary(
+        label = "Total pelanggan",
+        totalCount = summary.totalCustomers,
+        unitLabel = "pelanggan",
+        totalCountTestTag = "pelanggan-total-count",
+        activePillLabel = if (summary.totalCustomers > 0L) "${summary.activeCount} aktif" else null,
+        activePillTestTag = "pelanggan-active-pill",
+        isTablet = isTablet,
+        modifier = modifier
+    )
+}
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "Total pelanggan",
-            style = ownerTextStyle(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = BrandSoftText
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.cssLineBoxHeight(20.dp)
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = summary.totalCustomers.toString(),
-                style = ownerTextStyle(
-                    fontSize = countFontSize,
-                    lineHeight = countLineHeight,
-                    fontWeight = FontWeight.Bold,
-                    color = OnBrand,
-                    letterSpacing = (-0.03).em,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(countBoxHeight)
-                    .alignByBaseline()
-                    .testTag("pelanggan-total-count")
-            )
-
-            Text(
-                text = "orang",
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = BrandSoftText
-                ),
-                maxLines = 1,
-                modifier = Modifier
-                    .cssLineBoxHeight(20.dp)
-                    .alignByBaseline()
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(lineColor)
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-        ) {
-            PelangganStatColumn(
+/**
+ * Kartu statistik kaca 2 kolom (Umum | Kontraktor) di bawah ringkasan hero,
+ * mengikuti gaya kartu metrik Beranda/Keuangan/Stok tanpa menggandakan kontrol filter.
+ */
+@Composable
+internal fun PelangganBreakdownCard(
+    summary: PelangganSummaryUiState,
+    modifier: Modifier = Modifier,
+    isTablet: Boolean = false
+) {
+    val statsItems = remember(summary.generalCount, summary.contractorCount) {
+        listOf(
+            GreenHeaderStatSpec(
                 label = "Umum",
-                value = "${summary.generalCount} orang",
-                modifier = Modifier.weight(1f)
-            )
-            PelangganStatColumn(
+                value = summary.generalCount.toString(),
+                testTag = "pelanggan-stat-general"
+            ),
+            GreenHeaderStatSpec(
                 label = "Kontraktor",
-                value = "${summary.contractorCount} orang",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .ownerHeroLeftDivider(lineColor)
+                value = summary.contractorCount.toString(),
+                testTag = "pelanggan-stat-contractor"
             )
-        }
+        )
     }
+
+    GreenHeaderStatsCard(
+        items = statsItems,
+        modifier = modifier,
+        verticalPadding = if (isTablet) 14.dp else 16.dp,
+        columnHorizontalPadding = 16.dp
+    )
 }
 
 @Composable
@@ -671,7 +727,8 @@ internal fun formatCustomerPhoneDisplay(phone: String?): String {
 internal fun StatusAvatar(
     name: String,
     isActive: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dotBorderColor: Color = SurfaceWhite
 ) {
     val statusText = if (isActive) "$name, aktif" else "$name, nonaktif"
     Box(
@@ -693,7 +750,7 @@ internal fun StatusAvatar(
                     fontSize = 16.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isActive) Brand else Muted
+                    color = if (isActive) OwnerGreenInk else OwnerTextMuted
                 ),
                 maxLines = 1,
                 modifier = Modifier.clearAndSetSemantics { }
@@ -707,7 +764,7 @@ internal fun StatusAvatar(
                 .size(12.dp)
                 .clip(CircleShape)
                 .background(if (isActive) CustomerActiveStatusDot else FieldErrorColor)
-                .border(2.dp, SurfaceWhite, CircleShape)
+                .border(2.dp, dotBorderColor, CircleShape)
         )
     }
 }
@@ -716,7 +773,8 @@ internal fun StatusAvatar(
 internal fun CustomerRow(
     customer: Customer,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dotBorderColor: Color = SurfaceWhite
 ) {
     val typeLabel = if (customer.isContractor) "Kontraktor" else "Umum"
     val phoneLabel = formatCustomerPhoneDisplay(customer.phone)
@@ -739,7 +797,8 @@ internal fun CustomerRow(
     ) {
         StatusAvatar(
             name = customer.name,
-            isActive = customer.isActive
+            isActive = customer.isActive,
+            dotBorderColor = dotBorderColor
         )
 
         Column(modifier = Modifier.weight(1f)) {
@@ -749,20 +808,33 @@ internal fun CustomerRow(
                     fontSize = 16.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium,
-                    color = if (customer.isActive) Ink else Muted
+                    color = if (customer.isActive) OwnerTextPrimary else OwnerTextMuted
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.cssLineBoxHeight(20.dp)
             )
             Spacer(modifier = Modifier.height(2.dp))
+            val metaAnnotated = remember(typeLabel, phoneLabel, customer.isContractor) {
+                buildAnnotatedString {
+                    if (customer.isContractor) {
+                        withStyle(SpanStyle(color = OwnerGreenInk, fontWeight = FontWeight.Medium)) {
+                            append(typeLabel)
+                        }
+                    } else {
+                        append(typeLabel)
+                    }
+                    append(" \u00B7 ")
+                    append(phoneLabel)
+                }
+            }
             Text(
-                text = "$typeLabel \u00B7 $phoneLabel",
+                text = metaAnnotated,
                 style = ownerTextStyle(
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Normal,
-                    color = Muted,
+                    color = OwnerTextMuted,
                     tabularNumbers = true
                 ),
                 maxLines = 1,
@@ -779,7 +851,7 @@ internal fun CustomerRow(
                         fontSize = 15.sp,
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Ink,
+                        color = OwnerTextPrimary,
                         tabularNumbers = true
                     ),
                     maxLines = 1,
@@ -792,7 +864,7 @@ internal fun CustomerRow(
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.Normal,
-                        color = Muted,
+                        color = OwnerTextMuted,
                         tabularNumbers = true
                     ),
                     maxLines = 1,
@@ -807,7 +879,7 @@ internal fun CustomerRow(
         ) {
             OwnerVectorIcon(
                 imageVector = OwnerIcons.ChevronRight,
-                tint = Muted,
+                tint = Color(0xFF3A3D3B),
                 size = 20.dp
             )
         }
@@ -951,16 +1023,16 @@ internal fun emptyStateSpecFor(
     return when {
         trimmedQuery.isNotEmpty() -> PelangganEmptySpec(
             icon = OwnerIcons.Search,
-            iconContainerColor = ChipBg,
-            iconTint = Muted,
+            iconContainerColor = OwnerQuickActionSurface,
+            iconTint = OwnerTextMuted,
             title = "\"$trimmedQuery\" tidak ditemukan",
             description = "Periksa ejaan atau cari dengan nomor HP.",
             isSearchNotFound = true
         )
         isFiltered -> PelangganEmptySpec(
             icon = OwnerIcons.Search,
-            iconContainerColor = ChipBg,
-            iconTint = Muted,
+            iconContainerColor = OwnerQuickActionSurface,
+            iconTint = OwnerTextMuted,
             title = "Pelanggan tidak ditemukan",
             description = "Ubah pilihan filter atau tambahkan pelanggan baru.",
             isSearchNotFound = true
@@ -968,7 +1040,7 @@ internal fun emptyStateSpecFor(
         else -> PelangganEmptySpec(
             icon = OwnerIcons.CustomersEmptyGroup,
             iconContainerColor = SurfaceWhite,
-            iconTint = Brand,
+            iconTint = OwnerGreenInk,
             title = "Belum ada pelanggan",
             description = "Tambahkan pelanggan untuk mencatat piutang, limit kredit, dan riwayat belanja.",
             isSearchNotFound = false

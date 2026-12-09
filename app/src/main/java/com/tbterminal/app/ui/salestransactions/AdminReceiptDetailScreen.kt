@@ -16,7 +16,6 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.print.pdf.PrintedPdfDocument
-import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,13 +27,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,23 +40,21 @@ import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.AssignmentReturn
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.ReceiptLong
@@ -70,7 +65,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -86,7 +80,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -98,33 +91,31 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tbterminal.app.data.local.database.CachedStoreConfig
 import com.tbterminal.app.data.model.CashTransactionDetail
-import com.tbterminal.app.data.model.CashTransactionItem
 import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.model.receiptNumber
 import com.tbterminal.app.data.model.remainingAmount
 import com.tbterminal.app.data.printer.DeliveryOrderFormatter
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.ManagerApprovalRepository
-import com.tbterminal.app.ui.cashier.transactions.CashierPayDebtDialog
-import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryUiState
 import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryViewModel
-import com.tbterminal.app.ui.cashier.transactions.TransactionActionDialogs
 import com.tbterminal.app.ui.cashier.transactions.transactionActionAccess
-import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
-import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayContactLine
+import com.tbterminal.app.ui.common.displayReceiptSubtitle
+import com.tbterminal.app.ui.common.displayReceiptTitle
 import com.tbterminal.app.ui.components.TopFloatingCapsule
-import androidx.compose.ui.zIndex
+import com.tbterminal.app.ui.components.notifications.AppNotifier
+import com.tbterminal.app.ui.components.notifications.LocalAppNotifier
+import com.tbterminal.app.ui.dashboard.owner.OwnerDetailStrukRoute
+import com.tbterminal.app.ui.dashboard.owner.formatOwnerReceiptDateTime
 import java.io.FileOutputStream
 import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
-import java.time.LocalDateTime
-import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val BrandGreen = Color(0xFF10533C)
@@ -138,17 +129,7 @@ private val BorderSlate200 = Color(0xFFE2E8F0)
 private val SurfaceSlate100 = Color(0xFFF1F5F9)
 private val SurfaceBackground = Color(0xFFF8FAFC)
 
-private fun String.formatReceiptDateTime(): String = runCatching {
-    OffsetDateTime.parse(this).format(
-        DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.forLanguageTag("id-ID"))
-    )
-}.getOrElse {
-    runCatching {
-        LocalDateTime.parse(this).format(
-            DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.forLanguageTag("id-ID"))
-        )
-    }.getOrDefault(this)
-}
+private fun String.formatReceiptDateTime(): String = formatOwnerReceiptDateTime(this)
 
 internal fun BigDecimal?.formatReceiptMoney(): String {
     val value = this ?: BigDecimal.ZERO
@@ -217,14 +198,18 @@ internal fun getStatusBadgeStyle(status: String, remainingAmount: BigDecimal): S
     }
 }
 
-internal fun copyReceiptNumberToClipboard(context: Context, receiptNumber: String) {
+internal fun copyReceiptNumberToClipboard(
+    context: Context,
+    receiptNumber: String,
+    notifier: AppNotifier? = null,
+) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     val clip = ClipData.newPlainText("Nomor Struk", receiptNumber)
     clipboard?.setPrimaryClip(clip)
-    Toast.makeText(context, "Nomor struk disalin: $receiptNumber", Toast.LENGTH_SHORT).show()
+    notifier?.success("Nomor struk disalin: $receiptNumber", key = "copy_receipt")
 }
 
-internal fun shareReceiptText(context: Context, transaction: CashTransactionDetail, storeName: String = "TB TERMINAL") {
+internal fun shareReceiptText(context: Context, transaction: CashTransactionDetail, storeName: String = "") {
     val text = buildReceiptShareText(transaction, storeName)
     val sendIntent = Intent().apply {
         action = Intent.ACTION_SEND
@@ -235,7 +220,7 @@ internal fun shareReceiptText(context: Context, transaction: CashTransactionDeta
     context.startActivity(shareIntent)
 }
 
-private fun formatReceiptPaymentMethod(method: String): String = when (method.lowercase()) {
+internal fun formatReceiptPaymentMethod(method: String): String = when (method.lowercase()) {
     "tunai", "cash" -> "Tunai"
     "qris" -> "QRIS"
     "transfer", "bank_transfer" -> "Transfer Bank"
@@ -244,13 +229,13 @@ private fun formatReceiptPaymentMethod(method: String): String = when (method.lo
     else -> method.replaceFirstChar { it.uppercase() }
 }
 
-private fun CashTransactionDetail.activeCheckoutPayments() = payments.filter {
+internal fun CashTransactionDetail.activeCheckoutPayments() = payments.filter {
     it.amount > BigDecimal.ZERO &&
         !it.paymentSource.equals("VOID_REVERSAL", ignoreCase = true) &&
         !it.paymentSource.equals("REFUND_REVERSAL", ignoreCase = true)
 }
 
-private fun CashTransactionDetail.computeNoteDiscount(
+internal fun CashTransactionDetail.computeNoteDiscount(
     totalItemSubtotal: BigDecimal,
     deliveryFee: BigDecimal
 ): BigDecimal {
@@ -260,15 +245,15 @@ private fun CashTransactionDetail.computeNoteDiscount(
     return base.subtract(total).coerceAtLeast(BigDecimal.ZERO)
 }
 
-private fun CashTransactionDetail.hasVisibleTax(): Boolean =
+internal fun CashTransactionDetail.hasVisibleTax(): Boolean =
     taxEnabled && (taxAmount > BigDecimal.ZERO || taxableBase > BigDecimal.ZERO)
 
-private fun CashTransactionDetail.taxRateLabel(): String {
+internal fun CashTransactionDetail.taxRateLabel(): String {
     val label = taxLabel?.takeIf { it.isNotBlank() } ?: "PPN"
     return "$label ${taxRate.stripTrailingZeros().toPlainString()}%"
 }
 
-internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName: String = "TB TERMINAL"): String {
+internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName: String = ""): String {
     val isVoided = transaction.status.equals("voided", true)
     val isRefunded = transaction.status.equals("refunded", true)
     val remaining = transaction.remainingAmount()
@@ -283,7 +268,9 @@ internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName
     }
 
     val sb = StringBuilder()
-    sb.appendLine("*$storeName*")
+    if (storeName.isNotBlank()) {
+        sb.appendLine("*${storeName.trim()}*")
+    }
     sb.appendLine("Bukti Transaksi Pembayaran")
     sb.appendLine("================================")
     sb.appendLine("No. Struk : ${transaction.receiptNumber()}")
@@ -379,22 +366,12 @@ internal fun buildReceiptShareText(transaction: CashTransactionDetail, storeName
         sb.appendLine("Alasan Void: ${transaction.voidReason}")
     }
     sb.appendLine("================================")
-    sb.appendLine("Terima kasih telah berbelanja di $storeName.")
-    return sb.toString()
-}
-
-private fun transactionStatusInfo(status: String, remainingAmount: BigDecimal = BigDecimal.ZERO): Pair<String, Color> {
-    val lower = status.lowercase()
-    if (lower in setOf("voided", "void")) return "Void" to Color(0xFFE11D48)
-    if (lower in setOf("refunded", "refund")) return "Refund" to Color(0xFFE11D48)
-    if (remainingAmount <= BigDecimal.ZERO) return "Lunas" to BrandGreen
-    return when (lower) {
-        "completed", "paid", "lunas", "success" -> "Lunas" to BrandGreen
-        "dp", "partial" -> "Sebagian" to Color(0xFFD97706)
-        "pending" -> "Menunggu" to Color(0xFFD97706)
-        "hutang", "unpaid" -> "Hutang" to Color(0xFFE11D48)
-        else -> (status.replaceFirstChar { it.uppercase() }) to Color(0xFFD97706)
+    if (storeName.isNotBlank()) {
+        sb.appendLine("Terima kasih telah berbelanja di ${storeName.trim()}.")
+    } else {
+        sb.appendLine("Terima kasih telah berbelanja.")
     }
+    return sb.toString()
 }
 
 @Composable
@@ -425,6 +402,7 @@ fun AdminReceiptDetailScreen(
     onProfileClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onLogout: () -> Unit,
+    onCustomerClick: ((String) -> Unit)? = null,
     viewModel: CashierTransactionHistoryViewModel = viewModel(
         factory = CashierTransactionHistoryViewModel.factory(
             repository = cashReconciliationRepository,
@@ -438,67 +416,35 @@ fun AdminReceiptDetailScreen(
         viewModel.loadReceipt(transactionId)
     }
 
-    AdminDashboardShell(
-        userName = name,
+    OwnerDetailStrukRoute(
+        transactionId = transactionId,
         role = role,
-        activeDestination = AdminDestination.SalesTransactions,
-        pageTitle = "Detail Struk",
-        onBack = onBackClick,
-        onDashboardClick = onDashboardClick,
-        onProductsClick = onProductsClick,
-        onAddProductClick = onAddProductClick,
-        onProductCategoriesClick = onProductCategoriesClick,
-        onProductUnitsClick = onProductUnitsClick,
-        onCashReconciliationClick = onCashReconciliationClick,
-        onSalesTransactionsClick = onSalesTransactionsClick,
-        onReportsClick = onReportsClick,
-        onPriceManagementClick = onPriceManagementClick,
-        onStockOpnameClick = onStockOpnameClick,
-        onStockOpnameFormClick = onStockOpnameFormClick,
-        onIncomingGoodsClick = onIncomingGoodsClick,
-        onIncomingGoodsFormClick = onIncomingGoodsFormClick,
-        onSupplierDebtsClick = onSupplierDebtsClick,
-        onReceivablesClick = onReceivablesClick,
-        onCustomersClick = onCustomersClick,
-        onOperationalAuditClick = onOperationalAuditClick,
-        onProfileClick = onProfileClick,
-        onSettingsClick = onSettingsClick,
-        onLogout = onLogout
-    ) { contentModifier ->
-        Box(modifier = contentModifier.fillMaxSize()) {
-            ReceiptDetailContent(
-                state = uiState,
-                transactionId = transactionId,
-                role = role,
-                onShowPayDebt = viewModel::showPayDebtDialog,
-                onHidePayDebt = viewModel::hidePayDebtDialog,
-                onPayDebtAmountChanged = viewModel::onPayDebtAmountChanged,
-                onPayDebtMethodChanged = viewModel::onPayDebtMethodChanged,
-                onPayDebt = viewModel::payDebt,
-                onShowVoid = viewModel::showVoidDialog,
-                onShowRefund = viewModel::showRefundDialog,
-                modifier = Modifier.fillMaxSize()
-            )
-            TopFloatingCapsule(
-                message = uiState.receiptMessage,
-                error = if (uiState.selectedTransaction != null) uiState.errorMessage else null,
-                onDismiss = viewModel::clearFeedback,
-                modifier = Modifier.align(Alignment.TopCenter).zIndex(99f)
-            )
-        }
-    }
-    TransactionActionDialogs(
-        state = uiState,
+        uiState = uiState,
         managerApprovalRepository = managerApprovalRepository,
-        onDismissVoid = viewModel::hideVoidDialog,
+        onBack = onBackClick,
+        onRetry = { viewModel.loadReceipt(transactionId) },
+        onCustomerClick = onCustomerClick,
+        onShowPayDebt = viewModel::showPayDebtDialog,
+        onHidePayDebt = viewModel::hidePayDebtDialog,
+        onPayDebtAmountChanged = viewModel::onPayDebtAmountChanged,
+        onPayDebtMethodChanged = viewModel::onPayDebtMethodChanged,
+        onPayDebt = viewModel::payDebt,
+        onShowVoid = viewModel::showVoidDialog,
+        onHideVoid = viewModel::hideVoidDialog,
         onVoidReasonChanged = viewModel::onVoidReasonChanged,
-        onConfirmVoid = viewModel::submitVoid,
-        onDismissRefund = viewModel::hideRefundDialog,
+        onSubmitVoid = viewModel::submitVoid,
+        onShowRefund = viewModel::showRefundDialog,
+        onHideRefund = viewModel::hideRefundDialog,
         onRefundReasonChanged = viewModel::onRefundReasonChanged,
         onRefundDispositionChanged = viewModel::onRefundDispositionChanged,
-        onConfirmRefund = viewModel::submitRefund,
+        onSubmitRefund = viewModel::submitRefund,
         onApprovalGranted = viewModel::onManagerApprovalGranted,
         onApprovalDismissed = viewModel::cancelManagerApproval,
+        onClearFeedback = viewModel::clearFeedback,
+        onDashboardClick = onDashboardClick,
+        onProductsClick = onProductsClick,
+        onReceivablesClick = onReceivablesClick,
+        onSettingsClick = onSettingsClick
     )
 }
 
@@ -529,114 +475,6 @@ private fun DashedDivider(
             end = Offset(size.width, size.height / 2),
             strokeWidth = strokeWidthPx,
             pathEffect = pathEffect
-        )
-    }
-}
-
-@Composable
-private fun ReceiptDetailContent(
-    state: CashierTransactionHistoryUiState,
-    transactionId: String,
-    role: String,
-    onShowPayDebt: () -> Unit,
-    onHidePayDebt: () -> Unit,
-    onPayDebtAmountChanged: (String) -> Unit,
-    onPayDebtMethodChanged: (String) -> Unit,
-    onPayDebt: () -> Unit,
-    onShowVoid: () -> Unit,
-    onShowRefund: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var showPrintDialog by remember { mutableStateOf(false) }
-    var showWhatsAppDialog by remember { mutableStateOf(false) }
-    var showDeliveryOrderDialog by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceBackground),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 440.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-                when {
-                    state.isReceiptLoading -> ReceiptLoadingCard()
-                    state.errorMessage != null -> ReceiptMessageCard(state.errorMessage)
-                    state.selectedTransaction == null -> ReceiptMessageCard("Struk $transactionId belum dapat dimuat.")
-                    else -> {
-                        val context = LocalContext.current
-                        if (!state.offlineDataLabel.isNullOrBlank()) {
-                            Text(
-                                text = state.offlineDataLabel,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = TextSecondary,
-                                modifier = Modifier.testTag("receipt-offline-label"),
-                            )
-                        }
-                        ReceiptSummaryCard(
-                            transaction = state.selectedTransaction,
-                            refundResult = state.refundResult
-                        )
-                        ReceiptActions(
-                            transaction = state.selectedTransaction,
-                            role = role,
-                            onPrintClick = { showPrintDialog = true },
-                            onPrintPdfClick = { printTransactionReceiptPdf(context, state.selectedTransaction) },
-                            onShareClick = { shareReceiptText(context, state.selectedTransaction) },
-                            onWhatsAppClick = { showWhatsAppDialog = true },
-                            onDeliveryOrderClick = { showDeliveryOrderDialog = true },
-                            onShowPayDebt = onShowPayDebt,
-                            onShowVoid = onShowVoid,
-                            onShowRefund = onShowRefund,
-                            isServerActionsDisabled = state.isServerActionsDisabled,
-                            serverActionsDisabledMessage = state.serverActionsDisabledMessage,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-        }
-
-    if (showPrintDialog && state.selectedTransaction != null) {
-        CetakStrukPreviewDialog(
-            transaction = state.selectedTransaction,
-            onDismiss = { showPrintDialog = false }
-        )
-    }
-
-    if (showWhatsAppDialog && state.selectedTransaction != null) {
-        val context = LocalContext.current
-        WhatsAppReceiptDialog(
-            transaction = state.selectedTransaction,
-            onDismissRequest = { showWhatsAppDialog = false },
-            onSend = { phone ->
-                showWhatsAppDialog = false
-                WhatsAppReceiptHelper.sendViaWhatsApp(context, state.selectedTransaction, phone)
-            }
-        )
-    }
-
-    if (showDeliveryOrderDialog && state.selectedTransaction != null) {
-        DeliveryOrderDialog(
-            transaction = state.selectedTransaction,
-            onDismiss = { showDeliveryOrderDialog = false }
-        )
-    }
-
-    if (state.isPayDebtDialogOpen) {
-        CashierPayDebtDialog(
-            state = state,
-            onDismiss = onHidePayDebt,
-            onAmountChanged = onPayDebtAmountChanged,
-            onMethodChanged = onPayDebtMethodChanged,
-            onConfirm = onPayDebt
         )
     }
 }
@@ -705,28 +543,38 @@ internal fun ReceiptSummaryCard(
                     }
                 }
 
-                Text(
-                    text = "TB TERMINAL BAROKAH JAYA",
-                    color = Color(0xFF131B2E),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "Bahan Bangunan & Material",
-                    color = Color(0xFF404944),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "Jl. Raya Barokah No. 12, Jawa Timur • 0812-3456-7890",
-                    color = Color(0xFF64748B),
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
+                val storeIdentity = LocalStoreIdentity.current
+                val receiptStoreTitle = storeIdentity.displayReceiptTitle()
+                val receiptStoreHeader = storeIdentity.displayReceiptSubtitle()
+                val receiptStoreContact = storeIdentity.displayContactLine()
+                if (receiptStoreTitle.isNotBlank()) {
+                    Text(
+                        text = receiptStoreTitle,
+                        color = Color(0xFF131B2E),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                if (receiptStoreHeader.isNotBlank()) {
+                    Text(
+                        text = receiptStoreHeader,
+                        color = Color(0xFF404944),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                if (receiptStoreContact.isNotBlank()) {
+                    Text(
+                        text = receiptStoreContact,
+                        color = Color(0xFF64748B),
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
 
                 // Status Pill
                 val badge = getStatusBadgeStyle(transaction.status, transaction.remainingAmount())
@@ -818,8 +666,9 @@ internal fun ReceiptSummaryCard(
                             }
                         }
 
+                        val appNotifier = LocalAppNotifier.current
                         Surface(
-                            onClick = { copyReceiptNumberToClipboard(context, transaction.receiptNumber()) },
+                            onClick = { copyReceiptNumberToClipboard(context, transaction.receiptNumber(), notifier = appNotifier) },
                             shape = RoundedCornerShape(8.dp),
                             color = Color.White,
                             border = BorderStroke(1.dp, Color(0xFFBFC9C2).copy(alpha = 0.35f)),
@@ -1888,318 +1737,130 @@ internal fun ReceiptMessageCard(message: String) {
 @Composable
 fun CetakStrukPreviewDialog(
     transaction: CashTransactionDetail,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    refundResult: TransactionRefundResult? = null
 ) {
     val context = LocalContext.current
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
+    val appNotifier = LocalAppNotifier.current
+    var printNotice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    ReceiptAdaptiveModalContainer(
+        onDismiss = onDismiss,
+        containerColor = com.tbterminal.app.ui.theme.SurfaceWhite,
+        tabletMaxWidth = 460.dp,
+        modalTestTag = "cetak-struk-preview-modal"
+    ) { isTablet ->
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-            shape = RoundedCornerShape(20.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                .padding(
+                    start = if (isTablet) 24.dp else 20.dp,
+                    top = if (isTablet) 20.dp else 8.dp,
+                    end = if (isTablet) 24.dp else 20.dp,
+                    bottom = 24.dp
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(
+            TopFloatingCapsule(
+                message = printNotice?.takeIf { !it.second }?.first,
+                error = printNotice?.takeIf { it.second }?.first,
+                onDismiss = { printNotice = null },
+                preferLocalRender = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // Header Modal
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Pratinjau Struk Kasir",
+                    style = com.tbterminal.app.ui.dashboard.owner.ownerTextStyle(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = com.tbterminal.app.ui.theme.Ink
+                    )
+                )
+                androidx.compose.material3.IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics { contentDescription = "Tutup" }
+                ) {
+                    com.tbterminal.app.ui.dashboard.owner.OwnerVectorIcon(
+                        imageVector = com.tbterminal.app.ui.dashboard.owner.OwnerIcons.CloseX,
+                        tint = com.tbterminal.app.ui.theme.Muted,
+                        size = 24.dp
+                    )
+                }
+            }
+
+            // Desain struk kasir seragam dengan halaman Detail Struk role kasir
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
             ) {
-                // Header Dialog
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Pratinjau Struk Kasir",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextSlate800
-                    )
-                    Surface(
-                        onClick = onDismiss,
-                        shape = CircleShape,
-                        color = SurfaceSlate100,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = "Tutup",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
+                ReceiptSummaryCard(
+                    transaction = transaction,
+                    refundResult = refundResult
+                )
+            }
 
-                // Kertas Struk Fisik Thermal (Paper Roll Style)
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Store Name & Info
-                        Text("TB TERMINAL", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Color.Black, letterSpacing = 0.5.sp)
-                        Text("Toko Bahan Bangunan & Material", fontSize = 11.sp, color = Color(0xFF475569))
-
-                        if (transaction.status.equals("voided", true)) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text("*** TRANSAKSI DIBATALKAN / VOID ***", fontSize = 12.sp, fontWeight = FontWeight.Black, color = Color(0xFFDC2626))
-                            transaction.voidReason?.let { Text("Alasan: $it", fontSize = 10.sp, color = Color(0xFFDC2626)) }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        DashedDivider(color = Color(0xFF94A3B8), thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Metadata Struk
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("No. Struk", fontSize = 11.sp, color = Color(0xFF475569))
-                            Text(transaction.receiptNumber(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Tanggal", fontSize = 11.sp, color = Color(0xFF475569))
-                            Text(transaction.createdAt.formatReceiptDateTime(), fontSize = 11.sp, color = Color.Black)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kasir", fontSize = 11.sp, color = Color(0xFF475569))
-                            Text(transaction.cashierName ?: "-", fontSize = 11.sp, color = Color.Black)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Pelanggan", fontSize = 11.sp, color = Color(0xFF475569))
-                            Text(transaction.customerName ?: "Pelanggan Umum", fontSize = 11.sp, color = Color.Black)
-                        }
-                        val isSettled = !transaction.status.equals("voided", true) && transaction.remainingAmount() <= BigDecimal.ZERO
-                        val statusLabel = if (isSettled) "LUNAS" else transaction.status.uppercase()
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Status", fontSize = 11.sp, color = Color(0xFF475569))
-                            Text(statusLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isSettled) Color(0xFF047857) else Color(0xFFDC2626))
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        DashedDivider(color = Color(0xFF94A3B8), thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Rincian Item Belanja
-                        transaction.items.forEach { item ->
-                            val qtyUnitText = formatTransactionQtyWithOptionalUnit(item.quantity, item.unitName)
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(item.productName.ifBlank { "Barang" }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.Black, modifier = Modifier.weight(1f))
-                            }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("  $qtyUnitText x ${item.priceAtTransaction.formatReceiptMoney()}", fontSize = 11.sp, color = Color(0xFF475569))
-                                Text(item.subtotal.formatReceiptMoney(), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Black)
-                            }
-                            item.note?.trim()?.takeIf { it.isNotBlank() }?.let { note ->
-                                Text("  Cat: $note", fontSize = 10.sp, color = Color(0xFF64748B))
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-                        DashedDivider(color = Color(0xFF94A3B8), thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Financial Summary
-                        val previewGrossSubtotal = transaction.items.fold(BigDecimal.ZERO) { acc, item ->
-                            acc.add(item.priceAtTransaction.multiply(item.quantity))
-                        }
-                        val previewTotalItemSubtotal = transaction.items.fold(BigDecimal.ZERO) { acc, item ->
-                            acc.add(item.subtotal)
-                        }
-                        val previewItemDiscount = previewGrossSubtotal.subtract(previewTotalItemSubtotal).coerceAtLeast(BigDecimal.ZERO)
-                        val previewDeliveryInfo = DeliveryOrderFormatter.parseDeliveryInfo(transaction.notes)
-                        val previewDeliveryFee = previewDeliveryInfo.deliveryFeeText
-                            ?.replace("Rp", "", ignoreCase = true)
-                            ?.replace(".", "")
-                            ?.replace(",", ".")
-                            ?.trim()
-                            ?.toBigDecimalOrNull() ?: BigDecimal.ZERO
-                        val previewDiskonNota = transaction.computeNoteDiscount(previewTotalItemSubtotal, previewDeliveryFee)
-                        val previewHasTax = transaction.hasVisibleTax()
-                        val previewHasRounding = transaction.roundingAmount.compareTo(BigDecimal.ZERO) != 0
-
-                        if (previewItemDiscount > BigDecimal.ZERO || previewDiskonNota > BigDecimal.ZERO || previewDeliveryFee > BigDecimal.ZERO || previewHasTax || previewHasRounding) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Subtotal", fontSize = 11.sp, color = Color(0xFF475569))
-                                Text(previewGrossSubtotal.formatReceiptMoney(), fontSize = 11.sp, color = Color.Black)
-                            }
-                            if (previewItemDiscount > BigDecimal.ZERO) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Diskon Item", fontSize = 11.sp, color = Color(0xFF047857))
-                                    Text("-${previewItemDiscount.formatReceiptMoney()}", fontSize = 11.sp, color = Color(0xFF047857))
-                                }
-                            }
-                            if (previewDiskonNota > BigDecimal.ZERO) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Diskon Nota", fontSize = 11.sp, color = Color(0xFF047857))
-                                    Text("-${previewDiskonNota.formatReceiptMoney()}", fontSize = 11.sp, color = Color(0xFF047857))
-                                }
-                            }
-                            if (previewDeliveryFee > BigDecimal.ZERO) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Ongkos Kirim", fontSize = 11.sp, color = Color(0xFF475569))
-                                    Text("+${previewDeliveryFee.formatReceiptMoney()}", fontSize = 11.sp, color = Color.Black)
-                                }
-                            }
-                            if (previewHasTax) {
-                                if (transaction.taxableBase > BigDecimal.ZERO) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("DPP", fontSize = 11.sp, color = Color(0xFF475569))
-                                        Text(transaction.taxableBase.formatReceiptMoney(), fontSize = 11.sp, color = Color.Black)
-                                    }
-                                }
-                                val isIncludeTax = transaction.taxMode.equals("INCLUDE", ignoreCase = true)
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isIncludeTax) "Incl. ${transaction.taxRateLabel()}" else transaction.taxRateLabel(), fontSize = 11.sp, color = Color(0xFF475569))
-                                    Text(if (isIncludeTax) transaction.taxAmount.formatReceiptMoney() else "+${transaction.taxAmount.formatReceiptMoney()}", fontSize = 11.sp, color = Color.Black)
-                                }
-                            }
-                            if (previewHasRounding) {
-                                val sign = if (transaction.roundingAmount > BigDecimal.ZERO) "+" else "-"
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Pembulatan", fontSize = 11.sp, color = Color(0xFF475569))
-                                    Text("$sign${transaction.roundingAmount.abs().formatReceiptMoney()}", fontSize = 11.sp, color = Color.Black)
-                                }
-                            }
-                        }
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("TOTAL", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                            Text(transaction.total.formatReceiptMoney(), fontSize = 14.sp, fontWeight = FontWeight.Black, color = Color.Black)
-                        }
-                        val previewPayments = transaction.activeCheckoutPayments()
-                        val methods = if (previewPayments.isNotEmpty()) {
-                            previewPayments.map { formatReceiptPaymentMethod(it.method) }.distinct().joinToString(" + ")
-                        } else {
-                            transaction.paymentMethods.joinToString(" + ") { formatReceiptPaymentMethod(it) }.ifBlank { "Tunai" }
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Metode Bayar", fontSize = 11.sp, color = Color(0xFF475569))
-                            Text(methods, fontSize = 11.sp, color = Color.Black)
-                        }
-                        if (previewPayments.size > 1 || previewPayments.any { !it.reference.isNullOrBlank() }) {
-                            previewPayments.forEach { p ->
-                                val refSuffix = p.reference?.trim()?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("  • ${formatReceiptPaymentMethod(p.method)}$refSuffix", fontSize = 10.sp, color = Color(0xFF64748B))
-                                    Text(p.amount.formatReceiptMoney(), fontSize = 10.sp, color = Color.Black)
-                                }
-                            }
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Dibayar", fontSize = 11.sp, color = Color(0xFF475569))
-                            Text(transaction.paidAmount.formatReceiptMoney(), fontSize = 11.sp, color = Color.Black)
-                        }
-                        if (transaction.amountTendered > BigDecimal.ZERO && transaction.amountTendered != transaction.paidAmount) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Uang Diterima", fontSize = 11.sp, color = Color(0xFF475569))
-                                Text(transaction.amountTendered.formatReceiptMoney(), fontSize = 11.sp, color = Color.Black)
-                            }
-                        }
-                        if (transaction.changeAmount > BigDecimal.ZERO) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Kembalian", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF047857))
-                                Text(transaction.changeAmount.formatReceiptMoney(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857))
-                            }
-                        }
-                        if (transaction.remainingAmount() > BigDecimal.ZERO) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Sisa Tagihan", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
-                                Text(transaction.remainingAmount().formatReceiptMoney(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        DashedDivider(color = Color(0xFFCBD5E1), thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Text("TERIMA KASIH TELAH BERBELANJA", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Black, textAlign = TextAlign.Center)
-                        Text("Barang yang sudah dibeli dapat ditukar 1x24 jam", fontSize = 9.sp, color = Color(0xFF64748B), textAlign = TextAlign.Center)
-                        Text("dengan membawa struk ini.", fontSize = 9.sp, color = Color(0xFF64748B), textAlign = TextAlign.Center)
-                    }
-                }
-
-                // Tombol Aksi di Bawah Kertas Struk
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Tombol 1: Cetak ke Printer Thermal
-                    Button(
-                        onClick = { printTransactionReceipt(context, transaction) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-                    ) {
-                        Icon(Icons.Outlined.Print, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (transaction.status.equals("voided", true)) "Cetak Struk Void" else "Cetak ke Printer Thermal",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
+            // Tombol Aksi di Bawah Kertas Struk (Selalu Terlihat)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val storeIdentity = LocalStoreIdentity.current
+                // Tombol 1: Cetak ke Printer Thermal
+                Button(
+                    onClick = {
+                        printTransactionReceipt(
+                            context = context,
+                            transaction = transaction,
+                            storeConfig = storeIdentity,
+                            notifier = appNotifier,
+                            onFeedback = { text, isError -> printNotice = text to isError },
                         )
-                    }
-
-                    // Tombol 2 & 3: Cetak PDF & Bagikan WhatsApp
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { printTransactionReceiptPdf(context, transaction) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, BorderSlate200),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
-                        ) {
-                            Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, tint = TextSlate700, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Cetak PDF", color = TextSlate700, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-
-                        OutlinedButton(
-                            onClick = { shareReceiptText(context, transaction) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, BorderSlate200),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)
-                        ) {
-                            Icon(Icons.Outlined.Share, contentDescription = null, tint = TextSlate700, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Bagikan WA", color = TextSlate700, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-
-                    // Tutup
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Tutup", color = TextSecondary, fontSize = 13.sp)
-                    }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = com.tbterminal.app.ui.theme.Brand,
+                        contentColor = com.tbterminal.app.ui.theme.OnBrand
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.Print,
+                        contentDescription = null,
+                        tint = com.tbterminal.app.ui.theme.OnBrand,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (transaction.status.equals("voided", true)) "Cetak Struk Void" else "Cetak ke Printer Thermal",
+                        style = com.tbterminal.app.ui.dashboard.owner.ownerTextStyle(
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = com.tbterminal.app.ui.theme.OnBrand
+                        )
+                    )
                 }
+
+                // Tutup
+                com.tbterminal.app.ui.components.AppModalSecondaryButton(
+                    text = "Tutup",
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -2208,13 +1869,16 @@ fun CetakStrukPreviewDialog(
 internal fun printTransactionReceipt(
     context: Context,
     transaction: CashTransactionDetail,
-    coroutineScope: CoroutineScope? = null
+    coroutineScope: CoroutineScope? = null,
+    storeConfig: CachedStoreConfig = CachedStoreConfig(),
+    notifier: AppNotifier? = null,
+    onFeedback: ((String, Boolean) -> Unit)? = null,
 ) {
     val app = context.applicationContext as? com.tbterminal.app.TbTerminalApplication
     val printerManager = app?.appContainer?.thermalPrinterManager
 
     if (printerManager == null) {
-        printTransactionReceiptPdf(context, transaction)
+        printTransactionReceiptPdf(context, transaction, storeConfig)
         return
     }
 
@@ -2223,24 +1887,38 @@ internal fun printTransactionReceipt(
         val result = printerManager.printReceipt(context, transaction)
         when (result) {
             is com.tbterminal.app.data.printer.PrinterResult.Success -> {
-                Toast.makeText(context, "Struk berhasil dicetak ke printer.", Toast.LENGTH_SHORT).show()
+                if (onFeedback != null) {
+                    onFeedback("Struk berhasil dicetak ke printer.", false)
+                } else {
+                    notifier?.success("Struk berhasil dicetak ke printer.", key = "print_receipt")
+                }
             }
             is com.tbterminal.app.data.printer.PrinterResult.Error -> {
                 if (result.message == "USE_SYSTEM_PRINT") {
-                    printTransactionReceiptPdf(context, transaction)
+                    printTransactionReceiptPdf(context, transaction, storeConfig)
+                } else if (onFeedback != null) {
+                    onFeedback(result.message, true)
                 } else {
-                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                    notifier?.error(
+                        title = result.message,
+                        key = "print_receipt_error",
+                        bypassServerDownSuppression = true,
+                    )
                 }
             }
         }
     }
 }
 
-internal fun printTransactionReceiptPdf(context: Context, transaction: CashTransactionDetail) {
+internal fun printTransactionReceiptPdf(
+    context: Context,
+    transaction: CashTransactionDetail,
+    storeConfig: CachedStoreConfig = CachedStoreConfig(),
+) {
     val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
     printManager.print(
         "${if (transaction.status.equals("voided", true)) "Void" else "Faktur"}-${transaction.receiptNumber()}",
-        TransactionReceiptPrintAdapter(context, transaction),
+        TransactionReceiptPrintAdapter(context, transaction, storeConfig),
         PrintAttributes.Builder()
             .setMediaSize(PrintAttributes.MediaSize.ISO_A5)
             .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
@@ -2250,7 +1928,8 @@ internal fun printTransactionReceiptPdf(context: Context, transaction: CashTrans
 
 private class TransactionReceiptPrintAdapter(
     private val context: Context,
-    private val transaction: CashTransactionDetail
+    private val transaction: CashTransactionDetail,
+    private val storeConfig: CachedStoreConfig = CachedStoreConfig(),
 ) : PrintDocumentAdapter() {
     private lateinit var attributes: PrintAttributes
 
@@ -2398,12 +2077,20 @@ private class TransactionReceiptPrintAdapter(
 
         var y = 28f
 
+        val storeTitle = storeConfig.displayReceiptTitle()
+        val storeHeader = storeConfig.displayReceiptSubtitle()
+        val storeContact = storeConfig.displayContactLine()
+
         // 1. Header Bagian Atas
-        canvas.drawText("TB TERMINAL BAROKAH JAYA", left, y, storeTitlePaint)
+        if (storeTitle.isNotBlank()) {
+            canvas.drawText(storeTitle, left, y, storeTitlePaint)
+        }
         canvas.drawText(if (isVoided) "FAKTUR PENJUALAN (BATAL)" else "FAKTUR PENJUALAN", right, y, docTitlePaint)
         y += 11f
 
-        canvas.drawText("Pusat Perlengkapan & Bahan Bangunan Berkualitas", left, y, storeSubPaint)
+        if (storeHeader.isNotBlank()) {
+            canvas.drawText(storeHeader, left, y, storeSubPaint)
+        }
 
         // Status Badge di sebelah kanan
         val statusText: String
@@ -2448,7 +2135,9 @@ private class TransactionReceiptPrintAdapter(
         canvas.drawText(statusText, badgeRect.centerX(), y + 1f, badgeTextPaint)
         y += 10f
 
-        canvas.drawText("Jl. Raya Terminal No. 45 | Telp: (031) 8921123 / WA: 0812-3456-7890", left, y, storeSubPaint)
+        if (storeContact.isNotBlank()) {
+            canvas.drawText(storeContact, left, y, storeSubPaint)
+        }
         canvas.drawText("Dicetak: ${java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale("id", "ID")).format(java.util.Date())}", right, y, rightMutedPaint)
         y += 8f
 
@@ -2616,7 +2305,8 @@ private class TransactionReceiptPrintAdapter(
         yLeft += 9f
         canvas.drawText("2. Klaim kerusakan/kekurangan fisik maksimal 1x24 jam sejak barang diterima.", left, yLeft + 2f, policyTextPaint)
         yLeft += 9f
-        canvas.drawText("3. Faktur ini merupakan bukti pembayaran resmi yang sah dari TB Terminal.", left, yLeft + 2f, policyTextPaint)
+        val issuerSuffix = if (storeTitle.isNotBlank()) " dari $storeTitle" else ""
+        canvas.drawText("3. Faktur ini merupakan bukti pembayaran resmi yang sah$issuerSuffix.", left, yLeft + 2f, policyTextPaint)
 
         // Sisi Kanan: Rincian Keuangan
         var yRight = y
@@ -2790,7 +2480,7 @@ private class TransactionReceiptPrintAdapter(
 
         val custSign = if (customerName != "Pelanggan Umum") "( ${customerName.take(22)} )" else "( ................................... )"
         canvas.drawText(custSign, xSigLeft, y, sigLinePaint)
-        val cashierSign = "( ${transaction.cashierName ?: "Kasir TB Terminal"} )"
+        val cashierSign = "( ${transaction.cashierName ?: "Kasir"} )"
         canvas.drawText(cashierSign, xSigRight, y, sigLinePaint)
 
         y += 14f
@@ -2803,6 +2493,13 @@ private class TransactionReceiptPrintAdapter(
             textAlign = Paint.Align.CENTER
             isAntiAlias = true
         }
-        canvas.drawText("*** Terima Kasih Atas Kunjungan & Kepercayaan Anda Berbelanja di TB Terminal ***", pageWidth / 2f, y, footerPaint)
+        val footerText = storeConfig.receiptFooter?.trim().orEmpty().ifBlank {
+            if (storeTitle.isNotBlank()) {
+                "*** Terima Kasih Atas Kunjungan & Kepercayaan Anda Berbelanja di $storeTitle ***"
+            } else {
+                "*** Terima Kasih Atas Kunjungan & Kepercayaan Anda ***"
+            }
+        }
+        canvas.drawText(footerText, pageWidth / 2f, y, footerPaint)
     }
 }

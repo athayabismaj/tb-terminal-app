@@ -815,6 +815,64 @@ class CheckoutViewModelOfflineFallbackTest {
         assertNotNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
     }
 
+    @Test
+    fun refreshCashSessionOnResume_doesNotFlashLoadingWhenClosed_andDetectsLocallyClosedSessionImmediately() = runTest(dispatcher) {
+        // 1. Start with no active session on server
+        val cashRepo = FakeOfflineFallbackCashRepo().apply {
+            activeSessionResult = RepositoryResult.Success(null)
+        }
+        val vm = buildVm(cashRepo = cashRepo)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.hasActiveCashSession)
+        assertFalse(vm.uiState.value.isCashSessionLoading)
+
+        // 2. Suspend activeSession check on resume -> isCashSessionLoading must remain false (no flicker)
+        val resumeGate = kotlinx.coroutines.CompletableDeferred<RepositoryResult<CashSession?>>()
+        cashRepo.onGetActiveSession = { resumeGate.await() }
+        vm.refreshCashSessionOnResume()
+        dispatcher.scheduler.runCurrent()
+        assertFalse(vm.uiState.value.isCashSessionLoading)
+        assertFalse(vm.uiState.value.hasActiveCashSession)
+        resumeGate.complete(RepositoryResult.Success(null))
+        advanceUntilIdle()
+
+        // 3. With an active session mirrored in Room, closing it locally clears hasActiveCashSession immediately on resume before network responds
+        seedProductAndOpenSession(serverSessionId = "srv-sess-close-test")
+        val openSession = CashSession(
+            id = "srv-sess-close-test",
+            userId = "kasir-1",
+            userName = "Kasir Satu",
+            openedAt = "2026-11-27T08:00:00+07:00",
+            closedAt = null,
+            openingCash = BigDecimal("100000"),
+            closingCash = null,
+            systemCash = BigDecimal("100000"),
+            difference = null,
+            totalExpenses = BigDecimal.ZERO,
+            notes = null,
+            status = "OPEN",
+        )
+        cashRepo.onGetActiveSession = null
+        cashRepo.activeSessionResult = RepositoryResult.Success(openSession)
+        vm.loadCashSession()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasActiveCashSession)
+
+        // Simulate Kas screen closing the session in Room while POS is in background
+        val cached = database.cashSessionDao().getByServerId("srv-sess-close-test")!!
+        database.cashSessionDao().upsert(cached.copy(status = "CLOSED", closedAt = nowMillis))
+
+        val slowRemoteCheck = kotlinx.coroutines.CompletableDeferred<RepositoryResult<CashSession?>>()
+        cashRepo.onGetActiveSession = { slowRemoteCheck.await() }
+        vm.refreshCashSessionOnResume()
+        dispatcher.scheduler.runCurrent()
+
+        // Even before remote responds, POS is immediately locked!
+        assertFalse(vm.uiState.value.hasActiveCashSession)
+        slowRemoteCheck.complete(RepositoryResult.Success(null))
+        advanceUntilIdle()
+    }
+
     private suspend fun seedProductAndOpenSession(serverSessionId: String) {
         database.productDao().upsert(
             LocalProductEntity(
@@ -983,7 +1041,9 @@ private class FakeOfflineFallbackCashRepo : CashReconciliationRepository {
     )
     var openSessionResult: RepositoryResult<CashSession> = RepositoryResult.Error("CONNECTION_FAILED", "Koneksi bermasalah")
 
-    override suspend fun getActiveSession(): RepositoryResult<CashSession?> = activeSessionResult
+    var onGetActiveSession: (suspend () -> RepositoryResult<CashSession?>)? = null
+    override suspend fun getActiveSession(): RepositoryResult<CashSession?> =
+        onGetActiveSession?.invoke() ?: activeSessionResult
     override suspend fun openSession(startingCash: BigDecimal): RepositoryResult<CashSession> {
         openSessionCalls++
         return openSessionResult

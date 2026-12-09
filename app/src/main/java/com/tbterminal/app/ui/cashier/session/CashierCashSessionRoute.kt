@@ -1,7 +1,10 @@
 package com.tbterminal.app.ui.cashier.session
 
 import android.content.Intent
-import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,7 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -30,6 +37,7 @@ import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.ui.cash.CashReconciliationViewModel
 import com.tbterminal.app.ui.cashier.session.components.SuccessModalOverlay
+import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardShell
 import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
 import kotlinx.coroutines.launch
@@ -90,6 +98,7 @@ fun CashierCashSessionRoute(
     var showSuccessModal by remember { mutableStateOf(false) }
     var lastHandledCloseSuccessEventId by remember { mutableLongStateOf(0L) }
     var isPrinting by remember { mutableStateOf(false) }
+    var feedbackNotice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
     LaunchedEffect(uiState.closeSessionSuccessEventId) {
         val eventId = uiState.closeSessionSuccessEventId
@@ -111,10 +120,12 @@ fun CashierCashSessionRoute(
         onStockCheckClick = onStockCheckClick,
         onProfileClick = onProfileClick,
         onSettingsClick = onSettingsClick,
-        onLogout = onLogout
+        onLogout = onLogout,
+        showHeader = false
     ) { contentModifier ->
         CashierCashSessionScreen(
             modifier = contentModifier,
+            cashierName = name,
             uiState = uiState,
             onOpeningCashChanged = viewModel::onOpeningCashChanged,
             onOpenSession = viewModel::openSession,
@@ -124,6 +135,10 @@ fun CashierCashSessionRoute(
             onShowExpenseDialog = viewModel::showExpenseDialog,
             onTransactionHistoryClick = onTransactionHistoryClick,
             onClearMessage = viewModel::clearMessage,
+            onRetry = viewModel::refresh,
+            extraMessage = feedbackNotice?.first,
+            extraIsError = feedbackNotice?.second == true,
+            onDismissExtraMessage = { feedbackNotice = null },
             onPrintShiftSummary = {
                 val targetSession = uiState.activeSession ?: uiState.lastClosedSession
                 if (targetSession != null && thermalPrinterManager != null) {
@@ -137,22 +152,22 @@ fun CashierCashSessionRoute(
                             )
                             when (val result = thermalPrinterManager.printCustomBytes(context, bytes)) {
                                 is PrinterResult.Success -> {
-                                    Toast.makeText(context, "Slip rekap shift berhasil dicetak", Toast.LENGTH_SHORT).show()
+                                    feedbackNotice = "Slip rekap shift berhasil dicetak." to false
                                 }
                                 is PrinterResult.Error -> {
-                                    Toast.makeText(context, "Gagal mencetak: ${result.message}", Toast.LENGTH_LONG).show()
+                                    feedbackNotice = "Gagal mencetak: ${result.message}" to true
                                 }
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(context, "Error cetak: ${e.message}", Toast.LENGTH_SHORT).show()
+                            feedbackNotice = "Gagal mencetak: ${e.message ?: "Kesalahan printer"}" to true
                         } finally {
                             isPrinting = false
                         }
                     }
                 } else if (thermalPrinterManager == null) {
-                    Toast.makeText(context, "Printer belum dikonfigurasi.", Toast.LENGTH_SHORT).show()
+                    feedbackNotice = "Printer belum dikonfigurasi." to true
                 } else {
-                    Toast.makeText(context, "Tidak ada shift aktif.", Toast.LENGTH_SHORT).show()
+                    feedbackNotice = "Tidak ada shift aktif untuk dicetak." to true
                 }
             }
         )
@@ -160,63 +175,76 @@ fun CashierCashSessionRoute(
 
     if (showSuccessModal) {
         val targetSession = uiState.lastClosedSession ?: uiState.activeSession
-        SuccessModalOverlay(
-            session = targetSession,
-            isPrinting = isPrinting,
-            onDismiss = {
-                showSuccessModal = false
-            },
-            onPrint = {
-                if (targetSession != null && thermalPrinterManager != null) {
-                    scope.launch {
-                        isPrinting = true
-                        try {
-                            val paperSize = thermalPrinterManager.getPaperSize()
-                            val bytes = CashSessionSummaryFormatter.buildShiftSettlementBytes(
-                                session = targetSession,
-                                paperSize = paperSize
-                            )
-                            when (val result = thermalPrinterManager.printCustomBytes(context, bytes)) {
-                                is PrinterResult.Success -> {
-                                    Toast.makeText(context, "Slip rekap shift berhasil dicetak", Toast.LENGTH_SHORT).show()
+        Box(modifier = Modifier.fillMaxSize()) {
+            SuccessModalOverlay(
+                session = targetSession,
+                isPrinting = isPrinting,
+                onDismiss = {
+                    showSuccessModal = false
+                },
+                onPrint = {
+                    if (targetSession != null && thermalPrinterManager != null) {
+                        scope.launch {
+                            isPrinting = true
+                            try {
+                                val paperSize = thermalPrinterManager.getPaperSize()
+                                val bytes = CashSessionSummaryFormatter.buildShiftSettlementBytes(
+                                    session = targetSession,
+                                    paperSize = paperSize
+                                )
+                                when (val result = thermalPrinterManager.printCustomBytes(context, bytes)) {
+                                    is PrinterResult.Success -> {
+                                        feedbackNotice = "Slip rekap shift berhasil dicetak." to false
+                                    }
+                                    is PrinterResult.Error -> {
+                                        feedbackNotice = "Gagal mencetak: ${result.message}" to true
+                                    }
                                 }
-                                is PrinterResult.Error -> {
-                                    Toast.makeText(context, "Gagal mencetak: ${result.message}", Toast.LENGTH_LONG).show()
-                                }
+                            } catch (e: Exception) {
+                                feedbackNotice = "Gagal mencetak: ${e.message ?: "Kesalahan printer"}" to true
+                            } finally {
+                                isPrinting = false
                             }
-                        } catch (e: Exception) {
-                            Toast.makeText(context, "Error cetak: ${e.message}", Toast.LENGTH_SHORT).show()
-                        } finally {
-                            isPrinting = false
+                        }
+                    } else if (thermalPrinterManager == null) {
+                        feedbackNotice = "Printer belum dikonfigurasi." to true
+                    }
+                },
+                onShareWhatsApp = {
+                    if (targetSession != null) {
+                        val messageText = CashSessionSummaryFormatter.buildShiftSettlementWhatsAppText(targetSession)
+                        val whatsappIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, messageText)
+                            setPackage("com.whatsapp")
+                        }
+                        try {
+                            context.startActivity(whatsappIntent)
+                        } catch (_: Throwable) {
+                            val chooser = Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, messageText)
+                                },
+                                "Bagikan Slip Tutup Shift"
+                            )
+                            context.startActivity(chooser)
                         }
                     }
-                } else if (thermalPrinterManager == null) {
-                    Toast.makeText(context, "Printer belum dikonfigurasi.", Toast.LENGTH_SHORT).show()
                 }
-            },
-            onShareWhatsApp = {
-                if (targetSession != null) {
-                    val messageText = CashSessionSummaryFormatter.buildShiftSettlementWhatsAppText(targetSession)
-                    val whatsappIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, messageText)
-                        setPackage("com.whatsapp")
-                    }
-                    try {
-                        context.startActivity(whatsappIntent)
-                    } catch (_: Throwable) {
-                        val chooser = Intent.createChooser(
-                            Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, messageText)
-                            },
-                            "Bagikan Slip Tutup Shift"
-                        )
-                        context.startActivity(chooser)
-                    }
-                }
-            }
-        )
+            )
+
+            TopFloatingCapsule(
+                message = feedbackNotice?.takeIf { !it.second }?.first,
+                error = feedbackNotice?.takeIf { it.second }?.first,
+                onDismiss = { feedbackNotice = null },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .zIndex(99f),
+            )
+        }
     }
 
     if (uiState.isPettyCashDialogOpen || uiState.isExpenseDialogOpen) {

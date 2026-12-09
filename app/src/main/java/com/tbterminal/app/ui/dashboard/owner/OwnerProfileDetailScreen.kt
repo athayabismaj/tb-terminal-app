@@ -63,6 +63,8 @@ import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
 import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.settings.CredentialChangeDialog
@@ -70,18 +72,20 @@ import com.tbterminal.app.ui.settings.CredentialDialog
 import com.tbterminal.app.ui.settings.ProfileViewModel
 import kotlin.math.abs
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.FieldBorder
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerAmberBg
+import com.tbterminal.app.ui.theme.OwnerAmberInk
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
 import com.tbterminal.app.ui.theme.OwnerSyncDot
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.util.Locale
 
-private val OWNER_PROFILE_TABLET_BREAKPOINT = 840.dp
 private val ProfileDangerColor = Color(0xFFB3123F)
 private val ProfileDangerBorderColor = Color(0xFFF5C6D3)
 
@@ -91,7 +95,7 @@ internal data class ProfileDetailUiState(
     val role: String = "OWNER",
     val email: String? = "owner@gmail.com",
     val userId: String = "KSR-646",
-    val storeName: String = "Terminal Barokah Jaya",
+    val storeName: String = "",
     // TODO: Muat foto profil melingkar 64dp saat model UserProfile menyediakan field photoUrl.
     val photoUrl: String? = null,
     val synced: Boolean = true
@@ -111,7 +115,7 @@ internal fun sampleReferenceProfileState(): ProfileDetailUiState = ProfileDetail
     role = "OWNER",
     email = "owner@gmail.com",
     userId = "KSR-646",
-    storeName = "Terminal Barokah Jaya",
+    storeName = "",
     photoUrl = null,
     synced = true
 )
@@ -188,7 +192,8 @@ fun OwnerProfileDetailRoute(
             ?: remember { mutableStateOf(OfflineStatus()) }
         )
 
-    var storeName by remember { mutableStateOf("Terminal Barokah Jaya") }
+    val initialStoreName = LocalStoreIdentity.current.displayStoreName()
+    var storeName by remember(initialStoreName) { mutableStateOf(initialStoreName) }
     LaunchedEffect(appContainer) {
         val cachedName = runCatching {
             appContainer?.localAppSettingsDataSource?.getCachedStoreConfig()?.storeName
@@ -304,6 +309,7 @@ fun OwnerProfileDetailRoute(
                 },
                 message = if (uiState.error != null && !uiState.isNetworkError) feedbackMessage else "",
                 actionLabel = if (uiState.isNetworkError && lastRetryAction != null) "Coba lagi" else null,
+                isRetrying = uiState.isSaving,
                 onAction = { lastRetryAction?.invoke() },
                 visible = true,
                 onDismiss = profileViewModel::clearMessage,
@@ -365,210 +371,30 @@ internal fun DetailProfilScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(
+    OwnerSecondaryDetailScaffold(
+        title = "Detail profil",
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = "Detail profil",
+                onBack = onBack,
+                backTestTag = "profile-back-btn"
+            )
+        },
+        summaryContent = {
+            ProfileIdentityHeader(state = state)
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.MENU,
         modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
     ) {
-        val isTablet = maxWidth >= OWNER_PROFILE_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletDetailProfilLayout(
-                state = state,
-                onBack = onBack,
-                onCopyUserId = onCopyUserId,
-                onEditProfileClick = onEditProfileClick,
-                onChangePasswordClick = onChangePasswordClick,
-                onChangePinClick = onChangePinClick,
-                onLogoutClick = onLogoutClick,
-                onNavSelect = onNavSelect
-            )
-        } else {
-            PhoneDetailProfilLayout(
-                state = state,
-                onBack = onBack,
-                onCopyUserId = onCopyUserId,
-                onEditProfileClick = onEditProfileClick,
-                onChangePasswordClick = onChangePasswordClick,
-                onChangePinClick = onChangePinClick,
-                onLogoutClick = onLogoutClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneDetailProfilLayout(
-    state: ProfileDetailUiState,
-    onBack: () -> Unit,
-    onCopyUserId: () -> Unit,
-    onEditProfileClick: () -> Unit,
-    onChangePasswordClick: () -> Unit,
-    onChangePinClick: () -> Unit,
-    onLogoutClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .verticalScroll(rememberScrollState())
-    ) {
-        // 1. Header hijau ponsel (padding: 44dp 20dp 56dp), tanpa bottom nav
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brand)
-                .clipToBounds()
-        ) {
-            Box(modifier = Modifier.matchParentSize()) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                DotsPattern(
-                    dotRadius = 1.5.dp,
-                    step = 20.dp,
-                    maskAtBottomRight = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(width = 190.dp, height = 110.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 56.dp)
-            ) {
-                SecondaryTopBar(
-                    title = "Detail profil",
-                    onBack = onBack,
-                    backTestTag = "profile-back-btn"
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                ProfileIdentityHeader(state = state)
-            }
-        }
-
-        // 2. Panel putih menumpuk 28dp ke atas header hijau (sudut atas radius 32dp)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val overlapPx = 28.dp.roundToPx()
-                    layout(placeable.width, (placeable.height - overlapPx).coerceAtLeast(0)) {
-                        placeable.placeRelative(0, -overlapPx)
-                    }
-                }
-                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                .background(SurfaceWhite)
-                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp)
-        ) {
-            DetailProfilBody(
-                state = state,
-                onCopyUserId = onCopyUserId,
-                onEditProfileClick = onEditProfileClick,
-                onChangePasswordClick = onChangePasswordClick,
-                onChangePinClick = onChangePinClick,
-                onLogoutClick = onLogoutClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun TabletDetailProfilLayout(
-    state: ProfileDetailUiState,
-    onBack: () -> Unit,
-    onCopyUserId: () -> Unit,
-    onEditProfileClick: () -> Unit,
-    onChangePasswordClick: () -> Unit,
-    onChangePinClick: () -> Unit,
-    onLogoutClick: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        // 1. Rel navigasi samping 88dp tetap tampil, Menu aktif
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
+        DetailProfilBody(
+            state = state,
+            onCopyUserId = onCopyUserId,
+            onEditProfileClick = onEditProfileClick,
+            onChangePasswordClick = onChangePasswordClick,
+            onChangePinClick = onChangePinClick,
+            onLogoutClick = onLogoutClick
         )
-
-        // 2 & 3. Panel hijau 432dp + Panel putih menumpuk 32dp ke kiri
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    SecondaryTopBar(
-                        title = "Detail profil",
-                        onBack = onBack,
-                        backTestTag = "profile-back-btn"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        ProfileIdentityHeader(state = state)
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp)
-            ) {
-                DetailProfilBody(
-                    state = state,
-                    onCopyUserId = onCopyUserId,
-                    onEditProfileClick = onEditProfileClick,
-                    onChangePasswordClick = onChangePasswordClick,
-                    onChangePinClick = onChangePinClick,
-                    onLogoutClick = onLogoutClick
-                )
-            }
-        }
     }
 }
 
@@ -609,7 +435,7 @@ private fun ProfileIdentityHeader(
                     .size(14.dp)
                     .clip(CircleShape)
                     .background(if (state.synced) OwnerSyncDot else FieldBorder)
-                    .border(width = 2.dp, color = Brand, shape = CircleShape)
+                    .border(width = 2.dp, color = OwnerHeroGreen, shape = CircleShape)
                     .testTag("profile-sync-dot")
             )
         }
@@ -652,7 +478,7 @@ private fun ProfileIdentityHeader(
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
                             fontWeight = FontWeight.Normal,
-                            color = BrandSoftText
+                            color = OwnerOnGreenMuted
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -752,7 +578,7 @@ private fun DetailProfilBody(
         )
         InfoRow(
             label = "Toko",
-            value = state.storeName,
+            value = state.storeName.ifBlank { "-" },
             tabularValue = true,
             valueTestTag = "profile-store-value"
         )
@@ -804,28 +630,50 @@ private fun DetailProfilBody(
 internal fun ProfileLogoutConfirmDialog(
     isBusy: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit
+    onConfirm: () -> Unit,
+    warningMessage: String? = null
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(SurfaceWhite)
-                .padding(24.dp)
-                .testTag("profile-logout-dialog")
-        ) {
-            Text(
-                text = "Keluar dari akun?",
-                style = ownerTextStyle(
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
+    com.tbterminal.app.ui.components.AppAlertDialog(
+        title = "Keluar dari akun?",
+        onDismiss = onDismiss,
+        confirmText = "Keluar",
+        onConfirm = onConfirm,
+        dismissText = "Batal",
+        isDestructive = true,
+        confirmEnabled = !isBusy,
+        isLoading = isBusy,
+        dismissOnClickOutside = !isBusy,
+        dialogTestTag = "profile-logout-dialog",
+        dismissTestTag = "profile-logout-cancel",
+        confirmTestTag = "account-confirm-logout"
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!warningMessage.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(OwnerAmberBg)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OwnerVectorIcon(
+                        imageVector = OwnerIcons.AlertCircle,
+                        tint = OwnerAmberInk,
+                        size = 18.dp
+                    )
+                    Text(
+                        text = warningMessage,
+                        style = ownerTextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = OwnerAmberInk
+                        )
+                    )
+                }
+            }
 
             Text(
                 text = "Kamu perlu masuk lagi dengan nama pengguna dan kata sandi.",
@@ -836,63 +684,6 @@ internal fun ProfileLogoutConfirmDialog(
                     color = Muted
                 )
             )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(
-                            enabled = !isBusy,
-                            role = Role.Button,
-                            onClick = onDismiss
-                        )
-                        .padding(horizontal = 16.dp)
-                        .testTag("profile-logout-cancel"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Batal",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand
-                        )
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ProfileDangerColor)
-                        .clickable(
-                            enabled = !isBusy,
-                            role = Role.Button,
-                            onClick = onConfirm
-                        )
-                        .padding(horizontal = 20.dp)
-                        .testTag("account-confirm-logout"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Keluar",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        )
-                    )
-                }
-            }
         }
     }
 }

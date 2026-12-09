@@ -49,6 +49,8 @@ data class ReceivableUiState(
     val isAdjustmentSaved: Boolean = false,
     val customerActiveInvoices: List<Receivable> = emptyList(),
     val isLoadingCustomerInvoices: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val loadMoreError: String? = null,
     val errorMessage: String? = null,
     val message: String? = null
 ) {

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.model.Supplier
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.ui.auth.AlertType
@@ -69,17 +70,17 @@ import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.suppliers.SupplierDetailUiState
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.ChipBg
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 
-private val OWNER_DETAIL_SUPPLIER_TABLET_BREAKPOINT = 840.dp
 private val SupplierDangerColor = Color(0xFFB3123F)
 private val SupplierDangerBorderColor = Color(0xFFF5C6D3)
 private val SupplierActiveDotColor = Color(0xFF1F9D63)
@@ -260,8 +261,7 @@ internal fun OwnerDetailSupplierRoute(
 
         val actionError = uiState.actionErrorMessage
         if (copiedPhoneValue == null && actionError != null) {
-            val isNetwork = listOf("koneksi", "jaringan", "terhubung", "timeout", "network", "offline")
-                .any { it in actionError.lowercase() }
+            val isNetwork = UserFacingErrorMapper.isNetworkOrServerMessage(actionError)
             val errorTitle = when {
                 uiState.isNotFoundError -> "Supplier tidak ditemukan"
                 isNetwork -> "Tidak dapat terhubung"
@@ -324,329 +324,47 @@ internal fun OwnerDetailSupplierScreen(
     onCopyPhone: (String) -> Unit,
     onDeactivateClick: () -> Unit,
     onActivateClick: () -> Unit = {},
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_DETAIL_SUPPLIER_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletDetailSupplierLayout(
-                uiState = uiState,
-                canManage = canManage,
-                reactivateEnabled = reactivateEnabled,
-                isOnline = isOnline,
-                onBack = onBack,
-                onRetry = onRetry,
-                onEditClick = onEditClick,
-                onCopyPhone = onCopyPhone,
-                onDeactivateClick = onDeactivateClick,
-                onActivateClick = onActivateClick,
-                onNavSelect = onNavSelect
-            )
-        } else {
-            PhoneDetailSupplierLayout(
-                uiState = uiState,
-                canManage = canManage,
-                reactivateEnabled = reactivateEnabled,
-                isOnline = isOnline,
-                onBack = onBack,
-                onRetry = onRetry,
-                onEditClick = onEditClick,
-                onCopyPhone = onCopyPhone,
-                onDeactivateClick = onDeactivateClick,
-                onActivateClick = onActivateClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneDetailSupplierLayout(
-    uiState: SupplierDetailUiState,
-    canManage: Boolean,
-    reactivateEnabled: Boolean,
-    isOnline: Boolean,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onEditClick: () -> Unit,
-    onCopyPhone: (String) -> Unit,
-    onDeactivateClick: () -> Unit,
-    onActivateClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brand)
-                .clipToBounds()
-        ) {
-            Box(modifier = Modifier.matchParentSize()) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                DotsPattern(
-                    dotRadius = 1.5.dp,
-                    step = 20.dp,
-                    maskAtBottomRight = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(width = 190.dp, height = 110.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 56.dp)
-            ) {
-                SupplierDetailTopBar(
-                    canEdit = canManage && uiState.supplier != null,
-                    onBack = onBack,
-                    onEditClick = onEditClick
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                SupplierIdentityHeader(
-                    supplier = uiState.supplier,
-                    isLoading = uiState.isLoading
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val overlapPx = 28.dp.roundToPx()
-                    layout(placeable.width, (placeable.height - overlapPx).coerceAtLeast(0)) {
-                        placeable.placeRelative(0, -overlapPx)
-                    }
-                }
-                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                .background(SurfaceWhite)
-                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp)
-        ) {
-            DetailSupplierSheetContent(
-                uiState = uiState,
-                canManage = canManage,
-                reactivateEnabled = reactivateEnabled,
-                isOnline = isOnline,
-                onRetry = onRetry,
-                onCopyPhone = onCopyPhone,
-                onDeactivateClick = onDeactivateClick,
-                onActivateClick = onActivateClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun TabletDetailSupplierLayout(
-    uiState: SupplierDetailUiState,
-    canManage: Boolean,
-    reactivateEnabled: Boolean,
-    isOnline: Boolean,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-    onEditClick: () -> Unit,
-    onCopyPhone: (String) -> Unit,
-    onDeactivateClick: () -> Unit,
-    onActivateClick: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    SupplierDetailTopBar(
-                        canEdit = canManage && uiState.supplier != null,
-                        onBack = onBack,
-                        onEditClick = onEditClick
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        SupplierIdentityHeader(
-                            supplier = uiState.supplier,
-                            isLoading = uiState.isLoading
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp)
-            ) {
-                DetailSupplierSheetContent(
-                    uiState = uiState,
-                    canManage = canManage,
-                    reactivateEnabled = reactivateEnabled,
-                    isOnline = isOnline,
-                    onRetry = onRetry,
-                    onCopyPhone = onCopyPhone,
-                    onDeactivateClick = onDeactivateClick,
-                    onActivateClick = onActivateClick
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SupplierDetailTopBar(
-    canEdit: Boolean,
-    onBack: () -> Unit,
-    onEditClick: () -> Unit,
+    onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    OwnerSecondaryDetailScaffold(
+        title = "Detail supplier",
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = "Detail supplier",
+                onBack = onBack,
+                backTestTag = "detail-supplier-back-btn",
+                trailingContent = if (canManage && uiState.supplier != null) {
+                    {
+                        OwnerSecondaryHeaderEditPill(
+                            onClick = onEditClick,
+                            contentDescription = "Edit supplier",
+                            testTag = "detail-supplier-edit-btn"
+                        )
+                    }
+                } else null
+            )
+        },
+        summaryContent = {
+            SupplierIdentityHeader(
+                supplier = uiState.supplier,
+                isLoading = uiState.isLoading
+            )
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.MENU,
         modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Box(modifier = Modifier.size(width = 36.dp, height = 48.dp)) {
-            Box(
-                modifier = Modifier
-                    .wrapContentSize(align = Alignment.CenterEnd, unbounded = true)
-                    .size(48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onBack
-                    )
-                    .semantics { contentDescription = "Kembali" }
-                    .testTag("detail-supplier-back-btn"),
-                contentAlignment = Alignment.Center
-            ) {
-                OwnerVectorIcon(
-                    imageVector = OwnerIcons.ChevronLeft,
-                    tint = OnBrand,
-                    size = 24.dp
-                )
-            }
-        }
-
-        Text(
-            text = "Detail supplier",
-            style = ownerTextStyle(
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = OnBrand,
-                letterSpacing = (-0.01).em
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .cssLineBoxHeight(22.dp)
-                .semantics { heading() }
+        DetailSupplierSheetContent(
+            uiState = uiState,
+            canManage = canManage,
+            reactivateEnabled = reactivateEnabled,
+            isOnline = isOnline,
+            onRetry = onRetry,
+            onCopyPhone = onCopyPhone,
+            onDeactivateClick = onDeactivateClick,
+            onActivateClick = onActivateClick
         )
-
-        if (canEdit) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onEditClick
-                    )
-                    .semantics { contentDescription = "Edit supplier" }
-                    .testTag("detail-supplier-edit-btn"),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OwnerVectorIcon(
-                        imageVector = OwnerIcons.EditPencil,
-                        tint = OnBrand,
-                        size = 15.dp
-                    )
-                    Text(
-                        text = "Edit",
-                        style = ownerTextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        ),
-                        maxLines = 1,
-                        modifier = Modifier.cssLineBoxHeight(16.dp)
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -692,7 +410,7 @@ private fun SupplierIdentityHeader(
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.Normal,
-                        color = BrandSoftText
+                        color = OwnerOnGreenMuted
                     )
                 )
             }
@@ -734,7 +452,7 @@ private fun SupplierIdentityHeader(
                     .size(14.dp)
                     .clip(CircleShape)
                     .background(if (supplier.isActive) SupplierActiveDotColor else Color(0xFFE11D48))
-                    .border(width = 2.dp, color = Brand, shape = CircleShape)
+                    .border(width = 2.dp, color = OwnerHeroGreen, shape = CircleShape)
                     .testTag("detail-supplier-status-dot")
             )
         }
@@ -1163,95 +881,21 @@ internal fun DeactivateSupplierConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    Dialog(onDismissRequest = { if (!isBusy) onDismiss() }) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(SurfaceWhite)
-                .padding(24.dp)
-                .testTag("detail-supplier-deactivate-dialog")
-        ) {
-            Text(
-                text = "Nonaktifkan supplier?",
-                style = ownerTextStyle(
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "$supplierName tidak akan lagi tampil pada daftar aktif atau pilihan pembelian.",
-                style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted
-                )
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(
-                            enabled = !isBusy,
-                            role = Role.Button,
-                            onClick = onDismiss
-                        )
-                        .padding(horizontal = 16.dp)
-                        .testTag("detail-supplier-deactivate-cancel"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Batal",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand
-                        )
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SupplierDangerColor)
-                        .clickable(
-                            enabled = !isBusy,
-                            role = Role.Button,
-                            onClick = onConfirm
-                        )
-                        .padding(horizontal = 20.dp)
-                        .testTag("detail-supplier-deactivate-confirm"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isBusy) "Memproses..." else "Nonaktifkan",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        )
-                    )
-                }
-            }
-        }
-    }
+    com.tbterminal.app.ui.components.AppAlertDialog(
+        title = "Nonaktifkan supplier?",
+        message = "$supplierName tidak akan lagi tampil pada daftar aktif atau pilihan pembelian.",
+        onDismiss = onDismiss,
+        confirmText = if (isBusy) "Memproses..." else "Nonaktifkan",
+        onConfirm = onConfirm,
+        dismissText = "Batal",
+        isDestructive = true,
+        confirmEnabled = !isBusy,
+        isLoading = isBusy,
+        dismissOnClickOutside = !isBusy,
+        dialogTestTag = "detail-supplier-deactivate-dialog",
+        dismissTestTag = "detail-supplier-deactivate-cancel",
+        confirmTestTag = "detail-supplier-deactivate-confirm"
+    )
 }
 
 internal fun sampleDetailSupplier(isActive: Boolean = true): Supplier = Supplier(

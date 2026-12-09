@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
 /**
- * SVG line icons converted directly from the Barokah Jaya Owner Dashboard HTML reference
+ * SVG line icons converted directly from the Owner Dashboard HTML reference
  * (viewBox 24x24, stroke 1.8, round cap & join).
  */
 internal object OwnerIcons {
@@ -357,17 +357,6 @@ internal object OwnerIcons {
         )
     }
 
-    val BackupCloud: ImageVector by lazy {
-        strokeIcon(
-            name = "OwnerBackupCloud",
-            paths = listOf(
-                "M7 18a4.5 4.5 0 0 1 -0.6 -9A6 6 0 0 1 18 9.5a4 4 0 0 1 -0.5 8.5z",
-                "M12 15v-5",
-                "M9.5 12.5L12 10l2.5 2.5"
-            )
-        )
-    }
-
     val ActivityClock: ImageVector by lazy {
         strokeIcon(
             name = "OwnerActivityClock",
@@ -602,6 +591,125 @@ internal object OwnerIcons {
                 "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6",
                 "M10 11v6",
                 "M14 11v6"
+            )
+        )
+    }
+
+    val Minus: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerMinus",
+            paths = listOf("M5 12h14")
+        )
+    }
+
+    val Printer: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerPrinter",
+            paths = listOf(
+                "M6 9V3h12v6",
+                roundedRectPath(3f, 9f, 18f, 8f, 2f),
+                "M6 14h12v7H6z"
+            )
+        )
+    }
+
+    val PrinterOff: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerPrinterOff",
+            paths = listOf(
+                "M3 3l18 18",
+                "M7.5 3H18v6",
+                "M6 9H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1",
+                "M12 9H19a2 2 0 0 1 2 2v4",
+                "M6 14h5.2",
+                "M16.8 14H18",
+                "M6 14v7h11.5"
+            )
+        )
+    }
+
+    val Camera: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerCamera",
+            paths = listOf(
+                "M4 7h3.2l1.6-2h6.4l1.6 2H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z",
+                "M9 13.5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"
+            )
+        )
+    }
+
+    val PhotoGallery: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerPhotoGallery",
+            paths = listOf(
+                roundedRectPath(3f, 4f, 18f, 16f, 2.5f),
+                "M7.5 9.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0",
+                "M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.1 0L7 18"
+            )
+        )
+    }
+
+    val Download: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerDownload",
+            paths = listOf(
+                "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+                "M7 10l5 5 5-5",
+                "M12 15V3"
+            )
+        )
+    }
+
+    val Bell: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerBell",
+            strokeWidth = 2f,
+            paths = listOf(
+                "M10.268 21a2 2 0 0 0 3.464 0",
+                "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"
+            )
+        )
+    }
+
+    val StoreBuilding: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerStoreBuilding",
+            strokeWidth = 2f,
+            paths = listOf(
+                "M3 21h18",
+                "M5 21V8l7-5 7 5v13",
+                "M9 21v-6h6v6"
+            )
+        )
+    }
+
+    val Qris: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerQris",
+            paths = listOf(
+                roundedRectPath(3f, 3f, 6.5f, 6.5f, 1.2f),
+                "M6.25 6.25h0.01",
+                roundedRectPath(14.5f, 3f, 6.5f, 6.5f, 1.2f),
+                "M17.75 6.25h0.01",
+                roundedRectPath(3f, 14.5f, 6.5f, 6.5f, 1.2f),
+                "M6.25 17.75h0.01",
+                "M14.5 14.5h2.5v2.5",
+                "M21 14.5v2",
+                "M14.5 21h2.5",
+                "M18.5 18.5h2.5v2.5"
+            )
+        )
+    }
+
+    val BankTransfer: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerBankTransfer",
+            paths = listOf(
+                "M3 9.5L12 4l9 5.5H3z",
+                "M6 12v6",
+                "M12 12v6",
+                "M18 12v6",
+                "M3 20h18"
             )
         )
     }

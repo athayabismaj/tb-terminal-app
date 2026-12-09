@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
 import com.tbterminal.app.ui.auth.RingsPattern
@@ -60,15 +61,14 @@ import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import com.tbterminal.app.ui.suppliers.SupplierUiState
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 
-private val OWNER_TAMBAH_SUPPLIER_TABLET_BREAKPOINT = 840.dp
-private val SupplierTabletCheckColor = Color(0xFFA9DCC4)
+private val SupplierActiveDotColor = Color(0xFF1F9D63)
 
 internal enum class TambahSupplierServerTarget {
     NONE,
@@ -101,9 +101,7 @@ internal fun classifySupplierSaveError(message: String?): TambahSupplierServerTa
     val lower = message.lowercase()
     val isSuccess = listOf("berhasil", "disimpan").all { it in lower }
     if (isSuccess) return TambahSupplierServerTarget.NONE
-    val isNetwork = listOf("koneksi", "jaringan", "terhubung", "timeout", "network", "offline")
-        .any { it in lower }
-    if (isNetwork) return TambahSupplierServerTarget.NETWORK_TOAST
+    if (UserFacingErrorMapper.isNetworkOrServerMessage(message)) return TambahSupplierServerTarget.NETWORK_TOAST
     val isPhone = listOf("hp", "telepon", "nomor", "phone").any { it in lower }
     if (isPhone) return TambahSupplierServerTarget.PHONE
     val isTerm = listOf("termin", "payment").any { it in lower }
@@ -287,6 +285,7 @@ internal fun OwnerTambahSupplierRoute(
                 title = if (showNetworkToast) "Tidak dapat terhubung" else "Gagal menyimpan supplier",
                 message = uiState.message.orEmpty(),
                 actionLabel = if (showNetworkToast) "Coba lagi" else null,
+                isRetrying = uiState.isSaving,
                 onAction = { submitForm() },
                 visible = true,
                 onDismiss = {
@@ -359,328 +358,7 @@ internal fun OwnerTambahSupplierScreen(
         !isSaving &&
         (!isEditMode || hasChanges)
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_TAMBAH_SUPPLIER_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletTambahSupplierLayout(
-                isEditMode = isEditMode,
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                name = name,
-                phone = phone,
-                paymentTermDigits = paymentTermDigits,
-                address = address,
-                nameError = nameError,
-                phoneError = phoneError,
-                paymentTermError = paymentTermError,
-                addressError = addressError,
-                isSaveEnabled = isSaveEnabled,
-                isSaving = isSaving,
-                onNameChange = onNameChange,
-                onNameBlur = onNameBlur,
-                onPhoneChange = onPhoneChange,
-                onPhoneBlur = onPhoneBlur,
-                onPaymentTermChange = onPaymentTermChange,
-                onAddressChange = onAddressChange,
-                onBack = onBack,
-                onSubmit = onSubmit,
-                onNavSelect = onNavSelect,
-                forceNameFocusBorderForPreview = forceNameFocusBorderForPreview
-            )
-        } else {
-            PhoneTambahSupplierLayout(
-                pageTitle = pageTitle,
-                buttonLabel = buttonLabel,
-                name = name,
-                phone = phone,
-                paymentTermDigits = paymentTermDigits,
-                address = address,
-                nameError = nameError,
-                phoneError = phoneError,
-                paymentTermError = paymentTermError,
-                addressError = addressError,
-                isSaveEnabled = isSaveEnabled,
-                isSaving = isSaving,
-                onNameChange = onNameChange,
-                onNameBlur = onNameBlur,
-                onPhoneChange = onPhoneChange,
-                onPhoneBlur = onPhoneBlur,
-                onPaymentTermChange = onPaymentTermChange,
-                onAddressChange = onAddressChange,
-                onBack = onBack,
-                onSubmit = onSubmit,
-                forceNameFocusBorderForPreview = forceNameFocusBorderForPreview
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneTambahSupplierLayout(
-    pageTitle: String,
-    buttonLabel: String,
-    name: String,
-    phone: String,
-    paymentTermDigits: String,
-    address: String,
-    nameError: String?,
-    phoneError: String?,
-    paymentTermError: String?,
-    addressError: String?,
-    isSaveEnabled: Boolean,
-    isSaving: Boolean,
-    onNameChange: (String) -> Unit,
-    onNameBlur: () -> Unit,
-    onPhoneChange: (String) -> Unit,
-    onPhoneBlur: () -> Unit,
-    onPaymentTermChange: (String) -> Unit,
-    onAddressChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
-    forceNameFocusBorderForPreview: Boolean
-) {
     val focusManager = LocalFocusManager.current
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            val scrollViewportHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Layout(
-                    content = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .background(Brand)
-                                .clipToBounds()
-                        ) {
-                            RingsPattern(
-                                radii = listOf(50.dp, 95.dp, 140.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                                    .offset(x = 90.dp, y = (-90).dp)
-                                    .size(300.dp)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, top = 56.dp, end = 20.dp)
-                            ) {
-                                TambahPelangganTopBar(
-                                    title = pageTitle,
-                                    onBack = onBack,
-                                    backTestTag = "tambah-supplier-back-btn"
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                                .background(SurfaceWhite)
-                                .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 24.dp)
-                        ) {
-                            Text(
-                                text = "Data supplier",
-                                style = ownerTextStyle(
-                                    fontSize = 16.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Ink
-                                ),
-                                modifier = Modifier
-                                    .padding(bottom = 12.dp)
-                                    .cssLineBoxHeight(20.dp)
-                                    .semantics { heading() }
-                            )
-
-                            FormField(
-                                label = "Nama supplier",
-                                value = name,
-                                onValueChange = onNameChange,
-                                placeholder = "Contoh: PT Sumber Bangunan",
-                                errorText = nameError,
-                                enabled = !isSaving,
-                                forceFocusedBorder = forceNameFocusBorderForPreview,
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Words,
-                                    imeAction = ImeAction.Next
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                ),
-                                onBlur = onNameBlur,
-                                testTag = "tambah-supplier-name"
-                            )
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            FormField(
-                                label = "Nomor telepon",
-                                optional = true,
-                                value = phone,
-                                onValueChange = onPhoneChange,
-                                placeholder = "0812 3456 7890",
-                                errorText = phoneError,
-                                enabled = !isSaving,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Phone,
-                                    imeAction = ImeAction.Next
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                ),
-                                onBlur = onPhoneBlur,
-                                testTag = "tambah-supplier-phone"
-                            )
-
-                            Text(
-                                text = "Pembayaran",
-                                style = ownerTextStyle(
-                                    fontSize = 16.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Ink
-                                ),
-                                modifier = Modifier
-                                    .padding(top = 32.dp, bottom = 12.dp)
-                                    .cssLineBoxHeight(20.dp)
-                                    .semantics { heading() }
-                            )
-
-                            FormField(
-                                label = "Termin pembayaran",
-                                value = paymentTermDigits,
-                                onValueChange = onPaymentTermChange,
-                                placeholder = "30",
-                                suffixText = "hari",
-                                errorText = paymentTermError,
-                                enabled = !isSaving,
-                                tabularNumbers = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number,
-                                    imeAction = ImeAction.Next
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                ),
-                                testTag = "tambah-supplier-payment-term"
-                            )
-
-                            Text(
-                                text = "Biarkan 0 jika pembelian ke supplier selalu bayar tunai.",
-                                style = ownerTextStyle(
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = Muted
-                                ),
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            FormField(
-                                label = "Alamat",
-                                optional = true,
-                                value = address,
-                                onValueChange = onAddressChange,
-                                placeholder = "Jalan, nomor, kecamatan",
-                                errorText = addressError,
-                                enabled = !isSaving,
-                                singleLine = false,
-                                fieldHeight = 96.dp,
-                                multilineTopPadding = 16.dp,
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Sentences,
-                                    imeAction = ImeAction.Default
-                                ),
-                                testTag = "tambah-supplier-address"
-                            )
-                        }
-                    }
-                ) { measurables, constraints ->
-                    val headerPlaceable = measurables[0].measure(
-                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                    )
-                    val minPanelHeight = (scrollViewportHeightPx - (headerPlaceable.height - overlapPx))
-                        .coerceAtLeast(0)
-                    val panelPlaceable = measurables[1].measure(
-                        constraints.copy(minHeight = minPanelHeight, maxHeight = Constraints.Infinity)
-                    )
-                    val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                        .coerceAtLeast(headerPlaceable.height)
-
-                    layout(constraints.maxWidth, totalHeight) {
-                        headerPlaceable.placeRelative(0, 0)
-                        panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                    }
-                }
-            }
-        }
-
-        StickyActionBar(
-            enabled = isSaveEnabled,
-            isSaving = isSaving,
-            onSaveClick = onSubmit,
-            buttonLabel = buttonLabel,
-            buttonTestTag = "tambah-supplier-save",
-            loadingTestTag = "tambah-supplier-loading"
-        )
-    }
-}
-
-@Composable
-private fun TabletTambahSupplierLayout(
-    isEditMode: Boolean,
-    pageTitle: String,
-    buttonLabel: String,
-    name: String,
-    phone: String,
-    paymentTermDigits: String,
-    address: String,
-    nameError: String?,
-    phoneError: String?,
-    paymentTermError: String?,
-    addressError: String?,
-    isSaveEnabled: Boolean,
-    isSaving: Boolean,
-    onNameChange: (String) -> Unit,
-    onNameBlur: () -> Unit,
-    onPhoneChange: (String) -> Unit,
-    onPhoneBlur: () -> Unit,
-    onPaymentTermChange: (String) -> Unit,
-    onAddressChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onSubmit: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit,
-    forceNameFocusBorderForPreview: Boolean
-) {
-    val focusManager = LocalFocusManager.current
-    val density = LocalDensity.current
-
     val heroTitle = if (isEditMode) "Edit supplier" else "Supplier baru"
     val heroSubtitle = if (isEditMode) {
         "Perbarui informasi kontak, termin bayar, atau alamat supplier."
@@ -701,308 +379,219 @@ private fun TabletTambahSupplierLayout(
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .imePadding()
-    ) {
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(400.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
+    OwnerSecondaryFormScaffold(
+        title = pageTitle,
+        topBar = {
+            OwnerSecondaryBackTopBar(
+                title = pageTitle,
+                onBack = onBack,
+                backTestTag = "tambah-supplier-back-btn"
+            )
+        },
+        tabletHeroContent = {
+            OwnerSecondaryFormHeroPanel(
+                icon = OwnerIcons.Truck,
+                heroTitle = heroTitle,
+                heroSubtitle = heroSubtitle,
+                heroChecks = heroChecks
+            )
+        },
+        onNavSelect = onNavSelect,
+        activeNavDestination = DashboardNavDestination.MENU,
+        modifier = modifier,
+        bottomBar = { isTablet ->
+            if (isTablet) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
+                        .fillMaxWidth()
+                        .padding(start = 40.dp, top = 12.dp, end = 32.dp, bottom = 24.dp)
                 ) {
-                    TambahPelangganTopBar(
-                        title = pageTitle,
-                        onBack = onBack,
-                        backTestTag = "tambah-supplier-back-btn"
+                    SaveCustomerButton(
+                        enabled = isSaveEnabled,
+                        isSaving = isSaving,
+                        onClick = onSubmit,
+                        label = buttonLabel,
+                        buttonTestTag = "tambah-supplier-save",
+                        loadingTestTag = "tambah-supplier-loading"
                     )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            OwnerVectorIcon(
-                                imageVector = OwnerIcons.Truck,
-                                tint = OnBrand,
-                                size = 36.dp,
-                                modifier = Modifier.offset(x = (-2).dp)
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Text(
-                                text = heroTitle,
-                                style = ownerTextStyle(
-                                    fontSize = 24.sp,
-                                    lineHeight = 30.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OnBrand,
-                                    letterSpacing = (-0.02).em
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = heroSubtitle,
-                                style = ownerTextStyle(
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = BrandSoftText
-                                )
-                            )
-
-                            Spacer(modifier = Modifier.height(24.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(Color.White.copy(alpha = 0.18f))
-                            )
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                heroChecks.forEach { check ->
-                                    SupplierTabletHighlightCheckRow(check)
-                                }
-                            }
-                        }
-                    }
                 }
-            }
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .padding(start = 368.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                val panelViewportHeightPx = with(density) { maxHeight.roundToPx() }
-                val verticalPaddingPx = with(density) { 64.dp.roundToPx() }
-                val minButtonGapPx = with(density) { 20.dp.roundToPx() }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 64.dp, top = 32.dp, end = 40.dp, bottom = 32.dp)
-                ) {
-                    Layout(
-                        content = {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = "Data supplier",
-                                    style = ownerTextStyle(
-                                        fontSize = 16.sp,
-                                        lineHeight = 20.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Ink
-                                    ),
-                                    modifier = Modifier
-                                        .padding(bottom = 12.dp)
-                                        .cssLineBoxHeight(20.dp)
-                                        .semantics { heading() }
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    FormField(
-                                        label = "Nama supplier",
-                                        value = name,
-                                        onValueChange = onNameChange,
-                                        placeholder = "Contoh: PT Sumber Bangunan",
-                                        errorText = nameError,
-                                        enabled = !isSaving,
-                                        forceFocusedBorder = forceNameFocusBorderForPreview,
-                                        keyboardOptions = KeyboardOptions(
-                                            capitalization = KeyboardCapitalization.Words,
-                                            imeAction = ImeAction.Next
-                                        ),
-                                        keyboardActions = KeyboardActions(
-                                            onNext = { focusManager.moveFocus(FocusDirection.Right) }
-                                        ),
-                                        onBlur = onNameBlur,
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "tambah-supplier-name"
-                                    )
-
-                                    FormField(
-                                        label = "Nomor telepon",
-                                        optional = true,
-                                        value = phone,
-                                        onValueChange = onPhoneChange,
-                                        placeholder = "0812 3456 7890",
-                                        errorText = phoneError,
-                                        enabled = !isSaving,
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Phone,
-                                            imeAction = ImeAction.Next
-                                        ),
-                                        keyboardActions = KeyboardActions(
-                                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                        ),
-                                        onBlur = onPhoneBlur,
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "tambah-supplier-phone"
-                                    )
-                                }
-
-                                Text(
-                                    text = "Pembayaran",
-                                    style = ownerTextStyle(
-                                        fontSize = 16.sp,
-                                        lineHeight = 20.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Ink
-                                    ),
-                                    modifier = Modifier
-                                        .padding(top = 28.dp, bottom = 12.dp)
-                                        .cssLineBoxHeight(20.dp)
-                                        .semantics { heading() }
-                                )
-
-                                FormField(
-                                    label = "Termin pembayaran",
-                                    value = paymentTermDigits,
-                                    onValueChange = onPaymentTermChange,
-                                    placeholder = "30",
-                                    suffixText = "hari",
-                                    errorText = paymentTermError,
-                                    enabled = !isSaving,
-                                    tabularNumbers = true,
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Number,
-                                        imeAction = ImeAction.Next
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                                    ),
-                                    modifier = Modifier.fillMaxWidth(0.5f),
-                                    testTag = "tambah-supplier-payment-term"
-                                )
-
-                                Text(
-                                    text = "Biarkan 0 jika pembelian ke supplier selalu bayar tunai.",
-                                    style = ownerTextStyle(
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        color = Muted
-                                    ),
-                                    modifier = Modifier.padding(top = 6.dp)
-                                )
-
-                                Spacer(modifier = Modifier.height(20.dp))
-
-                                FormField(
-                                    label = "Alamat",
-                                    optional = true,
-                                    value = address,
-                                    onValueChange = onAddressChange,
-                                    placeholder = "Jalan, nomor, kecamatan",
-                                    errorText = addressError,
-                                    enabled = !isSaving,
-                                    singleLine = false,
-                                    fieldHeight = 72.dp,
-                                    multilineTopPadding = 14.dp,
-                                    keyboardOptions = KeyboardOptions(
-                                        capitalization = KeyboardCapitalization.Sentences,
-                                        imeAction = ImeAction.Default
-                                    ),
-                                    testTag = "tambah-supplier-address"
-                                )
-                            }
-
-                            SaveCustomerButton(
-                                enabled = isSaveEnabled,
-                                isSaving = isSaving,
-                                onClick = onSubmit,
-                                label = buttonLabel,
-                                buttonTestTag = "tambah-supplier-save",
-                                loadingTestTag = "tambah-supplier-loading"
-                            )
-                        }
-                    ) { measurables, constraints ->
-                        val formPlaceable = measurables[0].measure(
-                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                        )
-                        val buttonPlaceable = measurables[1].measure(
-                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                        )
-                        val innerAvailable = (panelViewportHeightPx - verticalPaddingPx).coerceAtLeast(0)
-                        val naturalTotal = formPlaceable.height + minButtonGapPx + buttonPlaceable.height
-                        val totalHeight = maxOf(innerAvailable, naturalTotal)
-                        val buttonY = totalHeight - buttonPlaceable.height
-
-                        layout(constraints.maxWidth, totalHeight) {
-                            formPlaceable.placeRelative(0, 0)
-                            buttonPlaceable.placeRelative(0, buttonY)
-                        }
-                    }
-                }
+            } else {
+                StickyActionBar(
+                    enabled = isSaveEnabled,
+                    isSaving = isSaving,
+                    onSaveClick = onSubmit,
+                    buttonLabel = buttonLabel,
+                    buttonTestTag = "tambah-supplier-save",
+                    loadingTestTag = "tambah-supplier-loading"
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun SupplierTabletHighlightCheckRow(text: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        OwnerVectorIcon(
-            imageVector = OwnerIcons.CheckPlain,
-            tint = SupplierTabletCheckColor,
-            size = 18.dp
-        )
+    ) { isTablet ->
         Text(
-            text = text,
+            text = "Data supplier",
             style = ownerTextStyle(
-                fontSize = 14.sp,
+                fontSize = 16.sp,
                 lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-                color = OnBrand
+                fontWeight = FontWeight.SemiBold,
+                color = OwnerTextPrimary
+            ),
+            modifier = Modifier
+                .padding(bottom = 12.dp)
+                .cssLineBoxHeight(20.dp)
+                .semantics { heading() }
+        )
+
+        if (isTablet) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                FormField(
+                    label = "Nama supplier",
+                    value = name,
+                    onValueChange = onNameChange,
+                    placeholder = "Contoh: PT Sumber Bangunan",
+                    errorText = nameError,
+                    enabled = !isSaving,
+                    forceFocusedBorder = forceNameFocusBorderForPreview,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Right) }
+                    ),
+                    onBlur = onNameBlur,
+                    modifier = Modifier.weight(1f),
+                    testTag = "tambah-supplier-name"
+                )
+
+                FormField(
+                    label = "Nomor telepon",
+                    optional = true,
+                    value = phone,
+                    onValueChange = onPhoneChange,
+                    placeholder = "0812 3456 7890",
+                    errorText = phoneError,
+                    enabled = !isSaving,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Phone,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                    ),
+                    onBlur = onPhoneBlur,
+                    modifier = Modifier.weight(1f),
+                    testTag = "tambah-supplier-phone"
+                )
+            }
+        } else {
+            FormField(
+                label = "Nama supplier",
+                value = name,
+                onValueChange = onNameChange,
+                placeholder = "Contoh: PT Sumber Bangunan",
+                errorText = nameError,
+                enabled = !isSaving,
+                forceFocusedBorder = forceNameFocusBorderForPreview,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                ),
+                onBlur = onNameBlur,
+                testTag = "tambah-supplier-name"
             )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            FormField(
+                label = "Nomor telepon",
+                optional = true,
+                value = phone,
+                onValueChange = onPhoneChange,
+                placeholder = "0812 3456 7890",
+                errorText = phoneError,
+                enabled = !isSaving,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Phone,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                ),
+                onBlur = onPhoneBlur,
+                testTag = "tambah-supplier-phone"
+            )
+        }
+
+        Text(
+            text = "Pembayaran",
+            style = ownerTextStyle(
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OwnerTextPrimary
+            ),
+            modifier = Modifier
+                .padding(top = 28.dp, bottom = 12.dp)
+                .cssLineBoxHeight(20.dp)
+                .semantics { heading() }
+        )
+
+        FormField(
+            label = "Termin pembayaran",
+            value = paymentTermDigits,
+            onValueChange = onPaymentTermChange,
+            placeholder = "30",
+            suffixText = "hari",
+            errorText = paymentTermError,
+            enabled = !isSaving,
+            tabularNumbers = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Next
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { focusManager.moveFocus(FocusDirection.Down) }
+            ),
+            modifier = if (isTablet) Modifier.fillMaxWidth(0.5f) else Modifier.fillMaxWidth(),
+            testTag = "tambah-supplier-payment-term"
+        )
+
+        Text(
+            text = "Biarkan 0 jika pembelian ke supplier selalu bayar tunai.",
+            style = ownerTextStyle(
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Normal,
+                color = Muted
+            ),
+            modifier = Modifier.padding(top = 6.dp)
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        FormField(
+            label = "Alamat",
+            optional = true,
+            value = address,
+            onValueChange = onAddressChange,
+            placeholder = "Jalan, nomor, kecamatan",
+            errorText = addressError,
+            enabled = !isSaving,
+            singleLine = false,
+            fieldHeight = if (isTablet) 72.dp else 96.dp,
+            multilineTopPadding = if (isTablet) 14.dp else 16.dp,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Default
+            ),
+            testTag = "tambah-supplier-address"
         )
     }
 }

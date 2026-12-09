@@ -86,7 +86,8 @@ class OwnerKategoriProdukBehaviorTest {
         composeRule.onAllNodesWithContentDescription("Aksi kategori").assertCountEquals(0)
         composeRule.onAllNodesWithContentDescription("Filter pelanggan").assertCountEquals(0)
 
-        composeRule.onNodeWithText("Tambah kategori").assertIsDisplayed()
+        composeRule.onNodeWithTag("category-add").assertDoesNotExist()
+        composeRule.onNodeWithTag("kategori-floating-cta").assertIsDisplayed()
         composeRule.onNodeWithText("Semua kategori").assertIsDisplayed()
         composeRule.onNodeWithText("Urut: Nama A\u2013Z").assertIsDisplayed()
 
@@ -101,7 +102,7 @@ class OwnerKategoriProdukBehaviorTest {
         composeRule.onNodeWithTag("category-row-k3").performClick()
         assertEquals("k3", clickedCategory?.id)
 
-        composeRule.onNodeWithTag("category-add").performClick()
+        composeRule.onNodeWithTag("kategori-floating-cta").performClick()
         assertEquals(1, addClicked)
 
         composeRule.onNodeWithTag("category-toggle-search").performClick()

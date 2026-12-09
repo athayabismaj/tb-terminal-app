@@ -2,14 +2,22 @@ package com.tbterminal.app.ui.dashboard.owner
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.data.model.CashTransaction
@@ -43,6 +51,8 @@ class OwnerRiwayatPenjualanBehaviorTest {
         assertEquals("Rp 12,5 jt", formatSalesColumnCompactRupiah(BigDecimal("12500000")))
         assertEquals("Rp 1,2 M", formatSalesColumnCompactRupiah(BigDecimal("1200000000")))
         assertEquals("0 transaksi", formatSalesCountLabel(0L))
+        assertEquals("23 Nov, 18:32", formatSalesShortDateTime("2026-11-23T11:32:00Z", currentYear = 2026))
+        assertEquals("23 Nov 2025, 18:32", formatSalesShortDateTime("2025-11-23T11:32:00Z", currentYear = 2026))
     }
 
     @Test
@@ -102,11 +112,10 @@ class OwnerRiwayatPenjualanBehaviorTest {
 
     @Test
     @Config(qualifiers = "w390dp-h844dp-mdpi")
-    fun phoneFilteredEmptyStateMatchesSpecAndHasNoBottomNavOrResetButton() {
+    fun phoneFilteredEmptyStateMatchesSpecAndHasNoBottomNavSummaryOrResetButton() {
         var backClicks = 0
         var searchClicks = 0
         var filterClicks = 0
-        var reportClicks = 0
 
         composeRule.setContent {
             TbterminalappTheme {
@@ -119,7 +128,6 @@ class OwnerRiwayatPenjualanBehaviorTest {
                     ),
                     isSearchExpanded = false,
                     showFilterPopup = false,
-                    showSummaryPopup = false,
                     onOpenSearch = { searchClicks++ },
                     onCloseSearch = {},
                     onSearchChanged = {},
@@ -127,13 +135,11 @@ class OwnerRiwayatPenjualanBehaviorTest {
                     onDismissFilter = {},
                     onApplyFilter = { _, _, _, _, _, _ -> },
                     onResetAllFilters = {},
-                    onOpenSummary = { reportClicks++ },
-                    onDismissSummary = {},
                     onSyncClick = {},
                     onSyncAllClick = {},
                     onRefresh = {},
-                    onPreviousPage = {},
-                    onNextPage = {},
+                    onLoadNextPage = {},
+                    onRetryLoadMore = {},
                     onReceiptClick = {},
                     onBack = { backClicks++ },
                     onDashboardClick = {},
@@ -162,31 +168,30 @@ class OwnerRiwayatPenjualanBehaviorTest {
         composeRule.onNodeWithText("Tidak ada transaksi yang cocok dengan filter atau kata kunci saat ini.").assertIsDisplayed()
         composeRule.onNodeWithText("Reset filter").assertDoesNotExist()
         composeRule.onNodeWithText("Reset Filter").assertDoesNotExist()
+        composeRule.onNodeWithTag("sales-history-report-btn").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Laporan penjualan").assertDoesNotExist()
 
-        // Verify touch target dimensions
+        // Verify touch target dimensions (48x48 back & action buttons)
         val backBounds = composeRule.onNodeWithTag("sales-history-back-btn").getBoundsInRoot()
         assertEquals(48.dp, backBounds.right - backBounds.left)
         assertEquals(48.dp, backBounds.bottom - backBounds.top)
 
         listOf(
             "sales-history-toggle-search",
-            "sales-history-open-filters",
-            "sales-history-report-btn"
+            "sales-history-open-filters"
         ).forEach { tag ->
             val bounds = composeRule.onNodeWithTag(tag).getBoundsInRoot()
-            assertEquals(44.dp, bounds.right - bounds.left)
+            assertEquals(48.dp, bounds.right - bounds.left)
             assertEquals(48.dp, bounds.bottom - bounds.top)
         }
 
         composeRule.onNodeWithTag("sales-history-back-btn").performClick()
         composeRule.onNodeWithTag("sales-history-toggle-search").performClick()
         composeRule.onNodeWithTag("sales-history-open-filters").performClick()
-        composeRule.onNodeWithTag("sales-history-report-btn").performClick()
 
         assertEquals(1, backClicks)
         assertEquals(1, searchClicks)
         assertEquals(1, filterClicks)
-        assertEquals(1, reportClicks)
     }
 
     @Test
@@ -206,7 +211,6 @@ class OwnerRiwayatPenjualanBehaviorTest {
                     ),
                     isSearchExpanded = false,
                     showFilterPopup = false,
-                    showSummaryPopup = false,
                     onOpenSearch = {},
                     onCloseSearch = {},
                     onSearchChanged = {},
@@ -214,13 +218,11 @@ class OwnerRiwayatPenjualanBehaviorTest {
                     onDismissFilter = {},
                     onApplyFilter = { _, _, _, _, _, _ -> },
                     onResetAllFilters = {},
-                    onOpenSummary = {},
-                    onDismissSummary = {},
                     onSyncClick = {},
                     onSyncAllClick = {},
                     onRefresh = {},
-                    onPreviousPage = {},
-                    onNextPage = {},
+                    onLoadNextPage = {},
+                    onRetryLoadMore = {},
                     onReceiptClick = {},
                     onBack = {},
                     onDashboardClick = {},
@@ -233,6 +235,7 @@ class OwnerRiwayatPenjualanBehaviorTest {
         }
 
         composeRule.onNodeWithText("Belum ada transaksi penjualan").assertIsDisplayed()
+        composeRule.onNodeWithText("Transaksi penjualan yang tercatat akan muncul di sini.").assertIsDisplayed()
         composeRule.onNodeWithText("Transaksi tidak ditemukan").assertDoesNotExist()
         composeRule.onNodeWithText("Reset filter").assertDoesNotExist()
     }
@@ -240,7 +243,7 @@ class OwnerRiwayatPenjualanBehaviorTest {
     @Test
     @Config(qualifiers = "w1024dp-h768dp-mdpi")
     fun tabletEmptyStateKeepsNavRailWithTransaksiActive() {
-        var navSelections = mutableListOf<DashboardNavDestination>()
+        val navSelections = mutableListOf<DashboardNavDestination>()
         composeRule.setContent {
             TbterminalappTheme {
                 OwnerRiwayatPenjualanScreen(
@@ -263,7 +266,6 @@ class OwnerRiwayatPenjualanBehaviorTest {
                     onCloseSearch = {},
                     onSearchChanged = {},
                     onOpenFilter = {},
-                    onReportClick = {},
                     onNavSelect = { navSelections.add(it) },
                     autoFocusSearch = false
                 )
@@ -277,9 +279,246 @@ class OwnerRiwayatPenjualanBehaviorTest {
         composeRule.onNodeWithTag("sales-summary-paid").assertTextEquals("Rp 10 jt")
         composeRule.onNodeWithTag("sales-summary-debt").assertTextEquals("Rp 2,5 jt")
         composeRule.onNodeWithTag("sales-history-sort-label").assertTextEquals("Urut: Terbesar")
+        composeRule.onNodeWithTag("sales-history-report-btn").assertDoesNotExist()
 
         composeRule.onNodeWithTag("nav-HOME").performClick()
         assertEquals(listOf(DashboardNavDestination.BERANDA), navSelections)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-mdpi")
+    fun tabletDataStateRendersPurchaseStyleLazyListWithoutPageButtonsOrSummaryIcon() {
+        val clickedIds = mutableListOf<String>()
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerRiwayatPenjualanRoute(
+                    uiState = AdminTransactionHistoryUiState(
+                        transactions = sampleReferenceSalesTransactions(),
+                        selectedPreset = "Semua",
+                        startDate = null,
+                        endDate = null,
+                        page = 1,
+                        totalPages = 1,
+                        total = 6L,
+                        isLoading = false
+                    ),
+                    isSearchExpanded = false,
+                    showFilterPopup = false,
+                    onOpenSearch = {},
+                    onCloseSearch = {},
+                    onSearchChanged = {},
+                    onOpenFilter = {},
+                    onDismissFilter = {},
+                    onApplyFilter = { _, _, _, _, _, _ -> },
+                    onResetAllFilters = {},
+                    onSyncClick = {},
+                    onSyncAllClick = {},
+                    onRefresh = {},
+                    onLoadNextPage = {},
+                    onRetryLoadMore = {},
+                    onReceiptClick = { clickedIds.add(it) },
+                    onBack = {},
+                    onDashboardClick = {},
+                    onProductsClick = {},
+                    onReceivablesClick = {},
+                    onSettingsClick = {},
+                    onDismissError = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("nav-TRANSACTIONS").assertIsDisplayed()
+        composeRule.onNodeWithTag("sales-history-report-btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("owner-sales-lazy-list").assertIsDisplayed()
+        composeRule.onNodeWithTag("sales-row-t1").assertIsDisplayed()
+        composeRule.onNodeWithTag("sales-row-t2").assertIsDisplayed()
+        composeRule.onNodeWithText("Pak Hendra").assertIsDisplayed()
+        composeRule.onNodeWithText("CV Karya Mandiri").assertIsDisplayed()
+        composeRule.onNodeWithText("TRX-20261123-001 \u00B7 Lunas").assertIsDisplayed()
+        composeRule.onNodeWithText("TRX-20261122-003 \u00B7 DP").assertIsDisplayed()
+        composeRule.onNodeWithText("TRX-20261121-001 \u00B7 Hutang").assertIsDisplayed()
+        composeRule.onNodeWithText("TRX-20261119-001 \u00B7 Dibatalkan").assertIsDisplayed()
+        composeRule.onNodeWithText("Rp 380.000").assertIsDisplayed()
+        composeRule.onNodeWithText("23 Nov, 18:32").assertIsDisplayed()
+        composeRule.onNodeWithText("Semua transaksi sudah ditampilkan").assertIsDisplayed()
+        composeRule.onNodeWithText("Sebelumnya").assertDoesNotExist()
+        composeRule.onNodeWithText("Berikutnya").assertDoesNotExist()
+        composeRule.onNodeWithTag("sales-history-table").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("sales-row-t2").performClick()
+        assertEquals(listOf("t2"), clickedIds)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun edgeCasesLongCustomerMissingCustomerRefundedAndOfflineLabelRenderCleanly() {
+        val edgeTransactions = listOf(
+            CashTransaction(
+                id = "e1",
+                receiptId = "TRX-20261123-001",
+                sessionId = "s1",
+                customerId = "c1",
+                customerName = "PT Konstruksi Graha Bangunan Nusantara Sejahtera Abadi Tbk",
+                type = "SALE",
+                status = "Lunas",
+                total = BigDecimal("125000000"),
+                paidAmount = BigDecimal("125000000"),
+                remainingAmount = BigDecimal.ZERO,
+                createdAt = "2026-11-23T11:32:00Z"
+            ),
+            CashTransaction(
+                id = "e2",
+                receiptId = "TRX-20251201-009",
+                sessionId = "s1",
+                customerId = null,
+                customerName = null,
+                type = "SALE",
+                status = "Refunded",
+                total = BigDecimal("450000"),
+                paidAmount = BigDecimal("450000"),
+                remainingAmount = BigDecimal.ZERO,
+                createdAt = "2025-12-01T04:15:00Z"
+            )
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.4f)
+            ) {
+                TbterminalappTheme {
+                    OwnerRiwayatPenjualanDataScreen(
+                        summary = computeOwnerSalesSummary(
+                            displayedTransactions = edgeTransactions,
+                            totalTransactionsFromServer = 2L
+                        ),
+                        transactions = edgeTransactions,
+                        sortLabel = "Urut: Terbaru",
+                        footerStatus = PelangganFooterStatus.END_OF_LIST,
+                        hasMorePages = false,
+                        isSearchExpanded = false,
+                        searchQuery = "",
+                        offlineDataLabel = "Data offline per 29 Nov 10:15",
+                        onBack = {},
+                        onOpenSearch = {},
+                        onCloseSearch = {},
+                        onSearchChanged = {},
+                        onOpenFilter = {},
+                        onTransactionClick = {},
+                        onLoadMore = {},
+                        onRetryLoadMore = {},
+                        onNavSelect = {},
+                        autoFocusSearch = false
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Pelanggan Umum").assertIsDisplayed()
+        composeRule.onNodeWithText("Rp 125.000.000").assertIsDisplayed()
+        composeRule.onNodeWithText("TRX-20261123-001 \u00B7 Lunas").assertIsDisplayed()
+        composeRule.onNodeWithText("TRX-20251201-009 \u00B7 Dikembalikan").assertIsDisplayed()
+        composeRule.onAllNodesWithText(",00", substring = true).assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Lunas", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithContentDescription("Dikembalikan", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("sales-history-offline-label").assertIsDisplayed()
+        composeRule.onNodeWithText("Data offline per 29 Nov 10:15").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun lazyLoadingAccumulatesPagesOnScrollAndSupportsRetryOnLoadMoreError() {
+        val page1 = (1..10).map { i ->
+            CashTransaction(
+                id = "t$i",
+                receiptId = "TRX-00$i",
+                sessionId = "s1",
+                customerId = "c$i",
+                customerName = "Pelanggan $i",
+                type = "SALE",
+                status = "Lunas",
+                total = BigDecimal("100000"),
+                paidAmount = BigDecimal("100000"),
+                remainingAmount = BigDecimal.ZERO,
+                createdAt = "2026-11-23T0${(9 - (i % 10)).coerceAtLeast(0)}:00:00Z"
+            )
+        }
+        val page2 = listOf(
+            CashTransaction(
+                id = "t11",
+                receiptId = "TRX-011",
+                sessionId = "s1",
+                customerId = "c11",
+                customerName = "Pelanggan Sebelas",
+                type = "SALE",
+                status = "DP",
+                total = BigDecimal("250000"),
+                paidAmount = BigDecimal("100000"),
+                remainingAmount = BigDecimal("150000"),
+                createdAt = "2026-11-22T08:00:00Z"
+            )
+        )
+
+        var state by mutableStateOf(
+            AdminTransactionHistoryUiState(
+                transactions = page1,
+                selectedPreset = "Semua",
+                startDate = null,
+                endDate = null,
+                page = 1,
+                totalPages = 2,
+                total = 11L,
+                isLoading = false
+            )
+        )
+        var loadNextCount = 0
+        val retryPages = mutableListOf<Int>()
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                OwnerRiwayatPenjualanRoute(
+                    uiState = state,
+                    isSearchExpanded = false,
+                    showFilterPopup = false,
+                    onOpenSearch = {},
+                    onCloseSearch = {},
+                    onSearchChanged = {},
+                    onOpenFilter = {},
+                    onDismissFilter = {},
+                    onApplyFilter = { _, _, _, _, _, _ -> },
+                    onResetAllFilters = {},
+                    onSyncClick = {},
+                    onSyncAllClick = {},
+                    onRefresh = {},
+                    onLoadNextPage = { loadNextCount++ },
+                    onRetryLoadMore = { retryPages.add(it) },
+                    onReceiptClick = {},
+                    onBack = {},
+                    onDashboardClick = {},
+                    onProductsClick = {},
+                    onReceivablesClick = {},
+                    onSettingsClick = {},
+                    onDismissError = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("owner-sales-lazy-list").performScrollToIndex(9)
+        composeRule.waitForIdle()
+        assertEquals(1, loadNextCount)
+
+        // Simulate page 2 load error (AdminTransactionHistoryViewModel keeps page = 1 on error)
+        state = state.copy(page = 1, isLoading = false, error = "Koneksi terputus")
+        composeRule.onNodeWithTag("owner-sales-lazy-list").performScrollToIndex(10)
+        composeRule.onNodeWithTag("sales-footer-retry").assertIsDisplayed().performClick()
+        assertEquals(listOf(2), retryPages)
+
+        // Simulate page 2 success -> both page 1 and page 2 accumulated & end footer displayed
+        state = state.copy(transactions = page2, page = 2, isLoading = false, error = null)
+        composeRule.onNodeWithTag("owner-sales-lazy-list").performScrollToIndex(11)
+        composeRule.onNodeWithTag("sales-row-t11").assertIsDisplayed()
+        composeRule.onNodeWithText("Semua transaksi sudah ditampilkan").assertIsDisplayed()
+        composeRule.onNodeWithTag("owner-sales-lazy-list").performScrollToIndex(0)
+        composeRule.onNode(hasTestTag("sales-row-t1")).assertIsDisplayed()
     }
 
     @Test
@@ -311,7 +550,6 @@ class OwnerRiwayatPenjualanBehaviorTest {
                         onCloseSearch = {},
                         onSearchChanged = {},
                         onOpenFilter = {},
-                        onReportClick = {},
                         onNavSelect = {},
                         autoFocusSearch = false
                     )
@@ -320,7 +558,7 @@ class OwnerRiwayatPenjualanBehaviorTest {
         }
 
         val titleBounds = composeRule.onNodeWithText("Riwayat Penjualan").getBoundsInRoot()
-        assertTrue(titleBounds.top >= 56.dp)
+        assertTrue(titleBounds.top >= 24.dp)
         assertTrue((titleBounds.bottom - titleBounds.top) < 42.dp)
 
         val heroBounds = composeRule.onNodeWithTag("sales-summary-total-amount").getBoundsInRoot()

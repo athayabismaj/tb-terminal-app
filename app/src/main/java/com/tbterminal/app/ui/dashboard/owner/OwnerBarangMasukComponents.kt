@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -30,10 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -63,21 +57,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.tbterminal.app.data.model.ProductStock
 import com.tbterminal.app.data.model.Supplier
+import com.tbterminal.app.ui.components.AppSheetModal
 import com.tbterminal.app.ui.incominggoods.IncomingPaymentMethod
 import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.BrandSoftText
 import com.tbterminal.app.ui.theme.FieldErrorColor
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 
@@ -704,9 +700,9 @@ internal fun StockImpact(
     modifier: Modifier = Modifier
 ) {
     val lineColor = if (onGreenBackground) Color.White.copy(alpha = 0.18f) else OwnerDivider
-    val titleColor = if (onGreenBackground) BrandSoftText else Muted
-    val labelColor = if (onGreenBackground) BrandSoftText else Muted
-    val valueColor = if (onGreenBackground) OnBrand else Ink
+    val titleColor = if (onGreenBackground) OwnerOnGreenMuted else OwnerTextMuted
+    val labelColor = if (onGreenBackground) OwnerOnGreenMuted else OwnerTextMuted
+    val valueColor = if (onGreenBackground) OnBrand else OwnerTextPrimary
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
@@ -943,9 +939,8 @@ internal fun SupplierPickerModal(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickerSheetContainer(
+internal fun PickerSheetContainer(
     title: String,
     searchQuery: String,
     searchPlaceholder: String,
@@ -953,243 +948,136 @@ private fun PickerSheetContainer(
     onDismiss: () -> Unit,
     emptyText: String,
     itemCount: Int,
+    modalTestTag: String = "",
     itemsContent: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
 ) {
-    val config = LocalConfiguration.current
-    val isTablet = config.screenWidthDp >= 840
-    val density = LocalDensity.current
-    val screenHeight = config.screenHeightDp.dp
+    AppSheetModal(
+        title = title,
+        onDismiss = onDismiss,
+        tabletWidth = 560.dp,
+        maxPhoneHeightFraction = 0.82f,
+        scrollable = false,
+        sheetTestTag = modalTestTag.ifBlank { null }
+    ) { isTablet ->
+        val horizontalPadding = if (isTablet) 24.dp else 20.dp
 
-    val body: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding, vertical = 8.dp)
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isTablet) 64.dp else 48.dp)
-                    .padding(start = if (isTablet) 24.dp else 20.dp, end = if (isTablet) 12.dp else 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceWhite)
+                    .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = title,
-                    style = ownerTextStyle(
-                        fontSize = 20.sp,
-                        lineHeight = 26.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Ink
-                    ),
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f)
+                OwnerVectorIcon(
+                    imageVector = OwnerIcons.Search,
+                    tint = Muted,
+                    size = 20.dp
                 )
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onDismiss
-                        )
-                        .semantics { contentDescription = "Tutup" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    OwnerVectorIcon(
-                        imageVector = OwnerIcons.CloseX,
-                        tint = Muted,
-                        size = 24.dp
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (isTablet) 24.dp else 20.dp, vertical = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SurfaceWhite)
-                        .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OwnerVectorIcon(
-                        imageVector = OwnerIcons.Search,
-                        tint = Muted,
-                        size = 20.dp
-                    )
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = searchPlaceholder,
-                                style = ownerTextStyle(
-                                    fontSize = 15.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = FormPlaceholderColor
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchChange,
-                            singleLine = true,
-                            textStyle = ownerTextStyle(
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = searchPlaceholder,
+                            style = ownerTextStyle(
                                 fontSize = 15.sp,
                                 lineHeight = 20.sp,
                                 fontWeight = FontWeight.Normal,
-                                color = Ink
+                                color = FormPlaceholderColor
                             ),
-                            cursorBrush = SolidColor(Brand),
-                            modifier = Modifier.fillMaxWidth()
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (searchQuery.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClick = { onSearchChange("") }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            OwnerVectorIcon(
-                                imageVector = OwnerIcons.CloseX,
-                                tint = Muted,
-                                size = 18.dp
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (itemCount == 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 40.dp, horizontal = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = emptyText,
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        singleLine = true,
+                        textStyle = ownerTextStyle(
+                            fontSize = 15.sp,
                             lineHeight = 20.sp,
                             fontWeight = FontWeight.Normal,
-                            color = Muted
-                        )
+                            color = Ink
+                        ),
+                        cursorBrush = SolidColor(Brand),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = if (isTablet) 420.dp else 460.dp)
-                        .padding(horizontal = if (isTablet) 24.dp else 20.dp)
-                ) {
-                    itemsContent()
-                    item {
-                        Spacer(modifier = Modifier.height(16.dp))
+                if (searchQuery.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = { onSearchChange("") }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        OwnerVectorIcon(
+                            imageVector = OwnerIcons.CloseX,
+                            tint = Muted,
+                            size = 18.dp
+                        )
                     }
                 }
             }
         }
-    }
 
-    if (isTablet) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-        ) {
+        if (itemCount == 0) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0x7A14201B))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    ),
+                    .fillMaxWidth()
+                    .padding(vertical = 40.dp, horizontal = 24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier
-                        .width(520.dp)
-                        .heightIn(max = (screenHeight - 48.dp).coerceAtLeast(320.dp))
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(SurfaceWhite)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                ) {
-                    body()
-                }
+                Text(
+                    text = emptyText,
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Muted
+                    )
+                )
             }
-        }
-    } else {
-        val statusBarTopDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
-        val sheetHeight = (screenHeight - maxOf(56.dp, statusBarTopDp + 8.dp)).coerceAtLeast(320.dp)
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = SurfaceWhite,
-            tonalElevation = 0.dp,
-            scrimColor = Color(0x7A14201B),
-            dragHandle = null,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = sheetHeight)
-        ) {
-            Column(
+        } else {
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
+                    .heightIn(max = if (isTablet) 420.dp else 460.dp)
+                    .padding(horizontal = horizontalPadding)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFFD5DAD7))
-                    )
+                itemsContent()
+                item {
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
-                body()
             }
         }
     }
 }
 
 @Composable
-private fun PickerOptionRow(
+internal fun PickerOptionRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     selected: Boolean,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    titleFontSize: TextUnit = 15.sp
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = if (subtitle.isNullOrBlank()) 52.dp else 60.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1205,7 +1093,7 @@ private fun PickerOptionRow(
             Text(
                 text = title,
                 style = ownerTextStyle(
-                    fontSize = 15.sp,
+                    fontSize = titleFontSize,
                     lineHeight = 20.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) Brand else Ink
@@ -1213,19 +1101,21 @@ private fun PickerOptionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = ownerTextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted,
-                    tabularNumbers = true
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = ownerTextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Muted,
+                        tabularNumbers = true
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         if (selected) {

@@ -139,8 +139,10 @@ class AddUserViewModel(
     }
 
     private fun handleRoles(roles: List<UserRole>) {
-        val assignableRoles = roles
-            .filterNot { role -> role.name.equals("owner", ignoreCase = true) }
+        val assignableRoles = roles.filterNot { role ->
+            role.name.equals("owner", ignoreCase = true) ||
+                role.name.equals("admin", ignoreCase = true)
+        }
 
         if (assignableRoles.isEmpty()) {
             setError("Role pengguna tidak tersedia.", rolesFinished = true)

@@ -6,81 +6,113 @@ import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.repository.SyncQueueUiModel
 import com.tbterminal.app.data.sync.SyncErrorCategory
-import com.tbterminal.app.ui.dashboard.BackofficeAdaptiveShell
-import com.tbterminal.app.ui.dashboard.BackofficeSection
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 
-@Preview(name = "Sinkronisasi - Phone", widthDp = 412, heightDp = 915, showBackground = true)
-@Preview(name = "Sinkronisasi - Tablet", widthDp = 1280, heightDp = 800, showBackground = true)
+@Preview(name = "Sinkronisasi - Phone", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "Sinkronisasi - Tablet", widthDp = 1024, heightDp = 768, showBackground = true)
 @Composable
 private fun SyncCenterPreview() {
     TbterminalappTheme {
-        BackofficeAdaptiveShell(
-            userName = "Pemilik Toko",
-            role = "OWNER",
-            activeSection = BackofficeSection.MENU,
-            onSectionSelected = {},
-            onProfileClick = {},
-            onLogout = {},
-            pageTitle = "Sinkronisasi",
-            onBack = {},
-        ) { contentModifier ->
-            SyncCenterScreen(
-                modifier = contentModifier,
-                uiState = previewState(),
-                onRetryItem = {},
-                onMarkConflictReviewed = {},
-                onRetryAllPending = {},
-                onRetryAllFailed = {},
-                onDismissMessage = {},
-            )
-        }
+        SyncCenterScreen(
+            uiState = previewState(),
+            onRetryItem = {},
+            onMarkConflictReviewed = {},
+            onRetryAllPending = {},
+            onRetryAllFailed = {},
+            onDismissMessage = {}
+        )
+    }
+}
+
+@Preview(name = "Sinkronisasi - Kosong", widthDp = 390, heightDp = 844, showBackground = true)
+@Composable
+private fun SyncCenterEmptyPreview() {
+    TbterminalappTheme {
+        SyncCenterScreen(
+            uiState = SyncCenterUiState(
+                totalPending = 0,
+                totalSyncing = 0,
+                totalFailed = 0,
+                totalConflict = 0,
+                totalSyncedToday = 14,
+                queueItems = emptyList(),
+                groupedItems = emptyMap(),
+                isInitialLoading = false,
+                canRetry = true
+            ),
+            onRetryItem = {},
+            onMarkConflictReviewed = {},
+            onRetryAllPending = {},
+            onRetryAllFailed = {},
+            onDismissMessage = {}
+        )
     }
 }
 
 private fun previewState(): SyncCenterUiState {
-    val transaction = previewItem(
-        id = 1,
-        type = SyncEntityType.TRANSACTION,
+    val txPending = previewItem(
+        id = 1L,
+        entityType = SyncEntityType.TRANSACTION,
+        entityId = 101L,
         status = SyncStatus.PENDING,
+        retryCount = 0
+    )
+    val failedExpense = previewItem(
+        id = 2L,
+        entityType = SyncEntityType.CASH_EXPENSE,
+        entityId = 204L,
+        status = SyncStatus.FAILED,
+        retryCount = 2,
+        lastError = "Koneksi server terputus saat mengunggah pengeluaran kas."
     )
     val conflict = previewItem(
-        id = 2,
-        type = SyncEntityType.CASH_SESSION,
+        id = 3L,
+        entityType = SyncEntityType.CASH_SESSION,
+        entityId = 309L,
         status = SyncStatus.CONFLICT,
-        error = "Sesi kas pada server sudah mengalami perubahan.",
-        category = SyncErrorCategory.CONFLICT,
+        retryCount = 3,
+        lastError = "Sesi kas sudah ditutup oleh perangkat lain."
     )
+
     return SyncCenterUiState(
         totalPending = 1,
+        totalSyncing = 0,
         totalFailed = 1,
         totalConflict = 1,
         totalSyncedToday = 8,
-        queueItems = listOf(conflict, transaction),
+        otherUsersPendingSyncCount = 2,
+        queueItems = listOf(conflict, failedExpense, txPending),
         groupedItems = mapOf(
-            SyncEntityType.CASH_SESSION to listOf(conflict),
-            SyncEntityType.TRANSACTION to listOf(transaction),
+            SyncEntityType.TRANSACTION to listOf(txPending),
+            SyncEntityType.CASH_EXPENSE to listOf(failedExpense),
+            SyncEntityType.CASH_SESSION to listOf(conflict)
         ),
         isInitialLoading = false,
-        canRetry = true,
+        canRetry = true
     )
 }
 
 private fun previewItem(
     id: Long,
-    type: SyncEntityType,
+    entityType: SyncEntityType,
+    entityId: Long,
     status: SyncStatus,
-    error: String? = null,
-    category: SyncErrorCategory = SyncErrorCategory.UNKNOWN,
-) = SyncQueueUiModel(
-    localId = id,
-    entityType = type,
-    entityId = 1000 + id,
-    syncStatus = status,
-    retryCount = if (error == null) 0 else 2,
-    lastError = error,
-    errorCategory = category,
-    recommendation = "Periksa data terakhir sebelum mencoba kembali.",
-    createdAt = 1_788_912_000_000,
-    updatedAt = 1_788_915_600_000,
-)
+    retryCount: Int,
+    lastError: String? = null
+): SyncQueueUiModel {
+    val baseTs = 1711875600000L
+    return SyncQueueUiModel(
+        localId = id,
+        entityType = entityType,
+        entityId = entityId,
+        syncStatus = status,
+        retryCount = retryCount,
+        lastError = lastError,
+        lastErrorCode = if (status == SyncStatus.CONFLICT) "CONFLICT" else null,
+        errorCategory = if (status == SyncStatus.CONFLICT) SyncErrorCategory.CONFLICT else SyncErrorCategory.NETWORK,
+        conflictTitle = if (status == SyncStatus.CONFLICT) "Konflik Versi Data" else null,
+        recommendation = "Periksa status sesi kas di perangkat utama sebelum menandai selesai.",
+        createdAt = baseTs,
+        updatedAt = baseTs + (id * 120_000L)
+    )
+}

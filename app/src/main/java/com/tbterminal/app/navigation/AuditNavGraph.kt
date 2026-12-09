@@ -2,77 +2,33 @@ package com.tbterminal.app.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.composable
-import androidx.navigation.navArgument
 import com.tbterminal.app.data.di.AppContainer
 import com.tbterminal.app.data.session.SessionManager
-import com.tbterminal.app.ui.admin.AdminBackofficePlaceholderScreen
 import com.tbterminal.app.ui.audit.AdminOperationalAuditRoute
 import com.tbterminal.app.ui.audit.AdminOperationalAuditViewModel
-import com.tbterminal.app.ui.auth.AuthViewModel
-import com.tbterminal.app.ui.auth.LoginScreen
-import com.tbterminal.app.ui.auth.PinScreen
-import com.tbterminal.app.ui.backup.BackupRestoreRoute
-import com.tbterminal.app.ui.cash.AdminCashReconciliationScreen
-import com.tbterminal.app.ui.cashier.session.CashierCloseShiftScreen
-import com.tbterminal.app.ui.cashier.stock.CashierStockCheckScreen
-import com.tbterminal.app.ui.cashier.transactions.CashierReceiptDetailScreen
-import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryScreen
-import com.tbterminal.app.ui.checkout.CashierCartScreen
-import com.tbterminal.app.ui.checkout.CashierPosScreen
-import com.tbterminal.app.ui.checkout.CheckoutViewModel
-import com.tbterminal.app.ui.customers.AdminCustomerDetailScreen
-import com.tbterminal.app.ui.customers.AdminCustomerFormScreen
-import com.tbterminal.app.ui.customers.AdminCustomerListScreen
-import com.tbterminal.app.ui.dashboard.admin.AdminDashboardScreen
-import com.tbterminal.app.ui.dashboard.admin.AdminDestination
-import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardScreen
-import com.tbterminal.app.ui.dashboard.owner.OwnerDashboardScreen
+import com.tbterminal.app.ui.dashboard.owner.OwnerDataExportRoute
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
-import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsFormScreen
-import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsScreen
-import com.tbterminal.app.ui.offlinereports.OfflineReportRoute
-import com.tbterminal.app.ui.payables.AdminSupplierDebtScreen
 import com.tbterminal.app.ui.pricemanagement.AdminPriceManagementScreen
-import com.tbterminal.app.ui.products.AdminProductCategoriesScreen
-import com.tbterminal.app.ui.products.AdminProductDetailScreen
-import com.tbterminal.app.ui.products.AdminProductFormScreen
-import com.tbterminal.app.ui.products.AdminProductListScreen
-import com.tbterminal.app.ui.products.AdminProductUnitsScreen
-import com.tbterminal.app.ui.receivables.AdminReceivableScreen
 import com.tbterminal.app.ui.reports.AdminReportsRoute
-import com.tbterminal.app.ui.salestransactions.AdminReceiptDetailScreen
-import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryScreen
-import com.tbterminal.app.ui.security.OwnerSecurityLogScreen
-import com.tbterminal.app.ui.settings.CashierProfileScreen
-import com.tbterminal.app.ui.settings.CashierSettingsScreen
-import com.tbterminal.app.ui.stockopname.AdminStockOpnameFormScreen
-import com.tbterminal.app.ui.stockopname.AdminStockOpnameScreen
 import com.tbterminal.app.ui.sync.SyncCenterRoute
-import com.tbterminal.app.ui.users.OwnerAddUserScreen
-import com.tbterminal.app.ui.users.OwnerEditUserScreen
-import com.tbterminal.app.ui.users.OwnerUserCredentialScreen
-import com.tbterminal.app.ui.users.OwnerUserManagementScreen
-import com.tbterminal.app.ui.users.UserCredentialMode
 internal fun NavGraphBuilder.auditGraph(navController: NavHostController, sessionManager: SessionManager, appContainer: AppContainer) {
         composable(AppRoute.Reports.route) {
             AdminReportsNavRoute(
                 sessionManager = sessionManager,
                 navController = navController,
-                appContainer = appContainer
+                appContainer = appContainer,
             )
         }
 
-        composable(AppRoute.OfflineReports.route) {
-            OfflineReportsNavRoute(
+        composable(AppRoute.DataExport.route) {
+            DataExportNavRoute(
                 sessionManager = sessionManager,
                 navController = navController,
-                appContainer = appContainer
+                appContainer = appContainer,
             )
         }
 
@@ -134,7 +90,7 @@ internal fun NavGraphBuilder.auditGraph(navController: NavHostController, sessio
                         navController.navigate(AppRoute.StockOpnameForm.createRoute()) { launchSingleTop = true }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) { launchSingleTop = true }
+                        navController.navigate(AppRoute.BackofficeTransactions.route) { launchSingleTop = true }
                     },
                     onIncomingGoodsFormClick = {
                         navController.navigate(AppRoute.IncomingGoodsForm.createRoute()) { launchSingleTop = true }
@@ -178,93 +134,13 @@ internal fun NavGraphBuilder.auditGraph(navController: NavHostController, sessio
             )
         }
 
-        composable(AppRoute.BackupRestore.route) {
-            BackupRestoreNavRoute(
-                sessionManager = sessionManager,
-                navController = navController,
-                appContainer = appContainer
-            )
-        }
-
-}
-
-@Composable
-private fun OfflineReportsNavRoute(
-    sessionManager: SessionManager,
-    navController: NavHostController,
-    appContainer: AppContainer
-) {
-    val sessionUser = sessionManager.readSessionUser()
-
-    if (sessionUser == null) {
-        LaunchedEffect(Unit) {
-            sessionManager.logout()
-            navController.navigate(AppRoute.Login.route) {
-                popUpTo(0)
-                launchSingleTop = true
-            }
-        }
-        return
-    }
-
-    if (sessionUser.role.equals("kasir", ignoreCase = true)) {
-        LaunchedEffect(Unit) {
-            navController.navigate(AppRoute.Dashboard.route) {
-                launchSingleTop = true
-            }
-        }
-        return
-    }
-
-    OfflineReportRoute(
-        name = sessionUser.name,
-        role = sessionUser.role,
-        offlineReportRepository = appContainer.offlineReportRepository,
-        onDashboardClick = { navController.navigateAdminSingleTop(AppRoute.Dashboard.route) },
-        onProductsClick = { navController.navigateAdminSingleTop(AppRoute.Products.route) },
-        onAddProductClick = { navController.navigateAdminSingleTop(AppRoute.AddProduct.route) },
-        onProductCategoriesClick = { navController.navigateAdminSingleTop(AppRoute.ProductCategories.route) },
-        onProductUnitsClick = { navController.navigateAdminSingleTop(AppRoute.ProductUnits.route) },
-        onCashReconciliationClick = { navController.navigateAdminSingleTop(AppRoute.CashReconciliation.route) },
-        onSalesTransactionsClick = { navController.navigateAdminSingleTop(AppRoute.SalesTransactions.route) },
-        onReportsClick = { navController.navigateAdminSingleTop(AppRoute.Reports.route) },
-        onLocalReportsClick = { navController.navigateAdminSingleTop(AppRoute.OfflineReports.route) },
-        onSyncCenterClick = { navController.navigateAdminSingleTop(AppRoute.SyncCenter.route) },
-        onPriceManagementClick = { navController.navigateAdminSingleTop(AppRoute.PriceManagement.route) },
-        onStockOpnameClick = { navController.navigateAdminSingleTop(AppRoute.StockOpname.route) },
-        onStockOpnameFormClick = { navController.navigateAdminSingleTop(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoods.route) },
-        onIncomingGoodsFormClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoodsForm.createRoute()) },
-        onSupplierDebtsClick = { navController.navigateAdminSingleTop(AppRoute.SupplierDebts.route) },
-        onReceivablesClick = { navController.navigateAdminSingleTop(AppRoute.Receivables.route) },
-        onCustomersClick = { navController.navigateAdminSingleTop(AppRoute.Customers.route) },
-        onOperationalAuditClick = { navController.navigateAdminSingleTop(AppRoute.OperationalAudit.route) },
-        onUserManagementClick = { navController.navigateAdminSingleTop(AppRoute.UserManagement.route) },
-        onSecurityLogClick = { navController.navigateAdminSingleTop(AppRoute.SecurityLog.route) },
-        onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
-        onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
-        onBackToPrevious = {
-            if (isOwnerPersona(sessionUser.role)) {
-                navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
-            } else if (!navController.popBackStack()) {
-                navController.navigateBackofficePage(AppRoute.Dashboard.route, sessionUser.role)
-            }
-        },
-        onLogout = {
-            sessionManager.logout()
-            navController.navigate(AppRoute.Login.route) {
-                popUpTo(0)
-                launchSingleTop = true
-            }
-        }
-    )
 }
 
 @Composable
 private fun AdminReportsNavRoute(
     sessionManager: SessionManager,
     navController: NavHostController,
-    appContainer: AppContainer
+    appContainer: AppContainer,
 ) {
     val sessionUser = sessionManager.readSessionUser()
 
@@ -295,21 +171,24 @@ private fun AdminReportsNavRoute(
         onPriceManagementClick = { navController.navigateAdminSingleTop(AppRoute.PriceManagement.route) },
         onStockOpnameClick = { navController.navigateAdminSingleTop(AppRoute.StockOpname.route) },
         onStockOpnameFormClick = { navController.navigateAdminSingleTop(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.BackofficeTransactions.route) },
         onIncomingGoodsFormClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoodsForm.createRoute()) },
         onSupplierDebtsClick = { navController.navigateAdminSingleTop(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navController.navigateAdminSingleTop(AppRoute.Receivables.route) },
         onCustomersClick = { navController.navigateAdminSingleTop(AppRoute.Customers.route) },
         onOperationalAuditClick = { navController.navigateAdminSingleTop(AppRoute.OperationalAudit.route) },
         onUserManagementClick = { navController.navigateAdminSingleTop(AppRoute.UserManagement.route) },
-        onSecurityLogClick = { navController.navigateAdminSingleTop(AppRoute.SecurityLog.route) },
+        onSecurityLogClick = {},
         onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
         onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
         onBackToPrevious = {
-            if (isOwnerPersona(sessionUser.role)) {
-                navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
-            } else if (!navController.popBackStack()) {
-                navController.navigateBackofficePage(AppRoute.Dashboard.route, sessionUser.role)
+            if (!navController.popBackStack()) {
+                navController.returnToBackofficePage(AppRoute.BackofficeFinance.route, sessionUser.role)
+            }
+        },
+        onTransactionClick = { transactionId ->
+            navController.navigate(AppRoute.AdminReceiptDetail.createRoute(transactionId)) {
+                launchSingleTop = true
             }
         },
         onLogout = {
@@ -360,22 +239,18 @@ private fun AdminOperationalAuditNavRoute(
         onPriceManagementClick = { navController.navigateAdminSingleTop(AppRoute.PriceManagement.route) },
         onStockOpnameClick = { navController.navigateAdminSingleTop(AppRoute.StockOpname.route) },
         onStockOpnameFormClick = { navController.navigateAdminSingleTop(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.BackofficeTransactions.route) },
         onIncomingGoodsFormClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoodsForm.createRoute()) },
         onSupplierDebtsClick = { navController.navigateAdminSingleTop(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navController.navigateAdminSingleTop(AppRoute.Receivables.route) },
         onCustomersClick = { navController.navigateAdminSingleTop(AppRoute.Customers.route) },
         onOperationalAuditClick = { navController.navigateAdminSingleTop(AppRoute.OperationalAudit.route) },
         onUserManagementClick = { navController.navigateAdminSingleTop(AppRoute.UserManagement.route) },
-        onSecurityLogClick = { navController.navigateAdminSingleTop(AppRoute.SecurityLog.route) },
+        onSecurityLogClick = {},
         onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
         onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
         onBackToPrevious = {
-            if (isOwnerPersona(sessionUser.role)) {
-                navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
-            } else if (!navController.popBackStack()) {
-                navController.navigateBackofficePage(AppRoute.Dashboard.route, sessionUser.role)
-            }
+            navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
         },
         onLogout = {
             sessionManager.logout()
@@ -391,76 +266,6 @@ private fun NavHostController.navigateAdminSingleTop(route: String) {
     navigate(route) {
         launchSingleTop = true
     }
-}
-
-@Composable
-private fun BackupRestoreNavRoute(
-    sessionManager: SessionManager,
-    navController: NavHostController,
-    appContainer: AppContainer
-) {
-    val sessionUser = sessionManager.readSessionUser()
-
-    if (sessionUser == null) {
-        LaunchedEffect(Unit) {
-            sessionManager.logout()
-            navController.navigate(AppRoute.Login.route) {
-                popUpTo(0)
-                launchSingleTop = true
-            }
-        }
-        return
-    }
-
-    if (!sessionUser.role.equals("owner", ignoreCase = true)) {
-        LaunchedEffect(Unit) {
-            navController.navigate(AppRoute.Dashboard.route) {
-                launchSingleTop = true
-            }
-        }
-        return
-    }
-
-    BackupRestoreRoute(
-        name = sessionUser.name,
-        role = sessionUser.role,
-        localBackupRepository = appContainer.localBackupRepository,
-        serverBackupRepository = appContainer.serverBackupRepository,
-        onDashboardClick = { navController.navigateAdminSingleTop(AppRoute.Dashboard.route) },
-        onProductsClick = { navController.navigateAdminSingleTop(AppRoute.Products.route) },
-        onAddProductClick = { navController.navigateAdminSingleTop(AppRoute.AddProduct.route) },
-        onProductCategoriesClick = { navController.navigateAdminSingleTop(AppRoute.ProductCategories.route) },
-        onProductUnitsClick = { navController.navigateAdminSingleTop(AppRoute.ProductUnits.route) },
-        onCashReconciliationClick = { navController.navigateAdminSingleTop(AppRoute.CashReconciliation.route) },
-        onSalesTransactionsClick = { navController.navigateAdminSingleTop(AppRoute.SalesTransactions.route) },
-        onReportsClick = { navController.navigateAdminSingleTop(AppRoute.Reports.route) },
-        onLocalReportsClick = { navController.navigateAdminSingleTop(AppRoute.OfflineReports.route) },
-        onSyncCenterClick = { navController.navigateAdminSingleTop(AppRoute.SyncCenter.route) },
-        onBackupRestoreClick = { navController.navigateAdminSingleTop(AppRoute.BackupRestore.route) },
-        onPriceManagementClick = { navController.navigateAdminSingleTop(AppRoute.PriceManagement.route) },
-        onStockOpnameClick = { navController.navigateAdminSingleTop(AppRoute.StockOpname.route) },
-        onStockOpnameFormClick = { navController.navigateAdminSingleTop(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoods.route) },
-        onIncomingGoodsFormClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoodsForm.createRoute()) },
-        onSupplierDebtsClick = { navController.navigateAdminSingleTop(AppRoute.SupplierDebts.route) },
-        onReceivablesClick = { navController.navigateAdminSingleTop(AppRoute.Receivables.route) },
-        onCustomersClick = { navController.navigateAdminSingleTop(AppRoute.Customers.route) },
-        onOperationalAuditClick = { navController.navigateAdminSingleTop(AppRoute.OperationalAudit.route) },
-        onUserManagementClick = { navController.navigateAdminSingleTop(AppRoute.UserManagement.route) },
-        onSecurityLogClick = { navController.navigateAdminSingleTop(AppRoute.SecurityLog.route) },
-        onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
-        onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
-        onBackToPrevious = {
-            navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
-        },
-        onLogout = {
-            sessionManager.logout()
-            navController.navigate(AppRoute.Login.route) {
-                popUpTo(0)
-                launchSingleTop = true
-            }
-        }
-    )
 }
 
 @Composable
@@ -482,7 +287,7 @@ private fun SyncCenterNavRoute(
         return
     }
 
-    if (sessionUser.role.equals("kasir", ignoreCase = true)) {
+    if (!isOwnerPersona(sessionUser.role)) {
         LaunchedEffect(Unit) {
             navController.navigate(AppRoute.Dashboard.route) {
                 launchSingleTop = true
@@ -507,14 +312,14 @@ private fun SyncCenterNavRoute(
         onPriceManagementClick = { navController.navigateAdminSingleTop(AppRoute.PriceManagement.route) },
         onStockOpnameClick = { navController.navigateAdminSingleTop(AppRoute.StockOpname.route) },
         onStockOpnameFormClick = { navController.navigateAdminSingleTop(AppRoute.StockOpnameForm.createRoute()) },
-        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoods.route) },
+        onIncomingGoodsClick = { navController.navigateAdminSingleTop(AppRoute.BackofficeTransactions.route) },
         onIncomingGoodsFormClick = { navController.navigateAdminSingleTop(AppRoute.IncomingGoodsForm.createRoute()) },
         onSupplierDebtsClick = { navController.navigateAdminSingleTop(AppRoute.SupplierDebts.route) },
         onReceivablesClick = { navController.navigateAdminSingleTop(AppRoute.Receivables.route) },
         onCustomersClick = { navController.navigateAdminSingleTop(AppRoute.Customers.route) },
         onOperationalAuditClick = { navController.navigateAdminSingleTop(AppRoute.OperationalAudit.route) },
         onUserManagementClick = { navController.navigateAdminSingleTop(AppRoute.UserManagement.route) },
-        onSecurityLogClick = { navController.navigateAdminSingleTop(AppRoute.SecurityLog.route) },
+        onSecurityLogClick = {},
         onProfileClick = { navController.navigateAdminSingleTop(AppRoute.AdminProfile.route) },
         onSettingsClick = { navController.navigateAdminSingleTop(AppRoute.AdminSettings.route) },
         onBackToPrevious = {
@@ -527,5 +332,45 @@ private fun SyncCenterNavRoute(
                 launchSingleTop = true
             }
         }
+    )
+}
+
+@Composable
+private fun DataExportNavRoute(
+    sessionManager: SessionManager,
+    navController: NavHostController,
+    appContainer: AppContainer,
+) {
+    val sessionUser = sessionManager.readSessionUser()
+
+    if (sessionUser == null) {
+        LaunchedEffect(Unit) {
+            sessionManager.logout()
+            navController.navigate(AppRoute.Login.route) {
+                popUpTo(0)
+                launchSingleTop = true
+            }
+        }
+        return
+    }
+
+    if (!AppAccessPolicy.can(sessionUser.role, AppCapability.FINANCIAL_ANALYTICS)) {
+        LaunchedEffect(Unit) {
+            navController.navigate(AppRoute.Dashboard.route) {
+                launchSingleTop = true
+            }
+        }
+        return
+    }
+
+    OwnerDataExportRoute(
+        analyticsRepository = appContainer.analyticsRepository,
+        onDashboardClick = { navController.navigateAdminSingleTop(AppRoute.Dashboard.route) },
+        onSalesTransactionsClick = { navController.navigateAdminSingleTop(AppRoute.BackofficeTransactions.route) },
+        onFinanceClick = { navController.navigateAdminSingleTop(AppRoute.BackofficeFinance.route) },
+        onStockClick = { navController.navigateAdminSingleTop(AppRoute.BackofficeStock.route) },
+        onBackToPrevious = {
+            navController.returnToBackofficePage(AppRoute.BackofficeMore.route, sessionUser.role)
+        },
     )
 }

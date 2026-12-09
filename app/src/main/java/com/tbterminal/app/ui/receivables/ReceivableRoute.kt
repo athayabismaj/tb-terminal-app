@@ -8,11 +8,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Description
 
@@ -31,10 +41,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.ReceivableRepository
 import com.tbterminal.app.data.repository.CustomerRepository
+import com.tbterminal.app.navigation.AppAccessPolicy
+import com.tbterminal.app.navigation.AppCapability
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
+import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
+import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerPembayaranPiutangRoute
+import com.tbterminal.app.ui.dashboard.owner.OwnerPiutangPelangganRoute
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.receivablepayments.ReceivablePaymentHistoryViewModel
 import com.tbterminal.app.ui.receivablepayments.ReceivablePaymentReceiptDialog
 import com.tbterminal.app.ui.components.RefreshableContent
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.SurfaceWhite
+
+private enum class CashierReceivableTab { BILLS, PAYMENTS }
 
 @Composable
 fun AdminReceivableScreen(
@@ -58,6 +84,7 @@ fun AdminReceivableScreen(
     onSupplierDebtsClick: () -> Unit,
     onReceivablesClick: () -> Unit,
     onCustomersClick: () -> Unit = {},
+    onReceivablePaymentsClick: (() -> Unit)? = null,
     onOperationalAuditClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
@@ -81,13 +108,15 @@ fun AdminReceivableScreen(
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showFilterPopup by remember { mutableStateOf(false) }
     var showSummaryPopup by rememberSaveable { mutableStateOf(false) }
+    var showQuickBillSheet by rememberSaveable { mutableStateOf(false) }
 
     val isAnyPopupOpen = uiState.selectedReceivable != null ||
         uiState.isOpeningBalanceOpen ||
         uiState.isAdjustmentOpen ||
         uiState.lastPaymentReceipt != null ||
         showFilterPopup ||
-        showSummaryPopup
+        showSummaryPopup ||
+        showQuickBillSheet
     val popupBlurRadius by animateDpAsState(
         targetValue = if (isAnyPopupOpen) 16.dp else 0.dp,
         label = "receivable_route_blur"
@@ -97,145 +126,118 @@ fun AdminReceivableScreen(
         uiState.sortOrder != ReceivableSortOrder.NearestDueDate ||
         uiState.dueFilter != ReceivableDueFilter.All
 
-    AdminDashboardShell(
-        userName = name,
-        role = role,
-        activeDestination = AdminDestination.Receivables,
-        
-        onDashboardClick = onDashboardClick,
-        onProductsClick = onProductsClick,
-        onAddProductClick = onAddProductClick,
-        onProductCategoriesClick = onProductCategoriesClick,
-        onProductUnitsClick = onProductUnitsClick,
-        onCashReconciliationClick = onCashReconciliationClick,
-        onSalesTransactionsClick = onSalesTransactionsClick,
-        onReportsClick = onReportsClick,
-        onPriceManagementClick = onPriceManagementClick,
-        onStockOpnameClick = onStockOpnameClick,
-        onStockOpnameFormClick = onStockOpnameFormClick,
-        onIncomingGoodsClick = onIncomingGoodsClick,
-        onIncomingGoodsFormClick = onIncomingGoodsFormClick,
-        onSupplierDebtsClick = onSupplierDebtsClick,
-        onReceivablesClick = onReceivablesClick,
-        onCustomersClick = onCustomersClick,
-        onOperationalAuditClick = onOperationalAuditClick,
-        onProfileClick = onProfileClick,
-        onSettingsClick = onSettingsClick,
-                showPageHeader = true,
-        pageTitle = "Piutang Pelanggan",
-        topBarActions = {
-            val isSearchActive = isSearchExpanded || uiState.searchQuery.isNotEmpty()
-
-            // Button 1: Search [ 🔍 ]
-            Surface(
-                onClick = { isSearchExpanded = !isSearchExpanded },
-                shape = CircleShape,
-                color = Color.Transparent,
-                modifier = Modifier
-                    .size(32.dp)
-                    .testTag("receivable-toggle-search")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = "Cari piutang",
-                        tint = if (isSearchActive) Color(0xFF004528) else Color(0xFF475569),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            // Button 2: Filter [ ⚙️ ]
-            Box(
-                modifier = Modifier.size(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    onClick = { showFilterPopup = true },
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("receivable-open-filters")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Tune,
-                            contentDescription = "Filter piutang",
-                            tint = if (isFiltered) Color(0xFF004528) else Color(0xFF475569),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-                if (isFiltered) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 2.dp, end = 2.dp)
-                            .size(7.dp)
-                            .background(Color(0xFFE5A93C), CircleShape)
-                            .border(1.dp, Color.White, CircleShape)
-                    )
-                }
-            }
-
-            // Button 3: Rekap / Ringkasan [ 📑 ]
-            Surface(
-                onClick = { showSummaryPopup = true },
-                shape = CircleShape,
-                color = Color.Transparent,
-                modifier = Modifier
-                    .size(32.dp)
-                    .testTag("receivable-summary")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Description,
-                        contentDescription = "Tampilkan ringkasan piutang",
-                        tint = if (showSummaryPopup) Color(0xFF004528) else Color(0xFF475569),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        },
-        onBack = onBack,
-        onLogout = onLogout
-    ) { contentModifier ->
-        RefreshableContent(
-            isRefreshing = uiState.isLoading && uiState.receivables.isNotEmpty(),
-            onRefresh = viewModel::refresh,
-            modifier = contentModifier,
-        ) {
-            ReceivableScreen(
-                modifier = Modifier.then(if (popupBlurRadius > 0.dp) Modifier.blur(popupBlurRadius) else Modifier),
-                uiState = uiState,
-                isSearchExpanded = isSearchExpanded,
-                onToggleSearch = { isSearchExpanded = !isSearchExpanded },
-                showFilterPopup = showFilterPopup,
-                onDismissFilter = { showFilterPopup = false },
-                showSummaryPopup = showSummaryPopup,
-                onOpenSummary = { showSummaryPopup = true },
-                onDismissSummary = { showSummaryPopup = false },
-                onResetAllFilters = {
-                    viewModel.onStatusFilterChanged(ReceivableStatusFilter.All)
-                    viewModel.onDueFilterChanged(ReceivableDueFilter.All)
-                    viewModel.onSortOrderChanged(ReceivableSortOrder.NearestDueDate)
+    val isCashier = !isOwnerPersona(role)
+    var activeCashierTab by rememberSaveable { mutableStateOf(CashierReceivableTab.BILLS) }
+    val renderReceivables: @Composable () -> Unit = {
+        OwnerPiutangPelangganRoute(
+            uiState = uiState,
+            canAdjust = canManageReceivableAdjustment(role),
+            isSearchExpanded = isSearchExpanded,
+            showFilterPopup = showFilterPopup,
+            onOpenSearch = { isSearchExpanded = true },
+            onCloseSearch = {
+                isSearchExpanded = false
+                if (uiState.searchQuery.isNotEmpty()) {
                     viewModel.onSearchChanged("")
-                },
-                onSearchChanged = viewModel::onSearchChanged,
-                onStatusFilterChanged = viewModel::onStatusFilterChanged,
-                onDueFilterChanged = viewModel::onDueFilterChanged,
-                canAdjust = canManageReceivableAdjustment(role),
-                onAddOpeningBalance = onAddOpeningBalanceClick,
-                onAddAdjustment = onAddAdjustmentClick,
-                onPayClick = viewModel::openPayment,
-                onPreviousPage = viewModel::previousPage,
-                onNextPage = viewModel::nextPage,
-                onDismissMessage = viewModel::clearMessage,
-                onCustomerDetailClick = onCustomerDetailClick
-            )
+                }
+            },
+            onSearchChanged = viewModel::onSearchChanged,
+            onOpenFilter = { showFilterPopup = true },
+            onDismissFilter = { showFilterPopup = false },
+            onApplyFilter = viewModel::applyFilters,
+            onRefresh = viewModel::refresh,
+            onLoadNextPage = viewModel::loadNextPage,
+            onRetryLoadMore = viewModel::retryLoadMore,
+            onAddOpeningBalance = onAddOpeningBalanceClick,
+            onAddAdjustment = onAddAdjustmentClick,
+            onQuickBillClick = { showQuickBillSheet = true },
+            onCustomerDetailClick = onCustomerDetailClick,
+            onBack = if (isCashier) onBack else null,
+            onDashboardClick = onDashboardClick,
+            onDismissMessage = viewModel::clearMessage,
+            canAddOpeningBalance = !isCashier,
+            topContent = if (isCashier) {
+                {
+                    CashierReceivableTabBar(
+                        activeTab = activeCashierTab,
+                        onSelectTab = { activeCashierTab = it },
+                    )
+                }
+            } else {
+                null
+            },
+        )
+    }
+
+    if (!isCashier) {
+        renderReceivables()
+    } else {
+        CashierOwnerScreenHost(
+            userName = name,
+            role = role,
+            activeDestination = CashierDestination.Receivables,
+            showPhoneBottomBar = true,
+            onBack = onBack,
+            onLogout = onLogout,
+            onDashboardClick = onDashboardClick,
+            onReceivablesClick = { activeCashierTab = CashierReceivableTab.BILLS },
+            onCustomersClick = onCustomersClick,
+            onReceivablePaymentsClick = { activeCashierTab = CashierReceivableTab.PAYMENTS },
+        ) {
+            if (activeCashierTab == CashierReceivableTab.BILLS) {
+                renderReceivables()
+            } else {
+                val paymentHistoryViewModel: ReceivablePaymentHistoryViewModel = viewModel(
+                    factory = ReceivablePaymentHistoryViewModel.factory(receivableRepository)
+                )
+                val paymentState by paymentHistoryViewModel.uiState.collectAsStateWithLifecycle()
+                var paymentSearchExpanded by rememberSaveable { mutableStateOf(false) }
+                var showPaymentFilterPopup by remember { mutableStateOf(false) }
+                OwnerPembayaranPiutangRoute(
+                    uiState = paymentState,
+                    canReverse = AppAccessPolicy.can(role, AppCapability.REVERSE_RECEIVABLE_PAYMENTS),
+                    isSearchExpanded = paymentSearchExpanded,
+                    showFilterPopup = showPaymentFilterPopup,
+                    onOpenSearch = { paymentSearchExpanded = true },
+                    onCloseSearch = {
+                        paymentSearchExpanded = false
+                        if (paymentState.searchQuery.isNotEmpty()) {
+                            paymentHistoryViewModel.onSearchChanged("")
+                        }
+                    },
+                    onSearchChanged = paymentHistoryViewModel::onSearchChanged,
+                    onOpenFilter = { showPaymentFilterPopup = true },
+                    onDismissFilter = { showPaymentFilterPopup = false },
+                    onApplyFilter = { method, status, preset, dateFrom, dateTo ->
+                        paymentHistoryViewModel.applyOwnerFilter(method, status, preset, dateFrom, dateTo)
+                    },
+                    onRefresh = paymentHistoryViewModel::refresh,
+                    onLoadNextPage = paymentHistoryViewModel::loadNextPage,
+                    onRetryLoadMore = paymentHistoryViewModel::retryLoadMore,
+                    onShowDetail = paymentHistoryViewModel::showDetail,
+                    onDismissDetail = paymentHistoryViewModel::dismissDetail,
+                    onOpenReversal = paymentHistoryViewModel::openReversal,
+                    onReversalReasonChanged = paymentHistoryViewModel::onReversalReasonChanged,
+                    onDismissReversal = paymentHistoryViewModel::dismissReversal,
+                    onSubmitReversal = paymentHistoryViewModel::submitReversal,
+                    onDismissReversalReceipt = paymentHistoryViewModel::dismissReversalReceipt,
+                    onBack = { activeCashierTab = CashierReceivableTab.BILLS },
+                    onDashboardClick = onDashboardClick,
+                    onFinanceClick = { activeCashierTab = CashierReceivableTab.BILLS },
+                    onDismissFeedback = paymentHistoryViewModel::clearFeedback,
+                    topContent = {
+                        CashierReceivableTabBar(
+                            activeTab = activeCashierTab,
+                            onSelectTab = { activeCashierTab = it },
+                        )
+                    },
+                    showBackButton = false,
+                )
+            }
         }
     }
+
+
 
     uiState.selectedReceivable?.let { receivable ->
         ReceivablePaymentDialog(
@@ -288,8 +290,78 @@ fun AdminReceivableScreen(
             onDismiss = viewModel::dismissPaymentReceipt
         )
     }
+
+    if (showQuickBillSheet) {
+        QuickBillBottomSheet(
+            uiState = uiState,
+            onDismiss = { showQuickBillSheet = false }
+        )
+    }
 }
 
+@Composable
+private fun CashierReceivableTabBar(
+    activeTab: CashierReceivableTab,
+    onSelectTab: (CashierReceivableTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(OwnerPageBg)
+            .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CashierReceivableTabPill(
+            label = "Tagihan",
+            selected = activeTab == CashierReceivableTab.BILLS,
+            onClick = { onSelectTab(CashierReceivableTab.BILLS) },
+            testTag = "cashier-receivable-tab-bills",
+            modifier = Modifier.weight(1f),
+        )
+        CashierReceivableTabPill(
+            label = "Riwayat Bayar",
+            selected = activeTab == CashierReceivableTab.PAYMENTS,
+            onClick = { onSelectTab(CashierReceivableTab.PAYMENTS) },
+            testTag = "cashier-receivable-tab-payments",
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
 
-
-
+@Composable
+private fun CashierReceivableTabPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) SurfaceWhite else androidx.compose.ui.graphics.Color.Transparent)
+            .then(
+                if (selected) Modifier.border(1.dp, OwnerBorder, RoundedCornerShape(9.dp))
+                else Modifier
+            )
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Text(
+            text = label,
+            style = ownerTextStyle(
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) OwnerGreenInk else OwnerTextMuted,
+            ),
+            maxLines = 1,
+        )
+    }
+}

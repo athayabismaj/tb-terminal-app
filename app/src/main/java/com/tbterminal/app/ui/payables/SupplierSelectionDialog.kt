@@ -36,30 +36,40 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.tbterminal.app.data.model.Supplier
 import com.tbterminal.app.data.repository.PurchasingRepository
 import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Sage50 = Color(0xFFF2F8F5)
-private val Sage100 = Color(0xFFE2EFE9)
-private val Sage200 = Color(0xFFC7E0D5)
-private val Sage500 = Color(0xFF3D8C73)
-private val Sage600 = Color(0xFF2C735D)
-private val Sage700 = Color(0xFF256B57)
-private val Sage800 = Color(0xFF1F5444)
-private val Slate50 = Color(0xFFF8FAFC)
-private val Slate100 = Color(0xFFF1F5F9)
-private val Slate200 = Color(0xFFE2E8F0)
-private val Slate300 = Color(0xFFCBD5E1)
-private val Slate400 = Color(0xFF94A3B8)
-private val Slate500 = Color(0xFF64748B)
-private val Slate600 = Color(0xFF475569)
-private val Slate700 = Color(0xFF334155)
-private val Slate900 = Color(0xFF0F172A)
+private val Sage50 = BrandTint
+private val Sage100 = BrandTint
+private val Sage200 = Brand.copy(alpha = 0.35f)
+private val Sage500 = Brand
+private val Sage600 = Brand
+private val Sage700 = Brand
+private val Sage800 = Brand
+private val Slate50 = ChipBg
+private val Slate100 = ChipBg
+private val Slate200 = OwnerBorder
+private val Slate300 = OwnerBorder
+private val Slate400 = Muted
+private val Slate500 = Muted
+private val Slate600 = Muted
+private val Slate700 = Ink
+private val Slate900 = Ink
 
 private fun getInitials(name: String): String {
     val trimmed = name.trim()
@@ -193,71 +203,29 @@ fun SupplierSelectionDialog(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    AppSheetModal(
+        title = "Pilih supplier",
+        subtitle = "Pilih supplier untuk pencatatan hutang",
+        onDismiss = onDismiss,
+        scrollable = false,
+        maxPhoneHeightFraction = 0.85f,
+        footer = { isTablet ->
+            val selectedSupplier = suppliers.find { it.id == tempSelectedId }
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Pilih supplier",
+                onPrimaryClick = { selectedSupplier?.let { onSupplierSelected(it) } },
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss,
+                primaryEnabled = selectedSupplier != null,
+                secondaryWeight = 1f,
+                primaryWeight = 1.6f
+            )
+        }
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Card(
-                modifier = Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
-                    .fillMaxHeight(0.85f),
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Slate200),
-                elevation = CardDefaults.cardElevation(defaultElevation = 20.dp)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    // Modal Header
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = "Pilih Supplier",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate900,
-                                letterSpacing = (-0.3).sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Pilih supplier untuk pencatatan hutang",
-                                fontSize = 12.sp,
-                                color = Slate500
-                            )
-                        }
+        HorizontalDivider(color = OwnerDivider, thickness = 1.dp)
 
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Slate100)
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Tutup",
-                                tint = Slate500,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = Slate100, thickness = 1.dp)
-
-                    // Search & Add Bar
+        // Search & Add Bar
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -383,7 +351,7 @@ fun SupplierSelectionDialog(
                     // Content Area (List / Loading / Error / Empty)
                     Box(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1f, fill = false)
                             .fillMaxWidth()
                     ) {
                         if (isLoading && suppliers.isEmpty()) {
@@ -494,7 +462,8 @@ fun SupplierSelectionDialog(
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .fillMaxWidth()
+                                    .heightIn(min = 180.dp, max = 400.dp)
                                     .padding(horizontal = 20.dp, vertical = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -539,69 +508,6 @@ fun SupplierSelectionDialog(
                             }
                         }
                     }
-
-                    // Sticky Bottom Actions
-                    HorizontalDivider(color = Slate100, thickness = 1.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Slate200),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Slate600)
-                        ) {
-                            Text(
-                                text = "Batal",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        val selectedSupplier = suppliers.find { it.id == tempSelectedId }
-                        Button(
-                            onClick = {
-                                selectedSupplier?.let { onSupplierSelected(it) }
-                            },
-                            enabled = selectedSupplier != null,
-                            modifier = Modifier
-                                .weight(1.4f)
-                                .height(46.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Sage700,
-                                disabledContainerColor = Sage200
-                            )
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "Pilih Supplier",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -782,206 +688,137 @@ private fun QuickAddSupplierDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
-    Dialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Card(
-                modifier = Modifier
-                    .widthIn(max = 480.dp)
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Slate200),
-                elevation = CardDefaults.cardElevation(defaultElevation = 16.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Tambah Supplier Baru",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate900
-                            )
-                            Text(
-                                text = "Masukkan data supplier dengan cepat",
-                                fontSize = 11.sp,
-                                color = Slate500
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Slate100)
-                                .clickable { if (!isSaving) onDismiss() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Tutup",
-                                tint = Slate500,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+    AppSheetModal(
+        title = "Tambah supplier baru",
+        subtitle = "Masukkan data supplier dengan cepat",
+        onDismiss = { if (!isSaving) onDismiss() },
+        dismissOnClickOutside = !isSaving,
+        maxPhoneHeightFraction = 0.85f,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Simpan",
+                onPrimaryClick = {
+                    val trimmedName = name.trim()
+                    if (trimmedName.isBlank()) {
+                        errorMessage = "Nama supplier wajib diisi."
+                        return@AppSheetFooter
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "NAMA SUPPLIER *",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate700
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        placeholder = { Text("Contoh: PT Semen Gresik", fontSize = 12.sp, color = Slate400) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Sage700,
-                            unfocusedBorderColor = Slate300
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "NOMOR TELEPON / WA",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate700
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it },
-                        placeholder = { Text("Contoh: 081234567890", fontSize = 12.sp, color = Slate400) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Sage700,
-                            unfocusedBorderColor = Slate300
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "ALAMAT (OPSIONAL)",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate700
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = address,
-                        onValueChange = { address = it },
-                        placeholder = { Text("Alamat kantor atau gudang supplier", fontSize = 12.sp, color = Slate400) },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 2,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Sage700,
-                            unfocusedBorderColor = Slate300
-                        )
-                    )
-
-                    if (errorMessage != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = errorMessage ?: "",
-                            color = Color(0xFFDC2626),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp),
-                            enabled = !isSaving
+                    isSaving = true
+                    errorMessage = null
+                    coroutineScope.launch {
+                        when (
+                            val result = purchasingRepository.createSupplier(
+                                name = trimmedName,
+                                phone = phone.trim().takeIf(String::isNotBlank),
+                                address = address.trim().takeIf(String::isNotBlank),
+                                paymentTermDays = 30
+                            )
                         ) {
-                            Text("Batal", fontSize = 12.sp)
-                        }
-
-                        Button(
-                            onClick = {
-                                val trimmedName = name.trim()
-                                if (trimmedName.isBlank()) {
-                                    errorMessage = "Nama supplier wajib diisi."
-                                    return@Button
-                                }
-                                isSaving = true
-                                errorMessage = null
-                                coroutineScope.launch {
-                                    when (
-                                        val result = purchasingRepository.createSupplier(
-                                            name = trimmedName,
-                                            phone = phone.trim().takeIf(String::isNotBlank),
-                                            address = address.trim().takeIf(String::isNotBlank),
-                                            paymentTermDays = 30
-                                        )
-                                    ) {
-                                        is RepositoryResult.Success -> {
-                                            isSaving = false
-                                            onSupplierCreated(result.data)
-                                        }
-                                        is RepositoryResult.Error -> {
-                                            isSaving = false
-                                            errorMessage = result.message
-                                        }
-                                        is RepositoryResult.Exception -> {
-                                            isSaving = false
-                                            errorMessage = "Gagal menyimpan supplier. Periksa koneksi."
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1.2f),
-                            shape = RoundedCornerShape(10.dp),
-                            enabled = !isSaving,
-                            colors = ButtonDefaults.buttonColors(containerColor = Sage700)
-                        ) {
-                            if (isSaving) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Color.White
-                                )
-                            } else {
-                                Text("Simpan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            is RepositoryResult.Success -> {
+                                isSaving = false
+                                onSupplierCreated(result.data)
+                            }
+                            is RepositoryResult.Error -> {
+                                isSaving = false
+                                errorMessage = result.message
+                            }
+                            is RepositoryResult.Exception -> {
+                                isSaving = false
+                                errorMessage = "Gagal menyimpan supplier. Periksa koneksi."
                             }
                         }
                     }
-                }
+                },
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss,
+                primaryEnabled = !isSaving,
+                secondaryEnabled = !isSaving,
+                isLoading = isSaving
+            )
+        }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Nama supplier *",
+                style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                placeholder = {
+                    Text(
+                        text = "Contoh: PT Semen Gresik",
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Brand,
+                    unfocusedBorderColor = OwnerBorder
+                )
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Nomor telepon / WA",
+                style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { phone = it },
+                placeholder = {
+                    Text(
+                        text = "Contoh: 081234567890",
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Brand,
+                    unfocusedBorderColor = OwnerBorder
+                )
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Alamat (opsional)",
+                style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                placeholder = {
+                    Text(
+                        text = "Alamat kantor atau gudang supplier",
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 2,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Brand,
+                    unfocusedBorderColor = OwnerBorder
+                )
+            )
+
+            if (errorMessage != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = errorMessage ?: "",
+                    style = ownerTextStyle(13.sp, 18.sp, FontWeight.Medium, FieldErrorColor)
+                )
             }
         }
     }

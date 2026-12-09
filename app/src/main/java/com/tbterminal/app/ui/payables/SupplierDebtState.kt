@@ -20,6 +20,7 @@ data class SupplierDebtUiState(
     val referenceInput: String = "",
     val notesInput: String = "",
     val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
     val isSubmittingPayment: Boolean = false,
     val suppliers: List<Supplier> = emptyList(),
     val isOpeningBalanceOpen: Boolean = false,
@@ -44,6 +45,7 @@ data class SupplierDebtUiState(
     val supplierActiveDebts: List<SupplierPayable> = emptyList(),
     val isLoadingSupplierDebts: Boolean = false,
     val errorMessage: String? = null,
+    val loadMoreError: String? = null,
     val message: String? = null
 ) {
     val filteredPayables: List<SupplierPayable>

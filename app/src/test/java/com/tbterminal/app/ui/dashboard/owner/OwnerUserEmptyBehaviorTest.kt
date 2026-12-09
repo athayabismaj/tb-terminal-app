@@ -1,10 +1,15 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import android.app.Application
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasParent
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -69,6 +74,13 @@ class OwnerUserEmptyBehaviorTest {
         composeRule.onNodeWithText("Pengguna & akses").assertIsDisplayed()
         composeRule.onNodeWithText("Total pengguna").assertIsDisplayed()
         composeRule.onNodeWithTag("user-total-count").assertTextEquals("0")
+        composeRule.onNodeWithText("Aktif").assertIsDisplayed()
+        composeRule.onNodeWithText("Nonaktif").assertIsDisplayed()
+        composeRule.onNodeWithTag("user-stat-active").assertIsDisplayed()
+        composeRule.onNode(hasText("0") and hasParent(hasTestTag("user-stat-active"))).assertIsDisplayed()
+        composeRule.onNodeWithTag("user-stat-inactive").assertIsDisplayed()
+        composeRule.onNode(hasText("0") and hasParent(hasTestTag("user-stat-inactive"))).assertIsDisplayed()
+        composeRule.onAllNodesWithText("0").assertCountEquals(3)
         composeRule.onNodeWithText("Belum ada pengguna").assertIsDisplayed()
 
         val ctaBounds = composeRule.onNodeWithTag("add-user").getBoundsInRoot()

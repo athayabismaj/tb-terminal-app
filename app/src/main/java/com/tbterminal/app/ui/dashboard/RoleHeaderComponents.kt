@@ -33,27 +33,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +67,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerBorder
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,6 +133,8 @@ fun BrandedRoleTopBar(
     onBrandClick: (() -> Unit)? = null,
     pillAvatarBgColor: Color = Color(0xFFDCFCE7),
     pillAvatarTextColor: Color = Color(0xFF166534),
+    statusBadgeDotColor: Color = Color(0xFF10B981),
+    statusBadgeTextColor: Color = Color(0xFF047857),
     showProfileMenu: Boolean = true,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -180,8 +188,7 @@ fun BrandedRoleTopBar(
         val upper = roleSubtitle.uppercase()
         when {
             upper.contains("KASIR") -> "Kasir"
-            upper.contains("PEMILIK") -> "Pemilik Toko"
-            upper.contains("ADMIN") -> "Admin"
+            upper.contains("PEMILIK") || upper.contains("OWNER") -> "Pemilik Toko"
             else -> roleSubtitle.split("·", "-").firstOrNull()?.trim() ?: roleSubtitle
         }
     }
@@ -467,13 +474,13 @@ fun BrandedRoleTopBar(
                                                             modifier = Modifier
                                                                 .size(8.dp)
                                                                 .clip(CircleShape)
-                                                                .background(Color(0xFF10B981).copy(alpha = dotAlpha)),
+                                                                .background(statusBadgeDotColor.copy(alpha = dotAlpha)),
                                                         )
                                                         Text(
                                                             text = statusBadgeText,
                                                             fontSize = 11.sp,
                                                             fontWeight = FontWeight.Medium,
-                                                            color = Color(0xFF047857),
+                                                            color = statusBadgeTextColor,
                                                             maxLines = 1,
                                                         )
                                                     }
@@ -586,9 +593,8 @@ fun RoleHeaderDropdownItem(
 }
 
 /**
- * Sheet info toko & sistem untuk role Admin dan Owner (senada dengan CashierTerminalInfoModalSheet).
+ * Sheet info toko & sistem untuk role Owner (senada dengan CashierTerminalInfoModalSheet).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackofficeSystemInfoModalSheet(
     userName: String,
@@ -596,128 +602,52 @@ fun BackofficeSystemInfoModalSheet(
     onSecondaryActionClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val isOwner = isOwnerPersona(role)
-    val displayName = remember(userName, isOwner) {
+    val displayName = remember(userName) {
         val trimmed = userName.trim()
         when {
-            trimmed.isEmpty() -> if (isOwner) "Pemilik Toko" else "Admin"
-            isOwner && (trimmed.equals("owner", ignoreCase = true) || trimmed.equals("pemilik", ignoreCase = true)) -> "Pemilik Toko"
-            !isOwner && trimmed.equals("admin", ignoreCase = true) -> "Admin"
+            trimmed.isEmpty() -> "Pemilik Toko"
+            trimmed.equals("owner", ignoreCase = true) || trimmed.equals("pemilik", ignoreCase = true) -> "Pemilik Toko"
             else -> trimmed
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(TopBarSlate200),
+    AppSheetModal(
+        title = "Ringkasan Sistem & Toko",
+        subtitle = "Online · Kendali Eksekutif",
+        onDismiss = onDismiss,
+        maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Tutup",
+                onPrimaryClick = onDismiss,
+                secondaryText = "Buka Laporan Bisnis",
+                onSecondaryClick = {
+                    onDismiss()
+                    onSecondaryActionClick()
+                },
+                secondaryWeight = 1.4f,
+                primaryWeight = 1f
             )
-        },
+        }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF4F9F5))
-                            .border(1.dp, TopBarSheetGreen.copy(alpha = 0.15f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "TB",
-                            color = TopBarSheetGreen,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp,
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = if (isOwner) "Ringkasan Sistem & Toko" else "Detail Operasional Toko",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TopBarSlate900,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(top = 2.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF10B981)),
-                            )
-                            Text(
-                                text = if (isOwner) "Online · Kendali Eksekutif" else "Online · Sinkronisasi Aktif",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF047857),
-                            )
-                        }
-                    }
-                }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(TopBarSlate100),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Tutup",
-                        tint = TopBarSlate500,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-
             // Status Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFFECFDF5))
-                    .border(1.dp, Color(0xFFA7F3D0), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(BrandTint)
+                    .border(1.dp, OwnerBorder, RoundedCornerShape(14.dp))
                     .padding(14.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = if (isOwner) "STATUS SERVER & BACKOFFICE" else "STATUS JARINGAN & OPERASIONAL",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TopBarSlate500,
-                        letterSpacing = 0.5.sp,
+                        text = "STATUS SERVER & BACKOFFICE",
+                        style = ownerTextStyle(11.sp, 14.sp, FontWeight.SemiBold, Muted, letterSpacing = 0.5.sp),
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -725,26 +655,16 @@ fun BackofficeSystemInfoModalSheet(
                     ) {
                         Text(
                             text = "ONLINE",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = TopBarSheetGreen,
+                            style = ownerTextStyle(15.sp, 20.sp, FontWeight.Bold, Brand),
                         )
                         Text(
                             text = "· Tersambung Cloud Server",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TopBarSlate600,
+                            style = ownerTextStyle(13.sp, 18.sp, FontWeight.SemiBold, Ink),
                         )
                     }
                     Text(
-                        text = if (isOwner) {
-                            "Laporan bisnis, keuangan, gudang, dan log keamanan toko tersinkronisasi real-time."
-                        } else {
-                            "Data stok gudang, barang masuk, transaksi kasir, dan piutang tersinkronisasi otomatis."
-                        },
-                        fontSize = 11.sp,
-                        color = TopBarSlate600,
-                        lineHeight = 16.sp,
+                        text = "Laporan bisnis, keuangan, gudang, dan log keamanan toko tersinkronisasi real-time.",
+                        style = ownerTextStyle(12.sp, 17.sp, FontWeight.Normal, Muted),
                     )
                 }
             }
@@ -754,10 +674,11 @@ fun BackofficeSystemInfoModalSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val storeName = LocalStoreIdentity.current.displayStoreName()
                 BackofficeSystemDetailRow(
                     label = "Nama Toko",
-                    value = "TB Barokah Jaya",
-                    subValue = if (isOwner) "(Pusat)" else "(Cabang Utama)",
+                    value = storeName.ifBlank { "Belum diatur" },
+                    subValue = "",
                 )
 
                 Row(
@@ -768,29 +689,24 @@ fun BackofficeSystemInfoModalSheet(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(TopBarSlate50)
-                            .border(1.dp, TopBarSlate200, RoundedCornerShape(12.dp))
+                            .background(ChipBg)
+                            .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
                             .padding(12.dp),
                     ) {
                         Column {
                             Text(
-                                text = if (isOwner) "Peran Akses" else "Peran Akun",
-                                fontSize = 11.sp,
-                                color = TopBarSlate400,
-                                fontWeight = FontWeight.Medium,
+                                text = "Peran Akses",
+                                style = ownerTextStyle(11.sp, 15.sp, FontWeight.Medium, Muted),
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = if (isOwner) "OWNER " else "ADMIN ",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TopBarSlate900,
+                                    text = "OWNER ",
+                                    style = ownerTextStyle(13.sp, 18.sp, FontWeight.Bold, Ink),
                                 )
                                 Text(
-                                    text = if (isOwner) "(Penuh)" else "(Operasional)",
-                                    fontSize = 10.sp,
-                                    color = TopBarSlate500,
+                                    text = "(Penuh)",
+                                    style = ownerTextStyle(11.sp, 15.sp, FontWeight.Normal, Muted),
                                 )
                             }
                         }
@@ -799,30 +715,24 @@ fun BackofficeSystemInfoModalSheet(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(TopBarSlate50)
-                            .border(1.dp, TopBarSlate200, RoundedCornerShape(12.dp))
+                            .background(ChipBg)
+                            .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
                             .padding(12.dp),
                     ) {
                         Column {
                             Text(
                                 text = "Versi Aplikasi",
-                                fontSize = 11.sp,
-                                color = TopBarSlate400,
-                                fontWeight = FontWeight.Medium,
+                                style = ownerTextStyle(11.sp, 15.sp, FontWeight.Medium, Muted),
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "v1.0.0 ",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TopBarSlate900,
+                                    style = ownerTextStyle(13.sp, 18.sp, FontWeight.Bold, Ink),
                                 )
                                 Text(
                                     text = "(Build 1)",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF047857),
+                                    style = ownerTextStyle(11.sp, 15.sp, FontWeight.SemiBold, Brand),
                                 )
                             }
                         }
@@ -833,8 +743,8 @@ fun BackofficeSystemInfoModalSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(TopBarSlate50)
-                        .border(1.dp, TopBarSlate200, RoundedCornerShape(12.dp))
+                        .background(ChipBg)
+                        .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Row(
@@ -850,35 +760,29 @@ fun BackofficeSystemInfoModalSheet(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF10B981)),
+                                    .background(Brand),
                             )
                             Text(
-                                text = if (isOwner) "Keamanan & Backup" else "Sinkronisasi Data",
-                                fontSize = 12.sp,
-                                color = TopBarSlate500,
-                                fontWeight = FontWeight.Medium,
+                                text = "Keamanan",
+                                style = ownerTextStyle(12.sp, 16.sp, FontWeight.Medium, Muted),
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = if (isOwner) "Audit & Cloud" else "Cloud & Lokal",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TopBarSlate900,
+                                text = "Audit & Cloud",
+                                style = ownerTextStyle(13.sp, 18.sp, FontWeight.Bold, Ink),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFFECFDF5))
-                                    .border(1.dp, Color(0xFFA7F3D0), RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(BrandTint)
+                                    .border(1.dp, OwnerBorder, RoundedCornerShape(6.dp))
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = if (isOwner) "Aktif" else "Terhubung",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF047857),
+                                    text = "Aktif",
+                                    style = ownerTextStyle(11.sp, 14.sp, FontWeight.SemiBold, Brand),
                                 )
                             }
                         }
@@ -886,62 +790,10 @@ fun BackofficeSystemInfoModalSheet(
                 }
 
                 BackofficeSystemDetailRow(
-                    label = if (isOwner) "Pemilik Bertugas" else "Admin Bertugas",
+                    label = "Pemilik Bertugas",
                     value = displayName,
                     subValue = "(Aktif)",
                 )
-            }
-
-            // Action Buttons
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        onDismiss()
-                        onSecondaryActionClick()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, TopBarSlate300),
-                ) {
-                    Icon(
-                        imageVector = if (isOwner) Icons.Outlined.Assessment else Icons.Outlined.Sync,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = TopBarSlate700,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isOwner) "Buka Laporan Bisnis" else "Buka Pusat Sinkronisasi",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TopBarSlate700,
-                    )
-                }
-
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TopBarSheetGreen,
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Text(
-                        text = "Tutup",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
             }
         }
     }

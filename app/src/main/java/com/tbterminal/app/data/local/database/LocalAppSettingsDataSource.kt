@@ -12,6 +12,28 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
+object AutoLockPolicy {
+    val ALLOWED_MINUTES: List<Int> = listOf(0, 1, 5, 15)
+
+    fun defaultAutoLockMinutesForRole(role: String?): Int {
+        return if (role?.trim().equals("OWNER", ignoreCase = true)) 0 else 5
+    }
+
+    fun normalizeAutoLockMinutes(rawMinutes: Int): Int {
+        return when {
+            rawMinutes <= 0 -> 0
+            rawMinutes == 1 -> 1
+            rawMinutes in 2..10 -> 5
+            else -> 15
+        }
+    }
+}
+
+data class IdleActivitySnapshot(
+    val elapsedMillis: Long,
+    val bootCount: Long?,
+)
+
 data class DevicePreferences(
     val autoPrintReceipt: Boolean = true,
     val paperSize: String = "58mm",
@@ -21,13 +43,18 @@ data class DevicePreferences(
     val autoCutPaper: Boolean = true,
     val openCashDrawer: Boolean = false,
     val cashTolerance: String = "0",
-    val autoLockMinutes: Int = 15,
+    val autoLockMinutes: Int = 5,
+    val ownerBiometricUnlock: Boolean = false,
     val scannerSoundFeedback: Boolean = true,
     val scannerVibrateFeedback: Boolean = true
 )
 
 data class CachedStoreConfig(
-    val storeName: String = "TB TERMINAL",
+    val storeName: String = "",
+    val address: String? = null,
+    val phone: String? = null,
+    val receiptHeader: String? = null,
+    val receiptFooter: String? = null,
     val storeNpwp: String? = null,
     val taxEnabled: Boolean = false,
     val taxRate: BigDecimal = BigDecimal("11.00"),
@@ -84,7 +111,14 @@ class LocalAppSettingsDataSource(
         )
     }
 
-    suspend fun getDevicePreferences(): DevicePreferences {
+    suspend fun getDevicePreferences(role: String? = null): DevicePreferences {
+        val storedAutoLock = appSettingDao.getValue(AppSettingKeys.AUTO_LOCK_MINUTES)
+            ?.toIntOrNull()
+        val effectiveAutoLock = if (storedAutoLock != null) {
+            AutoLockPolicy.normalizeAutoLockMinutes(storedAutoLock)
+        } else {
+            AutoLockPolicy.defaultAutoLockMinutesForRole(role)
+        }
         return DevicePreferences(
             autoPrintReceipt = appSettingDao.getValue(AppSettingKeys.AUTO_PRINT_RECEIPT)
                 ?.toBooleanStrictOrNull() ?: true,
@@ -100,8 +134,9 @@ class LocalAppSettingsDataSource(
                 ?.toBooleanStrictOrNull() ?: false,
             cashTolerance = appSettingDao.getValue(AppSettingKeys.CASH_TOLERANCE)
                 ?.takeIf(String::isNotBlank) ?: "0",
-            autoLockMinutes = appSettingDao.getValue(AppSettingKeys.AUTO_LOCK_MINUTES)
-                ?.toIntOrNull()?.takeIf { it in 1..120 } ?: 15,
+            autoLockMinutes = effectiveAutoLock,
+            ownerBiometricUnlock = appSettingDao.getValue(AppSettingKeys.OWNER_BIOMETRIC_UNLOCK)
+                ?.toBooleanStrictOrNull() ?: false,
             scannerSoundFeedback = appSettingDao.getValue(AppSettingKeys.SCANNER_SOUND_FEEDBACK)
                 ?.toBooleanStrictOrNull() ?: true,
             scannerVibrateFeedback = appSettingDao.getValue(AppSettingKeys.SCANNER_VIBRATE_FEEDBACK)
@@ -111,6 +146,8 @@ class LocalAppSettingsDataSource(
 
     suspend fun setDevicePreferences(preferences: DevicePreferences) {
         val now = System.currentTimeMillis()
+        val normalizedAutoLock = AutoLockPolicy.normalizeAutoLockMinutes(preferences.autoLockMinutes)
+        val effectiveBiometric = preferences.ownerBiometricUnlock && normalizedAutoLock > 0
         appSettingDao.upsertAll(
             listOf(
                 AppSettingEntity(AppSettingKeys.AUTO_PRINT_RECEIPT, preferences.autoPrintReceipt.toString(), now),
@@ -121,31 +158,131 @@ class LocalAppSettingsDataSource(
                 AppSettingEntity(AppSettingKeys.PRINTER_AUTO_CUT, preferences.autoCutPaper.toString(), now),
                 AppSettingEntity(AppSettingKeys.PRINTER_OPEN_DRAWER, preferences.openCashDrawer.toString(), now),
                 AppSettingEntity(AppSettingKeys.CASH_TOLERANCE, preferences.cashTolerance, now),
-                AppSettingEntity(AppSettingKeys.AUTO_LOCK_MINUTES, preferences.autoLockMinutes.toString(), now),
+                AppSettingEntity(AppSettingKeys.AUTO_LOCK_MINUTES, normalizedAutoLock.toString(), now),
+                AppSettingEntity(AppSettingKeys.OWNER_BIOMETRIC_UNLOCK, effectiveBiometric.toString(), now),
                 AppSettingEntity(AppSettingKeys.SCANNER_SOUND_FEEDBACK, preferences.scannerSoundFeedback.toString(), now),
                 AppSettingEntity(AppSettingKeys.SCANNER_VIBRATE_FEEDBACK, preferences.scannerVibrateFeedback.toString(), now)
             )
         )
     }
 
+    suspend fun getEffectiveAutoLockMinutes(role: String?): Int {
+        val stored = appSettingDao.getValue(AppSettingKeys.AUTO_LOCK_MINUTES)?.toIntOrNull()
+        return if (stored != null) {
+            AutoLockPolicy.normalizeAutoLockMinutes(stored)
+        } else {
+            AutoLockPolicy.defaultAutoLockMinutesForRole(role)
+        }
+    }
+
+    fun observeEffectiveAutoLockMinutes(roleProvider: () -> String?): Flow<Int> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                val stored = settings.firstOrNull { it.key == AppSettingKeys.AUTO_LOCK_MINUTES }
+                    ?.value?.toIntOrNull()
+                if (stored != null) {
+                    AutoLockPolicy.normalizeAutoLockMinutes(stored)
+                } else {
+                    AutoLockPolicy.defaultAutoLockMinutesForRole(roleProvider())
+                }
+            }
+            .distinctUntilChanged()
+    }
+
+    suspend fun getOwnerBiometricUnlock(): Boolean {
+        return appSettingDao.getValue(AppSettingKeys.OWNER_BIOMETRIC_UNLOCK)
+            ?.toBooleanStrictOrNull() ?: false
+    }
+
+    fun observeOwnerBiometricUnlock(): Flow<Boolean> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                settings.firstOrNull { it.key == AppSettingKeys.OWNER_BIOMETRIC_UNLOCK }
+                    ?.value?.toBooleanStrictOrNull() ?: false
+            }
+            .distinctUntilChanged()
+    }
+
+    suspend fun getIdleActivitySnapshot(): IdleActivitySnapshot? {
+        val elapsed = appSettingDao.getValue(AppSettingKeys.IDLE_LAST_ACTIVITY_ELAPSED)
+            ?.toLongOrNull() ?: return null
+        val bootCount = appSettingDao.getValue(AppSettingKeys.IDLE_LAST_ACTIVITY_BOOT_COUNT)
+            ?.trim()?.takeIf(String::isNotBlank)?.toLongOrNull()
+        return IdleActivitySnapshot(elapsedMillis = elapsed, bootCount = bootCount)
+    }
+
+    suspend fun setIdleActivitySnapshot(snapshot: IdleActivitySnapshot) {
+        val now = System.currentTimeMillis()
+        appSettingDao.upsertAll(
+            listOf(
+                AppSettingEntity(
+                    key = AppSettingKeys.IDLE_LAST_ACTIVITY_ELAPSED,
+                    value = snapshot.elapsedMillis.toString(),
+                    updatedAt = now,
+                ),
+                AppSettingEntity(
+                    key = AppSettingKeys.IDLE_LAST_ACTIVITY_BOOT_COUNT,
+                    value = snapshot.bootCount?.toString().orEmpty(),
+                    updatedAt = now,
+                ),
+            )
+        )
+    }
+
+    suspend fun clearIdleActivitySnapshot() {
+        val now = System.currentTimeMillis()
+        appSettingDao.upsertAll(
+            listOf(
+                AppSettingEntity(AppSettingKeys.IDLE_LAST_ACTIVITY_ELAPSED, "", now),
+                AppSettingEntity(AppSettingKeys.IDLE_LAST_ACTIVITY_BOOT_COUNT, "", now),
+            )
+        )
+    }
+
+    suspend fun isPinConfirmed(userKey: String): Boolean {
+        val normalized = userKey.trim().takeIf(String::isNotBlank) ?: return false
+        return appSettingDao.getValue("${AppSettingKeys.PIN_CONFIRMED_PREFIX}$normalized")
+            ?.toBooleanStrictOrNull() ?: false
+    }
+
+    suspend fun markPinConfirmed(userKey: String) {
+        val normalized = userKey.trim().takeIf(String::isNotBlank) ?: return
+        appSettingDao.upsert(
+            AppSettingEntity(
+                key = "${AppSettingKeys.PIN_CONFIRMED_PREFIX}$normalized",
+                value = "true",
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
     suspend fun getCachedStoreConfig(): CachedStoreConfig {
+        return mapToCachedStoreConfig { key -> appSettingDao.getValue(key) }
+    }
+
+    fun observeCachedStoreConfig(): Flow<CachedStoreConfig> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                val byKey = settings.associate { it.key to it.value }
+                mapToCachedStoreConfig { key -> byKey[key] }
+            }
+            .distinctUntilChanged()
+    }
+
+    private inline fun mapToCachedStoreConfig(lookup: (String) -> String?): CachedStoreConfig {
         return CachedStoreConfig(
-            storeName = appSettingDao.getValue(AppSettingKeys.CACHED_STORE_NAME)
-                ?.takeIf(String::isNotBlank) ?: "TB TERMINAL",
-            storeNpwp = appSettingDao.getValue(AppSettingKeys.CACHED_STORE_NPWP)
-                ?.takeIf(String::isNotBlank),
-            taxEnabled = appSettingDao.getValue(AppSettingKeys.CACHED_TAX_ENABLED)
-                ?.toBooleanStrictOrNull() ?: false,
-            taxRate = appSettingDao.getValue(AppSettingKeys.CACHED_TAX_RATE)
-                ?.toBigDecimalOrNull() ?: BigDecimal("11.00"),
-            taxMode = appSettingDao.getValue(AppSettingKeys.CACHED_TAX_MODE)
-                ?.takeIf { it == "EXCLUDE" || it == "INCLUDE" } ?: "EXCLUDE",
-            taxLabel = appSettingDao.getValue(AppSettingKeys.CACHED_TAX_LABEL)
-                ?.takeIf(String::isNotBlank) ?: "PPN",
-            cashRoundingUnit = appSettingDao.getValue(AppSettingKeys.CACHED_CASH_ROUNDING_UNIT)
-                ?.toIntOrNull()?.takeIf { it in setOf(0, 100, 500, 1000) } ?: 0,
-            cashRoundingRule = appSettingDao.getValue(AppSettingKeys.CACHED_CASH_ROUNDING_RULE)
-                ?.takeIf { it in setOf("NEAREST", "DOWN", "UP") } ?: "NEAREST"
+            storeName = lookup(AppSettingKeys.CACHED_STORE_NAME)?.trim().orEmpty(),
+            address = lookup(AppSettingKeys.CACHED_STORE_ADDRESS)?.trim()?.takeIf(String::isNotBlank),
+            phone = lookup(AppSettingKeys.CACHED_STORE_PHONE)?.trim()?.takeIf(String::isNotBlank),
+            receiptHeader = lookup(AppSettingKeys.CACHED_STORE_RECEIPT_HEADER)?.trim()?.takeIf(String::isNotBlank),
+            receiptFooter = lookup(AppSettingKeys.CACHED_STORE_RECEIPT_FOOTER)?.trim()?.takeIf(String::isNotBlank),
+            storeNpwp = lookup(AppSettingKeys.CACHED_STORE_NPWP)?.trim()?.takeIf(String::isNotBlank),
+            taxEnabled = lookup(AppSettingKeys.CACHED_TAX_ENABLED)?.toBooleanStrictOrNull() ?: false,
+            taxRate = lookup(AppSettingKeys.CACHED_TAX_RATE)?.toBigDecimalOrNull() ?: BigDecimal("11.00"),
+            taxMode = lookup(AppSettingKeys.CACHED_TAX_MODE)?.takeIf { it == "EXCLUDE" || it == "INCLUDE" } ?: "EXCLUDE",
+            taxLabel = lookup(AppSettingKeys.CACHED_TAX_LABEL)?.takeIf(String::isNotBlank) ?: "PPN",
+            cashRoundingUnit = lookup(AppSettingKeys.CACHED_CASH_ROUNDING_UNIT)?.toIntOrNull()?.takeIf { it in setOf(0, 100, 500, 1000) } ?: 0,
+            cashRoundingRule = lookup(AppSettingKeys.CACHED_CASH_ROUNDING_RULE)?.takeIf { it in setOf("NEAREST", "DOWN", "UP") } ?: "NEAREST",
         )
     }
 
@@ -153,8 +290,12 @@ class LocalAppSettingsDataSource(
         val now = System.currentTimeMillis()
         appSettingDao.upsertAll(
             listOf(
-                AppSettingEntity(AppSettingKeys.CACHED_STORE_NAME, settings.storeName, now),
-                AppSettingEntity(AppSettingKeys.CACHED_STORE_NPWP, settings.storeNpwp.orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_NAME, settings.storeName.trim(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_ADDRESS, settings.address?.trim().orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_PHONE, settings.phone?.trim().orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_RECEIPT_HEADER, settings.receiptHeader?.trim().orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_RECEIPT_FOOTER, settings.receiptFooter?.trim().orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_STORE_NPWP, settings.storeNpwp?.trim().orEmpty(), now),
                 AppSettingEntity(AppSettingKeys.CACHED_TAX_ENABLED, settings.taxEnabled.toString(), now),
                 AppSettingEntity(AppSettingKeys.CACHED_TAX_RATE, settings.taxRate.toPlainString(), now),
                 AppSettingEntity(AppSettingKeys.CACHED_TAX_MODE, settings.taxMode, now),
@@ -326,6 +467,19 @@ class LocalAppSettingsDataSource(
         )
     }
 
+    fun observeTerminalConfig(): Flow<CachedTerminalConfig> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                val byKey = settings.associate { it.key to it.value }
+                CachedTerminalConfig(
+                    terminalCode = byKey[AppSettingKeys.TERMINAL_CODE]?.trim()?.takeIf(String::isNotBlank),
+                    label = byKey[AppSettingKeys.TERMINAL_LABEL]?.trim()?.takeIf(String::isNotBlank),
+                    syncedAtMillis = byKey[AppSettingKeys.TERMINAL_SYNCED_AT]?.toLongOrNull(),
+                )
+            }
+            .distinctUntilChanged()
+    }
+
     suspend fun getTerminalCode(): String? {
         return appSettingDao.getValue(AppSettingKeys.TERMINAL_CODE)?.trim()?.takeIf(String::isNotBlank)
     }
@@ -354,21 +508,26 @@ class LocalAppSettingsDataSource(
         )
     }
 
-    suspend fun isReceiptCounterRecoveryRequired(): Boolean {
-        return appSettingDao.getValue(AppSettingKeys.RECEIPT_COUNTER_REQUIRES_SERVER_RECOVERY)
-            ?.trim()
-            ?.equals("true", ignoreCase = true) == true
+    suspend fun getOwnerBalanceHidden(): Boolean {
+        return appSettingDao.getValue(AppSettingKeys.OWNER_BALANCE_HIDDEN)
+            ?.toBooleanStrictOrNull() ?: false
     }
 
-    suspend fun setReceiptCounterRecoveryRequired(
-        required: Boolean,
-        updatedAtMillis: Long,
-    ) {
+    fun observeOwnerBalanceHidden(): Flow<Boolean> {
+        return appSettingDao.observeSettings()
+            .map { settings ->
+                settings.firstOrNull { it.key == AppSettingKeys.OWNER_BALANCE_HIDDEN }
+                    ?.value?.toBooleanStrictOrNull() ?: false
+            }
+            .distinctUntilChanged()
+    }
+
+    suspend fun setOwnerBalanceHidden(hidden: Boolean) {
         appSettingDao.upsert(
             AppSettingEntity(
-                key = AppSettingKeys.RECEIPT_COUNTER_REQUIRES_SERVER_RECOVERY,
-                value = if (required) "true" else "false",
-                updatedAt = updatedAtMillis,
+                key = AppSettingKeys.OWNER_BALANCE_HIDDEN,
+                value = hidden.toString(),
+                updatedAt = System.currentTimeMillis(),
             )
         )
     }

@@ -46,10 +46,17 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.util.concurrent.Executors
 
-private val Brand600 = Color(0xFF256B57)
-private val Brand700 = Color(0xFF1D5545)
+private val Brand600 = Brand
+private val Brand700 = Brand
 
 /**
  * Dialog pemindai barcode menggunakan kamera smartphone dengan Google ML Kit.
@@ -282,15 +289,13 @@ private fun CameraPreviewContent(
                         .fillMaxWidth()
                         .height(2.dp)
                         .offset(y = (200.dp - 8.dp) * laserY)
-                        .background(Color(0xFF10B981))
+                        .background(Brand)
                 )
             }
 
             Text(
                 text = "Posisikan barcode atau kode QR di dalam bingkai",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                style = ownerTextStyle(13.sp, 18.sp, FontWeight.Medium, Color.White.copy(alpha = 0.85f)),
                 modifier = Modifier.padding(top = 16.dp)
             )
 
@@ -302,22 +307,28 @@ private fun CameraPreviewContent(
                     .fillMaxWidth()
                     .padding(16.dp),
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.95f)
+                color = SurfaceWhite.copy(alpha = 0.96f)
             ) {
                 Row(
-                    modifier = Modifier.padding(8.dp),
+                    modifier = Modifier.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedTextField(
                         value = manualInput,
                         onValueChange = { manualInput = it },
-                        placeholder = { Text("Atau ketik barcode manual...", fontSize = 12.sp) },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        placeholder = {
+                            Text(
+                                text = "Atau ketik barcode manual...",
+                                style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted)
+                            )
+                        },
+                        textStyle = ownerTextStyle(14.sp, 20.sp, FontWeight.Medium, Ink),
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedBorderColor = Color(0xFFE2E8F0),
-                            focusedBorderColor = Brand600
+                            unfocusedBorderColor = OwnerBorder,
+                            focusedBorderColor = Brand
                         ),
                         singleLine = true
                     )
@@ -327,11 +338,15 @@ private fun CameraPreviewContent(
                                 onBarcodeScanned(manualInput.trim())
                             }
                         },
-                        modifier = Modifier.height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Brand600),
-                        shape = RoundedCornerShape(10.dp)
+                        modifier = Modifier.height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = OnBrand),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text("Cari", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Cari",
+                            style = ownerTextStyle(15.sp, 20.sp, FontWeight.SemiBold, OnBrand)
+                        )
                     }
                 }
             }
@@ -372,19 +387,15 @@ private fun CameraPermissionRequestContent(
 
         Text(
             text = "Izin Kamera Dibutuhkan",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
+            style = ownerTextStyle(20.sp, 26.sp, FontWeight.SemiBold, Color.White)
         )
 
         Spacer(Modifier.height(8.dp))
 
         Text(
             text = "Untuk memindai barcode produk secara instan, TB Terminal memerlukan akses ke kamera perangkat.",
-            fontSize = 14.sp,
-            color = Color.White.copy(alpha = 0.8f),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            lineHeight = 20.sp
+            style = ownerTextStyle(14.sp, 20.sp, FontWeight.Normal, Color.White.copy(alpha = 0.8f)),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
 
         Spacer(Modifier.height(24.dp))
@@ -393,25 +404,32 @@ private fun CameraPermissionRequestContent(
             onClick = onRequestPermission,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Brand600),
-            shape = RoundedCornerShape(12.dp)
+                .height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = OnBrand),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+            shape = RoundedCornerShape(16.dp)
         ) {
-            Text("Izinkan Akses Kamera", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(
+                text = "Izinkan Akses Kamera",
+                style = ownerTextStyle(16.sp, 20.sp, FontWeight.SemiBold, OnBrand)
+            )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
 
         OutlinedButton(
             onClick = onDismiss,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(12.dp),
+                .height(52.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
         ) {
-            Text("Tutup Scanner", fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "Tutup Scanner",
+                style = ownerTextStyle(15.sp, 20.sp, FontWeight.SemiBold, Color.White)
+            )
         }
 
         Spacer(Modifier.height(32.dp))
@@ -421,10 +439,8 @@ private fun CameraPermissionRequestContent(
         Spacer(Modifier.height(20.dp))
 
         Text(
-            text = "Atau Masukkan Kode Barcode Manual",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.7f)
+            text = "Atau masukkan kode barcode manual",
+            style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.8f))
         )
 
         Spacer(Modifier.height(10.dp))
@@ -436,14 +452,20 @@ private fun CameraPermissionRequestContent(
             OutlinedTextField(
                 value = manualInput,
                 onValueChange = { manualInput = it },
-                placeholder = { Text("Contoh: GAL-144978", color = Color.Gray, fontSize = 12.sp) },
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(10.dp),
+                placeholder = {
+                    Text(
+                        text = "Contoh: GAL-144978",
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted)
+                    )
+                },
+                textStyle = ownerTextStyle(14.sp, 20.sp, FontWeight.Medium, Ink),
+                modifier = Modifier.weight(1f).height(52.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = Color.White,
-                    focusedContainerColor = Color.White,
-                    unfocusedBorderColor = Color(0xFFE2E8F0),
-                    focusedBorderColor = Brand600
+                    unfocusedContainerColor = SurfaceWhite,
+                    focusedContainerColor = SurfaceWhite,
+                    unfocusedBorderColor = OwnerBorder,
+                    focusedBorderColor = Brand
                 ),
                 singleLine = true
             )
@@ -453,11 +475,15 @@ private fun CameraPermissionRequestContent(
                         onManualBarcodeSubmit(manualInput.trim())
                     }
                 },
-                modifier = Modifier.height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Brand700),
-                shape = RoundedCornerShape(10.dp)
+                modifier = Modifier.height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = OnBrand),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Text("Cari", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Cari",
+                    style = ownerTextStyle(15.sp, 20.sp, FontWeight.SemiBold, OnBrand)
+                )
             }
         }
     }

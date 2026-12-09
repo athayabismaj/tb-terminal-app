@@ -55,24 +55,36 @@ fun AdminSettingsScreen(
     onBackToPrevious: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
     terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
+    pinLockDeps: SettingsPinLockDeps = SettingsPinLockDeps(),
     viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
             systemRepository = systemRepository,
             localAppSettingsDataSource = localAppSettingsDataSource,
             terminalReceiptSequenceManager = terminalReceiptSequenceManager,
+            userRole = role,
+            pinUnlockService = pinLockDeps.pinUnlockService,
+            authRepository = pinLockDeps.authRepository,
+            idleLockTracker = pinLockDeps.idleLockTracker,
+            isPinConfirmedProvider = pinLockDeps.isPinConfirmedProvider,
+            markPinConfirmedAction = pinLockDeps.markPinConfirmedAction,
         )
     )
 ) {
     val context = LocalContext.current
     val uiState = viewModel.uiState.collectAsStateWithLifecycle().value
-    var selectedPage by rememberSaveable { mutableStateOf<SettingsPage?>(initialPage) }
+    var selectedPage by rememberSaveable(initialPage) { mutableStateOf(initialPage ?: SettingsPage.STORE) }
+    val activeDestination = when (selectedPage) {
+        SettingsPage.STORE -> AdminDestination.StoreSettings
+        SettingsPage.DEVICE -> AdminDestination.DeviceSettings
+        SettingsPage.RECEIPT -> AdminDestination.ReceiptSettings
+    }
 
     AdminDashboardShell(
         userName = name,
         role = role,
-        activeDestination = AdminDestination.Settings,
-        pageTitle = selectedPage?.title ?: "Pengaturan",
-        onBack = if (initialPage != null) onBackToPrevious else (selectedPage?.let { { selectedPage = null } } ?: onBackToPrevious),
+        activeDestination = activeDestination,
+        pageTitle = selectedPage.title,
+        onBack = onBackToPrevious,
         showBottomBar = false,
         onDashboardClick = onDashboardClick,
         onProductsClick = onProductsClick,
@@ -108,7 +120,7 @@ fun AdminSettingsScreen(
             role = role,
             selectedPage = selectedPage,
             onPageSelected = { selectedPage = it },
-            onPageBack = { selectedPage = null },
+            onPageBack = { onBackToPrevious?.invoke() },
             uiState = uiState,
             onReload = viewModel::reload,
             onSaveStoreSettings = viewModel::saveStoreSettings,
@@ -129,6 +141,10 @@ fun AdminSettingsScreen(
             onPrinterSizeChanged = viewModel::onPrinterSizeChanged,
             onCashToleranceChanged = viewModel::onCashToleranceChanged,
             onAutoLockMinutesChanged = viewModel::onAutoLockMinutesChanged,
+            onOwnerBiometricUnlockChanged = viewModel::onOwnerBiometricUnlockChanged,
+            onDismissPinSetupDialog = viewModel::dismissPinSetupDialog,
+            onSubmitCreatePinForLock = viewModel::submitCreatePinForScreenLock,
+            onSubmitVerifyExistingPinForLock = viewModel::submitVerifyExistingPinForScreenLock,
             onAutoPrintReceiptChanged = viewModel::onAutoPrintReceiptChanged,
             onSelectPrinter = {
                 if (launchAndroidPrintDialog(context, uiState.printerSize)) {

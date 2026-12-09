@@ -12,6 +12,7 @@ data class ReceivablePaymentHistoryUiState(
     val receivableIdFilter: String = "",
     val dateFrom: String = "",
     val dateTo: String = "",
+    val selectedPreset: String? = "Semua",
     val methodFilter: ReceivablePaymentMethodFilter = ReceivablePaymentMethodFilter.All,
     val statusFilter: ReceivablePaymentStatusFilter = ReceivablePaymentStatusFilter.All,
     val page: Int = 1,
@@ -19,7 +20,9 @@ data class ReceivablePaymentHistoryUiState(
     val totalPayments: Long = 0,
     val pageSize: Int = 10,
     val isLoading: Boolean = true,
+    val isLoadingMore: Boolean = false,
     val errorMessage: String? = null,
+    val loadMoreError: String? = null,
     val message: String? = null,
     val paymentToReverse: ReceivablePaymentHistory? = null,
     val reversalReason: String = "",
@@ -44,7 +47,8 @@ data class ReceivablePaymentHistoryUiState(
     val hasLocalFilter: Boolean
         get() = searchQuery.isNotBlank() || receiverSearch.isNotBlank() || receivableIdFilter.isNotBlank() || dateFrom.isNotBlank() ||
             dateTo.isNotBlank() || methodFilter != ReceivablePaymentMethodFilter.All ||
-            statusFilter != ReceivablePaymentStatusFilter.All
+            statusFilter != ReceivablePaymentStatusFilter.All ||
+            (selectedPreset != null && !selectedPreset.equals("Semua", ignoreCase = true))
 
     val currentStart: Long
         get() = if (totalPayments == 0L) 0 else ((page - 1L) * pageSize) + 1

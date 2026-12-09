@@ -1,6 +1,5 @@
 package com.tbterminal.app.ui.products.components
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,6 +51,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.components.TopFloatingCapsule
+import com.tbterminal.app.ui.components.notifications.LocalAppNotifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,7 +114,21 @@ internal fun selectAllProductsForPrintQueue(
 internal fun totalPrintQueueLabels(queue: Map<String, BatchPriceTagEntry>): Int =
     queue.values.sumOf { it.copies.coerceIn(1, 50) }
 
-internal fun toPriceTagItems(queue: Map<String, BatchPriceTagEntry>): List<PriceTagItem> =
+internal fun applyStockCopiesToPrintQueue(
+    queue: Map<String, BatchPriceTagEntry>,
+): Map<String, BatchPriceTagEntry> =
+    queue.mapValues { (_, entry) ->
+        val stockCopies = entry.product.quantity
+            .setScale(0, java.math.RoundingMode.CEILING)
+            .toInt()
+            .coerceIn(1, 50)
+        entry.copy(copies = stockCopies)
+    }
+
+internal fun toPriceTagItems(
+    queue: Map<String, BatchPriceTagEntry>,
+    showPrice: Boolean = true,
+): List<PriceTagItem> =
     queue.values.map { entry ->
         PriceTagItem(
             productId = entry.product.productId,
@@ -121,21 +138,24 @@ internal fun toPriceTagItems(queue: Map<String, BatchPriceTagEntry>): List<Price
             price = entry.product.priceRetail,
             unitName = entry.product.unitName.ifBlank { "Pcs" },
             copies = entry.copies.coerceIn(1, 50),
+            showPrice = showPrice,
         )
     }
 
 @Composable
 fun BatchPriceTagDialog(
     products: List<ProductStock>,
-    storeName: String = "TB TERMINAL",
+    storeName: String = LocalStoreIdentity.current.displayStoreName(),
     thermalPrinterManager: ThermalPrinterManager? = null,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
+    val appNotifier = LocalAppNotifier.current
     val coroutineScope = rememberCoroutineScope()
     var filterQuery by remember { mutableStateOf("") }
     var queue by remember { mutableStateOf<Map<String, BatchPriceTagEntry>>(emptyMap()) }
     var isPrinting by remember { mutableStateOf(false) }
+    var printError by remember { mutableStateOf<String?>(null) }
 
     val filteredProducts = remember(products, filterQuery) {
         val q = filterQuery.trim()
@@ -169,6 +189,13 @@ fun BatchPriceTagDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                TopFloatingCapsule(
+                    message = null,
+                    error = printError,
+                    onDismiss = { printError = null },
+                    preferLocalRender = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -394,15 +421,14 @@ fun BatchPriceTagDialog(
                                     )
                                 ) {
                                     is PrinterResult.Success -> {
-                                        Toast.makeText(
-                                            context,
-                                            "$totalLabels label barcode berhasil dikirim ke printer thermal.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        appNotifier?.success(
+                                            title = "$totalLabels label barcode dikirim ke printer thermal.",
+                                            key = "print_batch_labels",
+                                        )
                                         onDismissRequest()
                                     }
                                     is PrinterResult.Error -> {
-                                        Toast.makeText(context, "Gagal mencetak: ${result.message}", Toast.LENGTH_LONG).show()
+                                        printError = "Gagal mencetak: ${result.message}"
                                     }
                                 }
                                 isPrinting = false

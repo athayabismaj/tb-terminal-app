@@ -10,7 +10,7 @@ data class TempFileCleanupResult(
 
 /**
  * Cleans expired temporary local files (camera captures, staged backup temp files,
- * and temporary PDF/receipt exports) without touching Coil image_cache or pending_local_restore.
+ * and temporary PDF/receipt exports) without touching Coil image_cache.
  */
 class LocalTempFileCleaner(
     private val cacheDirProvider: () -> File?,
@@ -110,8 +110,39 @@ class LocalTempFileCleaner(
             lower.endsWith(".tmp")
     }
 
-    private companion object {
-        val TEMP_SUBDIRECTORIES = listOf("camera", "pdf", "receipts", "struk", "exports", "temp")
-        val PROTECTED_DIR_NAMES = setOf("image_cache", "pending_local_restore")
+    companion object {
+        private val TEMP_SUBDIRECTORIES = listOf("camera", "pdf", "receipts", "struk", "exports", "temp")
+        private val PROTECTED_DIR_NAMES = setOf("image_cache")
+        private const val PENDING_RESTORE_DIR_NAME = "pending_local_restore"
+        private const val BACKUP_STAGING_PREFIX = "backup-staging-"
+
+        fun cleanLegacyBackupArtifacts(context: Context) {
+            cleanLegacyBackupArtifacts(
+                filesDir = context.filesDir,
+                cacheDir = context.cacheDir,
+            )
+        }
+
+        fun cleanLegacyBackupArtifacts(filesDir: File?, cacheDir: File?) {
+            runCatching {
+                if (filesDir != null) {
+                    val pendingDir = File(filesDir, PENDING_RESTORE_DIR_NAME)
+                    if (pendingDir.exists()) {
+                        pendingDir.deleteRecursively()
+                    }
+                }
+            }
+            runCatching {
+                if (cacheDir != null && cacheDir.exists() && cacheDir.isDirectory) {
+                    cacheDir.listFiles().orEmpty().forEach { child ->
+                        if (child.name.lowercase().startsWith(BACKUP_STAGING_PREFIX)) {
+                            runCatching {
+                                if (child.isDirectory) child.deleteRecursively() else child.delete()
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

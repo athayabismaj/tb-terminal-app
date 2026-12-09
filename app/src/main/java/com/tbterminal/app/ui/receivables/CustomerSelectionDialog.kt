@@ -36,32 +36,42 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.data.model.CustomerCommand
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
-private val Sage50 = Color(0xFFF2F8F5)
-private val Sage100 = Color(0xFFE2EFE9)
-private val Sage200 = Color(0xFFC7E0D5)
-private val Sage500 = Color(0xFF3D8C73)
-private val Sage600 = Color(0xFF2C735D)
-private val Sage700 = Color(0xFF256B57)
-private val Sage800 = Color(0xFF1F5444)
-private val Slate50 = Color(0xFFF8FAFC)
-private val Slate100 = Color(0xFFF1F5F9)
-private val Slate200 = Color(0xFFE2E8F0)
-private val Slate300 = Color(0xFFCBD5E1)
-private val Slate400 = Color(0xFF94A3B8)
-private val Slate500 = Color(0xFF64748B)
-private val Slate600 = Color(0xFF475569)
-private val Slate700 = Color(0xFF334155)
-private val Slate900 = Color(0xFF0F172A)
+private val Sage50 = BrandTint
+private val Sage100 = BrandTint
+private val Sage200 = Brand.copy(alpha = 0.35f)
+private val Sage500 = Brand
+private val Sage600 = Brand
+private val Sage700 = Brand
+private val Sage800 = Brand
+private val Slate50 = ChipBg
+private val Slate100 = ChipBg
+private val Slate200 = OwnerBorder
+private val Slate300 = OwnerBorder
+private val Slate400 = Muted
+private val Slate500 = Muted
+private val Slate600 = Muted
+private val Slate700 = Ink
+private val Slate900 = Ink
 
 private fun getInitials(name: String): String {
     val trimmed = name.trim()
@@ -195,75 +205,36 @@ fun CustomerSelectionDialog(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    AppSheetModal(
+        title = "Pilih Pelanggan",
+        subtitle = "Pilih pelanggan untuk mencatat piutang",
+        onDismiss = onDismiss,
+        scrollable = false,
+        maxPhoneHeightFraction = 0.85f,
+        footer = { isTablet ->
+            val selectedCustomerObj = customers.firstOrNull { it.id == tempSelectedId }
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Pilih Pelanggan",
+                onPrimaryClick = {
+                    selectedCustomerObj?.let {
+                        onCustomerSelected(it)
+                        onDismiss()
+                    }
+                },
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss,
+                primaryEnabled = selectedCustomerObj != null,
+                secondaryWeight = 1f,
+                primaryWeight = 1.6f
+            )
+        }
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Card(
-                modifier = Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
-                    .fillMaxHeight(0.85f),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Slate200),
-            elevation = CardDefaults.cardElevation(defaultElevation = 20.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-                // BEGIN: ModalHeader
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = "Pilih Pelanggan",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Slate900,
-                            letterSpacing = (-0.4).sp
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Pilih pelanggan untuk mencatat piutang",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Slate500,
-                            lineHeight = 16.sp
-                        )
-                    }
+        HorizontalDivider(color = OwnerDivider, thickness = 1.dp)
 
-                    // Close Button
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Slate100)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Tutup",
-                            tint = Slate500,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-                // END: ModalHeader
+        Spacer(modifier = Modifier.height(10.dp))
 
-                // BEGIN: SearchSection
+        // BEGIN: SearchSection
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -354,7 +325,7 @@ fun CustomerSelectionDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
+                        .weight(1f, fill = false)
                 ) {
                     if (isLoading && customers.isEmpty()) {
                         // Loading State
@@ -469,7 +440,8 @@ fun CustomerSelectionDialog(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth()
+                                .heightIn(min = 180.dp, max = 400.dp)
                                 .padding(horizontal = 20.dp, vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -518,82 +490,6 @@ fun CustomerSelectionDialog(
                     }
                 }
                 // END: CustomerListSection
-
-                // BEGIN: ModalFooter
-                HorizontalDivider(color = Slate100, thickness = 1.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color.White)
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Batal Button
-                    Button(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .weight(0.35f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Slate100,
-                            contentColor = Slate600
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-                    ) {
-                        Text(
-                            text = "Batal",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    // Pilih Pelanggan Button
-                    val selectedCustomerObj = customers.firstOrNull { it.id == tempSelectedId }
-                    val isEnabled = selectedCustomerObj != null
-                    Button(
-                        onClick = {
-                            selectedCustomerObj?.let {
-                                onCustomerSelected(it)
-                                onDismiss()
-                            }
-                        },
-                        enabled = isEnabled,
-                        modifier = Modifier
-                            .weight(0.65f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isEnabled) Sage700 else Slate300,
-                            contentColor = Color.White,
-                            disabledContainerColor = Slate300,
-                            disabledContentColor = Color.White.copy(alpha = 0.8f)
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = if (isEnabled) 2.dp else 0.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = "Pilih Pelanggan",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-                // END: ModalFooter
-            }
-        }
-    }
     }
 }
 
@@ -777,222 +673,141 @@ private fun QuickAddCustomerDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
-    Dialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Card(
-                modifier = Modifier
-                    .widthIn(max = 480.dp)
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Slate200),
-            elevation = CardDefaults.cardElevation(defaultElevation = 16.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp)
-            ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Tambah Pelanggan Baru",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Slate900
-                        )
-                        Text(
-                            text = "Masukkan data pelanggan dengan cepat",
-                            fontSize = 11.sp,
-                            color = Slate500
-                        )
+    AppSheetModal(
+        title = "Tambah pelanggan baru",
+        subtitle = "Masukkan data pelanggan dengan cepat",
+        onDismiss = { if (!isSaving) onDismiss() },
+        dismissOnClickOutside = !isSaving,
+        maxPhoneHeightFraction = 0.85f,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Simpan",
+                onPrimaryClick = {
+                    if (name.isBlank()) {
+                        errorMessage = "Nama pelanggan wajib diisi."
+                        return@AppSheetFooter
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Slate100)
-                            .clickable { if (!isSaving) onDismiss() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Tutup",
-                            tint = Slate500,
-                            modifier = Modifier.size(14.dp)
+                    isSaving = true
+                    errorMessage = null
+                    coroutineScope.launch {
+                        val command = CustomerCommand(
+                            name = name.trim(),
+                            phone = phone.trim().takeIf(String::isNotBlank),
+                            address = address.trim().takeIf(String::isNotBlank),
+                            isContractor = false,
+                            creditLimit = BigDecimal.ZERO,
+                            paymentTermDays = 0
                         )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Input Nama
-                Text(
-                    text = "NAMA PELANGGAN *",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate700
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = { Text("Contoh: Budi Pratama", fontSize = 12.sp, color = Slate400) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Sage700,
-                        unfocusedBorderColor = Slate300
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Input Telepon
-                Text(
-                    text = "NOMOR TELEPON",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate700
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    placeholder = { Text("Contoh: 08123456789", fontSize = 12.sp, color = Slate400) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Sage700,
-                        unfocusedBorderColor = Slate300
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Input Alamat
-                Text(
-                    text = "ALAMAT",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate700
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it },
-                    placeholder = { Text("Contoh: Jl. Merdeka No. 10", fontSize = 12.sp, color = Slate400) },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 2,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Sage700,
-                        unfocusedBorderColor = Slate300
-                    )
-                )
-
-                if (errorMessage != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = errorMessage ?: "",
-                        fontSize = 11.sp,
-                        color = Color(0xFFDC2626)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Action Buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onDismiss,
-                        enabled = !isSaving,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Slate100,
-                            contentColor = Slate600
-                        )
-                    ) {
-                        Text("Batal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    Button(
-                        onClick = {
-                            if (name.isBlank()) {
-                                errorMessage = "Nama pelanggan wajib diisi."
-                                return@Button
+                        when (val result = customerRepository.createCustomer(command)) {
+                            is RepositoryResult.Success -> {
+                                isSaving = false
+                                onCustomerCreated(result.data)
                             }
-                            isSaving = true
-                            errorMessage = null
-                            coroutineScope.launch {
-                                val command = CustomerCommand(
-                                    name = name.trim(),
-                                    phone = phone.trim().takeIf(String::isNotBlank),
-                                    address = address.trim().takeIf(String::isNotBlank),
-                                    isContractor = false,
-                                    creditLimit = BigDecimal.ZERO,
-                                    paymentTermDays = 0
-                                )
-                                when (val result = customerRepository.createCustomer(command)) {
-                                    is RepositoryResult.Success -> {
-                                        isSaving = false
-                                        onCustomerCreated(result.data)
-                                    }
-                                    is RepositoryResult.Error -> {
-                                        isSaving = false
-                                        errorMessage = result.message
-                                    }
-                                    is RepositoryResult.Exception -> {
-                                        isSaving = false
-                                        errorMessage = "Koneksi bermasalah. Pelanggan gagal disimpan."
-                                    }
-                                }
+                            is RepositoryResult.Error -> {
+                                isSaving = false
+                                errorMessage = result.message
                             }
-                        },
-                        enabled = !isSaving,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Sage700,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        if (isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text("Simpan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            is RepositoryResult.Exception -> {
+                                isSaving = false
+                                errorMessage = "Koneksi bermasalah. Pelanggan gagal disimpan."
+                            }
                         }
                     }
-                }
+                },
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss,
+                primaryEnabled = !isSaving,
+                secondaryEnabled = !isSaving,
+                isLoading = isSaving
+            )
+        }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Input Nama
+            Text(
+                text = "Nama pelanggan *",
+                style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                placeholder = {
+                    Text(
+                        text = "Contoh: Nama pelanggan",
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Brand,
+                    unfocusedBorderColor = OwnerBorder
+                )
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Input Telepon
+            Text(
+                text = "Nomor telepon",
+                style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { phone = it },
+                placeholder = {
+                    Text(
+                        text = "Contoh: 08123456789",
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Brand,
+                    unfocusedBorderColor = OwnerBorder
+                )
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Input Alamat
+            Text(
+                text = "Alamat",
+                style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                placeholder = {
+                    Text(
+                        text = "Contoh: Jl. Merdeka No. 10",
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 2,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Brand,
+                    unfocusedBorderColor = OwnerBorder
+                )
+            )
+
+            if (errorMessage != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = errorMessage ?: "",
+                    style = ownerTextStyle(13.sp, 18.sp, FontWeight.Medium, FieldErrorColor)
+                )
             }
         }
-    }
     }
 }

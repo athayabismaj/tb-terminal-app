@@ -36,7 +36,8 @@ data class PriceManagementUiState(
     // Dialog State
     val selectedProductStock: ProductStock? = null,
     val selectedProductDetail: Product? = null,
-    val isDetailLoading: Boolean = false
+    val isDetailLoading: Boolean = false,
+    val lastUpdatedProduct: Product? = null,
 ) {
     val visibleProducts: List<ProductStock>
         get() = if (selectedCategory == ALL_PRICE_CATEGORIES) {
@@ -143,6 +144,10 @@ class PriceManagementViewModel(
         _uiState.update { it.copy(actionMessage = null) }
     }
 
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
+    }
+
     fun openPriceDialog(productStock: ProductStock) {
         _uiState.update { 
             it.copy(
@@ -181,7 +186,8 @@ class PriceManagementViewModel(
             it.copy(
                 selectedProductStock = null, 
                 selectedProductDetail = null,
-                isDetailLoading = false 
+                isDetailLoading = false,
+                error = null
             ) 
         }
     }
@@ -196,7 +202,7 @@ class PriceManagementViewModel(
         val detail = _uiState.value.selectedProductDetail ?: return
         
         viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true) }
+            _uiState.update { it.copy(isSaving = true, error = null) }
             
             val command = UpdateProductCommand(
                 categoryId = detail.categoryId,
@@ -214,13 +220,30 @@ class PriceManagementViewModel(
             
             when (val result = inventoryRepository.updateProduct(detail.id, command)) {
                 is RepositoryResult.Success -> {
-                    _uiState.update { 
-                        it.copy(
+                    val updated = result.data
+                    _uiState.update { state ->
+                        val updatedList = state.products.map { item ->
+                            if (item.productId == updated.id) {
+                                item.copy(
+                                    priceBuy = updated.priceBuy,
+                                    priceRetail = updated.priceRetail,
+                                    priceContractor = updated.priceContractor,
+                                    discount = updated.discount,
+                                    priceTiers = updated.priceTiers
+                                )
+                            } else {
+                                item
+                            }
+                        }
+                        state.copy(
+                            products = updatedList,
                             isSaving = false,
                             selectedProductStock = null,
                             selectedProductDetail = null,
+                            error = null,
+                            lastUpdatedProduct = updated,
                             actionMessage = "Harga untuk ${detail.name} berhasil diperbarui!"
-                        ) 
+                        )
                     }
                     loadProducts(_uiState.value.currentPage)
                 }

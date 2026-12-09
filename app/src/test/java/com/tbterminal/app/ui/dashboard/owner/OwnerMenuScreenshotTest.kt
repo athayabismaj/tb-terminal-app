@@ -25,12 +25,27 @@ class OwnerMenuScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    @Config(qualifiers = "w390dp-h988dp-mdpi")
-    fun captureOwnerMenuPhone() {
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun captureOwnerMenuPhoneExpanded() {
         composeRule.setContent {
             OwnerMenuPhonePreview()
         }
-        val output = File("build/roborazzi/owner_menu_phone.png").apply { parentFile?.mkdirs() }
+        val output = File("build/roborazzi/owner_menu_phone_expanded.png").apply { parentFile?.mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            file = output,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun captureOwnerMenuPhoneScrolled() {
+        composeRule.setContent {
+            OwnerMenuPhoneScrolledPreview()
+        }
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        val output = File("build/roborazzi/owner_menu_phone_scrolled.png").apply { parentFile?.mkdirs() }
         composeRule.onRoot().captureRoboImage(
             file = output,
             roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)

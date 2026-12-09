@@ -2,9 +2,14 @@ package com.tbterminal.app.ui.auth
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +21,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,21 +32,30 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.tbterminal.app.ui.common.AppBranding
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,13 +70,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,6 +88,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +100,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.ui.theme.Brand
@@ -131,7 +153,8 @@ fun PinScreen(
     userName: String,
     onUnlockSuccess: () -> Unit,
     onBackToLogin: () -> Unit,
-    onForgotPin: () -> Unit = {}
+    onForgotPin: () -> Unit = {},
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     val unlockState by viewModel.unlockState.collectAsState()
     val pin by viewModel.pinInput.collectAsState()
@@ -192,8 +215,7 @@ fun PinScreen(
     } else null
 
     val pinFieldError = when {
-        lockedState != null && isLockedOut ->
-            formatPinLockoutMessage(lockedState.lockedUntilEpochMillis, lockedState.remainingSeconds)
+        lockedState != null && isLockedOut -> null
         wrongPinState != null ->
             "PIN salah. Silakan coba lagi."
         rawError != null && !isNetworkError ->
@@ -240,7 +262,8 @@ fun PinScreen(
             alertDismissed = false
             viewModel.retryLastPin()
         },
-        onAlertDismiss = { alertDismissed = true }
+        onAlertDismiss = { alertDismissed = true },
+        onBiometricClick = onBiometricClick,
     )
 }
 
@@ -277,8 +300,10 @@ fun PinScreen(
     onRetry: () -> Unit = {},
     onAlertDismiss: () -> Unit = {},
     modifier: Modifier = Modifier,
-    onForgotPin: (() -> Unit)? = {}
+    onForgotPin: (() -> Unit)? = {},
+    onBiometricClick: (() -> Unit)? = null,
 ) {
+    BackHandler(enabled = true) {}
     val context = LocalContext.current
     if (!BuildConfig.DEBUG) {
         DisposableEffect(context) {
@@ -291,6 +316,22 @@ fun PinScreen(
     }
 
     val haptic = LocalHapticFeedback.current
+    var wasLockedOut by remember { mutableStateOf(state.isLockedOut) }
+    var showUnlockedAnnouncement by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.isLockedOut, state.pin) {
+        if (state.isLockedOut) {
+            wasLockedOut = true
+            showUnlockedAnnouncement = false
+        } else {
+            if (wasLockedOut) {
+                showUnlockedAnnouncement = true
+                wasLockedOut = false
+            } else if (state.pin.isNotEmpty()) {
+                showUnlockedAnnouncement = false
+            }
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -303,27 +344,31 @@ fun PinScreen(
             TabletPinLayout(
                 maxWidth = maxWidth,
                 state = state,
+                showUnlockedAnnouncement = showUnlockedAnnouncement,
                 haptic = haptic,
                 onDigit = onDigit,
                 onBackspace = onBackspace,
                 onComplete = onComplete,
                 onSwitchAccount = onSwitchAccount,
-                onForgotPin = onForgotPin
+                onForgotPin = onForgotPin,
+                onBiometricClick = onBiometricClick,
             )
         } else {
             PhonePinLayout(
                 maxHeight = maxHeight,
                 state = state,
+                showUnlockedAnnouncement = showUnlockedAnnouncement,
                 haptic = haptic,
                 onDigit = onDigit,
                 onBackspace = onBackspace,
                 onComplete = onComplete,
                 onSwitchAccount = onSwitchAccount,
-                onForgotPin = onForgotPin
+                onForgotPin = onForgotPin,
+                onBiometricClick = onBiometricClick,
             )
         }
 
-        // Gagal jaringan: AppAlert melayang di atas konten
+        // Gagal jaringan: AppAlert melayang di atas konten (tidak tampil saat PIN terkunci)
         val alert = state.alert
         AppAlert(
             type = alert?.type ?: AlertType.Error,
@@ -332,7 +377,7 @@ fun PinScreen(
             actionLabel = alert?.actionLabel,
             onAction = onRetry,
             onDismiss = onAlertDismiss,
-            visible = alert != null,
+            visible = alert != null && !state.isLockedOut,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .widthIn(max = 390.dp)
@@ -345,18 +390,26 @@ fun PinScreen(
 private fun PhonePinLayout(
     maxHeight: Dp,
     state: PinUiState,
+    showUnlockedAnnouncement: Boolean,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     onDigit: (String) -> Unit,
     onBackspace: () -> Unit,
     onComplete: (String) -> Unit,
     onSwitchAccount: () -> Unit,
-    onForgotPin: (() -> Unit)?
+    onForgotPin: (() -> Unit)?,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        val heroHeight = 188.dp
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val lockedHeaderTopPadding = maxOf(56.dp, statusBarTop)
+        val heroHeight = if (state.isLockedOut) {
+            176.dp + (lockedHeaderTopPadding - 56.dp)
+        } else {
+            188.dp
+        }
         val sheetMinHeight = (maxHeight - heroHeight).coerceAtLeast(0.dp)
         val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 
@@ -373,56 +426,112 @@ private fun PhonePinLayout(
                     .height(heroHeight)
                     .clipToBounds()
             ) {
-                RingsPattern(
-                    radii = listOf(48.dp, 92.dp, 136.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 80.dp, y = (-80).dp)
-                        .size(280.dp)
-                )
+                if (state.isLockedOut) {
+                    RingsPattern(
+                        radii = listOf(50.dp, 95.dp, 140.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
+                            .offset(x = 80.dp, y = (-80).dp)
+                            .size(300.dp)
+                    )
 
-                DotsPattern(
-                    dotRadius = 1.5.dp,
-                    step = 20.dp,
-                    maskAtBottomRight = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(width = 160.dp, height = 90.dp)
-                )
+                    DotsPattern(
+                        dotRadius = 1.5.dp,
+                        step = 20.dp,
+                        maskAtBottomRight = true,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(width = 170.dp, height = 90.dp)
+                    )
 
-                PinTopActionBar(
-                    initials = state.initials,
-                    userName = state.userName,
-                    enabled = !state.isLoading,
-                    onBackClick = onSwitchAccount,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(start = 20.dp, top = 16.dp, end = 20.dp)
-                )
+                    PinTopActionBar(
+                        initials = state.initials,
+                        userName = state.userName,
+                        enabled = !state.isLoading,
+                        onBackClick = onSwitchAccount,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(start = 16.dp, top = lockedHeaderTopPadding, end = 28.dp)
+                    )
+                } else {
+                    RingsPattern(
+                        radii = listOf(48.dp, 92.dp, 136.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
+                            .offset(x = 80.dp, y = (-80).dp)
+                            .size(280.dp)
+                    )
+
+                    DotsPattern(
+                        dotRadius = 1.5.dp,
+                        step = 20.dp,
+                        maskAtBottomRight = true,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(width = 160.dp, height = 90.dp)
+                    )
+
+                    PinTopActionBar(
+                        initials = state.initials,
+                        userName = state.userName,
+                        enabled = !state.isLoading,
+                        onBackClick = onSwitchAccount,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(start = 16.dp, top = 16.dp, end = 28.dp)
+                    )
+                }
             }
 
-            // Kontainer putih menyelubungi bulatan PIN, pesan error, Lupa PIN?, dan keypad
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = sheetMinHeight)
-                    .clip(sheetShape)
-                    .background(SurfaceWhite)
-                    .navigationBarsPadding()
-                    .padding(start = 28.dp, top = 32.dp, end = 28.dp, bottom = 44.dp)
-                    .testTag("pin-keypad-sheet"),
-                propagateMinConstraints = true
-            ) {
-                PinInputPanel(
-                    state = state,
-                    haptic = haptic,
-                    onDigit = onDigit,
-                    onBackspace = onBackspace,
-                    onComplete = onComplete,
-                    onForgotPin = onForgotPin
-                )
+            if (state.isLockedOut) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = sheetMinHeight)
+                        .clip(sheetShape)
+                        .background(SurfaceWhite)
+                        .navigationBarsPadding()
+                        .padding(start = 28.dp, top = 28.dp, end = 28.dp, bottom = 24.dp)
+                        .testTag("pin-keypad-sheet"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LockCountdown(
+                        remainingSeconds = state.lockoutSecondsRemaining,
+                        applyOpticalOffset = true,
+                        onForgotPin = onForgotPin?.let { callback ->
+                            {
+                                if (!state.isLoading) callback()
+                            }
+                        }
+                    )
+                }
+            } else {
+                // Kontainer putih menyelubungi bulatan PIN, pesan error, Lupa PIN?, dan keypad
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = sheetMinHeight)
+                        .clip(sheetShape)
+                        .background(SurfaceWhite)
+                        .navigationBarsPadding()
+                        .padding(start = 28.dp, top = 32.dp, end = 28.dp, bottom = 44.dp)
+                        .testTag("pin-keypad-sheet"),
+                    propagateMinConstraints = true
+                ) {
+                    PinInputPanel(
+                        state = state,
+                        showUnlockedAnnouncement = showUnlockedAnnouncement,
+                        haptic = haptic,
+                        onDigit = onDigit,
+                        onBackspace = onBackspace,
+                        onComplete = onComplete,
+                        onForgotPin = onForgotPin,
+                        onBiometricClick = onBiometricClick,
+                    )
+                }
             }
         }
     }
@@ -432,15 +541,21 @@ private fun PhonePinLayout(
 private fun TabletPinLayout(
     maxWidth: Dp,
     state: PinUiState,
+    showUnlockedAnnouncement: Boolean,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     onDigit: (String) -> Unit,
     onBackspace: () -> Unit,
     onComplete: (String) -> Unit,
     onSwitchAccount: () -> Unit,
-    onForgotPin: (() -> Unit)?
+    onForgotPin: (() -> Unit)?,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     val heroWidth = if (maxWidth >= 920.dp) 520.dp else (maxWidth * 0.45f)
     val sheetShape = RoundedCornerShape(topStart = 40.dp, bottomStart = 40.dp)
+    val heroPaddingStart = if (maxWidth >= 920.dp) 64.dp else 28.dp
+    val heroPaddingEnd = if (maxWidth >= 920.dp) 76.dp else 56.dp
+    val heroTitleSize = if (maxWidth >= 920.dp) 44.sp else 32.sp
+    val heroSubtitleSize = if (maxWidth >= 920.dp) 17.sp else 15.sp
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Panel hero hijau di kiri (selaras dengan TabletLoginLayout)
@@ -477,13 +592,13 @@ private fun TabletPinLayout(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
-                    .padding(start = 28.dp, top = 24.dp, end = 64.dp)
+                    .padding(start = 16.dp, top = 24.dp, end = 64.dp)
             )
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 64.dp, end = 76.dp),
+                    .padding(start = heroPaddingStart, end = heroPaddingEnd),
                 verticalArrangement = Arrangement.Center
             ) {
                 BrandLogoMark(
@@ -493,15 +608,15 @@ private fun TabletPinLayout(
                 )
                 Spacer(modifier = Modifier.height(28.dp))
                 HeroTitle(
-                    text = "Barokah Jaya",
-                    fontSize = 44.sp,
-                    lineBoxHeight = (44f * 1.1f).dp
+                    text = LocalStoreIdentity.current.displayStoreName().ifBlank { AppBranding.PRODUCT_NAME },
+                    fontSize = heroTitleSize,
+                    lineBoxHeight = (heroTitleSize.value * 1.1f).dp
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 HeroSubtitle(
                     text = "Sistem Kasir & Inventaris",
-                    fontSize = 17.sp,
-                    lineBoxHeight = (17f * 1.21f).dp
+                    fontSize = heroSubtitleSize,
+                    lineBoxHeight = (heroSubtitleSize.value * 1.21f).dp
                 )
             }
         }
@@ -523,17 +638,34 @@ private fun TabletPinLayout(
                     .verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center
             ) {
-                PinInputPanel(
-                    state = state,
-                    haptic = haptic,
-                    onDigit = onDigit,
-                    onBackspace = onBackspace,
-                    onComplete = onComplete,
-                    onForgotPin = onForgotPin,
-                    modifier = Modifier
-                        .padding(horizontal = 28.dp, vertical = 40.dp)
-                        .widthIn(max = 334.dp)
-                )
+                if (state.isLockedOut) {
+                    LockCountdown(
+                        remainingSeconds = state.lockoutSecondsRemaining,
+                        applyOpticalOffset = false,
+                        onForgotPin = onForgotPin?.let { callback ->
+                            {
+                                if (!state.isLoading) callback()
+                            }
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 28.dp, vertical = 40.dp)
+                            .widthIn(max = 380.dp)
+                    )
+                } else {
+                    PinInputPanel(
+                        state = state,
+                        showUnlockedAnnouncement = showUnlockedAnnouncement,
+                        haptic = haptic,
+                        onDigit = onDigit,
+                        onBackspace = onBackspace,
+                        onComplete = onComplete,
+                        onForgotPin = onForgotPin,
+                        onBiometricClick = onBiometricClick,
+                        modifier = Modifier
+                            .padding(horizontal = 28.dp, vertical = 40.dp)
+                            .widthIn(max = 334.dp)
+                    )
+                }
             }
         }
     }
@@ -560,7 +692,7 @@ private fun PinTopActionBar(
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        PinUserChip(
+        AccountChip(
             initials = initials,
             userName = userName,
             modifier = Modifier
@@ -573,12 +705,14 @@ private fun PinTopActionBar(
 @Composable
 private fun PinInputPanel(
     state: PinUiState,
+    showUnlockedAnnouncement: Boolean,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     onDigit: (String) -> Unit,
     onBackspace: () -> Unit,
     onComplete: (String) -> Unit,
     onForgotPin: (() -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -587,7 +721,8 @@ private fun PinInputPanel(
     ) {
         PinDotsSection(
             pinLength = state.pin.length,
-            errorMessage = state.error
+            errorMessage = state.error,
+            unlockStateDescription = if (showUnlockedAnnouncement) "Kunci PIN terbuka" else null
         )
 
         if (onForgotPin != null) {
@@ -617,23 +752,28 @@ private fun PinInputPanel(
                 if (!keypadEnabled) return@PinKeypadGrid
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onBackspace()
-            }
+            },
+            onBiometricClick = onBiometricClick,
         )
     }
 }
 
 @Composable
-private fun PinUserChip(
+internal fun AccountChip(
     initials: String,
     userName: String,
     modifier: Modifier = Modifier
 ) {
+    val chipShape = RoundedCornerShape(22.dp)
     Row(
         modifier = modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color.White.copy(alpha = 0.14f))
-            .padding(start = 6.dp, end = 16.dp),
+            .heightIn(min = 44.dp)
+            .clip(chipShape)
+            .border(width = 1.dp, color = Color.White.copy(alpha = 0.32f), shape = chipShape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Ganti akun, $userName"
+            }
+            .padding(start = 6.dp, top = 6.dp, end = 16.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -651,6 +791,8 @@ private fun PinUserChip(
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = (12f * 1.21f).sp,
                 color = Brand,
+                maxLines = 1,
+                softWrap = false,
                 style = TextStyle(
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                     lineHeightStyle = LineHeightStyle(
@@ -680,14 +822,237 @@ private fun PinUserChip(
     }
 }
 
+private val LockoutProgressTiersSeconds = longArrayOf(30L, 60L, 300L, 900L, 1800L)
+
+internal fun resolveLockoutProgressTotalSeconds(
+    remainingSeconds: Long,
+    maxObservedSeconds: Long
+): Long {
+    val safeRemaining = remainingSeconds.coerceAtLeast(1L)
+    val baseMax = maxOf(safeRemaining, maxObservedSeconds)
+    return LockoutProgressTiersSeconds.firstOrNull { it >= baseMax } ?: baseMax
+}
+
+@Composable
+internal fun LockCountdown(
+    remainingSeconds: Long,
+    applyOpticalOffset: Boolean,
+    modifier: Modifier = Modifier,
+    onForgotPin: (() -> Unit)? = null
+) {
+    val safeSeconds = remainingSeconds.coerceAtLeast(0L)
+    val formattedCountdown = remember(safeSeconds) { formatPinLockoutCountdown(safeSeconds) }
+    var announcedSeconds by remember { mutableStateOf(safeSeconds) }
+    var maxObservedSeconds by remember { mutableLongStateOf(safeSeconds.coerceAtLeast(1L)) }
+
+    if (safeSeconds > maxObservedSeconds) {
+        maxObservedSeconds = safeSeconds
+    }
+
+    LaunchedEffect(safeSeconds) {
+        if (safeSeconds <= 0L || safeSeconds % 10L == 0L || announcedSeconds <= 0L) {
+            announcedSeconds = safeSeconds
+        }
+    }
+
+    val totalSeconds = resolveLockoutProgressTotalSeconds(safeSeconds, maxObservedSeconds)
+    val targetProgress = (safeSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 350, easing = LinearEasing),
+        label = "lockout-progress"
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (applyOpticalOffset) Modifier.padding(bottom = 24.dp) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val estimatedCountdownWidth = 170f * fontScale
+        val countdownScale = if (maxWidth.value < estimatedCountdownWidth) {
+            (maxWidth.value / estimatedCountdownWidth).coerceAtLeast(0.55f)
+        } else {
+            1f
+        }
+        val countdownFontSize = (52f * countdownScale).sp
+        val countdownLineHeight = (58f * countdownScale).sp
+        val useFixedLineBoxes = fontScale <= 1.05f
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = "PIN terkunci, coba lagi dalam $announcedSeconds detik"
+                    }
+                    .testTag("pin-locked-panel"),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Image(
+                    painter = rememberVectorPainter(PinLockClosedIcon),
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp)
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "PIN terkunci",
+                    fontFamily = KawanSans,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.02).em,
+                    lineHeight = 30.sp,
+                    color = Ink,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.None
+                        )
+                    ),
+                    modifier = if (useFixedLineBoxes) {
+                        Modifier
+                            .height(30.dp)
+                            .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
+                    } else {
+                        Modifier
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "Terlalu banyak percobaan salah",
+                    fontFamily = KawanSans,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal,
+                    lineHeight = 20.sp,
+                    color = Muted,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.None
+                        )
+                    ),
+                    modifier = if (useFixedLineBoxes) {
+                        Modifier
+                            .height(20.dp)
+                            .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
+                    } else {
+                        Modifier
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                Text(
+                    text = "Coba lagi dalam",
+                    fontFamily = KawanSans,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 16.sp,
+                    color = Muted,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.None
+                        )
+                    ),
+                    modifier = if (useFixedLineBoxes) {
+                        Modifier
+                            .height(16.dp)
+                            .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
+                    } else {
+                        Modifier
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = formattedCountdown,
+                    fontFamily = KawanSans,
+                    fontSize = countdownFontSize,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.03).em,
+                    lineHeight = countdownLineHeight,
+                    color = FieldErrorColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(
+                        fontFeatureSettings = "tnum",
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.None
+                        )
+                    ),
+                    modifier = Modifier
+                        .then(
+                            if (useFixedLineBoxes) {
+                                Modifier
+                                    .height(58.dp)
+                                    .wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .testTag("pin-locked-countdown")
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Box(
+                    modifier = Modifier
+                        .width(160.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(ChipBg)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(fraction = animatedProgress)
+                            .clip(CircleShape)
+                            .background(FieldErrorColor)
+                    )
+                }
+            }
+
+            if (onForgotPin != null) {
+                Spacer(modifier = Modifier.height(28.dp))
+                ForgotPinLink(
+                    enabled = true,
+                    onClick = onForgotPin
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun PinDotsSection(
     pinLength: Int,
-    errorMessage: String?
+    errorMessage: String?,
+    unlockStateDescription: String? = null
 ) {
     PinDots(
         pinLength = pinLength,
-        errorMessage = errorMessage
+        errorMessage = errorMessage,
+        unlockStateDescription = unlockStateDescription
     )
 }
 
@@ -700,7 +1065,8 @@ internal fun PinDots(
     shakeTrigger: Int = 0,
     errorFontSize: TextUnit = 12.sp,
     errorLineHeight: TextUnit = 16.sp,
-    errorTopSpacing: Dp = 8.dp
+    errorTopSpacing: Dp = 8.dp,
+    unlockStateDescription: String? = null
 ) {
     val hasError = !errorMessage.isNullOrBlank()
     val shakeOffset = remember { Animatable(0f) }
@@ -734,6 +1100,9 @@ internal fun PinDots(
                 .offset { IntOffset(shakeOffset.value.dp.roundToPx(), 0) }
                 .semantics {
                     contentDescription = "$pinLength dari $totalDigits digit terisi"
+                    if (!unlockStateDescription.isNullOrBlank()) {
+                        stateDescription = unlockStateDescription
+                    }
                     liveRegion = LiveRegionMode.Polite
                 }
                 .testTag("pin-dots-row"),
@@ -801,7 +1170,8 @@ internal fun PinDots(
 private fun PinKeypadGrid(
     enabled: Boolean,
     onDigitClick: (String) -> Unit,
-    onBackspaceClick: () -> Unit
+    onBackspaceClick: () -> Unit,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     PinKeypad(
         enabled = enabled,
@@ -809,7 +1179,8 @@ private fun PinKeypadGrid(
         onBackspaceClick = onBackspaceClick,
         buttonHeight = 64.dp,
         spacing = 12.dp,
-        enableHaptics = false
+        enableHaptics = false,
+        onBiometricClick = onBiometricClick,
     )
 }
 
@@ -823,7 +1194,8 @@ internal fun PinKeypad(
     spacing: Dp = 12.dp,
     digitFontSize: TextUnit = 24.sp,
     backspaceIconSize: Dp = 26.dp,
-    enableHaptics: Boolean = false
+    enableHaptics: Boolean = false,
+    onBiometricClick: (() -> Unit)? = null,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     fun triggerDigit(digit: String) {
@@ -876,12 +1248,31 @@ internal fun PinKeypad(
             }
         }
 
-        // Baris bawah: slot kosong, 0, hapus
+        // Baris bawah: biometrik (khusus owner jika aktif) / slot kosong, 0, hapus
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing)
         ) {
-            Spacer(modifier = Modifier.weight(1f))
+            if (onBiometricClick != null) {
+                PinKeyButton(
+                    enabled = enabled,
+                    buttonHeight = buttonHeight,
+                    onClick = onBiometricClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "Buka kunci dengan biometrik" }
+                        .testTag("pin-biometric-button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Fingerprint,
+                        contentDescription = null,
+                        tint = Brand,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
             PinKeyButton(
                 enabled = enabled,
                 buttonHeight = buttonHeight,
@@ -966,9 +1357,7 @@ private fun PinBackButton(
 ) {
     Box(
         modifier = modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(RadiusControl))
-            .background(Color.White.copy(alpha = 0.14f))
+            .size(48.dp)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
@@ -976,11 +1365,62 @@ private fun PinBackButton(
                 role = Role.Button,
                 onClick = onClick
             )
-            .semantics { contentDescription = "Kembali" },
+            .semantics { contentDescription = "Kembali ke login" },
         contentAlignment = Alignment.Center
     ) {
-        PinBackArrowIcon(modifier = Modifier.size(22.dp))
+        Image(
+            painter = rememberVectorPainter(PinChevronLeftIcon),
+            contentDescription = null,
+            modifier = Modifier.size(24.dp)
+        )
     }
+}
+
+private val PinChevronLeftIcon: ImageVector by lazy {
+    buildPinStrokeIcon(
+        name = "PinChevronLeft",
+        paths = listOf("M15 5l-7 7 7 7"),
+        color = OnBrand
+    )
+}
+
+private val PinLockClosedIcon: ImageVector by lazy {
+    buildPinStrokeIcon(
+        name = "PinLockClosed",
+        paths = listOf(
+            "M7.5,10 L16.5,10 A2.5,2.5 0 0,1 19,12.5 L19,17.5 A2.5,2.5 0 0,1 16.5,20 L7.5,20 A2.5,2.5 0 0,1 5,17.5 L5,12.5 A2.5,2.5 0 0,1 7.5,10 Z",
+            "M8 10V7.5a4 4 0 0 1 8 0V10",
+            "M12 14.5v2"
+        ),
+        color = FieldErrorColor
+    )
+}
+
+private fun buildPinStrokeIcon(
+    name: String,
+    paths: List<String>,
+    color: Color,
+    strokeWidth: Float = 1.8f
+): ImageVector {
+    val builder = ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    )
+    val brush = SolidColor(color)
+    paths.forEach { d ->
+        builder.addPath(
+            pathData = PathParser().parsePathString(d).toNodes(),
+            fill = null,
+            stroke = brush,
+            strokeLineWidth = strokeWidth,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        )
+    }
+    return builder.build()
 }
 
 @Composable
@@ -990,7 +1430,7 @@ private fun ForgotPinLink(
 ) {
     Box(
         modifier = Modifier
-            .height(44.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(RadiusControl))
             .clickable(
                 enabled = enabled,
@@ -1022,23 +1462,6 @@ private fun ForgotPinLink(
 }
 
 @Composable
-private fun PinBackArrowIcon(modifier: Modifier = Modifier) {
-    val chevronPath = remember { PathParser().parsePathString("M15 18l-6-6 6-6").toPath() }
-
-    Canvas(modifier = modifier) {
-        val scale = size.width / 24f
-        val stroke = Stroke(
-            width = 2.2f,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-        withTransform({ scale(scale, scale, Offset.Zero) }) {
-            drawPath(path = chevronPath, color = OnBrand, style = stroke)
-        }
-    }
-}
-
-@Composable
 private fun PinBackspaceIcon(modifier: Modifier = Modifier) {
     val bodyPath = remember {
         PathParser().parsePathString("M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z").toPath()
@@ -1061,7 +1484,7 @@ private fun PinBackspaceIcon(modifier: Modifier = Modifier) {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - Kosong (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "PIN - Kosong (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun PinEmptyDesignPreview() {
     TbterminalappTheme {
@@ -1075,7 +1498,7 @@ fun PinEmptyDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - 3 Digit Terisi (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "PIN - 3 Digit Terisi (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun PinFilled3DesignPreview() {
     TbterminalappTheme {
@@ -1089,7 +1512,7 @@ fun PinFilled3DesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
+@Preview(name = "PIN - Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
 @Composable
 fun PinTabletDesignPreview() {
     TbterminalappTheme {
@@ -1103,7 +1526,7 @@ fun PinTabletDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - Error PIN Salah (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "PIN - Error PIN Salah (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun PinErrorDesignPreview() {
     TbterminalappTheme {
@@ -1117,7 +1540,64 @@ fun PinErrorDesignPreview() {
     }
 }
 
-@Preview(name = "Barokah Jaya PIN - AppAlert Error (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "PIN - Terkunci Ponsel (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
+@Composable
+fun PinLockedPhoneDesignPreview() {
+    TbterminalappTheme {
+        PinScreen(
+            state = PinUiState(
+                userName = "kasir1",
+                initials = "K1",
+                isLockedOut = true,
+                lockoutSecondsRemaining = 26L
+            ),
+            onDigit = {},
+            onBackspace = {},
+            onComplete = {},
+            onSwitchAccount = {}
+        )
+    }
+}
+
+@Preview(name = "PIN - Terkunci Tablet (1024x768)", widthDp = 1024, heightDp = 768, showBackground = true)
+@Composable
+fun PinLockedTabletDesignPreview() {
+    TbterminalappTheme {
+        PinScreen(
+            state = PinUiState(
+                userName = "kasir1",
+                initials = "K1",
+                isLockedOut = true,
+                lockoutSecondsRemaining = 26L
+            ),
+            onDigit = {},
+            onBackspace = {},
+            onComplete = {},
+            onSwitchAccount = {}
+        )
+    }
+}
+
+@Preview(name = "PIN - Terkunci Tablet Portrait (800x1280)", widthDp = 800, heightDp = 1280, showBackground = true)
+@Composable
+fun PinLockedTabletPortraitDesignPreview() {
+    TbterminalappTheme {
+        PinScreen(
+            state = PinUiState(
+                userName = "kasir1",
+                initials = "K1",
+                isLockedOut = true,
+                lockoutSecondsRemaining = 26L
+            ),
+            onDigit = {},
+            onBackspace = {},
+            onComplete = {},
+            onSwitchAccount = {}
+        )
+    }
+}
+
+@Preview(name = "PIN - AppAlert Error (390x844)", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun PinAlertErrorDesignPreview() {
     TbterminalappTheme {

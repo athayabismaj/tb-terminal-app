@@ -149,7 +149,12 @@ class ManagerApprovalViewModel internal constructor(
             grant.resourceId == context.resourceId
 
         if (!validGrant) {
-            setError(response.message ?: response.error ?: "Respons persetujuan manager tidak valid.")
+            setError(response.message ?: response.error ?: "Respons persetujuan owner tidak valid.")
+            return
+        }
+        val approverRole = grant?.approverRole?.trim()
+        if (!approverRole.isNullOrEmpty() && !approverRole.equals("OWNER", ignoreCase = true)) {
+            setError("Persetujuan hanya dapat diberikan oleh akun owner.")
             return
         }
         _uiState.update {
@@ -184,10 +189,19 @@ class ManagerApprovalViewModel internal constructor(
 }
 
 internal fun validateManagerApprovalInput(username: String, pin: String): String? = when {
-    username.isBlank() -> "Akun manager wajib diisi."
+    username.isBlank() -> "Akun owner wajib diisi."
     !CredentialValidator.isValidPin(pin) ->
-        "PIN manager harus terdiri dari ${CredentialValidator.PIN_MIN_LENGTH} sampai ${CredentialValidator.PIN_MAX_LENGTH} digit angka."
+        "PIN owner harus terdiri dari ${CredentialValidator.PIN_MIN_LENGTH} sampai ${CredentialValidator.PIN_MAX_LENGTH} digit angka."
     else -> null
+}
+
+internal fun isPinNotSetApprovalError(code: String, message: String): Boolean {
+    val normalizedCode = code.trim().uppercase()
+    val lower = message.lowercase()
+    return normalizedCode in setOf("PIN_NOT_SET", "NO_PIN", "MANAGER_APPROVER_PIN_NOT_SET") ||
+        lower.contains("belum memiliki pin") ||
+        lower.contains("pin belum diatur") ||
+        lower.contains("pin not set")
 }
 
 internal fun managerApprovalErrorMessage(
@@ -198,20 +212,22 @@ internal fun managerApprovalErrorMessage(
     val normalized = code.trim().uppercase()
     val waitDuration = retryAfterSeconds?.takeIf { it > 0L }?.let(UserFacingErrorMapper::formatRetryWaitDuration)
     return when {
-        normalized == "MANAGER_APPROVAL_INVALID" -> "PIN atau akun manager tidak valid."
-        normalized == "MANAGER_APPROVER_FORBIDDEN" -> "Akun tersebut tidak dapat memberikan persetujuan manager."
+        isPinNotSetApprovalError(normalized, fallback) ->
+            "Akun owner belum memiliki PIN. Buat PIN terlebih dahulu sebelum menyetujui."
+        normalized == "MANAGER_APPROVAL_INVALID" -> "PIN atau akun owner tidak valid."
+        normalized == "MANAGER_APPROVER_FORBIDDEN" -> "Akun tersebut tidak dapat memberikan persetujuan. Hanya owner yang diizinkan."
         normalized == "MANAGER_APPROVAL_SELF_APPROVAL_FORBIDDEN" -> "Anda tidak dapat menyetujui permintaan sendiri."
-        normalized == "MANAGER_APPROVAL_EXPIRED" -> "Persetujuan manager sudah kedaluwarsa. Silakan minta persetujuan baru."
-        normalized == "MANAGER_APPROVAL_ALREADY_USED" -> "Persetujuan manager sudah pernah digunakan."
+        normalized == "MANAGER_APPROVAL_EXPIRED" -> "Persetujuan owner sudah kedaluwarsa. Silakan minta persetujuan baru."
+        normalized == "MANAGER_APPROVAL_ALREADY_USED" -> "Persetujuan owner sudah pernah digunakan."
         normalized == "MANAGER_APPROVAL_SCOPE_MISMATCH" ||
             normalized == "MANAGER_APPROVAL_ACTION_MISMATCH" ||
             normalized == "MANAGER_APPROVAL_REQUESTER_MISMATCH" ->
             "Persetujuan tidak sesuai dengan tindakan yang diminta."
         normalized == "MANAGER_APPROVER_LOCKED" -> {
             if (waitDuration != null) {
-                "Terlalu banyak PIN manager salah. Persetujuan akun ini dikunci sementara. Coba lagi dalam $waitDuration."
+                "Terlalu banyak PIN owner salah. Persetujuan akun ini dikunci sementara. Coba lagi dalam $waitDuration."
             } else {
-                "Terlalu banyak PIN manager salah. Persetujuan akun ini dikunci sementara. Coba lagi nanti."
+                "Terlalu banyak PIN owner salah. Persetujuan akun ini dikunci sementara. Coba lagi nanti."
             }
         }
         normalized == "TOO_MANY_ATTEMPTS" ||
@@ -226,6 +242,6 @@ internal fun managerApprovalErrorMessage(
         }
         normalized.startsWith("NETWORK_") || normalized.startsWith("CONNECTION_") ->
             "Persetujuan gagal karena koneksi bermasalah."
-        else -> fallback.ifBlank { "Persetujuan manager gagal diproses." }
+        else -> fallback.ifBlank { "Persetujuan owner gagal diproses." }
     }
 }

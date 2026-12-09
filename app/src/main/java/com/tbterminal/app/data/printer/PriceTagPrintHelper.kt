@@ -46,7 +46,7 @@ object PriceTagPrintHelper {
     suspend fun printThermalLabels(
         context: Context,
         items: List<PriceTagItem>,
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
         thermalPrinterManager: ThermalPrinterManager? = null,
     ): PrinterResult {
         if (items.isEmpty()) {
@@ -71,7 +71,7 @@ object PriceTagPrintHelper {
     fun printPriceTagSheetPdf(
         context: Context,
         items: List<PriceTagItem>,
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
     ) {
         if (items.isEmpty()) return
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
@@ -85,7 +85,7 @@ object PriceTagPrintHelper {
             PriceTagSheetPrintAdapter(
                 context = context,
                 items = items,
-                storeName = storeName.ifBlank { "TB TERMINAL" },
+                storeName = storeName.trim(),
             ),
             PrintAttributes.Builder()
                 .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
@@ -100,6 +100,7 @@ private data class FlattenedPriceTagLabel(
     val code: String,
     val formattedPrice: String,
     val unitName: String,
+    val showPrice: Boolean,
 )
 
 private class PriceTagSheetPrintAdapter(
@@ -124,6 +125,7 @@ private class PriceTagSheetPrintAdapter(
                 code = cleanCode,
                 formattedPrice = priceText,
                 unitName = item.unitName.ifBlank { "Pcs" },
+                showPrice = item.showPrice,
             )
             List(item.copies.coerceIn(1, 50)) { label }
         }
@@ -142,7 +144,7 @@ private class PriceTagSheetPrintAdapter(
             return
         }
         val pageCount = ((expandedLabels.size + perPage - 1) / perPage).coerceAtLeast(1)
-        val info = PrintDocumentInfo.Builder("label_harga_tb_terminal.pdf")
+        val info = PrintDocumentInfo.Builder("label_harga.pdf")
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
             .setPageCount(pageCount)
             .build()
@@ -261,19 +263,28 @@ private class PriceTagSheetPrintAdapter(
             canvas.drawRoundRect(rect, 4f, 4f, fillPaint)
             canvas.drawRoundRect(rect, 4f, 4f, borderPaint)
 
-            canvas.drawText(storeName.take(22), centerX, top + 12f, storePaint)
+            if (storeName.isNotBlank()) {
+                canvas.drawText(storeName.take(22), centerX, top + 12f, storePaint)
+            }
             canvas.drawText(label.productName.take(26), centerX, top + 24f, titlePaint)
 
             val barcodeBmp = bitmapCache.getOrPut(label.code) {
                 PriceTagPrintHelper.generateCode128Bitmap(label.code, widthPx = 280, heightPx = 56)
             }
             if (barcodeBmp != null) {
-                val bmpRect = RectF(left + 12f, top + 30f, right - 12f, top + 62f)
+                val bmpTop = if (label.showPrice) top + 30f else top + 34f
+                val bmpBottom = if (label.showPrice) top + 62f else top + 72f
+                val bmpRect = RectF(left + 12f, bmpTop, right - 12f, bmpBottom)
                 canvas.drawBitmap(barcodeBmp, null, bmpRect, null)
             }
-            canvas.drawText(label.code.take(22), centerX, top + 71f, codePaint)
-            canvas.drawText(label.formattedPrice, centerX, bottom - 18f, pricePaint)
-            canvas.drawText("per ${label.unitName}", centerX, bottom - 7f, unitPaint)
+            if (label.showPrice) {
+                canvas.drawText(label.code.take(22), centerX, top + 71f, codePaint)
+                canvas.drawText(label.formattedPrice, centerX, bottom - 18f, pricePaint)
+                canvas.drawText("per ${label.unitName}", centerX, bottom - 7f, unitPaint)
+            } else {
+                canvas.drawText(label.code.take(22), centerX, top + 82f, codePaint)
+                canvas.drawText("Satuan: ${label.unitName}", centerX, bottom - 10f, unitPaint)
+            }
         }
     }
 }

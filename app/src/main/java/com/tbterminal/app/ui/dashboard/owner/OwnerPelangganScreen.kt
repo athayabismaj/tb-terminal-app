@@ -6,27 +6,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,42 +32,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
-import com.tbterminal.app.ui.auth.DotsPattern
-import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.customers.CustomerCategoryFilter
 import com.tbterminal.app.ui.customers.CustomerListUiState
 import com.tbterminal.app.ui.customers.CustomerStatusFilter
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
-import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.Ink
-import com.tbterminal.app.ui.theme.Muted
-import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTabletLine
+import com.tbterminal.app.ui.theme.OwnerTabletSheetBg
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
 
-private val OWNER_PELANGGAN_TABLET_BREAKPOINT = 840.dp
+private val OWNER_PELANGGAN_TABLET_BREAKPOINT = 600.dp
 
 internal fun filterAndSortOwnerCustomers(
     customers: List<Customer>,
@@ -146,7 +136,8 @@ internal fun OwnerPelangganRoute(
 ) {
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val pageBack = LocalBackofficePageNavigation.current.onBack
-    val navigateBack: () -> Unit = onBack ?: pageBack ?: {
+    val cashierChrome = LocalCashierScreenChrome.current
+    val navigateBack: () -> Unit = onBack ?: pageBack ?: cashierChrome?.onBack ?: {
         destinationNavigator?.invoke(AdminDestination.MoreHub) ?: onDashboardClick()
     }
 
@@ -222,7 +213,8 @@ internal fun OwnerPelangganRoute(
         PelangganSummaryUiState(
             totalCustomers = uiState.totalCustomers,
             generalCount = accumulatedCustomers.count { !it.isContractor },
-            contractorCount = accumulatedCustomers.count { it.isContractor }
+            contractorCount = accumulatedCustomers.count { it.isContractor },
+            activeCount = accumulatedCustomers.count { it.isActive }
         )
     }
 
@@ -291,6 +283,7 @@ internal fun OwnerPelangganRoute(
                     summary = summary,
                     customers = displayedCustomers,
                     sortLabel = sortOrder.label,
+                    categoryFilter = uiState.categoryFilter,
                     statusFilter = uiState.statusFilter,
                     footerStatus = footerStatus,
                     hasMorePages = hasMorePages,
@@ -318,7 +311,8 @@ internal fun OwnerPelangganRoute(
             onDismiss = onDismissMessage,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
                 .zIndex(99f)
         )
 
@@ -351,47 +345,38 @@ internal fun OwnerPelangganScreen(
     centerPanelContent: Boolean,
     panelContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
-    BoxWithConstraints(
+    OwnerSecondaryEmptyScaffold(
+        title = "Pelanggan",
+        topBar = {
+            PelangganTopBar(
+                isSearchExpanded = isSearchExpanded,
+                searchQuery = searchQuery,
+                isFiltered = isFiltered,
+                showCollapsedAddCta = false,
+                onBack = onBack,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                onSearchChanged = onSearchChanged,
+                onOpenFilter = onOpenFilter,
+                onAddCustomerClick = {},
+                autoFocusSearch = autoFocusSearch
+            )
+        },
+        summaryContent = { isTablet ->
+            SummaryStats(summary = summary, isTablet = isTablet)
+        },
+        statsContent = { isTablet ->
+            PelangganBreakdownCard(summary = summary, isTablet = isTablet)
+        },
+        onNavSelect = onNavSelect,
+        centerPanelContent = centerPanelContent,
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed,
+        panelContent = panelContent,
         modifier = modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val isTablet = maxWidth >= OWNER_PELANGGAN_TABLET_BREAKPOINT
-        if (isTablet) {
-            TabletPelangganLayout(
-                summary = summary,
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = searchQuery,
-                isFiltered = isFiltered,
-                onBack = onBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                onNavSelect = onNavSelect,
-                centerPanelContent = centerPanelContent,
-                autoFocusSearch = autoFocusSearch,
-                panelContent = { panelContent(true) }
-            )
-        } else {
-            PhonePelangganLayout(
-                summary = summary,
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = searchQuery,
-                isFiltered = isFiltered,
-                onBack = onBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                centerPanelContent = centerPanelContent,
-                autoFocusSearch = autoFocusSearch,
-                panelContent = { panelContent(false) }
-            )
-        }
-    }
+    )
 }
 
 @Composable
@@ -417,10 +402,11 @@ internal fun OwnerPelangganDataScreen(
     onRetryLoadMore: () -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    listState: LazyListState = rememberLazyListState(),
+    initialPhoneHeaderCollapsed: Boolean = false,
+    categoryFilter: CustomerCategoryFilter = CustomerCategoryFilter.ALL
 ) {
-    val listState = rememberLazyListState()
-
     LaunchedEffect(listState, customers.size, hasMorePages, footerStatus) {
         snapshotFlow {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -444,6 +430,7 @@ internal fun OwnerPelangganDataScreen(
                 summary = summary,
                 customers = customers,
                 sortLabel = sortLabel,
+                categoryFilter = categoryFilter,
                 statusFilter = statusFilter,
                 footerStatus = footerStatus,
                 canManage = canManage,
@@ -467,6 +454,7 @@ internal fun OwnerPelangganDataScreen(
                 summary = summary,
                 customers = customers,
                 sortLabel = sortLabel,
+                categoryFilter = categoryFilter,
                 statusFilter = statusFilter,
                 footerStatus = footerStatus,
                 canManage = canManage,
@@ -482,196 +470,69 @@ internal fun OwnerPelangganDataScreen(
                 onAddCustomerClick = onAddCustomerClick,
                 onCustomerClick = onCustomerClick,
                 onRetryLoadMore = onRetryLoadMore,
-                autoFocusSearch = autoFocusSearch
+                autoFocusSearch = autoFocusSearch,
+                initialHeaderCollapsed = initialPhoneHeaderCollapsed
             )
         }
     }
 }
 
 @Composable
-private fun PelangganPhoneGreenHeader(
-    summary: PelangganSummaryUiState,
-    isSearchExpanded: Boolean,
-    searchQuery: String,
-    isFiltered: Boolean,
-    onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onCloseSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenFilter: () -> Unit,
-    autoFocusSearch: Boolean
+private fun PelangganListSectionTitleRow(
+    sortLabel: String,
+    categoryFilter: CustomerCategoryFilter,
+    statusFilter: CustomerStatusFilter,
+    isTablet: Boolean,
+    modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Brand)
-            .clipToBounds()
-    ) {
-        Box(modifier = Modifier.matchParentSize()) {
-            RingsPattern(
-                radii = listOf(50.dp, 95.dp, 140.dp),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                    .offset(x = 90.dp, y = (-90).dp)
-                    .size(300.dp)
-            )
-
-            DotsPattern(
-                dotRadius = 1.5.dp,
-                step = 20.dp,
-                maskAtBottomRight = true,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(width = 190.dp, height = 110.dp)
-            )
+    val sectionTitle = when (categoryFilter) {
+        CustomerCategoryFilter.ALL -> when (statusFilter) {
+            CustomerStatusFilter.ALL -> "Semua pelanggan"
+            CustomerStatusFilter.ACTIVE -> "Pelanggan aktif"
+            CustomerStatusFilter.INACTIVE -> "Pelanggan nonaktif"
         }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 56.dp)
-        ) {
-            if (isSearchExpanded) {
-                SearchTopBar(
-                    query = searchQuery,
-                    onQueryChanged = onSearchChanged,
-                    onCloseSearch = onCloseSearch,
-                    autoFocus = autoFocusSearch
-                )
-            } else {
-                SecondaryHeader(
-                    title = "Pelanggan",
-                    isFiltered = isFiltered,
-                    onBack = onBack,
-                    onSearchClick = onOpenSearch,
-                    onFilterClick = onOpenFilter
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            SummaryStats(summary = summary)
+        CustomerCategoryFilter.GENERAL -> when (statusFilter) {
+            CustomerStatusFilter.ALL -> "Pelanggan umum"
+            CustomerStatusFilter.ACTIVE -> "Umum \u00B7 aktif"
+            CustomerStatusFilter.INACTIVE -> "Umum \u00B7 nonaktif"
+        }
+        CustomerCategoryFilter.CONTRACTOR -> when (statusFilter) {
+            CustomerStatusFilter.ALL -> "Pelanggan kontraktor"
+            CustomerStatusFilter.ACTIVE -> "Kontraktor \u00B7 aktif"
+            CustomerStatusFilter.INACTIVE -> "Kontraktor \u00B7 nonaktif"
         }
     }
-}
 
-@Composable
-private fun PelangganTabletGreenPanel(
-    summary: PelangganSummaryUiState,
-    isSearchExpanded: Boolean,
-    searchQuery: String,
-    isFiltered: Boolean,
-    onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onCloseSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenFilter: () -> Unit,
-    autoFocusSearch: Boolean
-) {
-    Box(
-        modifier = Modifier
-            .width(432.dp)
-            .fillMaxHeight()
-            .background(Brand)
-            .clipToBounds()
-    ) {
-        RingsPattern(
-            radii = listOf(50.dp, 95.dp, 140.dp),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                .offset(x = 90.dp, y = (-90).dp)
-                .size(300.dp)
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-        ) {
-            if (isSearchExpanded) {
-                SearchTopBar(
-                    query = searchQuery,
-                    onQueryChanged = onSearchChanged,
-                    onCloseSearch = onCloseSearch,
-                    autoFocus = autoFocusSearch
-                )
-            } else {
-                SecondaryHeader(
-                    title = "Pelanggan",
-                    isFiltered = isFiltered,
-                    onBack = onBack,
-                    onSearchClick = onOpenSearch,
-                    onFilterClick = onOpenFilter
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                SummaryStats(summary = summary, isTablet = true)
-            }
-        }
-    }
+    OwnerSecondarySectionHeaderRow(
+        sectionTitle = sectionTitle,
+        sortLabel = sortLabel,
+        sortTestTag = "pelanggan-sort-label",
+        isTablet = isTablet,
+        modifier = modifier
+    )
 }
 
 @Composable
 private fun PelangganListHeaderSection(
     sortLabel: String,
+    categoryFilter: CustomerCategoryFilter,
     statusFilter: CustomerStatusFilter,
     canManage: Boolean,
+    isTablet: Boolean,
     onAddCustomerClick: () -> Unit
 ) {
-    val sectionTitle = when (statusFilter) {
-        CustomerStatusFilter.ALL -> "Semua pelanggan"
-        CustomerStatusFilter.ACTIVE -> "Pelanggan aktif"
-        CustomerStatusFilter.INACTIVE -> "Pelanggan nonaktif"
-    }
     Column(modifier = Modifier.fillMaxWidth()) {
         if (canManage) {
-            AddPelangganPrimaryButton(onClick = onAddCustomerClick)
+            PelangganPrimaryAddButton(onClick = onAddCustomerClick)
             Spacer(modifier = Modifier.height(24.dp))
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = sectionTitle,
-                style = ownerTextStyle(
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink
-                ),
-                modifier = Modifier
-                    .cssLineBoxHeight(20.dp)
-                    .semantics { heading() }
-            )
-
-            Text(
-                text = "Urut: $sortLabel",
-                style = ownerTextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .cssLineBoxHeight(18.dp)
-                    .testTag("pelanggan-sort-label")
-            )
-        }
+        PelangganListSectionTitleRow(
+            sortLabel = sortLabel,
+            categoryFilter = categoryFilter,
+            statusFilter = statusFilter,
+            isTablet = isTablet
+        )
     }
 }
 
@@ -680,6 +541,7 @@ private fun PhonePelangganDataLayout(
     summary: PelangganSummaryUiState,
     customers: List<Customer>,
     sortLabel: String,
+    categoryFilter: CustomerCategoryFilter,
     statusFilter: CustomerStatusFilter = CustomerStatusFilter.ALL,
     footerStatus: PelangganFooterStatus,
     canManage: Boolean,
@@ -695,62 +557,62 @@ private fun PhonePelangganDataLayout(
     onAddCustomerClick: () -> Unit,
     onCustomerClick: (String) -> Unit,
     onRetryLoadMore: () -> Unit,
-    autoFocusSearch: Boolean
+    autoFocusSearch: Boolean,
+    initialHeaderCollapsed: Boolean = false
 ) {
-    val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-            .testTag("owner-pelanggan-lazy-list")
-    ) {
-        item(key = "pelanggan-header-cap") {
-            Layout(
-                content = {
-                    PelangganPhoneGreenHeader(
-                        summary = summary,
-                        isSearchExpanded = isSearchExpanded,
-                        searchQuery = searchQuery,
-                        isFiltered = isFiltered,
-                        onBack = onBack,
-                        onOpenSearch = onOpenSearch,
-                        onCloseSearch = onCloseSearch,
-                        onSearchChanged = onSearchChanged,
-                        onOpenFilter = onOpenFilter,
-                        autoFocusSearch = autoFocusSearch
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                            .background(SurfaceWhite)
-                            .padding(start = 20.dp, top = 24.dp, end = 20.dp)
-                    ) {
-                        PelangganListHeaderSection(
-                            sortLabel = sortLabel,
-                            statusFilter = statusFilter,
-                            canManage = canManage,
-                            onAddCustomerClick = onAddCustomerClick
-                        )
-                    }
-                }
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+    GreenCollapsingLazyHeader(
+        expandedTitle = "Pelanggan",
+        collapsedTitle = "Pelanggan",
+        avatar = {},
+        customTopBar = {
+            PelangganTopBar(
+                isSearchExpanded = isSearchExpanded,
+                searchQuery = searchQuery,
+                isFiltered = isFiltered,
+                showCollapsedAddCta = false,
+                onBack = onBack,
+                onOpenSearch = onOpenSearch,
+                onCloseSearch = onCloseSearch,
+                onSearchChanged = onSearchChanged,
+                onOpenFilter = onOpenFilter,
+                onAddCustomerClick = onAddCustomerClick,
+                autoFocusSearch = autoFocusSearch
+            )
+        },
+        heroTopPadding = 12.dp,
+        heroBottomPadding = 28.dp,
+        sheetBackgroundColor = OwnerPageBg,
+        listState = listState,
+        listTestTag = "owner-pelanggan-lazy-list",
+        initialCollapsed = initialHeaderCollapsed,
+        summaryContent = {
+            SummaryStats(summary = summary, isTablet = false)
+        },
+        statsContent = {
+            PelangganBreakdownCard(summary = summary, isTablet = false)
+        },
+        floatingAction = if (canManage) {
+            {
+                OwnerSecondaryFloatingAddPill(
+                    visible = !isSearchExpanded,
+                    label = "Tambah",
+                    contentDescription = "Tambah pelanggan",
+                    testTag = "pelanggan-floating-cta",
+                    onClick = onAddCustomerClick
                 )
-                val capPlaceable = measurables[1].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val totalHeight = (headerPlaceable.height - overlapPx + capPlaceable.height)
-                    .coerceAtLeast(headerPlaceable.height)
-                layout(constraints.maxWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    capPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                }
             }
+        } else {
+            null
+        }
+    ) {
+        item(key = "pelanggan-section-header") {
+            PelangganListSectionTitleRow(
+                sortLabel = sortLabel,
+                categoryFilter = categoryFilter,
+                statusFilter = statusFilter,
+                isTablet = false,
+                modifier = Modifier.padding(horizontal = 21.dp)
+            )
         }
 
         itemsIndexed(
@@ -760,12 +622,12 @@ private fun PhonePelangganDataLayout(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 21.dp)
             ) {
                 CustomerRow(
                     customer = customer,
-                    onClick = { onCustomerClick(customer.id) }
+                    onClick = { onCustomerClick(customer.id) },
+                    dotBorderColor = OwnerPageBg
                 )
                 if (index < customers.lastIndex) {
                     Box(
@@ -773,7 +635,7 @@ private fun PhonePelangganDataLayout(
                             .fillMaxWidth()
                             .padding(start = 52.dp)
                             .height(1.dp)
-                            .background(OwnerDivider)
+                            .background(OwnerLine)
                     )
                 }
             }
@@ -783,8 +645,7 @@ private fun PhonePelangganDataLayout(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 32.dp)
+                    .padding(start = 21.dp, top = 8.dp, end = 21.dp)
             ) {
                 ListFooterState(
                     status = footerStatus,
@@ -800,6 +661,7 @@ private fun TabletPelangganDataLayout(
     summary: PelangganSummaryUiState,
     customers: List<Customer>,
     sortLabel: String,
+    categoryFilter: CustomerCategoryFilter,
     statusFilter: CustomerStatusFilter = CustomerStatusFilter.ALL,
     footerStatus: PelangganFooterStatus,
     canManage: Boolean,
@@ -818,250 +680,101 @@ private fun TabletPelangganDataLayout(
     onNavSelect: (DashboardNavDestination) -> Unit,
     autoFocusSearch: Boolean
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        // 1. Rel navigasi 88dp TETAP tampil, Menu aktif
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
-        )
-
-        // 2 & 3. Panel hijau 432dp + Panel kanan putih scroll independen
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            PelangganTabletGreenPanel(
-                summary = summary,
+    GreenTabletSplitScaffold(
+        navRail = {
+            OwnerTabletNavRail(
+                activeDestination = DashboardNavDestination.MENU,
+                onNavSelect = onNavSelect
+            )
+        },
+        title = "Pelanggan",
+        avatar = {},
+        customTopBar = {
+            PelangganTopBar(
                 isSearchExpanded = isSearchExpanded,
                 searchQuery = searchQuery,
                 isFiltered = isFiltered,
+                showCollapsedAddCta = false,
                 onBack = onBack,
                 onOpenSearch = onOpenSearch,
                 onCloseSearch = onCloseSearch,
                 onSearchChanged = onSearchChanged,
                 onOpenFilter = onOpenFilter,
+                onAddCustomerClick = onAddCustomerClick,
                 autoFocusSearch = autoFocusSearch
             )
-
-            Box(
+        },
+        summaryAtBottom = true,
+        summaryContent = {
+            SummaryStats(summary = summary, isTablet = true)
+        },
+        statsContent = {
+            PelangganBreakdownCard(summary = summary, isTablet = true)
+        },
+        sheetBackgroundColor = OwnerTabletSheetBg,
+        sheetTopPadding = 36.dp,
+        customSheetContent = { contentPadding ->
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
-                    .padding(start = 400.dp)
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
+                    .testTag("owner-pelanggan-lazy-list"),
+                contentPadding = contentPadding
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("owner-pelanggan-lazy-list"),
-                    contentPadding = PaddingValues(start = 64.dp, top = 32.dp, end = 32.dp, bottom = 32.dp)
-                ) {
-                    item(key = "pelanggan-top-controls") {
-                        PelangganListHeaderSection(
-                            sortLabel = sortLabel,
-                            statusFilter = statusFilter,
-                            canManage = canManage,
-                            onAddCustomerClick = onAddCustomerClick
+                item(key = "pelanggan-top-controls") {
+                    PelangganListHeaderSection(
+                        sortLabel = sortLabel,
+                        categoryFilter = categoryFilter,
+                        statusFilter = statusFilter,
+                        canManage = canManage,
+                        isTablet = true,
+                        onAddCustomerClick = onAddCustomerClick
+                    )
+                }
+
+                itemsIndexed(
+                    items = customers,
+                    key = { _, customer -> customer.id }
+                ) { index, customer ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        CustomerRow(
+                            customer = customer,
+                            onClick = { onCustomerClick(customer.id) },
+                            dotBorderColor = OwnerTabletSheetBg
+                        )
+                        if (index < customers.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 52.dp)
+                                    .height(1.dp)
+                                    .background(OwnerTabletLine)
+                            )
+                        }
+                    }
+                }
+
+                item(key = "pelanggan-footer") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    ) {
+                        ListFooterState(
+                            status = footerStatus,
+                            onRetry = onRetryLoadMore
                         )
                     }
-
-                    itemsIndexed(
-                        items = customers,
-                        key = { _, customer -> customer.id }
-                    ) { index, customer ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            CustomerRow(
-                                customer = customer,
-                                onClick = { onCustomerClick(customer.id) }
-                            )
-                            if (index < customers.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 52.dp)
-                                        .height(1.dp)
-                                        .background(OwnerDivider)
-                                )
-                            }
-                        }
-                    }
-
-                    item(key = "pelanggan-footer") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                        ) {
-                            ListFooterState(
-                                status = footerStatus,
-                                onRetry = onRetryLoadMore
-                            )
-                        }
-                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PhonePelangganLayout(
-    summary: PelangganSummaryUiState,
-    isSearchExpanded: Boolean,
-    searchQuery: String,
-    isFiltered: Boolean,
-    onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onCloseSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenFilter: () -> Unit,
-    centerPanelContent: Boolean,
-    autoFocusSearch: Boolean,
-    panelContent: @Composable () -> Unit
-) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        val viewportHeightPx = with(LocalDensity.current) { maxHeight.roundToPx() }
-        val overlapPx = with(LocalDensity.current) { 28.dp.roundToPx() }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            Layout(
-                content = {
-                    PelangganPhoneGreenHeader(
-                        summary = summary,
-                        isSearchExpanded = isSearchExpanded,
-                        searchQuery = searchQuery,
-                        isFiltered = isFiltered,
-                        onBack = onBack,
-                        onOpenSearch = onOpenSearch,
-                        onCloseSearch = onCloseSearch,
-                        onSearchChanged = onSearchChanged,
-                        onOpenFilter = onOpenFilter,
-                        autoFocusSearch = autoFocusSearch
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                            .background(SurfaceWhite)
-                            .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 32.dp),
-                        contentAlignment = if (centerPanelContent) Alignment.Center else Alignment.TopStart
-                    ) {
-                        panelContent()
-                    }
-                }
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                )
-                val minPanelHeight = (viewportHeightPx - (headerPlaceable.height - overlapPx)).coerceAtLeast(0)
-                val panelPlaceable = measurables[1].measure(
-                    constraints.copy(minHeight = minPanelHeight, maxHeight = Constraints.Infinity)
-                )
-                val totalHeight = (headerPlaceable.height - overlapPx + panelPlaceable.height)
-                    .coerceAtLeast(headerPlaceable.height)
-
-                layout(constraints.maxWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    panelPlaceable.placeRelative(0, headerPlaceable.height - overlapPx)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabletPelangganLayout(
-    summary: PelangganSummaryUiState,
-    isSearchExpanded: Boolean,
-    searchQuery: String,
-    isFiltered: Boolean,
-    onBack: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onCloseSearch: () -> Unit,
-    onSearchChanged: (String) -> Unit,
-    onOpenFilter: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit,
-    centerPanelContent: Boolean,
-    autoFocusSearch: Boolean,
-    panelContent: @Composable () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        // 1. Rel navigasi 88dp TETAP tampil, Menu aktif
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
-        )
-
-        // 2 & 3. Panel hijau 432dp + Panel putih menumpuk 32dp ke kiri
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            PelangganTabletGreenPanel(
-                summary = summary,
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = searchQuery,
-                isFiltered = isFiltered,
-                onBack = onBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                autoFocusSearch = autoFocusSearch
-            )
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-            ) {
-                val panelViewportHeight = maxHeight
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = panelViewportHeight)
-                            .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp),
-                        contentAlignment = if (centerPanelContent) Alignment.Center else Alignment.TopStart
-                    ) {
-                        panelContent()
-                    }
-                }
-            }
-        }
-    }
+    )
 }
 
 internal fun sampleReferenceCustomers(): List<Customer> = listOf(
     Customer(
         id = "c1",
-        name = "Budi Santoso",
+        name = "Pelanggan Contoh",
         phone = "081234567890",
         address = null,
         isContractor = true,
@@ -1218,7 +931,7 @@ internal fun OwnerPelangganEmptyTabletPreview() {
 @Composable
 internal fun OwnerPelangganSearchNotFoundPhonePreview() {
     TbterminalappTheme {
-        val query = "Pak Budi"
+        val query = "Contoh"
         val spec = emptyStateSpecFor(searchQuery = query, isFiltered = false)
         OwnerPelangganScreen(
             summary = PelangganSummaryUiState(),
@@ -1252,8 +965,8 @@ internal fun OwnerPelangganSearchNotFoundPhonePreview() {
 @Preview(
     name = "OwnerPelangganDataPhone",
     showBackground = true,
-    widthDp = 390,
-    heightDp = 1064
+    widthDp = 412,
+    heightDp = 915
 )
 @Composable
 internal fun OwnerPelangganDataPhonePreview() {
@@ -1262,7 +975,8 @@ internal fun OwnerPelangganDataPhonePreview() {
             summary = PelangganSummaryUiState(
                 totalCustomers = 6L,
                 generalCount = 4,
-                contractorCount = 2
+                contractorCount = 2,
+                activeCount = 5
             ),
             customers = sampleReferenceCustomers(),
             sortLabel = CustomerSortOrder.NAME_ASC.label,
@@ -1287,6 +1001,45 @@ internal fun OwnerPelangganDataPhonePreview() {
 }
 
 @Preview(
+    name = "OwnerPelangganDataPhoneScrolled",
+    showBackground = true,
+    widthDp = 412,
+    heightDp = 915
+)
+@Composable
+internal fun OwnerPelangganDataPhoneScrolledPreview() {
+    TbterminalappTheme {
+        OwnerPelangganDataScreen(
+            summary = PelangganSummaryUiState(
+                totalCustomers = 6L,
+                generalCount = 4,
+                contractorCount = 2,
+                activeCount = 5
+            ),
+            customers = sampleReferenceCustomers(),
+            sortLabel = CustomerSortOrder.NAME_ASC.label,
+            footerStatus = PelangganFooterStatus.LOADING,
+            hasMorePages = true,
+            canManage = true,
+            isSearchExpanded = false,
+            searchQuery = "",
+            isFiltered = false,
+            onBack = {},
+            onOpenSearch = {},
+            onCloseSearch = {},
+            onSearchChanged = {},
+            onOpenFilter = {},
+            onAddCustomerClick = {},
+            onCustomerClick = {},
+            onLoadMore = {},
+            onRetryLoadMore = {},
+            onNavSelect = {},
+            initialPhoneHeaderCollapsed = true
+        )
+    }
+}
+
+@Preview(
     name = "OwnerPelangganDataTablet",
     showBackground = true,
     widthDp = 1024,
@@ -1299,7 +1052,8 @@ internal fun OwnerPelangganDataTabletPreview() {
             summary = PelangganSummaryUiState(
                 totalCustomers = 6L,
                 generalCount = 4,
-                contractorCount = 2
+                contractorCount = 2,
+                activeCount = 5
             ),
             customers = sampleReferenceCustomers(),
             sortLabel = CustomerSortOrder.NAME_ASC.label,

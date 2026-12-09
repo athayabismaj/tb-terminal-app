@@ -19,6 +19,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryUiState
@@ -85,8 +88,10 @@ class OwnerRiwayatPenjualanFilterBehaviorTest {
             }
         }
 
-        // Verify no forbidden texts
+        // Verify no forbidden texts & compact sheet height
         composeRule.onNodeWithText("Filter penjualan").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("sales-history-filter-sheet").getBoundsInRoot()
+        assertTrue((sheetBounds.bottom - sheetBounds.top) <= 564.dp)
         composeRule.onNodeWithText("Batal").assertDoesNotExist()
         composeRule.onNodeWithText("Atur periode, status transaksi, dan metode pembayaran").assertDoesNotExist()
 
@@ -106,6 +111,7 @@ class OwnerRiwayatPenjualanFilterBehaviorTest {
         composeRule.onNodeWithTag("sales-filter-period-Minggu ini").performClick()
         composeRule.onNodeWithTag("sales-filter-status-Hutang").performClick()
         composeRule.onNodeWithTag("sales-filter-payment-qris").performClick()
+        composeRule.onNodeWithTag("filter-sheet-scroll").performTouchInput { swipeUp() }
         composeRule.onNodeWithTag("sales-filter-sort-highest").performClick()
 
         composeRule.onNodeWithTag("sales-filter-period-Minggu ini").assertIsSelected()
@@ -124,8 +130,10 @@ class OwnerRiwayatPenjualanFilterBehaviorTest {
         composeRule.onNodeWithTag("sales-filter-sort-newest").assertIsSelected()
 
         // Choose Voided + Hutang + No. nota, then Terapkan
+        composeRule.onNodeWithTag("filter-sheet-scroll").performTouchInput { swipeDown() }
         composeRule.onNodeWithTag("sales-filter-status-voided").performClick()
         composeRule.onNodeWithTag("sales-filter-payment-hutang").performClick()
+        composeRule.onNodeWithTag("filter-sheet-scroll").performTouchInput { swipeUp() }
         composeRule.onNodeWithTag("sales-filter-sort-receipt").performClick()
         composeRule.onNodeWithTag("sales-history-filter-done").performClick()
 

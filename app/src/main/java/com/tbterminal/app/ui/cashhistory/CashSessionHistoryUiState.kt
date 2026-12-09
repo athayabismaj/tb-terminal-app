@@ -16,5 +16,7 @@ data class CashSessionHistoryUiState(
     val totalPages: Int = 1,
     val totalSessions: Long = 0,
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
+    val isLoadingMore: Boolean = false,
+    val errorMessage: String? = null,
+    val loadMoreError: String? = null
 )

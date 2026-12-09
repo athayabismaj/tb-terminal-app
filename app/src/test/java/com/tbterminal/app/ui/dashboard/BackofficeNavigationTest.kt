@@ -6,7 +6,6 @@ import com.tbterminal.app.ui.dashboard.admin.backofficeHeaderSubtitle
 import com.tbterminal.app.ui.dashboard.admin.backofficeHeaderTitle
 import com.tbterminal.app.ui.dashboard.admin.backofficeSection
 import com.tbterminal.app.ui.dashboard.admin.isBackofficeRootDestination
-import com.tbterminal.app.ui.components.TbWindowWidthClass
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -26,7 +25,6 @@ class BackofficeNavigationTest {
 
     @Test
     fun `tablet navigation stays compact`() {
-        assertEquals(88.dp, BackofficeRailWidth)
         assertEquals(76.dp, OwnerCompactSidebarWidth)
         assertEquals(204.dp, OwnerExpandedSidebarWidth)
     }
@@ -50,11 +48,10 @@ class BackofficeNavigationTest {
     }
 
     @Test
-    fun `owner persona is explicit while admin keeps existing navigation`() {
+    fun `owner persona is explicit while non-owner receives no backoffice sections`() {
         assertEquals(listOf(BackofficeSection.HOME, BackofficeSection.TRANSACTIONS, BackofficeSection.FINANCE,
             BackofficeSection.STOCK, BackofficeSection.MENU), visibleBackofficeSections("OWNER"))
-        assertEquals(listOf(BackofficeSection.HOME, BackofficeSection.TRANSACTIONS, BackofficeSection.FINANCE,
-            BackofficeSection.STOCK, BackofficeSection.MORE), visibleBackofficeSections("ADMIN"))
+        assertEquals(emptyList<BackofficeSection>(), visibleBackofficeSections("ADMIN"))
         assertEquals(visibleBackofficeSections("OWNER"), visibleBackofficeSections(" owner "))
         assertEquals(emptyList<BackofficeSection>(), visibleBackofficeSections("KASIR"))
         assertEquals(false, isOwnerPersona("ADMIN"))
@@ -64,22 +61,20 @@ class BackofficeNavigationTest {
     @Test
     fun `technical destinations stay highlighted under their work section`() {
         assertEquals(BackofficeSection.TRANSACTIONS, AdminDestination.PurchaseHistory.backofficeSection())
-        assertEquals(BackofficeSection.TRANSACTIONS, AdminDestination.IncomingGoods.backofficeSection())
         assertEquals(BackofficeSection.TRANSACTIONS, AdminDestination.IncomingGoodsForm.backofficeSection())
         assertEquals(BackofficeSection.FINANCE, AdminDestination.SupplierDebts.backofficeSection())
         assertEquals(BackofficeSection.FINANCE, AdminDestination.CashExpenses.backofficeSection())
         assertEquals(BackofficeSection.FINANCE, AdminDestination.Reports.backofficeSection("OWNER"))
         assertEquals(BackofficeSection.STOCK, AdminDestination.StockOpname.backofficeSection())
         assertEquals(BackofficeSection.STOCK, AdminDestination.ProductUnits.backofficeSection())
-        assertEquals(BackofficeSection.MENU, AdminDestination.BackupRestore.backofficeSection("OWNER"))
+        assertEquals(BackofficeSection.MENU, AdminDestination.ExportData.backofficeSection("OWNER"))
         assertEquals(BackofficeSection.MENU, AdminDestination.Profile.backofficeSection("OWNER"))
-        assertEquals(BackofficeSection.MORE, AdminDestination.Profile.backofficeSection("ADMIN"))
+        assertEquals(BackofficeSection.MENU, AdminDestination.Quotations.backofficeSection("OWNER"))
     }
 
     @Test
     fun `role labels use simple Indonesian terms`() {
         assertEquals("Pemilik", "owner".toBackofficeRoleLabel())
-        assertEquals("Admin", "ADMIN".toBackofficeRoleLabel())
         assertEquals("Kasir", "cashier".toBackofficeRoleLabel())
     }
 
@@ -101,42 +96,25 @@ class BackofficeNavigationTest {
         ).forEach { assertEquals(false, it.isBackofficeRootDestination()) }
     }
 
-    @Test
-    fun `home summaries stay compact and respect large text`() {
-        assertEquals(2, dashboardSummaryColumnCount(TbWindowWidthClass.Compact, 1f))
-        assertEquals(1, dashboardSummaryColumnCount(TbWindowWidthClass.Compact, 1.3f))
-        assertEquals(2, dashboardSummaryColumnCount(TbWindowWidthClass.Medium, 1f))
-        assertEquals(3, dashboardSummaryColumnCount(TbWindowWidthClass.Expanded, 1f))
-    }
-
     @Test fun `all owner menu destinations share the menu section`() {
         listOf(
             AdminDestination.MoreHub, AdminDestination.Customers, AdminDestination.Suppliers,
             AdminDestination.SupplierForm,
-            AdminDestination.UserManagement, AdminDestination.LocalReports,
-            AdminDestination.BackupRestore, AdminDestination.Settings, AdminDestination.SyncCenter,
-            AdminDestination.OperationalAudit, AdminDestination.SecurityLog, AdminDestination.Profile,
+            AdminDestination.UserManagement,
+            AdminDestination.ExportData, AdminDestination.Settings, AdminDestination.SyncCenter,
+            AdminDestination.OperationalAudit, AdminDestination.Profile,
         ).forEach { assertEquals(BackofficeSection.MENU, it.backofficeSection("OWNER")) }
     }
 
     @Test
-    fun `header titles and subtitles adapt to admin and owner roles and pages`() {
-        assertEquals("Dashboard", AdminDestination.Dashboard.backofficeHeaderTitle("ADMIN"))
-        assertEquals("Transaksi", AdminDestination.TransactionsHub.backofficeHeaderTitle("ADMIN"))
-        assertEquals("Keuangan", AdminDestination.FinanceHub.backofficeHeaderTitle("ADMIN"))
-        assertEquals("Stok", AdminDestination.StockHub.backofficeHeaderTitle("ADMIN"))
-        assertEquals("Lainnya", AdminDestination.MoreHub.backofficeHeaderTitle("ADMIN"))
-        assertEquals("Terminal Barokah Jaya", AdminDestination.Dashboard.backofficeHeaderSubtitle("ADMIN"))
-        assertEquals("Terminal Barokah Jaya", AdminDestination.SalesTransactions.backofficeHeaderSubtitle("ADMIN"))
-
+    fun `header titles and subtitles adapt to owner pages`() {
         assertEquals("Dashboard", AdminDestination.Dashboard.backofficeHeaderTitle("OWNER"))
         assertEquals("Transaksi", AdminDestination.TransactionsHub.backofficeHeaderTitle("OWNER"))
         assertEquals("Keuangan", AdminDestination.FinanceHub.backofficeHeaderTitle("OWNER"))
         assertEquals("Stok", AdminDestination.StockHub.backofficeHeaderTitle("OWNER"))
         assertEquals("Menu", AdminDestination.MoreHub.backofficeHeaderTitle("OWNER"))
-        assertEquals("Terminal Barokah Jaya", AdminDestination.Dashboard.backofficeHeaderSubtitle("OWNER"))
-        assertEquals("Terminal Barokah Jaya", AdminDestination.SalesTransactions.backofficeHeaderSubtitle("OWNER"))
-        assertEquals("Terminal Barokah Jaya", AdminDestination.Reports.backofficeHeaderSubtitle("OWNER"))
-        assertEquals("Terminal Barokah Jaya", AdminDestination.Reports.backofficeHeaderSubtitle("ADMIN"))
+        assertEquals("", AdminDestination.Dashboard.backofficeHeaderSubtitle("OWNER"))
+        assertEquals("Toko Maju", AdminDestination.SalesTransactions.backofficeHeaderSubtitle("OWNER", "Toko Maju"))
+        assertEquals("", AdminDestination.Reports.backofficeHeaderSubtitle("OWNER"))
     }
 }

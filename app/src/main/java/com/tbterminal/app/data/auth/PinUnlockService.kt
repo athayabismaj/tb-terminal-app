@@ -57,6 +57,8 @@ class DefaultPinUnlockService(
     } else {
         ioDispatcher
     },
+    private val onPinConfirmed: (suspend (String) -> Unit)? = null,
+    private val onBeforeSessionUnlocked: (suspend () -> Unit)? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) : PinUnlockService {
     private val resolvedElapsedRealtimeMillis: () -> Long = elapsedRealtimeMillis ?: clockMillis
@@ -145,6 +147,7 @@ class DefaultPinUnlockService(
         }
         val elapsedMs = (resolvedElapsedRealtimeMillis() - startElapsed).coerceAtLeast(0L)
         logPinTiming("recordOnlineVerifiedPin pbkdf2AndSaveMs=$elapsedMs")
+        onPinConfirmed?.invoke(userKey)
     }
 
     private suspend fun clearOfflineLockoutForCurrentUser() {
@@ -186,6 +189,7 @@ class DefaultPinUnlockService(
                 val recordStartElapsed = resolvedElapsedRealtimeMillis()
                 recordOnlineVerifiedPin(submittedPin)
                 val recordVerifierMs = (resolvedElapsedRealtimeMillis() - recordStartElapsed).coerceAtLeast(0L)
+                onBeforeSessionUnlocked?.invoke()
                 sessionManager.markPinUnlocked()
                 val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
                 logPinTiming("path=online outcome=unlocked apiMs=$onlineApiMs recordVerifierMs=$recordVerifierMs totalMs=$totalMs")
@@ -333,6 +337,7 @@ class DefaultPinUnlockService(
             } else {
                 clearOfflineLockoutForCurrentUser()
             }
+            onBeforeSessionUnlocked?.invoke()
             sessionManager.markPinUnlocked()
             return RepositoryResult.Success(PinUnlockResult.Unlocked)
         }
@@ -514,6 +519,7 @@ class DefaultPinUnlockService(
                 )
                 if (verified) {
                     verifierStore.clearLockout(userKey)
+                    onBeforeSessionUnlocked?.invoke()
                     sessionManager.markPinUnlocked()
                     return@withContext RepositoryResult.Success(PinUnlockResult.Unlocked)
                 }
@@ -586,7 +592,7 @@ class DefaultPinUnlockService(
 
     private fun offlineLockoutPolicyForRole(role: String?): OfflineRoleLockoutPolicy {
         return when (role?.trim()?.uppercase()) {
-            "OWNER", "ADMIN" -> OWNER_ADMIN_LOCKOUT_POLICY
+            "OWNER" -> OWNER_LOCKOUT_POLICY
             else -> CASHIER_LOCKOUT_POLICY
         }
     }
@@ -714,7 +720,7 @@ class DefaultPinUnlockService(
             threshold = 5,
             lockoutSeconds = longArrayOf(30L, 60L, 300L, 900L),
         )
-        private val OWNER_ADMIN_LOCKOUT_POLICY = OfflineRoleLockoutPolicy(
+        private val OWNER_LOCKOUT_POLICY = OfflineRoleLockoutPolicy(
             threshold = 3,
             lockoutSeconds = longArrayOf(60L, 300L, 900L, 1800L),
         )

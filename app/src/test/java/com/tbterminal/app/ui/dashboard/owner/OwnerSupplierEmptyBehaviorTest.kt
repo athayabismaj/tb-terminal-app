@@ -6,11 +6,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasParent
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -83,12 +88,18 @@ class OwnerSupplierEmptyBehaviorTest {
         composeRule.onNodeWithTag("nav-HOME").assertDoesNotExist()
         composeRule.onNodeWithTag("nav-MENU").assertDoesNotExist()
 
-        // Header & hero stats
+        // Header & hero stats + 2-column breakdown card
         composeRule.onNode(hasText("Supplier") and isHeading()).assertIsDisplayed()
         composeRule.onNodeWithText("Total supplier").assertIsDisplayed()
-        composeRule.onNodeWithTag("supplier-total-count").assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-total-count").assertTextEquals("0")
+        composeRule.onNodeWithText("supplier").assertIsDisplayed()
         composeRule.onNodeWithText("Aktif").assertIsDisplayed()
         composeRule.onNodeWithText("Nonaktif").assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-stat-active").assertIsDisplayed()
+        composeRule.onNode(hasText("0") and hasParent(hasTestTag("supplier-stat-active"))).assertIsDisplayed()
+        composeRule.onNodeWithTag("supplier-stat-inactive").assertIsDisplayed()
+        composeRule.onNode(hasText("0") and hasParent(hasTestTag("supplier-stat-inactive"))).assertIsDisplayed()
+        composeRule.onAllNodesWithText("0").assertCountEquals(3)
 
         // Empty state content
         composeRule.onNodeWithText("Belum ada supplier").assertIsDisplayed()

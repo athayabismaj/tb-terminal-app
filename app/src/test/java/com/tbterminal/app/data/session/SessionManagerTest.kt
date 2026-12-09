@@ -50,7 +50,7 @@ class SessionManagerTest {
     fun logout_notifiesBackendThenClearsEntireSession() {
         val store = FakeTokenStore().apply {
             saveTokens("access", "refresh")
-            saveSessionUser(SessionUser("Admin", "admin", true, "2026-01-01", null))
+            saveSessionUser(SessionUser("Owner", "owner", true, "2026-01-01", null))
         }
         val manager = SessionManager(store)
         var notifiedToken: String? = null

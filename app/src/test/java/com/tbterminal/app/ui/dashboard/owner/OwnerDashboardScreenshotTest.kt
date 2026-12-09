@@ -38,6 +38,34 @@ class OwnerDashboardScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun captureOwnerDashboardPhoneExpanded() {
+        composeRule.setContent {
+            OwnerDashboardPhoneExpandedPreview()
+        }
+        val output = File("build/roborazzi/owner_dashboard_phone_expanded.png").apply { parentFile?.mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            file = output,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun captureOwnerDashboardPhoneScrolled() {
+        composeRule.setContent {
+            OwnerDashboardPhoneScrolledPreview()
+        }
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        val output = File("build/roborazzi/owner_dashboard_phone_scrolled.png").apply { parentFile?.mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            file = output,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-mdpi")
     fun captureOwnerDashboardTablet() {
         composeRule.setContent {

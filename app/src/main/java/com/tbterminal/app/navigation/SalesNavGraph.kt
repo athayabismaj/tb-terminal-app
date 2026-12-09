@@ -1,8 +1,7 @@
 package com.tbterminal.app.navigation
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -11,53 +10,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.tbterminal.app.data.di.AppContainer
 import com.tbterminal.app.data.session.SessionManager
-import com.tbterminal.app.ui.admin.AdminBackofficePlaceholderScreen
-import com.tbterminal.app.ui.audit.AdminOperationalAuditScreen
-import com.tbterminal.app.ui.audit.AdminOperationalAuditViewModel
-import com.tbterminal.app.ui.auth.AuthViewModel
-import com.tbterminal.app.ui.auth.LoginScreen
-import com.tbterminal.app.ui.auth.PinScreen
 import com.tbterminal.app.ui.cash.AdminCashReconciliationScreen
 import com.tbterminal.app.ui.cashier.session.CashierCloseShiftScreen
-import com.tbterminal.app.ui.cashier.stock.CashierStockCheckScreen
 import com.tbterminal.app.ui.cashier.transactions.CashierReceiptDetailScreen
 import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryScreen
 import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryViewModel
-import com.tbterminal.app.ui.checkout.CashierCartScreen
-import com.tbterminal.app.ui.checkout.CashierPosScreen
-import com.tbterminal.app.ui.checkout.CheckoutViewModel
-import com.tbterminal.app.ui.customers.AdminCustomerDetailScreen
-import com.tbterminal.app.ui.customers.AdminCustomerFormScreen
-import com.tbterminal.app.ui.customers.AdminCustomerListScreen
-import com.tbterminal.app.ui.dashboard.admin.AdminDashboardScreen
-import com.tbterminal.app.ui.dashboard.admin.AdminDestination
-import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardScreen
-import com.tbterminal.app.ui.dashboard.owner.OwnerDashboardScreen
-import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsFormScreen
-import com.tbterminal.app.ui.incominggoods.AdminIncomingGoodsScreen
-import com.tbterminal.app.ui.payables.AdminSupplierDebtScreen
-import com.tbterminal.app.ui.pricemanagement.AdminPriceManagementScreen
-import com.tbterminal.app.ui.products.AdminProductCategoriesScreen
-import com.tbterminal.app.ui.products.AdminProductDetailScreen
-import com.tbterminal.app.ui.products.AdminProductFormScreen
-import com.tbterminal.app.ui.products.AdminProductListScreen
-import com.tbterminal.app.ui.products.AdminProductUnitsScreen
-import com.tbterminal.app.ui.receivables.AdminReceivableScreen
-import com.tbterminal.app.ui.reports.AdminReportsScreen
-import com.tbterminal.app.ui.reports.AdminReportsViewModel
 import com.tbterminal.app.ui.salestransactions.AdminReceiptDetailScreen
 import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryScreen
 import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryViewModel
-import com.tbterminal.app.ui.security.OwnerSecurityLogScreen
-import com.tbterminal.app.ui.settings.CashierProfileScreen
-import com.tbterminal.app.ui.settings.CashierSettingsScreen
-import com.tbterminal.app.ui.stockopname.AdminStockOpnameFormScreen
-import com.tbterminal.app.ui.stockopname.AdminStockOpnameScreen
-import com.tbterminal.app.ui.users.OwnerAddUserScreen
-import com.tbterminal.app.ui.users.OwnerEditUserScreen
-import com.tbterminal.app.ui.users.OwnerUserCredentialScreen
-import com.tbterminal.app.ui.users.OwnerUserManagementScreen
-import com.tbterminal.app.ui.users.UserCredentialMode
 internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessionManager: SessionManager, appContainer: AppContainer) {
         composable(AppRoute.CashierCashSession.route) {
             val sessionUser = sessionManager.readSessionUser()
@@ -93,23 +53,13 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     cashierUserId = sessionUser.userId ?: sessionUser.name,
                     cashierNameFallback = sessionUser.name,
                     onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                            launchSingleTop = true
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onPosClick = {
-                        navController.navigate(AppRoute.CashierPos.route) {
-                            launchSingleTop = true
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onTransactionHistoryClick = {
                         navController.navigate(AppRoute.CashierTransactionHistory.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onStockCheckClick = {
-                        navController.navigate(AppRoute.CashierStockCheck.route) {
                             launchSingleTop = true
                         }
                     },
@@ -168,15 +118,10 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     offlineCheckoutSyncService = appContainer.offlineCheckoutSyncService,
                     viewModel = historyViewModel,
                     onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                            launchSingleTop = true
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onPosClick = {
-                        navController.navigate(AppRoute.CashierPos.route) {
-                            launchSingleTop = true
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onCashSessionClick = {
                         navController.navigate(AppRoute.CashierCashSession.route) {
@@ -184,11 +129,6 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         }
                     },
                     onTransactionHistoryClick = {},
-                    onStockCheckClick = {
-                        navController.navigate(AppRoute.CashierStockCheck.route) {
-                            launchSingleTop = true
-                        }
-                    },
                     onReceiptClick = { transactionId ->
                         navController.navigate(AppRoute.CashierReceiptDetail.createRoute(transactionId)) {
                             launchSingleTop = true
@@ -258,6 +198,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
                     )
                 )
+                val isTabletLayout = LocalConfiguration.current.screenWidthDp >= 720
                 CashierReceiptDetailScreen(
                     name = sessionUser.name,
                     role = sessionUser.role,
@@ -267,15 +208,10 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     viewModel = cashierReceiptViewModel,
                     onBackClick = { navController.popBackStack() },
                     onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                            launchSingleTop = true
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onPosClick = {
-                        navController.navigate(AppRoute.CashierPos.route) {
-                            launchSingleTop = true
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onCashSessionClick = {
                         navController.navigate(AppRoute.CashierCashSession.route) {
@@ -284,11 +220,6 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     },
                     onTransactionHistoryClick = {
                         navController.navigate(AppRoute.CashierTransactionHistory.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onStockCheckClick = {
-                        navController.navigate(AppRoute.CashierStockCheck.route) {
                             launchSingleTop = true
                         }
                     },
@@ -305,20 +236,10 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     onLogout = logout,
                     onReorderClick = { tx ->
                         appContainer.posReorderBridge.enqueue(tx)
-                        val hasPosInBackStack = runCatching {
-                            navController.getBackStackEntry(AppRoute.CashierPos.route)
-                            true
-                        }.getOrDefault(false)
-                        if (hasPosInBackStack) {
-                            navController.popBackStack(AppRoute.CashierPos.route, inclusive = false)
-                        } else {
-                            navController.navigate(AppRoute.CashierPos.route) {
-                                launchSingleTop = true
-                            }
-                        }
-                        navController.navigate(AppRoute.CashierCart.route) {
-                            launchSingleTop = true
-                        }
+                        navigateAfterReorderEnqueue(
+                            navController = navController,
+                            isTablet = isTabletLayout,
+                        )
                     }
                 )
             }
@@ -359,23 +280,13 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         cashierUserId = sessionUser.userId ?: sessionUser.name,
                         cashierNameFallback = sessionUser.name,
                         onDashboardClick = {
-                            navController.navigate(AppRoute.Dashboard.route) {
-                                popUpTo(AppRoute.Dashboard.route)
-                                launchSingleTop = true
-                            }
+                            navController.navigateToCashierPosRoot()
                         },
                         onPosClick = {
-                            navController.navigate(AppRoute.CashierPos.route) {
-                                launchSingleTop = true
-                            }
+                            navController.navigateToCashierPosRoot()
                         },
                         onTransactionHistoryClick = {
                             navController.navigate(AppRoute.CashierTransactionHistory.route) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onStockCheckClick = {
-                            navController.navigate(AppRoute.CashierStockCheck.route) {
                                 launchSingleTop = true
                             }
                         },
@@ -448,7 +359,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -598,7 +509,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -739,7 +650,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                         }
                     },
                     onIncomingGoodsClick = {
-                        navController.navigate(AppRoute.IncomingGoods.route) {
+                        navController.navigate(AppRoute.BackofficeTransactions.route) {
                             launchSingleTop = true
                         }
                     },
@@ -779,6 +690,11 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                             popUpTo(0)
                             launchSingleTop = true
                         }
+                    },
+                    onCustomerClick = { customerId ->
+                        navController.navigate(AppRoute.CustomerDetail.createRoute(customerId)) {
+                            launchSingleTop = true
+                        }
                     }
                 )
             }
@@ -795,29 +711,61 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     }
                 }
             } else {
+                val isTabletLayout = LocalConfiguration.current.screenWidthDp >= 720
                 com.tbterminal.app.ui.quotations.QuotationsScreen(
                     role = sessionUser.role,
                     quotationRepository = appContainer.quotationRepository,
-                    onBackClick = { navController.popBackStack() },
-                    onConvertToTransaction = { detail ->
-                        appContainer.posReorderBridge.enqueueQuotation(detail)
-                        val hasPosInBackStack = runCatching {
-                            navController.getBackStackEntry(AppRoute.CashierPos.route)
-                            true
-                        }.getOrDefault(false)
-                        if (hasPosInBackStack) {
-                            navController.popBackStack(AppRoute.CashierPos.route, inclusive = false)
-                        } else {
-                            navController.navigate(AppRoute.CashierPos.route) {
+                    userName = sessionUser.name,
+                    onDashboardClick = {
+                        navController.navigate(AppRoute.Dashboard.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onLogout = {
+                        sessionManager.logout()
+                        navController.navigate(AppRoute.Login.route) {
+                            popUpTo(0)
+                            launchSingleTop = true
+                        }
+                    },
+                    onBackClick = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(AppRoute.Dashboard.route) {
                                 launchSingleTop = true
                             }
                         }
-                        navController.navigate(AppRoute.CashierCart.route) {
-                            launchSingleTop = true
-                        }
+                    },
+                    onConvertToTransaction = { detail ->
+                        appContainer.posReorderBridge.enqueueQuotation(detail)
+                        navigateAfterReorderEnqueue(
+                            navController = navController,
+                            isTablet = isTabletLayout,
+                        )
                     }
                 )
             }
         }
 
+}
+
+private fun navigateAfterReorderEnqueue(
+    navController: NavHostController,
+    isTablet: Boolean,
+) {
+    val hasPosInBackStack = runCatching {
+        navController.getBackStackEntry(AppRoute.CashierPos.route)
+        true
+    }.getOrDefault(false)
+    if (hasPosInBackStack) {
+        navController.popBackStack(AppRoute.CashierPos.route, inclusive = false)
+    } else {
+        navController.navigate(AppRoute.CashierPos.route) {
+            launchSingleTop = true
+        }
+    }
+    if (!isTablet) {
+        navController.navigate(AppRoute.CashierCart.route) {
+            launchSingleTop = true
+        }
+    }
 }

@@ -1,42 +1,48 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tbterminal.app.data.model.CashTransaction
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
+import com.tbterminal.app.ui.offline.LocalPendingTransactionUi
 import com.tbterminal.app.ui.offline.LocalPendingTransactionsCard
 import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryUiState
 import com.tbterminal.app.ui.salestransactions.SalesHistoryError
-import com.tbterminal.app.ui.salestransactions.SalesHistoryLoading
-import com.tbterminal.app.ui.salestransactions.SalesHistoryPagination
 import com.tbterminal.app.ui.salestransactions.SalesSortOrder
-import com.tbterminal.app.ui.salestransactions.SalesSummaryBottomSheet
-import com.tbterminal.app.ui.salestransactions.SalesTransactionMobileItem
-import com.tbterminal.app.ui.salestransactions.SalesTransactionTable
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerAmberInk
 import com.tbterminal.app.ui.theme.TbterminalappTheme
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 private val SALES_WIB_ZONE = ZoneId.of("Asia/Jakarta")
 
@@ -54,11 +60,59 @@ internal fun ownerSalesEmptySpec(
         description = "Tidak ada transaksi yang cocok dengan filter atau kata kunci saat ini."
     )
 } else {
-    // TODO: Desain final keadaan belum ada transaksi penjualan sama sekali (tanpa filter) belum dibuat; sementara gunakan layout yang sama tanpa menambah komponen baru.
     OwnerSalesEmptySpec(
         title = "Belum ada transaksi penjualan",
-        description = null
+        description = "Transaksi penjualan yang tercatat akan muncul di sini."
     )
+}
+
+@Immutable
+internal data class OwnerSaleStatusStyle(
+    val label: String,
+    val textColor: Color,
+    val dotColor: Color,
+    val iconTint: Color
+)
+
+internal fun resolveOwnerSaleStatusStyle(status: String): OwnerSaleStatusStyle {
+    return when (status.trim().lowercase(Locale.ROOT)) {
+        "lunas", "paid", "success", "completed" -> OwnerSaleStatusStyle(
+            label = "Lunas",
+            textColor = Brand,
+            dotColor = OwnerHistoryLunasDotColor,
+            iconTint = Brand
+        )
+        "dp", "partial", "pending" -> OwnerSaleStatusStyle(
+            label = "DP",
+            textColor = OwnerAmberInk,
+            dotColor = OwnerHistoryAmberDotColor,
+            iconTint = Brand
+        )
+        "hutang", "unpaid", "tempo", "belum lunas" -> OwnerSaleStatusStyle(
+            label = "Hutang",
+            textColor = OwnerAmberInk,
+            dotColor = OwnerHistoryAmberDotColor,
+            iconTint = Brand
+        )
+        "voided", "void", "cancelled", "dibatalkan" -> OwnerSaleStatusStyle(
+            label = "Dibatalkan",
+            textColor = Muted,
+            dotColor = OwnerHistoryVoidedDotColor,
+            iconTint = Muted
+        )
+        "refunded", "refund", "dikembalikan" -> OwnerSaleStatusStyle(
+            label = "Dikembalikan",
+            textColor = FieldErrorColor,
+            dotColor = FieldErrorColor,
+            iconTint = Brand
+        )
+        else -> OwnerSaleStatusStyle(
+            label = status.trim().ifEmpty { "Lunas" }.replaceFirstChar { it.uppercase() },
+            textColor = Muted,
+            dotColor = OwnerHistoryVoidedDotColor,
+            iconTint = Brand
+        )
+    }
 }
 
 @Composable
@@ -66,7 +120,6 @@ internal fun OwnerRiwayatPenjualanRoute(
     uiState: AdminTransactionHistoryUiState,
     isSearchExpanded: Boolean,
     showFilterPopup: Boolean,
-    showSummaryPopup: Boolean,
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
@@ -74,21 +127,32 @@ internal fun OwnerRiwayatPenjualanRoute(
     onDismissFilter: () -> Unit,
     onApplyFilter: (String, String, String?, String?, String?, SalesSortOrder) -> Unit,
     onResetAllFilters: () -> Unit,
-    onOpenSummary: () -> Unit,
-    onDismissSummary: () -> Unit,
     onSyncClick: (Long) -> Unit,
     onSyncAllClick: () -> Unit,
     onRefresh: () -> Unit,
-    onPreviousPage: () -> Unit,
-    onNextPage: () -> Unit,
+    onLoadNextPage: () -> Unit,
+    onRetryLoadMore: (Int) -> Unit,
     onReceiptClick: (String) -> Unit,
     onBack: (() -> Unit)?,
     onDashboardClick: () -> Unit,
     onProductsClick: () -> Unit,
     onReceivablesClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onDismissError: () -> Unit
+    onDismissError: () -> Unit,
+    autoFocusSearch: Boolean = true,
+    topActionContent: (@Composable () -> Unit)? = null,
+    onQuotationsClick: (() -> Unit)? = null,
 ) {
+    val cashierChrome = LocalCashierScreenChrome.current
+    val showBackButton = cashierChrome == null
+    val trailingTopBarAction = onQuotationsClick?.let { openQuotations ->
+        OwnerTopBarIconAction(
+            icon = OwnerIcons.DocumentReport,
+            contentDescription = "Daftar Penawaran (RAB)",
+            testTag = "cashier-history-quotations",
+            onClick = openQuotations,
+        )
+    }
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val navigateBack: () -> Unit = onBack ?: {
         destinationNavigator?.invoke(AdminDestination.TransactionsHub) ?: onDashboardClick()
@@ -116,6 +180,79 @@ internal fun OwnerRiwayatPenjualanRoute(
         }
     }
 
+    val serverQueryKey = remember(
+        uiState.statusFilter,
+        uiState.paymentMethodFilter,
+        uiState.selectedPreset,
+        uiState.startDate,
+        uiState.endDate,
+        uiState.sortOrder
+    ) {
+        listOf(
+            uiState.statusFilter,
+            uiState.paymentMethodFilter,
+            uiState.selectedPreset,
+            uiState.startDate,
+            uiState.endDate,
+            uiState.sortOrder
+        )
+    }
+    var accumulatedTransactions by remember {
+        mutableStateOf(
+            if (!uiState.isLoading && uiState.error == null && uiState.page <= 1) {
+                uiState.transactions
+            } else {
+                emptyList()
+            }
+        )
+    }
+    var lastLoadedPage by remember {
+        mutableIntStateOf(
+            if (!uiState.isLoading && uiState.error == null && uiState.page <= 1) 1 else 0
+        )
+    }
+    var lastQueryKey by remember { mutableStateOf(serverQueryKey) }
+    var lastSearchQuery by remember { mutableStateOf(uiState.query) }
+    var pendingLoadMorePage by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(
+        uiState.transactions,
+        uiState.page,
+        uiState.isLoading,
+        uiState.error,
+        uiState.query,
+        serverQueryKey
+    ) {
+        if (serverQueryKey != lastQueryKey) {
+            accumulatedTransactions = emptyList()
+            lastLoadedPage = 0
+            pendingLoadMorePage = 0
+            lastQueryKey = serverQueryKey
+        }
+        if (uiState.query != lastSearchQuery && uiState.isLoading) {
+            accumulatedTransactions = emptyList()
+            lastLoadedPage = 0
+            pendingLoadMorePage = 0
+            lastSearchQuery = uiState.query
+        }
+        if (!uiState.isLoading && uiState.error == null) {
+            lastSearchQuery = uiState.query
+            pendingLoadMorePage = 0
+            if (uiState.page <= 1) {
+                accumulatedTransactions = uiState.transactions
+                lastLoadedPage = 1
+            } else if (uiState.page > lastLoadedPage) {
+                accumulatedTransactions = (accumulatedTransactions + uiState.transactions).distinctBy { it.id }
+                lastLoadedPage = uiState.page
+            } else if (uiState.page == lastLoadedPage) {
+                val updatedById = uiState.transactions.associateBy { it.id }
+                accumulatedTransactions = accumulatedTransactions.map { existing ->
+                    updatedById[existing.id] ?: existing
+                }
+            }
+        }
+    }
+
     val todayStr = remember { LocalDate.now(SALES_WIB_ZONE).toString() }
     val isNonDefaultDate = (uiState.selectedPreset != "Hari ini" && uiState.selectedPreset != "Semua") ||
         (uiState.selectedPreset != "Semua" && ((uiState.startDate != null && uiState.startDate != todayStr) || (uiState.endDate != null && uiState.endDate != todayStr)))
@@ -127,62 +264,121 @@ internal fun OwnerRiwayatPenjualanRoute(
     val emptySpec = remember(hasActiveFilterOrSearch) {
         ownerSalesEmptySpec(hasActiveFilterOrSearch = hasActiveFilterOrSearch)
     }
-    val summary = remember(uiState.transactions, uiState.total) {
-        uiState.toOwnerSalesSummary()
+    val summary = remember(accumulatedTransactions, uiState.total) {
+        computeOwnerSalesSummary(
+            displayedTransactions = accumulatedTransactions,
+            totalTransactionsFromServer = uiState.total
+        )
     }
     val sortLabel = remember(uiState.sortOrder) {
         salesSortOrderShortLabel(uiState.sortOrder)
     }
 
+    val hasMorePages = uiState.page < uiState.totalPages
+    val isLoadingNextPage = uiState.isLoading && (pendingLoadMorePage > lastLoadedPage || uiState.page > lastLoadedPage)
+    val isLoadMoreError = uiState.error != null &&
+        accumulatedTransactions.isNotEmpty() &&
+        !uiState.isLoading &&
+        (pendingLoadMorePage > lastLoadedPage || uiState.page > lastLoadedPage)
+    val footerStatus = when {
+        accumulatedTransactions.isEmpty() -> PelangganFooterStatus.NONE
+        isLoadingNextPage -> PelangganFooterStatus.LOADING
+        isLoadMoreError -> PelangganFooterStatus.ERROR
+        !hasMorePages -> PelangganFooterStatus.END_OF_LIST
+        else -> PelangganFooterStatus.NONE
+    }
+
+    val isInitialLoading = uiState.isLoading && accumulatedTransactions.isEmpty()
+    val isInitialError = uiState.error != null && accumulatedTransactions.isEmpty() && !uiState.isLoading
+    val showEmptyState = !isInitialLoading && !isInitialError && accumulatedTransactions.isEmpty()
+
     Box(modifier = Modifier.fillMaxSize()) {
         RefreshableContent(
-            isRefreshing = uiState.isLoading && uiState.transactions.isNotEmpty(),
-            onRefresh = onRefresh,
+            isRefreshing = uiState.isLoading && !isLoadingNextPage && accumulatedTransactions.isNotEmpty(),
+            onRefresh = {
+                pendingLoadMorePage = 0
+                onRefresh()
+            },
             modifier = Modifier.fillMaxSize()
         ) {
-            OwnerRiwayatPenjualanScreen(
-                summary = summary,
-                sortLabel = sortLabel,
-                isSearchExpanded = isSearchExpanded,
-                searchQuery = uiState.query,
-                isLoading = uiState.isLoading && uiState.transactions.isEmpty(),
-                errorMessage = uiState.error.takeIf { uiState.transactions.isEmpty() },
-                transactions = uiState.transactions,
-                emptyTitle = emptySpec.title,
-                emptyDescription = emptySpec.description,
-                onBack = navigateBack,
-                onOpenSearch = onOpenSearch,
-                onCloseSearch = onCloseSearch,
-                onSearchChanged = onSearchChanged,
-                onOpenFilter = onOpenFilter,
-                onReportClick = {
-                    // TODO: Ikon Laporan membuka tujuan ikon dokumen biasa di AdminTransactionHistoryScreen saat ini (SalesSummaryBottomSheet); onReportsClick (AppRoute.Reports) belum dipakai di top bar. Konfirmasi bila perlu diarahkan ke AppRoute.Reports.
-                    onOpenSummary()
-                },
-                onNavSelect = ::handleNavSelect,
-                dataContent = { isTablet ->
-                    OwnerSalesDataFallbackContent(
-                        state = uiState,
-                        compact = !isTablet,
-                        onSyncClick = onSyncClick,
-                        onSyncAllClick = onSyncAllClick,
-                        onReceiptClick = onReceiptClick,
-                        onPreviousPage = onPreviousPage,
-                        onNextPage = onNextPage
-                    )
-                },
-                onRetry = onRefresh,
-                offlineDataLabel = uiState.offlineDataLabel,
-            )
+            if (isInitialLoading || isInitialError || showEmptyState) {
+                OwnerRiwayatPenjualanScreen(
+                    summary = summary,
+                    sortLabel = sortLabel,
+                    isSearchExpanded = isSearchExpanded,
+                    searchQuery = uiState.query,
+                    isLoading = isInitialLoading,
+                    errorMessage = if (isInitialError) uiState.error else null,
+                    transactions = emptyList(),
+                    emptyTitle = emptySpec.title,
+                    emptyDescription = emptySpec.description,
+                    onBack = navigateBack,
+                    onOpenSearch = onOpenSearch,
+                    onCloseSearch = onCloseSearch,
+                    onSearchChanged = onSearchChanged,
+                    onOpenFilter = onOpenFilter,
+                    onNavSelect = ::handleNavSelect,
+                    onRetry = onRefresh,
+                    offlineDataLabel = uiState.offlineDataLabel,
+                    autoFocusSearch = autoFocusSearch,
+                    isFiltered = hasActiveFilterOrSearch,
+                    topActionContent = topActionContent,
+                    showBackButton = showBackButton,
+                    trailingTopBarAction = trailingTopBarAction,
+                )
+            } else {
+                OwnerRiwayatPenjualanDataScreen(
+                    summary = summary,
+                    transactions = accumulatedTransactions,
+                    sortLabel = sortLabel,
+                    footerStatus = footerStatus,
+                    hasMorePages = hasMorePages,
+                    isSearchExpanded = isSearchExpanded,
+                    searchQuery = uiState.query,
+                    offlineDataLabel = uiState.offlineDataLabel,
+                    localPendingTransactions = uiState.localPendingTransactions,
+                    localSyncMessage = uiState.localSyncMessage,
+                    bulkSyncProgressMessage = uiState.bulkSyncProgressMessage,
+                    isBulkSyncing = uiState.isBulkSyncing,
+                    onBack = navigateBack,
+                    onOpenSearch = onOpenSearch,
+                    onCloseSearch = onCloseSearch,
+                    onSearchChanged = onSearchChanged,
+                    onOpenFilter = onOpenFilter,
+                    onSyncClick = onSyncClick,
+                    onSyncAllClick = onSyncAllClick,
+                    onTransactionClick = onReceiptClick,
+                    onLoadMore = {
+                        pendingLoadMorePage = (lastLoadedPage + 1).coerceAtLeast(2)
+                        onLoadNextPage()
+                    },
+                    onRetryLoadMore = {
+                        val retryPage = maxOf(pendingLoadMorePage, uiState.page, lastLoadedPage + 1).coerceAtLeast(2)
+                        pendingLoadMorePage = retryPage
+                        onRetryLoadMore(retryPage)
+                    },
+                    onNavSelect = ::handleNavSelect,
+                    autoFocusSearch = autoFocusSearch,
+                    isFiltered = hasActiveFilterOrSearch,
+                    topActionContent = topActionContent,
+                    showBackButton = showBackButton,
+                    trailingTopBarAction = trailingTopBarAction,
+                )
+            }
         }
 
-        if (uiState.transactions.isNotEmpty()) {
+        if (accumulatedTransactions.isNotEmpty() && !isLoadMoreError) {
+            val isSalesRetryable = UserFacingErrorMapper.isNetworkOrServerMessage(uiState.error)
             TopFloatingCapsule(
                 message = null,
                 error = uiState.error,
+                actionLabel = if (isSalesRetryable) "Coba lagi" else null,
+                onAction = if (isSalesRetryable) onRefresh else null,
                 onDismiss = onDismissError,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
                     .zIndex(99f)
             )
         }
@@ -196,13 +392,6 @@ internal fun OwnerRiwayatPenjualanRoute(
                 onApplyFilter(status, payment, start, end, preset, sortOrder)
                 onDismissFilter()
             }
-        )
-    }
-
-    if (showSummaryPopup) {
-        SalesSummaryBottomSheet(
-            state = uiState,
-            onDismiss = onDismissSummary
         )
     }
 }
@@ -223,13 +412,16 @@ internal fun OwnerRiwayatPenjualanScreen(
     onCloseSearch: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onOpenFilter: () -> Unit,
-    onReportClick: () -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
     autoFocusSearch: Boolean = true,
     onRetry: () -> Unit = {},
     dataContent: @Composable (isTablet: Boolean) -> Unit = {},
     offlineDataLabel: String? = null,
+    isFiltered: Boolean = false,
+    topActionContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
+    trailingTopBarAction: OwnerTopBarIconAction? = null,
 ) {
     OwnerHistoryResponsiveLayout(
         title = "Riwayat Penjualan",
@@ -240,13 +432,11 @@ internal fun OwnerRiwayatPenjualanScreen(
         backTestTag = "sales-history-back-btn",
         searchTestTag = "sales-history-toggle-search",
         filterTestTag = "sales-history-open-filters",
-        reportTestTag = "sales-history-report-btn",
         searchBackTestTag = "sales-history-search-back",
         searchInputTestTag = "sales-history-search",
         searchClearTestTag = "sales-history-search-clear",
         searchContentDescription = "Cari transaksi",
         filterContentDescription = "Filter transaksi",
-        reportContentDescription = "Laporan penjualan",
         isSearchExpanded = isSearchExpanded,
         searchQuery = searchQuery,
         isLoading = isLoading,
@@ -259,78 +449,258 @@ internal fun OwnerRiwayatPenjualanScreen(
         onCloseSearch = onCloseSearch,
         onSearchChanged = onSearchChanged,
         onOpenFilter = onOpenFilter,
-        onReportClick = onReportClick,
         onNavSelect = onNavSelect,
         heroSummary = { isTablet -> SalesSummary(summary = summary, isTablet = isTablet) },
-        loadingContent = { isTablet -> SalesHistoryLoading(compact = !isTablet) },
+        loadingContent = { isTablet -> OwnerHistoryLoadingSkeleton(compact = !isTablet) },
         errorContent = { message -> SalesHistoryError(message = message, onRetry = onRetry) },
         dataContent = dataContent,
         modifier = modifier,
         autoFocusSearch = autoFocusSearch,
         offlineDataLabel = offlineDataLabel,
+        isFiltered = isFiltered,
+        topActionContent = topActionContent,
+        showBackButton = showBackButton,
+        trailingTopBarAction = trailingTopBarAction,
     )
 }
 
-/**
- * TODO: Keadaan berisi data (daftar transaksi) akan dikirim desain terpisah; sementara tampilkan
- * daftar transaksi yang sudah ada di dalam panel putih di bawah header baru.
- */
 @Composable
-private fun OwnerSalesDataFallbackContent(
-    state: AdminTransactionHistoryUiState,
-    compact: Boolean,
-    onSyncClick: (Long) -> Unit,
-    onSyncAllClick: () -> Unit,
-    onReceiptClick: (String) -> Unit,
-    onPreviousPage: () -> Unit,
-    onNextPage: () -> Unit
+internal fun OwnerRiwayatPenjualanDataScreen(
+    summary: OwnerSalesSummaryUiState,
+    transactions: List<CashTransaction>,
+    sortLabel: String,
+    footerStatus: PelangganFooterStatus,
+    hasMorePages: Boolean,
+    isSearchExpanded: Boolean,
+    searchQuery: String,
+    onBack: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onSearchChanged: (String) -> Unit,
+    onOpenFilter: () -> Unit,
+    onTransactionClick: (String) -> Unit,
+    onLoadMore: () -> Unit,
+    onRetryLoadMore: () -> Unit,
+    onNavSelect: (DashboardNavDestination) -> Unit,
+    modifier: Modifier = Modifier,
+    offlineDataLabel: String? = null,
+    localPendingTransactions: List<LocalPendingTransactionUi> = emptyList(),
+    localSyncMessage: String? = null,
+    bulkSyncProgressMessage: String? = null,
+    isBulkSyncing: Boolean = false,
+    onSyncClick: (Long) -> Unit = {},
+    onSyncAllClick: () -> Unit = {},
+    autoFocusSearch: Boolean = true,
+    listState: LazyListState = rememberLazyListState(),
+    isFiltered: Boolean = false,
+    topActionContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
+    trailingTopBarAction: OwnerTopBarIconAction? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (
-            state.localPendingTransactions.isNotEmpty() ||
-            !state.localSyncMessage.isNullOrBlank() ||
-            !state.bulkSyncProgressMessage.isNullOrBlank() ||
-            state.isBulkSyncing
-        ) {
-            LocalPendingTransactionsCard(
-                transactions = state.localPendingTransactions,
-                message = state.localSyncMessage,
-                bulkProgressMessage = state.bulkSyncProgressMessage,
-                isBulkSyncing = state.isBulkSyncing,
-                onSyncClick = onSyncClick,
-                onSyncAllClick = onSyncAllClick
-            )
-        }
+    val showPendingCard = localPendingTransactions.isNotEmpty() ||
+        !localSyncMessage.isNullOrBlank() ||
+        !bulkSyncProgressMessage.isNullOrBlank() ||
+        isBulkSyncing
 
-        if (compact) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("sales-transaction-grouped-list"),
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0).copy(alpha = 0.8f)),
-                shadowElevation = 1.dp
-            ) {
-                Column {
-                    state.transactions.forEachIndexed { index, transaction ->
-                        SalesTransactionMobileItem(transaction, onReceiptClick)
-                        if (index < state.transactions.lastIndex) {
-                            HorizontalDivider(color = Color(0xFFF1F5F9))
-                        }
-                    }
-                }
+    OwnerHistoryDataLayout(
+        items = transactions,
+        itemKey = { it.id },
+        title = "Riwayat Penjualan",
+        panelTitle = "Daftar transaksi",
+        sortLabel = sortLabel,
+        sortLabelTestTag = "sales-history-sort-label",
+        searchPlaceholder = "Cari struk, pelanggan, atau kasir...",
+        backTestTag = "sales-history-back-btn",
+        searchTestTag = "sales-history-toggle-search",
+        filterTestTag = "sales-history-open-filters",
+        searchBackTestTag = "sales-history-search-back",
+        searchInputTestTag = "sales-history-search",
+        searchClearTestTag = "sales-history-search-clear",
+        searchContentDescription = "Cari transaksi",
+        filterContentDescription = "Filter transaksi",
+        listTestTag = "owner-sales-lazy-list",
+        headerCapKey = "sales-header-cap",
+        topControlsKey = "sales-top-controls",
+        footerKey = "sales-footer",
+        loadingText = "Memuat transaksi lainnya\u2026",
+        endText = "Semua transaksi sudah ditampilkan",
+        footerTestTag = "sales-list-footer",
+        retryTestTag = "sales-footer-retry",
+        footerStatus = footerStatus,
+        hasMorePages = hasMorePages,
+        isSearchExpanded = isSearchExpanded,
+        searchQuery = searchQuery,
+        onBack = onBack,
+        onOpenSearch = onOpenSearch,
+        onCloseSearch = onCloseSearch,
+        onSearchChanged = onSearchChanged,
+        onOpenFilter = onOpenFilter,
+        onLoadMore = onLoadMore,
+        onRetryLoadMore = onRetryLoadMore,
+        onNavSelect = onNavSelect,
+        heroSummary = { isTablet -> SalesSummary(summary = summary, isTablet = isTablet) },
+        itemContent = { transaction ->
+            SalesRow(
+                transaction = transaction,
+                onClick = { onTransactionClick(transaction.id) }
+            )
+        },
+        modifier = modifier,
+        autoFocusSearch = autoFocusSearch,
+        listState = listState,
+        offlineDataLabel = offlineDataLabel,
+        isFiltered = isFiltered,
+        topActionContent = topActionContent,
+        showBackButton = showBackButton,
+        trailingTopBarAction = trailingTopBarAction,
+        topNoticeContent = if (showPendingCard) {
+            {
+                LocalPendingTransactionsCard(
+                    transactions = localPendingTransactions,
+                    message = localSyncMessage,
+                    bulkProgressMessage = bulkSyncProgressMessage,
+                    isBulkSyncing = isBulkSyncing,
+                    onSyncClick = onSyncClick,
+                    onSyncAllClick = onSyncAllClick
+                )
             }
         } else {
-            SalesTransactionTable(state.transactions, onReceiptClick)
+            null
         }
-
-        SalesHistoryPagination(state, compact, onPreviousPage, onNextPage)
-    }
+    )
 }
 
+@Composable
+internal fun SalesRow(
+    transaction: CashTransaction,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val customerTitle = transaction.customerName?.trim()?.takeIf { it.isNotEmpty() } ?: "Pelanggan Umum"
+    val receiptLabel = transaction.receiptId.trim().takeIf { it.isNotEmpty() }
+        ?: transaction.id.trim().takeIf { it.isNotEmpty() }
+        ?: "Tanpa no. struk"
+    val statusStyle = resolveOwnerSaleStatusStyle(transaction.status)
+    val totalLabel = formatRupiahWhole(transaction.total)
+    val dateLabel = formatSalesShortDateTime(transaction.createdAt)
+
+    OwnerHistoryTransactionRow(
+        title = customerTitle,
+        codeLabel = receiptLabel,
+        statusLabel = statusStyle.label,
+        statusTextColor = statusStyle.textColor,
+        statusDotColor = statusStyle.dotColor,
+        icon = OwnerIcons.Receipt,
+        iconTint = statusStyle.iconTint,
+        iconSize = 20.dp,
+        totalLabel = totalLabel,
+        dateLabel = dateLabel,
+        rowTestTag = "sales-row-${transaction.id}",
+        onClick = onClick,
+        modifier = modifier
+    )
+}
+
+internal fun formatSalesShortDateTime(
+    raw: String,
+    currentYear: Int = LocalDate.now(SALES_WIB_ZONE).year
+): String = formatHistoryShortDateTime(raw = raw, currentYear = currentYear)
+
+internal fun sampleReferenceSalesTransactions(): List<CashTransaction> = listOf(
+    CashTransaction(
+        id = "t1",
+        receiptId = "TRX-20261123-001",
+        sessionId = "s1",
+        customerId = "c1",
+        customerName = "Pak Hendra",
+        cashierName = "Dian",
+        paymentMethods = listOf("tunai"),
+        type = "SALE",
+        status = "Lunas",
+        total = BigDecimal("380000"),
+        paidAmount = BigDecimal("380000"),
+        remainingAmount = BigDecimal.ZERO,
+        createdAt = "2026-11-23T11:32:00Z"
+    ),
+    CashTransaction(
+        id = "t2",
+        receiptId = "TRX-20261122-003",
+        sessionId = "s1",
+        customerId = "c2",
+        customerName = "CV Karya Mandiri",
+        cashierName = "Dian",
+        paymentMethods = listOf("dp"),
+        type = "SALE",
+        status = "DP",
+        total = BigDecimal("2600000"),
+        paidAmount = BigDecimal("1000000"),
+        remainingAmount = BigDecimal("1600000"),
+        createdAt = "2026-11-22T09:41:00Z"
+    ),
+    CashTransaction(
+        id = "t3",
+        receiptId = "TRX-20261122-002",
+        sessionId = "s1",
+        customerId = null,
+        customerName = null,
+        cashierName = "Dian",
+        paymentMethods = listOf("qris"),
+        type = "SALE",
+        status = "Lunas",
+        total = BigDecimal("1250000"),
+        paidAmount = BigDecimal("1250000"),
+        remainingAmount = BigDecimal.ZERO,
+        createdAt = "2026-11-22T07:05:00Z"
+    ),
+    CashTransaction(
+        id = "t4",
+        receiptId = "TRX-20261121-001",
+        sessionId = "s1",
+        customerId = "c4",
+        customerName = "Toko Jaya Abadi",
+        cashierName = "Rina",
+        paymentMethods = listOf("hutang"),
+        type = "SALE",
+        status = "Hutang",
+        total = BigDecimal("4200000"),
+        paidAmount = BigDecimal.ZERO,
+        remainingAmount = BigDecimal("4200000"),
+        createdAt = "2026-11-21T02:48:00Z"
+    ),
+    CashTransaction(
+        id = "t5",
+        receiptId = "TRX-20261120-002",
+        sessionId = "s1",
+        customerId = "c5",
+        customerName = "Pelanggan Contoh",
+        cashierName = "Dian",
+        paymentMethods = listOf("transfer"),
+        type = "SALE",
+        status = "Lunas",
+        total = BigDecimal("1850000"),
+        paidAmount = BigDecimal("1850000"),
+        remainingAmount = BigDecimal.ZERO,
+        createdAt = "2026-11-20T09:20:00Z"
+    ),
+    CashTransaction(
+        id = "t6",
+        receiptId = "TRX-20261119-001",
+        sessionId = "s1",
+        customerId = null,
+        customerName = null,
+        cashierName = "Rina",
+        paymentMethods = listOf("tunai"),
+        type = "SALE",
+        status = "Voided",
+        total = BigDecimal("540000"),
+        paidAmount = BigDecimal.ZERO,
+        remainingAmount = BigDecimal.ZERO,
+        createdAt = "2026-11-19T03:12:00Z"
+    )
+)
+
 @Preview(
-    name = "Barokah Jaya Riwayat Penjualan - Hasil Kosong Ponsel (390x844)",
+    name = "Owner Riwayat Penjualan - Hasil Kosong Ponsel (390x844)",
     widthDp = 390,
     heightDp = 844,
     showBackground = true
@@ -354,7 +724,6 @@ internal fun OwnerRiwayatPenjualanEmptyPhonePreview() {
             onCloseSearch = {},
             onSearchChanged = {},
             onOpenFilter = {},
-            onReportClick = {},
             onNavSelect = {},
             autoFocusSearch = false
         )
@@ -362,7 +731,7 @@ internal fun OwnerRiwayatPenjualanEmptyPhonePreview() {
 }
 
 @Preview(
-    name = "Barokah Jaya Riwayat Penjualan - Hasil Kosong Tablet (1024x768)",
+    name = "Owner Riwayat Penjualan - Hasil Kosong Tablet (1024x768)",
     widthDp = 1024,
     heightDp = 768,
     showBackground = true
@@ -386,7 +755,78 @@ internal fun OwnerRiwayatPenjualanEmptyTabletPreview() {
             onCloseSearch = {},
             onSearchChanged = {},
             onOpenFilter = {},
-            onReportClick = {},
+            onNavSelect = {},
+            autoFocusSearch = false
+        )
+    }
+}
+
+@Preview(
+    name = "Owner Riwayat Penjualan - Data Ponsel (390x880)",
+    widthDp = 390,
+    heightDp = 880,
+    showBackground = true
+)
+@Composable
+internal fun OwnerRiwayatPenjualanDataPhonePreview() {
+    TbterminalappTheme {
+        val sample = sampleReferenceSalesTransactions()
+        val summary = computeOwnerSalesSummary(
+            displayedTransactions = sample,
+            totalTransactionsFromServer = sample.size.toLong()
+        )
+        OwnerRiwayatPenjualanDataScreen(
+            summary = summary,
+            transactions = sample,
+            sortLabel = "Urut: Terbaru",
+            footerStatus = PelangganFooterStatus.END_OF_LIST,
+            hasMorePages = false,
+            isSearchExpanded = false,
+            searchQuery = "",
+            onBack = {},
+            onOpenSearch = {},
+            onCloseSearch = {},
+            onSearchChanged = {},
+            onOpenFilter = {},
+            onTransactionClick = {},
+            onLoadMore = {},
+            onRetryLoadMore = {},
+            onNavSelect = {},
+            autoFocusSearch = false
+        )
+    }
+}
+
+@Preview(
+    name = "Owner Riwayat Penjualan - Data Tablet (1024x768)",
+    widthDp = 1024,
+    heightDp = 768,
+    showBackground = true
+)
+@Composable
+internal fun OwnerRiwayatPenjualanDataTabletPreview() {
+    TbterminalappTheme {
+        val sample = sampleReferenceSalesTransactions()
+        val summary = computeOwnerSalesSummary(
+            displayedTransactions = sample,
+            totalTransactionsFromServer = sample.size.toLong()
+        )
+        OwnerRiwayatPenjualanDataScreen(
+            summary = summary,
+            transactions = sample,
+            sortLabel = "Urut: Terbaru",
+            footerStatus = PelangganFooterStatus.END_OF_LIST,
+            hasMorePages = false,
+            isSearchExpanded = false,
+            searchQuery = "",
+            onBack = {},
+            onOpenSearch = {},
+            onCloseSearch = {},
+            onSearchChanged = {},
+            onOpenFilter = {},
+            onTransactionClick = {},
+            onLoadMore = {},
+            onRetryLoadMore = {},
             onNavSelect = {},
             autoFocusSearch = false
         )

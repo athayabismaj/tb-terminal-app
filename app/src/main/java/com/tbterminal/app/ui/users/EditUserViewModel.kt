@@ -153,8 +153,10 @@ class EditUserViewModel(
     }
 
     private fun handleRoles(roles: List<UserRole>) {
-        val employeeRoles = roles
-            .filterNot { role -> role.name.equals(OWNER_ROLE_NAME, ignoreCase = true) }
+        val employeeRoles = roles.filterNot { role ->
+            role.name.equals(OWNER_ROLE_NAME, ignoreCase = true) ||
+                role.name.equals(ADMIN_ROLE_NAME, ignoreCase = true)
+        }
 
         if (employeeRoles.isEmpty()) {
             setError("Role karyawan tidak tersedia.", rolesFinished = true)
@@ -187,12 +189,17 @@ class EditUserViewModel(
             }
             else -> {
                 _uiState.update { state ->
+                    val resolvedRoleId = when {
+                        state.roles.isEmpty() -> user.roleId
+                        state.roles.any { role -> role.id == user.roleId } -> user.roleId
+                        else -> state.roles.first().id
+                    }
                     state.copy(
                         userId = user.id,
                         fullName = user.name,
                         email = user.email.orEmpty(),
                         username = user.username,
-                        selectedRoleId = user.roleId,
+                        selectedRoleId = resolvedRoleId,
                         isActive = user.isActive,
                         isLoadingUser = false,
                         errorMessage = null
@@ -239,6 +246,7 @@ class EditUserViewModel(
     companion object {
         private const val USER_PAGE_LIMIT = 200
         private const val OWNER_ROLE_NAME = "OWNER"
+        private const val ADMIN_ROLE_NAME = "ADMIN"
 
         fun factory(userRepository: UserRepository): ViewModelProvider.Factory {
             return viewModelFactory {

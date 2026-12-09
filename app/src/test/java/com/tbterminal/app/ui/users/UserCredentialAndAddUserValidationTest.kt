@@ -37,57 +37,6 @@ class UserCredentialAndAddUserValidationTest {
     }
 
     @Test
-    fun userCredentialViewModel_enforces8To72PasswordAnd4To6DigitPin() = runTest {
-        val repo = RecordingUserRepository()
-        val vm = UserCredentialViewModel(repo)
-        vm.load("u1")
-        advanceUntilIdle()
-
-        // 7-char password rejected
-        vm.updateCredential("1234567")
-        vm.updateConfirmation("1234567")
-        vm.submit(UserCredentialMode.Password)
-        assertNotNull(vm.uiState.value.errorMessage)
-        assertEquals(0, repo.updateCallCount)
-
-        // 73-char password rejected
-        vm.updateCredential("a".repeat(73))
-        vm.updateConfirmation("a".repeat(73))
-        vm.submit(UserCredentialMode.Password)
-        assertNotNull(vm.uiState.value.errorMessage)
-        assertEquals(0, repo.updateCallCount)
-
-        // 8-char password accepted
-        vm.updateCredential("12345678")
-        vm.updateConfirmation("12345678")
-        vm.submit(UserCredentialMode.Password)
-        advanceUntilIdle()
-        assertEquals(1, repo.updateCallCount)
-        assertEquals("12345678", repo.lastUpdateCommand?.newPassword)
-
-        // 3-digit and non-digit PIN rejected
-        vm.updateCredential("123")
-        vm.updateConfirmation("123")
-        vm.submit(UserCredentialMode.Pin)
-        assertNotNull(vm.uiState.value.errorMessage)
-        assertEquals(1, repo.updateCallCount)
-
-        vm.updateCredential("12a4")
-        vm.updateConfirmation("12a4")
-        vm.submit(UserCredentialMode.Pin)
-        assertNotNull(vm.uiState.value.errorMessage)
-        assertEquals(1, repo.updateCallCount)
-
-        // 4-digit PIN accepted
-        vm.updateCredential("2580")
-        vm.updateConfirmation("2580")
-        vm.submit(UserCredentialMode.Pin)
-        advanceUntilIdle()
-        assertEquals(2, repo.updateCallCount)
-        assertEquals("2580", repo.lastUpdateCommand?.newPin)
-    }
-
-    @Test
     fun addUserViewModel_enforces8To72PasswordAnd4To6NumericPin() = runTest {
         val repo = RecordingUserRepository()
         val vm = AddUserViewModel(repo)

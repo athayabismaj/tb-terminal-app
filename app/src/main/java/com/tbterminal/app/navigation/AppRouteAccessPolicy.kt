@@ -27,7 +27,6 @@ internal enum class AppCapability {
     FINANCIAL_ANALYTICS,
     AUDIT,
     USER_MANAGEMENT,
-    SERVER_BACKUP,
     STORE_SETTINGS,
     SECURITY_SETTINGS,
     DEVICE_SETTINGS,
@@ -54,7 +53,6 @@ internal enum class AppMenuFeature(val capability: AppCapability) {
     REPORTS(AppCapability.REPORTS),
     USER_MANAGEMENT(AppCapability.USER_MANAGEMENT),
     AUDIT(AppCapability.AUDIT),
-    SERVER_BACKUP(AppCapability.SERVER_BACKUP),
     STORE_SETTINGS(AppCapability.STORE_SETTINGS),
     SECURITY_SETTINGS(AppCapability.SECURITY_SETTINGS),
     DEVICE_SETTINGS(AppCapability.DEVICE_SETTINGS),
@@ -67,23 +65,14 @@ internal object AppAccessPolicy {
     private const val ROLE_ADMIN = "admin"
     private const val ROLE_CASHIER = "kasir"
 
+    const val DEPRECATED_ADMIN_LOGIN_MESSAGE =
+        "Role admin sudah tidak dipakai. Hubungi owner untuk mengubah akun Anda."
+
     private val ownerCapabilities = AppCapability.entries.toSet() - setOf(
         AppCapability.POS,
         AppCapability.OWN_TRANSACTIONS,
         AppCapability.APPROVED_TRANSACTION_CORRECTION,
         AppCapability.CASHIER_SHIFT,
-    )
-
-    private val adminCapabilities = (ownerCapabilities + setOf(
-        AppCapability.POS,
-        AppCapability.OWN_TRANSACTIONS,
-        AppCapability.APPROVED_TRANSACTION_CORRECTION,
-    )) - setOf(
-        AppCapability.USER_MANAGEMENT,
-        AppCapability.SERVER_BACKUP,
-        AppCapability.SECURITY_SETTINGS,
-        AppCapability.FINANCIAL_ANALYTICS,
-        AppCapability.STORE_SETTINGS,
     )
 
     private val cashierCapabilities = setOf(
@@ -95,7 +84,6 @@ internal object AppAccessPolicy {
         AppCapability.RECEIVABLES,
         AppCapability.RECEIVABLE_PAYMENTS,
         AppCapability.OWN_TRANSACTIONS,
-        AppCapability.CASH_SESSIONS,
         AppCapability.CASHIER_SHIFT,
         AppCapability.DEVICE_SETTINGS,
         AppCapability.CASHIER_SYNC,
@@ -103,10 +91,17 @@ internal object AppAccessPolicy {
         AppCapability.APPROVED_TRANSACTION_CORRECTION,
     )
 
+    fun isDeprecatedAdminRole(role: String?): Boolean =
+        role?.trim()?.equals(ROLE_ADMIN, ignoreCase = true) == true
+
+    fun isSupportedRole(role: String?): Boolean = when (role?.trim()?.lowercase()) {
+        ROLE_OWNER, ROLE_CASHIER -> true
+        else -> false
+    }
+
     fun can(role: String?, capability: AppCapability): Boolean {
         val capabilities = when (role?.trim()?.lowercase()) {
             ROLE_OWNER -> ownerCapabilities
-            ROLE_ADMIN -> adminCapabilities
             ROLE_CASHIER -> cashierCapabilities
             else -> emptySet()
         }
@@ -142,7 +137,6 @@ internal object AppRouteAccessPolicy {
             value == AppRoute.CashierPos.route || value == AppRoute.CashierCart.route || value == AppRoute.CashierPayment.route -> AppCapability.POS
             value == AppRoute.CashierCashSession.route -> AppCapability.CASHIER_SHIFT
             value == AppRoute.CashierSync.route -> AppCapability.CASHIER_SYNC
-            value == AppRoute.CashierStockCheck.route -> AppCapability.STOCK
             value == AppRoute.CashierTransactionHistory.route ||
                 value.matchesRoute(AppRoute.CashierReceiptDetail.route) -> AppCapability.OWN_TRANSACTIONS
 
@@ -155,7 +149,7 @@ internal object AppRouteAccessPolicy {
             value == AppRoute.StockReport.route -> AppCapability.STOCK
             value == AppRoute.StockOpname.route || value.matchesRoute(AppRoute.StockOpnameForm.route) ->
                 AppCapability.MANAGE_INVENTORY
-            value == AppRoute.IncomingGoods.route || value.matchesRoute(AppRoute.IncomingGoodsForm.route) ||
+            value.matchesRoute(AppRoute.IncomingGoodsForm.route) ||
                 value == AppRoute.PurchaseHistory.route ||
                 value.matchesRoute(AppRoute.PurchaseDetail.route) -> AppCapability.PURCHASES
             value == AppRoute.Suppliers.route || value == AppRoute.SupplierForm.route ||
@@ -169,10 +163,10 @@ internal object AppRouteAccessPolicy {
                 AppCapability.CUSTOMERS
             value == AppRoute.AddCustomer.route || value.matchesRoute(AppRoute.EditCustomer.route) ->
                 AppCapability.MANAGE_CUSTOMERS
-            value == AppRoute.Receivables.route || value.matchesRoute(AppRoute.ReceivableCustomerDetail.route) ||
-                value.matchesRoute(AppRoute.OpeningReceivableForm.route) ->
+            value == AppRoute.Receivables.route || value.matchesRoute(AppRoute.ReceivableCustomerDetail.route) ->
                 AppCapability.RECEIVABLES
-            value.matchesRoute(AppRoute.AdjustmentReceivableForm.route) ->
+            value.matchesRoute(AppRoute.OpeningReceivableForm.route) ||
+                value.matchesRoute(AppRoute.AdjustmentReceivableForm.route) ->
                 AppCapability.ADJUST_RECEIVABLES
             value == AppRoute.ReceivablePayments.route -> AppCapability.RECEIVABLE_PAYMENTS
 
@@ -183,22 +177,23 @@ internal object AppRouteAccessPolicy {
                 value.matchesRoute(AppRoute.CashReconciliationDetail.route) ||
                 value == AppRoute.CashExpenses.route -> AppCapability.CASH_SESSIONS
 
-            value == AppRoute.Reports.route -> AppCapability.FINANCIAL_ANALYTICS
-            value == AppRoute.OfflineReports.route -> AppCapability.REPORTS
+            value == AppRoute.Reports.route ||
+                value == AppRoute.DataExport.route -> AppCapability.FINANCIAL_ANALYTICS
             value == AppRoute.OperationalAudit.route -> AppCapability.AUDIT
             value == AppRoute.SyncCenter.route -> AppCapability.SYNC
-            value == AppRoute.BackupRestore.route -> AppCapability.SERVER_BACKUP
 
             value == AppRoute.UserManagement.route || value == AppRoute.AddUser.route ||
                 value.matchesRoute(AppRoute.UserDetail.route) ||
-                value.matchesRoute(AppRoute.EditUser.route) || value.matchesRoute(AppRoute.ChangeUserPassword.route) ||
-                value.matchesRoute(AppRoute.ChangeUserPin.route) -> AppCapability.USER_MANAGEMENT
-            value == AppRoute.SecurityLog.route -> AppCapability.SECURITY_SETTINGS
-            value == AppRoute.AdminStoreSettings.route -> AppCapability.STORE_SETTINGS
-            value == AppRoute.AdminSettings.route || value == AppRoute.AdminDeviceSettings.route -> AppCapability.DEVICE_SETTINGS
+                value.matchesRoute(AppRoute.EditUser.route) -> AppCapability.USER_MANAGEMENT
+            value == AppRoute.AdminStoreSettings.route ||
+                value == AppRoute.AdminReceiptSettings.route -> AppCapability.STORE_SETTINGS
+            value == AppRoute.AdminSettings.route ||
+                value == AppRoute.AdminDeviceSettings.route ||
+                value == AppRoute.AdminProfile.route ||
+                value == AppRoute.AdminEditProfile.route -> AppCapability.BACKOFFICE
             value == AppRoute.CashierSettings.route -> AppCapability.DEVICE_SETTINGS
-            value == AppRoute.AdminProfile.route || value == AppRoute.AdminEditProfile.route ||
-                value == AppRoute.CashierProfile.route || value == AppRoute.CashierEditProfile.route -> AppCapability.ACCOUNT
+            value == AppRoute.CashierProfile.route ||
+                value == AppRoute.CashierMenu.route -> AppCapability.ACCOUNT
             else -> null
         }
     }

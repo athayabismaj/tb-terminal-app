@@ -424,4 +424,85 @@ class InventoryOfflineUnitSourceTest {
         assertNull(offlineProduct.data.secondaryUnitId)
         assertNull(offlineProduct.data.secondaryUnitFactor)
     }
+
+    @Test
+    fun getProductStocks_preservesAndHydratesCachedPhotoUrlWhenStockOmitsPhotoUrl() = runBlocking {
+        val expectedPhotoUrl = "https://res.cloudinary.com/demo/image/upload/v1/semen.jpg"
+        database.productDao().upsert(
+            LocalProductEntity(
+                serverId = "prod-photo-1",
+                clientGeneratedId = "server-product-prod-photo-1",
+                name = "Semen Gresik 50kg",
+                sku = "SMN-50",
+                unitServerId = "unit-sak",
+                unitName = "Sak",
+                priceSell = ScaledDecimal2.ofWhole(63_000L),
+                priceBuy = ScaledDecimal2.ofWhole(54_000L),
+                priceRetail = ScaledDecimal2.ofWhole(63_000L),
+                priceContractor = ScaledDecimal2.ofWhole(60_000L),
+                stock = ScaledDecimal2.ofWhole(48L),
+                minimumStock = ScaledDecimal2.ofWhole(10L),
+                photoFilename = expectedPhotoUrl,
+                syncStatus = SyncStatus.SYNCED
+            )
+        )
+
+        val requestedPaths = mutableListOf<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                requestedPaths += path
+                return when {
+                    path.startsWith("/api/inventory/stock") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {
+                          "success": true,
+                          "data": {
+                            "data": [
+                              {
+                                "productId": "prod-photo-1",
+                                "sku": "SMN-50",
+                                "productName": "Semen Gresik 50kg",
+                                "categoryName": "Semen & Perekat",
+                                "unitName": "Sak",
+                                "baseUnitId": "unit-sak",
+                                "baseUnitName": "Sak",
+                                "quantity": "48.00",
+                                "minStock": "10.00",
+                                "priceBuy": "54000.00",
+                                "priceRetail": "63000.00",
+                                "priceContractor": "60000.00",
+                                "discount": "0.00",
+                                "isActive": true
+                              }
+                            ],
+                            "total": 1,
+                            "page": 1,
+                            "limit": 24,
+                            "totalPages": 1
+                          }
+                        }
+                        """.trimIndent()
+                    )
+                    else -> MockResponse().setResponseCode(500)
+                }
+            }
+        }
+
+        val onlineResult = repository.getProductStocks(page = 1, limit = 24)
+        assertTrue(onlineResult is RepositoryResult.Success)
+        val onlineItem = (onlineResult as RepositoryResult.Success).data.data.single()
+        assertEquals(expectedPhotoUrl, onlineItem.photoUrl)
+        assertTrue(requestedPaths.none { it.startsWith("/api/inventory/products") })
+
+        val cached = database.productDao().getByServerId("prod-photo-1")
+        assertNotNull(cached)
+        assertEquals(expectedPhotoUrl, cached!!.photoFilename)
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse().setResponseCode(503)
+        }
+        val offlineStocks = repository.getProductStocks(page = 1, limit = 24) as RepositoryResult.Success
+        assertEquals(expectedPhotoUrl, offlineStocks.data.data.single().photoUrl)
+    }
 }

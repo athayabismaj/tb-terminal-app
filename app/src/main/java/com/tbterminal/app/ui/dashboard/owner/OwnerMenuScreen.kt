@@ -1,38 +1,27 @@
 package com.tbterminal.app.ui.dashboard.owner
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.remote.NetworkResult
@@ -41,15 +30,18 @@ import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.repository.SyncMonitoringSnapshot
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
-import com.tbterminal.app.ui.auth.DotsPattern
-import com.tbterminal.app.ui.auth.RingsPattern
+import com.tbterminal.app.ui.auth.AlertType
+import com.tbterminal.app.ui.auth.AppAlert
+import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
-import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTabletSheetBg
 import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 
-private val OWNER_MENU_TABLET_BREAKPOINT = 840.dp
+private val OWNER_MENU_TABLET_BREAKPOINT = 600.dp
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -67,6 +59,9 @@ fun OwnerMenuScreen(
     val context = LocalContext.current
     val appContainer = (context.applicationContext as? TbTerminalApplication)?.appContainer
     val destinationNavigator = LocalAdminDestinationNavigator.current
+    val accountContext = rememberOwnerAccountContextState()
+    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+    var showNotificationAlert by rememberSaveable { mutableStateOf(false) }
 
     val offlineStatusFlow = remember(appContainer) { appContainer?.offlineStatusRepository?.status }
     val offlineStatus by (
@@ -80,9 +75,10 @@ fun OwnerMenuScreen(
             ?: remember { mutableStateOf(SyncMonitoringSnapshot()) }
         )
 
+    val initialStoreName = LocalStoreIdentity.current.displayStoreName()
     var resolvedName by remember(name) { mutableStateOf(name.ifBlank { "Pemilik Toko" }) }
     var resolvedRole by remember(role) { mutableStateOf(role) }
-    var storeName by remember { mutableStateOf("Terminal Barokah Jaya") }
+    var storeName by remember(initialStoreName) { mutableStateOf(initialStoreName) }
 
     LaunchedEffect(authRepository, appContainer, name, role) {
         appContainer?.localAppSettingsDataSource?.let { settings ->
@@ -145,12 +141,49 @@ fun OwnerMenuScreen(
         }
     }
 
-    MenuScreen(
-        state = uiState,
-        onProfileClick = onProfileClick,
-        onDestinationClick = { destination -> destinationNavigator?.invoke(destination) },
-        onNavSelect = ::handleNavSelect
-    )
+    fun navigateDest(dest: AdminDestination, fallback: () -> Unit) {
+        destinationNavigator?.invoke(dest)
+            ?: if (dest == AdminDestination.Profile) onProfileClick() else fallback()
+    }
+
+    OwnerAccountPopoverContainer(
+        showSheet = showAccountSheet,
+        userName = resolvedName,
+        role = resolvedRole,
+        offlineStatus = accountContext.offlineStatus,
+        devicePreferences = accountContext.devicePreferences,
+        onDismiss = { showAccountSheet = false },
+        onNavigate = ::navigateDest,
+        onLogout = onLogout
+    ) {
+        val hasSyncAttention = !isSynced ||
+            syncSnapshot.totalFailed > 0 ||
+            syncSnapshot.totalPending > 0 ||
+            offlineStatus.pendingSyncCount > 0 ||
+            offlineStatus.failedSyncCount > 0
+
+        MenuScreenContent(
+            state = uiState,
+            onProfileClick = { showAccountSheet = true },
+            onDestinationClick = { destination -> destinationNavigator?.invoke(destination) },
+            onNavSelect = ::handleNavSelect,
+            onNotificationClick = { showNotificationAlert = true },
+            notificationVisible = showNotificationAlert,
+            notificationType = if (hasSyncAttention) AlertType.Warning else AlertType.Success,
+            notificationTitle = if (hasSyncAttention) "Perlu perhatian sinkronisasi" else "Semua sistem normal",
+            notificationMessage = if (hasSyncAttention) {
+                syncSubtitle
+            } else {
+                "Tidak ada notifikasi baru. Status sinkronisasi toko aktif."
+            },
+            notificationActionLabel = if (hasSyncAttention) "Lihat" else null,
+            onNotificationAction = {
+                showNotificationAlert = false
+                destinationNavigator?.invoke(AdminDestination.SyncCenter)
+            },
+            onDismissNotification = { showNotificationAlert = false }
+        )
+    }
 }
 
 internal fun formatMenuSyncSubtitle(
@@ -191,12 +224,22 @@ internal fun formatMenuSyncSubtitle(
 }
 
 @Composable
-internal fun MenuScreen(
+internal fun MenuScreenContent(
     state: OwnerMenuUiState,
     onProfileClick: () -> Unit,
     onDestinationClick: (AdminDestination) -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onNotificationClick: () -> Unit = {},
+    notificationVisible: Boolean = false,
+    notificationType: AlertType = AlertType.Success,
+    notificationTitle: String = "",
+    notificationMessage: String = "",
+    notificationActionLabel: String? = null,
+    onNotificationAction: () -> Unit = {},
+    onDismissNotification: () -> Unit = {},
+    phoneScrollState: ScrollState? = null,
+    initialPhoneHeaderCollapsed: Boolean = false
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -208,6 +251,7 @@ internal fun MenuScreen(
             TabletMenuLayout(
                 state = state,
                 onProfileClick = onProfileClick,
+                onNotificationClick = onNotificationClick,
                 onDestinationClick = onDestinationClick,
                 onNavSelect = onNavSelect
             )
@@ -215,10 +259,26 @@ internal fun MenuScreen(
             PhoneMenuLayout(
                 state = state,
                 onProfileClick = onProfileClick,
+                onNotificationClick = onNotificationClick,
                 onDestinationClick = onDestinationClick,
-                onNavSelect = onNavSelect
+                onNavSelect = onNavSelect,
+                scrollState = phoneScrollState ?: rememberScrollState(),
+                initialHeaderCollapsed = initialPhoneHeaderCollapsed
             )
         }
+
+        AppAlert(
+            type = notificationType,
+            title = notificationTitle,
+            message = notificationMessage,
+            actionLabel = notificationActionLabel,
+            onAction = onNotificationAction,
+            onDismiss = onDismissNotification,
+            visible = notificationVisible,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 16.dp, end = 16.dp, bottom = if (isTablet) 24.dp else 96.dp)
+        )
     }
 }
 
@@ -226,8 +286,11 @@ internal fun MenuScreen(
 private fun PhoneMenuLayout(
     state: OwnerMenuUiState,
     onProfileClick: () -> Unit,
+    onNotificationClick: () -> Unit,
     onDestinationClick: (AdminDestination) -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
+    onNavSelect: (DashboardNavDestination) -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
+    initialHeaderCollapsed: Boolean = false
 ) {
     val groups = remember(state.role, state.syncSubtitle, onDestinationClick) {
         buildOwnerMenuGroups(
@@ -237,91 +300,52 @@ private fun PhoneMenuLayout(
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-        ) {
-            // 1. Header hijau (padding 56dp vertikal, 20dp horizontal)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                Box(modifier = Modifier.matchParentSize()) {
-                    RingsPattern(
-                        radii = listOf(50.dp, 95.dp, 140.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                            .offset(x = 90.dp, y = (-90).dp)
-                            .size(300.dp)
-                    )
-
-                    DotsPattern(
-                        dotRadius = 1.5.dp,
-                        step = 20.dp,
-                        maskAtBottomRight = true,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(width = 190.dp, height = 110.dp)
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 56.dp)
-                ) {
-                    OwnerMenuTopBar(
-                        userName = state.userName,
-                        initial = state.initial,
-                        synced = state.synced,
-                        onProfileClick = onProfileClick
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    OwnerMenuProfileHeaderBlock(state = state)
-                }
-            }
-
-            // 2. Panel putih menumpuk 28dp ke atas header hijau (sudut atas radius 32dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val overlapPx = 28.dp.roundToPx()
-                        layout(placeable.width, (placeable.height - overlapPx).coerceAtLeast(0)) {
-                            placeable.placeRelative(0, -overlapPx)
-                        }
-                    }
-                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                    .background(SurfaceWhite)
-                    .padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 96.dp)
-            ) {
-                groups.forEachIndexed { index, group ->
-                    if (index > 0) {
-                        Spacer(modifier = Modifier.height(32.dp))
-                    }
-                    OwnerPlainMenuSection(group = group)
-                }
-            }
+    GreenCollapsingHeader(
+        expandedTitle = "Menu",
+        collapsedTitle = "Menu",
+        expandedTitleFontSize = 24.sp,
+        collapsedTitleFontSize = 20.sp,
+        scrollState = scrollState,
+        initialCollapsed = initialHeaderCollapsed,
+        heroTopPadding = 8.dp,
+        heroBottomPadding = 28.dp,
+        sheetBackgroundColor = OwnerPageBg,
+        trailingAction = {
+            OwnerMenuNotificationButton(onClick = onNotificationClick)
+        },
+        collapsedTrailingAction = {
+            GreenHeaderAvatar(
+                userName = state.userName,
+                synced = state.synced,
+                avatarSize = 36.dp,
+                onClick = onProfileClick,
+                testTag = "owner-menu-collapsed-avatar-btn"
+            )
+        },
+        avatar = {},
+        summaryContent = {
+            OwnerMenuProfileCard(
+                state = state,
+                isTablet = false,
+                onClick = onProfileClick
+            )
+        },
+        bottomBar = {
+            OwnerPhoneBottomNav(
+                activeDestination = DashboardNavDestination.MENU,
+                onNavSelect = onNavSelect
+            )
         }
-
-        // 3. Menu bawah menempel di dasar layar (tinggi 80dp)
-        OwnerPhoneBottomNav(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+    ) {
+        groups.forEachIndexed { index, group ->
+            if (index > 0) {
+                Spacer(modifier = Modifier.height(32.dp))
+            }
+            OwnerMenuSection(
+                group = group,
+                isTablet = false
+            )
+        }
     }
 }
 
@@ -329,6 +353,7 @@ private fun PhoneMenuLayout(
 private fun TabletMenuLayout(
     state: OwnerMenuUiState,
     onProfileClick: () -> Unit,
+    onNotificationClick: () -> Unit,
     onDestinationClick: (AdminDestination) -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit
 ) {
@@ -340,95 +365,52 @@ private fun TabletMenuLayout(
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SurfaceWhite)
+    GreenTabletSplitScaffold(
+        navRail = {
+            OwnerTabletNavRail(
+                activeDestination = DashboardNavDestination.MENU,
+                onNavSelect = onNavSelect
+            )
+        },
+        title = "Menu",
+        titleFontSize = 20.sp,
+        trailingAction = {
+            OwnerMenuNotificationButton(onClick = onNotificationClick)
+        },
+        avatar = {},
+        summaryAtBottom = true,
+        summaryContent = {
+            OwnerMenuProfileCard(
+                state = state,
+                isTablet = true,
+                onClick = onProfileClick
+            )
+        },
+        sheetBackgroundColor = OwnerTabletSheetBg,
+        sheetTopPadding = 36.dp
     ) {
-        // 1. Rel navigasi samping tetap (88dp)
-        OwnerTabletNavRail(
-            activeDestination = DashboardNavDestination.MENU,
-            onNavSelect = onNavSelect
-        )
-
-        // 2 & 3. Panel hijau 432dp + Panel putih menumpuk 32dp ke kiri
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        ) {
-            // 2. Panel hijau tetap 432dp (isi 352dp: kiri 24dp, kanan 56dp), hanya pola lingkaran kanan atas
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(432.dp)
-                    .fillMaxHeight()
-                    .background(Brand)
-                    .clipToBounds()
-            ) {
-                RingsPattern(
-                    radii = listOf(50.dp, 95.dp, 140.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                        .offset(x = 90.dp, y = (-90).dp)
-                        .size(300.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, top = 40.dp, end = 56.dp, bottom = 40.dp)
-                ) {
-                    OwnerMenuTopBar(
-                        userName = state.userName,
-                        initial = state.initial,
-                        synced = state.synced,
-                        onProfileClick = onProfileClick
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        OwnerMenuProfileHeaderBlock(state = state)
-                    }
-                }
+        groups.forEachIndexed { index, group ->
+            if (index > 0) {
+                Spacer(modifier = Modifier.height(24.dp))
             }
-
-            // 3. Panel kanan putih scroll-able menumpuk 32dp ke kiri di atas panel hijau
-            Column(
-                modifier = Modifier
-                    .padding(start = 400.dp)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp))
-                    .background(SurfaceWhite)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 64.dp, top = 40.dp, end = 32.dp, bottom = 40.dp)
-            ) {
-                groups.forEachIndexed { index, group ->
-                    if (index > 0) {
-                        Spacer(modifier = Modifier.height(32.dp))
-                    }
-                    OwnerPlainMenuSection(group = group)
-                }
-            }
+            OwnerMenuSection(
+                group = group,
+                isTablet = true
+            )
         }
     }
 }
 
 @Preview(
-    name = "OwnerMenuPhone",
+    name = "Menu Owner - Ponsel Terbuka (412x915)",
     showBackground = true,
-    widthDp = 390,
-    heightDp = 988
+    widthDp = 412,
+    heightDp = 915
 )
 @Composable
 internal fun OwnerMenuPhonePreview() {
     TbterminalappTheme {
-        MenuScreen(
+        MenuScreenContent(
             state = sampleReferenceMenuState(),
             onProfileClick = {},
             onDestinationClick = {},
@@ -438,7 +420,26 @@ internal fun OwnerMenuPhonePreview() {
 }
 
 @Preview(
-    name = "OwnerMenuTablet",
+    name = "Menu Owner - Ponsel Scrolled (412x915)",
+    showBackground = true,
+    widthDp = 412,
+    heightDp = 915
+)
+@Composable
+internal fun OwnerMenuPhoneScrolledPreview() {
+    TbterminalappTheme {
+        MenuScreenContent(
+            state = sampleReferenceMenuState(),
+            onProfileClick = {},
+            onDestinationClick = {},
+            onNavSelect = {},
+            initialPhoneHeaderCollapsed = true
+        )
+    }
+}
+
+@Preview(
+    name = "Menu Owner - Tablet (1024x768)",
     showBackground = true,
     widthDp = 1024,
     heightDp = 768
@@ -446,7 +447,7 @@ internal fun OwnerMenuPhonePreview() {
 @Composable
 internal fun OwnerMenuTabletPreview() {
     TbterminalappTheme {
-        MenuScreen(
+        MenuScreenContent(
             state = sampleReferenceMenuState(),
             onProfileClick = {},
             onDestinationClick = {},

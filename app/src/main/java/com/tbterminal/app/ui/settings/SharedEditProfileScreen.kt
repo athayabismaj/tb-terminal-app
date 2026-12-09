@@ -459,84 +459,19 @@ fun SharedEditProfileScreen(
     }
 
     if (showDiscardDialog) {
-        Dialog(onDismissRequest = { showDiscardDialog = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(SurfaceWhite)
-                    .padding(24.dp)
-            ) {
-                Text(
-                    text = "Batalkan perubahan?",
-                    style = ownerTextStyle(
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Ink
-                    )
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Perubahan profil yang belum disimpan akan hilang.",
-                    style = ownerTextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = Muted
-                    )
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Button, onClick = { showDiscardDialog = false })
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Lanjut edit",
-                            style = ownerTextStyle(
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Brand
-                            )
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(FieldErrorColor)
-                            .clickable(
-                                role = Role.Button,
-                                onClick = {
-                                    showDiscardDialog = false
-                                    onBack()
-                                }
-                            )
-                            .padding(horizontal = 20.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Buang",
-                            style = ownerTextStyle(
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = OnBrand
-                            )
-                        )
-                    }
-                }
-            }
-        }
+        com.tbterminal.app.ui.components.AppAlertDialog(
+            title = "Batalkan perubahan?",
+            message = "Perubahan profil yang belum disimpan akan hilang.",
+            onDismiss = { showDiscardDialog = false },
+            confirmText = "Buang",
+            onConfirm = {
+                showDiscardDialog = false
+                onBack()
+            },
+            dismissText = "Lanjut edit",
+            onDismissClick = { showDiscardDialog = false },
+            isDestructive = true
+        )
     }
 }
 
@@ -722,7 +657,7 @@ private fun EditProfileFormContent(
             value = username,
             onValueChange = onUsernameChange,
             enabled = !isSaving,
-            placeholder = "mis. owner.barokah",
+            placeholder = "mis. nama.pengguna",
             leadingIcon = Icons.Outlined.AlternateEmail,
             errorText = usernameError,
             helperText = "Digunakan untuk masuk ke aplikasi (huruf, angka, . _ -)",
@@ -987,7 +922,7 @@ internal fun EditProfilPhonePreview() {
                 isLoading = false,
                 profile = UserProfile(
                     id = "KSR-646",
-                    username = "owner.barokah",
+                    username = "pemilik.toko",
                     name = "Pemilik Toko",
                     role = "OWNER",
                     email = "owner@gmail.com",
@@ -1013,7 +948,7 @@ internal fun EditProfilTabletPreview() {
                 isLoading = false,
                 profile = UserProfile(
                     id = "KSR-646",
-                    username = "owner.barokah",
+                    username = "pemilik.toko",
                     name = "Pemilik Toko",
                     role = "OWNER",
                     email = "owner@gmail.com",

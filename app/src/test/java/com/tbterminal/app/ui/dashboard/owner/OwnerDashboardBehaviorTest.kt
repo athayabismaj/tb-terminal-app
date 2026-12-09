@@ -1,8 +1,11 @@
 package com.tbterminal.app.ui.dashboard.owner
 
 import android.app.Application
+import androidx.compose.foundation.ScrollState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -11,15 +14,22 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.theme.TbterminalappTheme
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -133,9 +143,12 @@ class OwnerDashboardBehaviorTest {
         composeRule.onNodeWithText("Terapkan").assertIsDisplayed()
         composeRule.onNodeWithText("Batal").performClick()
 
-        // Quick actions (without POS "Catat jual"), attention tiles, see all, profile, bottom nav
+        // Quick actions via permanent Speed Dial FAB, attention tiles, see all, profile, bottom nav
+        composeRule.onNodeWithTag("owner-qa-CATAT_BELI").assertDoesNotExist()
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Catat jual").assertDoesNotExist()
-        composeRule.onNodeWithTag("owner-qa-CATAT_BELI").performClick()
+        composeRule.onNodeWithTag("dashboard-speed-dial-CATAT_BELI").performClick()
         assertEquals(QuickActionType.CATAT_BELI, lastQuickAction)
 
         composeRule.onNodeWithTag("owner-kpi-receivables").performClick()
@@ -206,5 +219,214 @@ class OwnerDashboardBehaviorTest {
         state = sampleReferenceDashboardState().copy(error = "Koneksi server terputus")
         composeRule.onNodeWithText("Gagal memuat data").assertIsDisplayed()
         composeRule.onNodeWithText("Koneksi server terputus").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun phoneScrollCollapsesHeaderToPinnedBarAndKeepsStatusBarClear() {
+        val scrollState = ScrollState(initial = 0)
+        lateinit var scope: kotlinx.coroutines.CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            TbterminalappTheme {
+                DashboardScreenContent(
+                    state = sampleReferenceDashboardState(recentCount = 5),
+                    onPeriodChange = { _, _ -> },
+                    onToggleHidden = {},
+                    onQuickAction = {},
+                    onTileClick = {},
+                    onSeeAll = {},
+                    onNavSelect = {},
+                    onProfile = {},
+                    phoneScrollState = scrollState
+                )
+            }
+        }
+
+        // Expanded at scroll = 0: title is "Halo, Pemilik Toko", "Penjualan bersih" & permanent Speed Dial visible
+        composeRule.onNodeWithText("Halo, Pemilik Toko").assertIsDisplayed()
+        composeRule.onNodeWithText("Penjualan bersih").assertIsDisplayed()
+        composeRule.onNodeWithTag("owner-qa-CATAT_BELI").assertDoesNotExist()
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab").assertIsDisplayed()
+        val pinnedBarBounds = composeRule.onNodeWithTag("green-collapsing-pinned-bar").getBoundsInRoot()
+        assertTrue((pinnedBarBounds.bottom - pinnedBarBounds.top) >= 80.dp)
+        val expandedTitleBounds = composeRule.onNodeWithTag("green-header-title").getBoundsInRoot()
+        assertTrue(expandedTitleBounds.top >= 24.dp)
+
+        // Any programmatic downward scroll transitions hero to collapsed while keeping Speed Dial visible
+        composeRule.runOnIdle {
+            scope.launch { scrollState.scrollTo(40) }
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("green-header-title")
+            .assertIsDisplayed()
+            .assertTextEquals("Beranda")
+        composeRule.onNodeWithText("Halo, Pemilik Toko").assertDoesNotExist()
+        composeRule.onNodeWithText("Penjualan bersih").assertDoesNotExist()
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab").assertIsDisplayed()
+
+        val collapsedBarBounds = composeRule.onNodeWithTag("green-collapsing-pinned-bar").getBoundsInRoot()
+        val collapsedTitleBounds = composeRule.onNodeWithTag("green-header-title").getBoundsInRoot()
+        assertTrue(collapsedTitleBounds.top >= 24.dp)
+        val collapsedDropdownBounds = composeRule.onNodeWithTag("owner-period-dropdown").getBoundsInRoot()
+        assertTrue(collapsedDropdownBounds.top >= 24.dp)
+        composeRule.onNodeWithTag("dashboard-owner-avatar-btn").assertIsDisplayed()
+
+        // Scroll back to top re-expands hero while keeping Speed Dial permanent
+        composeRule.runOnIdle {
+            scope.launch { scrollState.scrollTo(0) }
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Halo, Pemilik Toko").assertIsDisplayed()
+        composeRule.onNodeWithText("Penjualan bersih").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab").assertIsDisplayed()
+        val attentionLabelBounds = composeRule.onNodeWithText("Perlu perhatian").getBoundsInRoot()
+        assertTrue(attentionLabelBounds.top >= collapsedBarBounds.bottom + 24.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun phoneTouchScrollAutoHidesHeroAndQuickActionsEvenWithShortContent() {
+        var refreshCount = 0
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                RefreshableContent(
+                    isRefreshing = false,
+                    onRefresh = { refreshCount++ }
+                ) {
+                    DashboardScreenContent(
+                        state = sampleReferenceDashboardState(recentCount = 0).copy(chart = emptyList()),
+                        onPeriodChange = { _, _ -> },
+                        onToggleHidden = {},
+                        onQuickAction = {},
+                        onTileClick = {},
+                        onSeeAll = {},
+                        onNavSelect = {},
+                        onProfile = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Penjualan bersih").assertIsDisplayed()
+        composeRule.onNodeWithTag("owner-qa-CATAT_BELI").assertDoesNotExist()
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab").assertIsDisplayed()
+
+        // Small slow nudge (< 36dp threshold) should NOT lock collapsed; springs back open
+        composeRule.onRoot().performTouchInput {
+            down(androidx.compose.ui.geometry.Offset(200f, 620f))
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -20f), delayMillis = 250)
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Halo, Pemilik Toko").assertIsDisplayed()
+        composeRule.onNodeWithText("Penjualan bersih").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab").assertIsDisplayed()
+
+        // Deliberate downward scroll gesture (finger swipes up) auto-hides hero while keeping Speed Dial permanent
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = 620f, endY = 480f, durationMillis = 120)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("green-header-title")
+            .assertIsDisplayed()
+            .assertTextEquals("Beranda")
+        composeRule.onNodeWithText("Penjualan bersih").assertDoesNotExist()
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab").assertIsDisplayed()
+
+        val collapsedBarBounds = composeRule.onNodeWithTag("green-collapsing-pinned-bar").getBoundsInRoot()
+        val attentionLabelBounds = composeRule.onNodeWithText("Perlu perhatian").getBoundsInRoot()
+        val speedDialBounds = composeRule.onNodeWithTag("dashboard-speed-dial-fab").getBoundsInRoot()
+        val bottomNavBounds = composeRule.onNodeWithTag("nav-HOME").getBoundsInRoot()
+        assertTrue(attentionLabelBounds.top >= collapsedBarBounds.bottom + 24.dp)
+        assertTrue(speedDialBounds.bottom <= bottomNavBounds.top)
+
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dashboard-speed-dial-CATAT_BELI").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-speed-dial-CEK_STOK").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-speed-dial-LAPORAN").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab-scrim").performClick()
+        composeRule.waitForIdle()
+
+        // Swiping back up at top re-expands hero without triggering pull-to-refresh; Speed Dial remains permanent
+        composeRule.onRoot().performTouchInput {
+            swipeDown(startY = 480f, endY = 680f, durationMillis = 150)
+        }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Halo, Pemilik Toko").assertIsDisplayed()
+        composeRule.onNodeWithText("Penjualan bersih").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard-speed-dial-fab").assertIsDisplayed()
+        assertEquals(0, refreshCount)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun greenCollapsingHeaderSupportsReusableSlotsForOtherHubPages() {
+        composeRule.setContent {
+            TbterminalappTheme {
+                GreenCollapsingHeader(
+                    expandedTitle = "Keuangan",
+                    collapsedTitle = "Keuangan",
+                    trailingAction = {
+                        GreenHeaderActionChip(
+                            label = "Bulan",
+                            expanded = false,
+                            contentDescription = "Periode: Bulan",
+                            testTag = "reusable-chip",
+                            onClick = {}
+                        )
+                    },
+                    avatar = { size ->
+                        GreenHeaderAvatar(
+                            userName = "Pemilik Toko",
+                            synced = true,
+                            avatarSize = size,
+                            onClick = {}
+                        )
+                    },
+                    summaryContent = {
+                        GreenHeaderSummaryBlock(
+                            label = "Saldo kas aktif",
+                            value = "Rp 3.250.000",
+                            balanceHidden = false,
+                            onToggleHidden = {}
+                        )
+                    },
+                    statsContent = {
+                        GreenHeaderStatsCard(
+                            items = listOf(
+                                GreenHeaderStatSpec("Kas hari ini", "+Rp 480.000"),
+                                GreenHeaderStatSpec("Piutang aktif", "Rp 380.000"),
+                                GreenHeaderStatSpec("Hutang tempo", "Rp 1,25 jt")
+                            )
+                        )
+                    }
+                ) {
+                    Text("Konten Keuangan")
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Keuangan").assertIsDisplayed()
+        composeRule.onNodeWithText("Saldo kas aktif").assertIsDisplayed()
+        composeRule.onNodeWithText("Rp 3.250.000").assertIsDisplayed()
+        composeRule.onNodeWithText("Kas hari ini").assertIsDisplayed()
+        composeRule.onNodeWithText("Piutang aktif").assertIsDisplayed()
+        composeRule.onNodeWithText("Hutang tempo").assertIsDisplayed()
+        composeRule.onNodeWithText("Konten Keuangan").assertIsDisplayed()
+        composeRule.onNodeWithTag("reusable-chip").assertIsDisplayed()
     }
 }

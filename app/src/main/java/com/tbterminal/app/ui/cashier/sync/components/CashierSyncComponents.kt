@@ -2,13 +2,13 @@ package com.tbterminal.app.ui.cashier.sync.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,23 +17,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -42,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -54,20 +45,33 @@ import com.tbterminal.app.data.repository.CashierClockWarning
 import com.tbterminal.app.data.repository.CashierSyncItemKind
 import com.tbterminal.app.data.repository.CashierSyncItemStatus
 import com.tbterminal.app.data.repository.CashierSyncItemUi
+import com.tbterminal.app.ui.auth.DotsPattern
+import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.cashier.sync.CashierSyncUiState
+import com.tbterminal.app.ui.dashboard.owner.OwnerIcons
+import com.tbterminal.app.ui.dashboard.owner.OwnerVectorIcon
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerAmberBg
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeaderGlass
+import com.tbterminal.app.ui.theme.OwnerHeaderGlassBorder
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
+import com.tbterminal.app.ui.theme.OwnerPositiveGreen
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-private val BrandGreen = Color(0xFF1B5E3C)
-private val Slate900 = Color(0xFF0F172A)
-private val Slate700 = Color(0xFF334155)
-private val Slate600 = Color(0xFF475569)
-private val Slate500 = Color(0xFF64748B)
-private val Slate200 = Color(0xFFE2E8F0)
-private val Slate100 = Color(0xFFF1F5F9)
-private val Slate50 = Color(0xFFF8FAFC)
 
 @Composable
 internal fun CashierClockWarningBanner(
@@ -78,28 +82,31 @@ internal fun CashierClockWarningBanner(
         modifier = modifier
             .fillMaxWidth()
             .testTag("cashier-sync-clock-warning"),
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFFFFBEB),
-        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+        shape = RoundedCornerShape(14.dp),
+        color = OwnerAmberBg,
+        border = BorderStroke(1.dp, Color(0xFFEBD39E)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Schedule,
                 contentDescription = null,
-                tint = Color(0xFFB45309),
+                tint = OwnerAmberInk,
                 modifier = Modifier
                     .padding(top = 1.dp)
                     .size(16.dp),
             )
             Text(
                 text = warning.message,
-                fontSize = 12.sp,
-                color = Color(0xFF92400E),
-                lineHeight = 16.sp,
+                style = ownerTextStyle(
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = OwnerAmberInk,
+                ),
             )
         }
     }
@@ -115,212 +122,251 @@ internal fun CashierSyncStatusCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Slate200),
+        shape = RoundedCornerShape(20.dp),
+        color = OwnerHeroGreen,
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clipToBounds()
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            DotsPattern(
+                dotRadius = 1.5.dp,
+                step = 20.dp,
+                maskAtBottomRight = true,
+                modifier = Modifier.matchParentSize()
+            )
+            RingsPattern(
+                radii = listOf(56.dp, 98.dp, 140.dp),
+                modifier = Modifier.matchParentSize()
+            )
+
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (uiState.isServerOnline) Color(0xFFECFDF5) else Color(0xFFFEF3C7)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.isServerOnline) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
-                            contentDescription = null,
-                            tint = if (uiState.isServerOnline) Color(0xFF047857) else Color(0xFFB45309),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "Status Server",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate900,
-                            )
-                            ServerStatusBadge(isOnline = uiState.isServerOnline)
-                        }
-                        Text(
-                            text = formatLastSyncText(
-                                timestampMillis = uiState.lastSuccessfulSyncAtMillis,
-                                blockedCount = uiState.blockedCount,
-                            ),
-                            fontSize = 12.sp,
-                            color = Slate500,
-                        )
-                        uiState.debugClockInfo?.takeIf(String::isNotBlank)?.let { debugInfo ->
-                            Text(
-                                text = debugInfo,
-                                fontSize = 11.sp,
-                                color = Slate500,
-                                modifier = Modifier.testTag("cashier-sync-debug-clock-info"),
-                            )
-                        }
-                    }
-                }
-
-                IconButton(
-                    onClick = onRefreshServerStatus,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("cashier-sync-refresh-health"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = "Cek status server",
-                        tint = Slate600,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            if (!uiState.isServerOnline) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFFFFBEB),
-                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = if (!uiState.isInternetOnline) {
-                            "Perangkat tidak terhubung internet. Data tetap aman tersimpan di perangkat."
-                        } else {
-                            "Server belum terjangkau saat ini. Data akan dikirim otomatis begitu server kembali online."
-                        },
-                        fontSize = 12.sp,
-                        color = Color(0xFF92400E),
-                        lineHeight = 16.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    )
-                }
-            }
-
-            Button(
-                onClick = onSyncNowClick,
-                enabled = !uiState.isSyncing,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BrandGreen,
-                    contentColor = Color.White,
-                    disabledContainerColor = Slate200,
-                    disabledContentColor = Slate600,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("cashier-sync-now-button"),
-            ) {
-                if (uiState.isSyncing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Slate600,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Sedang sinkron…",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.Sync,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Sinkronkan sekarang",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-
-            val feedback = uiState.feedbackMessage
-            if (!feedback.isNullOrBlank()) {
-                val feedbackBg = when {
-                    uiState.isFeedbackError -> Color(0xFFFFF1F2)
-                    uiState.isSyncing -> Color(0xFFEFF6FF)
-                    else -> Color(0xFFECFDF5)
-                }
-                val feedbackBorder = when {
-                    uiState.isFeedbackError -> Color(0xFFFECDD3)
-                    uiState.isSyncing -> Color(0xFFBFDBFE)
-                    else -> Color(0xFFA7F3D0)
-                }
-                val feedbackFg = when {
-                    uiState.isFeedbackError -> Color(0xFFBE123C)
-                    uiState.isSyncing -> Color(0xFF1D4ED8)
-                    else -> Color(0xFF047857)
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = feedbackBg,
-                    border = BorderStroke(1.dp, feedbackBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("cashier-sync-feedback"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = feedback,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = feedbackFg,
-                            lineHeight = 16.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (!uiState.isSyncing) {
-                            IconButton(
-                                onClick = onDismissFeedback,
-                                modifier = Modifier.size(32.dp),
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(OwnerHeaderGlass)
+                                .border(1.dp, OwnerHeaderGlassBorder, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            OwnerVectorIcon(
+                                imageVector = if (uiState.isServerOnline) OwnerIcons.CheckCircle else OwnerIcons.AlertCircle,
+                                tint = OnBrand,
+                                size = 20.dp,
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Tutup pesan",
-                                    tint = feedbackFg,
-                                    modifier = Modifier.size(16.dp),
+                                Text(
+                                    text = "Status Server",
+                                    style = ownerTextStyle(
+                                        fontSize = 15.sp,
+                                        lineHeight = 19.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = OnBrand,
+                                    ),
+                                )
+                                ServerStatusBadge(isOnline = uiState.isServerOnline)
+                            }
+                            Text(
+                                text = formatLastSyncText(
+                                    timestampMillis = uiState.lastSuccessfulSyncAtMillis,
+                                    blockedCount = uiState.blockedCount,
+                                ),
+                                style = ownerTextStyle(
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = OwnerOnGreenMuted,
+                                ),
+                            )
+                            uiState.debugClockInfo?.takeIf(String::isNotBlank)?.let { debugInfo ->
+                                Text(
+                                    text = debugInfo,
+                                    style = ownerTextStyle(
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = OwnerOnGreenMuted,
+                                    ),
+                                    modifier = Modifier.testTag("cashier-sync-debug-clock-info"),
                                 )
                             }
                         }
                     }
-                }
-            }
 
-            if (uiState.otherUsersPendingSyncCount > 0) {
-                Text(
-                    text = "${uiState.otherUsersPendingSyncCount} data milik kasir lain di perangkat ini menunggu login akun terkait.",
-                    fontSize = 11.sp,
-                    color = Slate500,
-                    lineHeight = 15.sp,
-                )
+                    IconButton(
+                        onClick = onRefreshServerStatus,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(OwnerHeaderGlass)
+                            .testTag("cashier-sync-refresh-health"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = "Cek status server",
+                            tint = OnBrand,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                if (!uiState.isServerOnline) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = OwnerHeaderGlass,
+                        border = BorderStroke(1.dp, OwnerHeaderGlassBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (!uiState.isInternetOnline) {
+                                "Perangkat tidak terhubung internet. Data tetap aman tersimpan di perangkat."
+                            } else {
+                                "Server belum terjangkau saat ini. Data akan dikirim otomatis begitu server kembali online."
+                            },
+                            style = ownerTextStyle(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = OnBrand,
+                            ),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = onSyncNowClick,
+                    enabled = !uiState.isSyncing,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SurfaceWhite,
+                        contentColor = OwnerGreenInk,
+                        disabledContainerColor = OwnerHeaderGlass,
+                        disabledContentColor = OwnerOnGreenMuted,
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("cashier-sync-now-button"),
+                ) {
+                    if (uiState.isSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = OnBrand,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Sedang sinkron…",
+                            style = ownerTextStyle(
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = OnBrand,
+                            ),
+                        )
+                    } else {
+                        OwnerVectorIcon(
+                            imageVector = OwnerIcons.SyncArrows,
+                            tint = OwnerGreenInk,
+                            size = 18.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Sinkronkan sekarang",
+                            style = ownerTextStyle(
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = OwnerGreenInk,
+                            ),
+                        )
+                    }
+                }
+
+                val feedback = uiState.feedbackMessage
+                if (!feedback.isNullOrBlank()) {
+                    val feedbackBg = when {
+                        uiState.isFeedbackError -> Color(0xFFFDF0F3)
+                        uiState.isSyncing -> BrandTint
+                        else -> SurfaceWhite
+                    }
+                    val feedbackFg = when {
+                        uiState.isFeedbackError -> FieldErrorColor
+                        else -> OwnerGreenInk
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = feedbackBg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("cashier-sync-feedback"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = feedback,
+                                style = ownerTextStyle(
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = feedbackFg,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (!uiState.isSyncing) {
+                                IconButton(
+                                    onClick = onDismissFeedback,
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Tutup pesan",
+                                        tint = feedbackFg,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.otherUsersPendingSyncCount > 0) {
+                    Text(
+                        text = "${uiState.otherUsersPendingSyncCount} data milik kasir lain di perangkat ini menunggu login akun terkait.",
+                        style = ownerTextStyle(
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = OwnerOnGreenMuted,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -328,14 +374,12 @@ internal fun CashierSyncStatusCard(
 
 @Composable
 private fun ServerStatusBadge(isOnline: Boolean) {
-    val bg = if (isOnline) Color(0xFFECFDF5) else Color(0xFFFEF3C7)
-    val border = if (isOnline) Color(0xFFA7F3D0) else Color(0xFFFDE68A)
-    val fg = if (isOnline) Color(0xFF047857) else Color(0xFFB45309)
-    val dot = if (isOnline) Color(0xFF10B981) else Color(0xFFD97706)
+    val bg = OwnerHeaderGlass
+    val dot = if (isOnline) OwnerPositiveGreen else Color(0xFFF6C453)
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = bg,
-        border = BorderStroke(1.dp, border),
+        border = BorderStroke(1.dp, OwnerHeaderGlassBorder),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -350,9 +394,12 @@ private fun ServerStatusBadge(isOnline: Boolean) {
             )
             Text(
                 text = if (isOnline) "Online" else "Offline",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = fg,
+                style = ownerTextStyle(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = OnBrand,
+                ),
             )
         }
     }
@@ -368,10 +415,10 @@ internal fun CashierSyncSummarySection(
     modifier: Modifier = Modifier,
 ) {
     val cards = listOf(
-        SummaryMetric("Menunggu", pendingCount, Color(0xFFD97706), Color(0xFFFFFBEB)),
-        SummaryMetric("Sedang dikirim", sendingCount, Color(0xFF2563EB), Color(0xFFEFF6FF)),
-        SummaryMetric("Gagal", failedCount, Color(0xFFDC2626), Color(0xFFFFF1F2)),
-        SummaryMetric("Perlu dicek", needsCheckCount, Color(0xFF9333EA), Color(0xFFFAF5FF)),
+        SummaryMetric("Menunggu", pendingCount, OwnerAmberInk),
+        SummaryMetric("Sedang dikirim", sendingCount, Brand),
+        SummaryMetric("Gagal", failedCount, FieldErrorColor),
+        SummaryMetric("Perlu dicek", needsCheckCount, OwnerAmberInk),
     )
 
     if (compact) {
@@ -406,7 +453,6 @@ private data class SummaryMetric(
     val label: String,
     val count: Int,
     val accentColor: Color,
-    val badgeBg: Color,
 )
 
 @Composable
@@ -416,12 +462,12 @@ private fun SummaryMetricCard(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Slate200),
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, OwnerBorder),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
@@ -430,189 +476,217 @@ private fun SummaryMetricCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(metric.accentColor),
                 )
                 Text(
                     text = metric.label,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Slate600,
+                    style = ownerTextStyle(
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Muted,
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(
                 text = metric.count.toString(),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = Slate900,
+                style = ownerTextStyle(
+                    fontSize = 20.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink,
+                    tabularNumbers = true,
+                ),
             )
         }
     }
 }
 
 @Composable
-internal fun CashierSyncItemCard(
+internal fun CashierSyncItemRow(
     item: CashierSyncItemUi,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Slate200),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Slate100),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = item.kind.icon(),
-                        contentDescription = null,
-                        tint = Slate700,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = item.title,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Slate900,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = item.summary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Slate600,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                CashierSyncStatusBadge(status = item.status)
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(ChipBg)
+                    .border(1.dp, OwnerBorder, CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Schedule,
+                    imageVector = item.kind.icon(),
                     contentDescription = null,
-                    tint = Slate500,
-                    modifier = Modifier.size(13.dp),
+                    tint = OwnerGreenInk,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = item.title,
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = formatTimestamp(item.createdAtMillis),
-                    fontSize = 11.sp,
-                    color = Slate500,
+                    text = item.summary,
+                    style = ownerTextStyle(
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Muted,
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            if (item.blockingCount > 0) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFFEF3C7),
-                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                ) {
-                    Text(
-                        text = "Menahan ${item.blockingCount} data lain",
+            CashierSyncStatusBadge(status = item.status)
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 50.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = Muted,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = formatTimestamp(item.createdAtMillis),
+                style = ownerTextStyle(
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = Muted,
+                    tabularNumbers = true,
+                ),
+            )
+        }
+
+        if (item.blockingCount > 0) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = OwnerAmberBg,
+                modifier = Modifier.padding(start = 50.dp),
+            ) {
+                Text(
+                    text = "Menahan ${item.blockingCount} data lain",
+                    style = ownerTextStyle(
                         fontSize = 11.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFB45309),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
+                        color = OwnerAmberInk,
+                    ),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
             }
+        }
 
-            if (!item.blockedByLabel.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Slate100,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "Tertahan oleh: ${item.blockedByLabel}",
-                        fontSize = 11.sp,
+        if (!item.blockedByLabel.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = ChipBg,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 50.dp),
+            ) {
+                Text(
+                    text = "Tertahan oleh: ${item.blockedByLabel}",
+                    style = ownerTextStyle(
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Slate700,
-                        lineHeight = 15.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
+                        color = Ink,
+                    ),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
             }
+        }
 
-            if (item.isConflict || !item.failureReason.isNullOrBlank()) {
-                val isAttention = item.status == CashierSyncItemStatus.FAILED ||
-                    item.status == CashierSyncItemStatus.NEEDS_CHECK
-                val boxBg = when (item.status) {
-                    CashierSyncItemStatus.FAILED -> Color(0xFFFFF1F2)
-                    CashierSyncItemStatus.NEEDS_CHECK -> Color(0xFFFAF5FF)
-                    else -> Slate50
-                }
-                val textColor = when (item.status) {
-                    CashierSyncItemStatus.FAILED -> Color(0xFFB91C1C)
-                    CashierSyncItemStatus.NEEDS_CHECK -> Color(0xFF7E22CE)
-                    else -> Slate600
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = boxBg,
-                    modifier = Modifier.fillMaxWidth(),
+        if (item.isConflict || !item.failureReason.isNullOrBlank()) {
+            val isAttention = item.status == CashierSyncItemStatus.FAILED ||
+                item.status == CashierSyncItemStatus.NEEDS_CHECK
+            val boxBg = when (item.status) {
+                CashierSyncItemStatus.FAILED -> Color(0xFFFDF0F3)
+                CashierSyncItemStatus.NEEDS_CHECK -> OwnerAmberBg
+                else -> ChipBg
+            }
+            val textColor = when (item.status) {
+                CashierSyncItemStatus.FAILED -> FieldErrorColor
+                CashierSyncItemStatus.NEEDS_CHECK -> OwnerAmberInk
+                else -> Muted
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = boxBg,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 50.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ErrorOutline,
-                            contentDescription = null,
-                            tint = if (isAttention) textColor else Slate500,
-                            modifier = Modifier
-                                .padding(top = 1.dp)
-                                .size(15.dp),
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            if (item.isConflict) {
-                                Text(
-                                    text = "Perlu dicek — hubungi admin/owner",
+                    OwnerVectorIcon(
+                        imageVector = OwnerIcons.AlertCircle,
+                        tint = if (isAttention) textColor else Muted,
+                        size = 15.dp,
+                        modifier = Modifier.padding(top = 1.dp),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (item.isConflict) {
+                            Text(
+                                text = "Perlu dicek — hubungi owner",
+                                style = ownerTextStyle(
                                     fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = textColor,
-                                    lineHeight = 16.sp,
-                                )
-                            }
-                            if (!item.failureReason.isNullOrBlank()) {
-                                Text(
-                                    text = item.failureReason,
+                                ),
+                            )
+                        }
+                        if (!item.failureReason.isNullOrBlank()) {
+                            Text(
+                                text = item.failureReason,
+                                style = ownerTextStyle(
                                     fontSize = 11.5.sp,
-                                    color = textColor,
                                     lineHeight = 16.sp,
-                                )
-                            }
+                                    fontWeight = FontWeight.Normal,
+                                    color = textColor,
+                                ),
+                            )
                         }
                     }
                 }
@@ -624,21 +698,24 @@ internal fun CashierSyncItemCard(
 @Composable
 private fun CashierSyncStatusBadge(status: CashierSyncItemStatus) {
     val (label, bg, fg) = when (status) {
-        CashierSyncItemStatus.PENDING -> Triple("Menunggu", Color(0xFFFEF3C7), Color(0xFFB45309))
-        CashierSyncItemStatus.SENDING -> Triple("Sedang dikirim", Color(0xFFEFF6FF), Color(0xFF1D4ED8))
-        CashierSyncItemStatus.FAILED -> Triple("Gagal", Color(0xFFFFE4E6), Color(0xFFBE123C))
-        CashierSyncItemStatus.NEEDS_CHECK -> Triple("Perlu dicek", Color(0xFFF3E8FF), Color(0xFF7E22CE))
+        CashierSyncItemStatus.PENDING -> Triple("Menunggu", OwnerAmberBg, OwnerAmberInk)
+        CashierSyncItemStatus.SENDING -> Triple("Sedang dikirim", BrandTint, OwnerGreenInk)
+        CashierSyncItemStatus.FAILED -> Triple("Gagal", Color(0xFFFDF0F3), FieldErrorColor)
+        CashierSyncItemStatus.NEEDS_CHECK -> Triple("Perlu dicek", OwnerAmberBg, OwnerAmberInk)
     }
     Surface(
         color = bg,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(999.dp),
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            color = fg,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+            style = ownerTextStyle(
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+            ),
             maxLines = 1,
         )
     }
@@ -650,44 +727,49 @@ internal fun CashierSyncEmptyCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Slate200),
+        shape = RoundedCornerShape(18.dp),
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, OwnerBorder),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 32.dp),
+                .padding(horizontal = 20.dp, vertical = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(56.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFECFDF5)),
+                    .background(BrandTint),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = null,
-                    tint = BrandGreen,
-                    modifier = Modifier.size(24.dp),
+                OwnerVectorIcon(
+                    imageVector = OwnerIcons.CheckPlain,
+                    tint = OwnerGreenInk,
+                    size = 24.dp,
                 )
             }
             Text(
                 text = "Semua data sudah tersinkron",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = Slate900,
+                style = ownerTextStyle(
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink,
+                ),
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = "Transaksi offline, buka/tutup shift, dan mutasi kas yang menunggu pengiriman akan muncul di sini.",
-                fontSize = 12.sp,
-                color = Slate500,
+                style = ownerTextStyle(
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = Muted,
+                ),
                 textAlign = TextAlign.Center,
-                lineHeight = 17.sp,
                 modifier = Modifier.widthIn(max = 300.dp),
             )
         }
@@ -696,18 +778,18 @@ internal fun CashierSyncEmptyCard(
 
 private fun CashierSyncItemKind.icon(): ImageVector = when (this) {
     CashierSyncItemKind.TRANSACTION,
-    CashierSyncItemKind.ONLINE_CHECKOUT -> Icons.Outlined.PointOfSale
+    CashierSyncItemKind.ONLINE_CHECKOUT -> OwnerIcons.Cart
     CashierSyncItemKind.OPEN_CASH_SESSION,
     CashierSyncItemKind.CLOSE_CASH_SESSION -> Icons.Outlined.LockOpen
     CashierSyncItemKind.CASH_EXPENSE,
-    CashierSyncItemKind.CASH_IN -> Icons.Outlined.Payments
+    CashierSyncItemKind.CASH_IN -> OwnerIcons.Banknote
     CashierSyncItemKind.PAY_DEBT,
     CashierSyncItemKind.RECEIVABLE_PAYMENT,
-    CashierSyncItemKind.SUPPLIER_PAYMENT -> Icons.Outlined.AccountBalanceWallet
+    CashierSyncItemKind.SUPPLIER_PAYMENT -> OwnerIcons.Wallet
     CashierSyncItemKind.VOID_TRANSACTION,
     CashierSyncItemKind.REFUND_TRANSACTION,
-    CashierSyncItemKind.PURCHASE -> Icons.AutoMirrored.Outlined.ReceiptLong
-    CashierSyncItemKind.OTHER_SUBMISSION -> Icons.Outlined.Sync
+    CashierSyncItemKind.PURCHASE -> OwnerIcons.Receipt
+    CashierSyncItemKind.OTHER_SUBMISSION -> OwnerIcons.SyncArrows
 }
 
 private fun formatLastSyncText(

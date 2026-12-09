@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,7 +37,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,9 +62,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.BuildConfig
+import com.tbterminal.app.ui.common.AppBranding
+import com.tbterminal.app.ui.components.AppAlertDialog
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
 
 /**
- * Design tokens halaman login Terminal Barokah Jaya sesuai mockup modern minimalis.
+ * Design tokens halaman login aplikasi kasir & inventaris.
  */
 object LoginThemeTokens {
     val Background = Color(0xFFFFFFFF) // #FFFFFF bg-white Latar kanvas utama
@@ -77,7 +80,7 @@ object LoginThemeTokens {
     val BrandGreenLight = Color(0xFFEDF7F2) // #EDF7F2 Tinted Sage Container (Kontainer Ikon Toko)
     val BrandGreenBorder = Color(0xFFEDF7F2) // #EDF7F2 Border Ikon Toko
 
-    val Slate900 = Color(0xFF0F172A) // #0F172A Teks Utama (Judul "Barokah Jaya")
+    val Slate900 = Color(0xFF0F172A) // #0F172A Teks Utama (Judul Aplikasi)
     val Slate700 = Color(0xFF334155) // #334155
     val Slate600 = Color(0xFF64748B) // #64748B Teks Sekunder & Label Input
     val Slate500 = Color(0xFF64748B) // #64748B Sub-teks "Sistem Kasir & Inventaris"
@@ -95,7 +98,7 @@ object LoginThemeTokens {
 }
 
 /**
- * Header merek Barokah Jaya dengan lambang toko modern dan judul kasir & inventaris.
+ * Header merek produk dengan lambang toko modern dan judul kasir & inventaris.
  */
 @Composable
 fun LoginBrandHeader(
@@ -126,7 +129,7 @@ fun LoginBrandHeader(
 
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Barokah Jaya",
+                text = AppBranding.PRODUCT_NAME,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = LoginThemeTokens.Slate900, // #0F172A
@@ -520,60 +523,38 @@ fun ForgotPasswordDialog(
     onDismiss: () -> Unit,
     onContactAdmin: (() -> Unit)? = null
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
+    AppAlertDialog(
+        title = "Lupa kata sandi?",
+        onDismiss = onDismiss,
+        confirmText = if (onContactAdmin != null) "Hubungi owner toko" else "Tutup",
+        onConfirm = {
+            if (onContactAdmin != null) {
+                onContactAdmin()
+            }
+            onDismiss()
+        },
+        dismissText = if (onContactAdmin != null) "Tutup" else null,
+        onDismissClick = if (onContactAdmin != null) onDismiss else null
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Lupa Kata Sandi?",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = LoginThemeTokens.Slate900
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Untuk menjaga keamanan transaksi toko, pengaturan ulang kata sandi kasir dilakukan langsung oleh Owner atau Administrator toko Terminal Barokah Jaya.",
+                text = "Untuk menjaga keamanan transaksi toko, pengaturan ulang kata sandi kasir dilakukan langsung oleh Owner toko.",
+                style = ownerTextStyle(
                     fontSize = 14.sp,
-                    color = LoginThemeTokens.Slate600,
-                    lineHeight = 20.sp
+                    lineHeight = 20.sp,
+                    color = Ink
                 )
-                Text(
-                    text = "Silakan hubungi admin toko untuk mendapatkan kredensial baru.",
+            )
+            Text(
+                text = "Silakan hubungi owner toko untuk mendapatkan kredensial baru.",
+                style = ownerTextStyle(
                     fontSize = 13.sp,
-                    color = LoginThemeTokens.Slate500,
-                    lineHeight = 18.sp
+                    lineHeight = 18.sp,
+                    color = Muted
                 )
-            }
-        },
-        confirmButton = {
-            if (onContactAdmin != null) {
-                Button(
-                    onClick = {
-                        onContactAdmin()
-                        onDismiss()
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = LoginThemeTokens.BrandGreen)
-                ) {
-                    Text("Hubungi Admin Toko", color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
-            } else {
-                TextButton(onClick = onDismiss) {
-                    Text("Tutup", color = LoginThemeTokens.BrandGreen, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        },
-        dismissButton = {
-            if (onContactAdmin != null) {
-                TextButton(onClick = onDismiss) {
-                    Text("Tutup", color = LoginThemeTokens.Slate600)
-                }
-            }
-        },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(20.dp)
-    )
+            )
+        }
+    }
 }
 
 /**
@@ -589,7 +570,7 @@ fun LoginFooter(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Terminal Barokah Jaya",
+            text = AppBranding.PRODUCT_NAME,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = LoginThemeTokens.Slate600

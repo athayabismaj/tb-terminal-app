@@ -25,7 +25,7 @@ class OwnerTransaksiScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
     fun captureTransaksiSalesPhone() {
         composeRule.setContent {
             OwnerTransaksiSalesPhonePreview()
@@ -38,12 +38,42 @@ class OwnerTransaksiScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
     fun captureTransaksiPurchasePhone() {
         composeRule.setContent {
             OwnerTransaksiPurchasePhonePreview()
         }
         val output = File("build/roborazzi/transaksi_pembelian_ponsel.png").apply { parentFile?.mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            file = output,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun captureTransaksiSalesPhoneScrolled() {
+        composeRule.setContent {
+            OwnerTransaksiSalesPhoneScrolledPreview()
+        }
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        val output = File("build/roborazzi/transaksi_saat_discroll_ponsel.png").apply { parentFile?.mkdirs() }
+        composeRule.onRoot().captureRoboImage(
+            file = output,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun captureTransaksiPurchasePhoneScrolled() {
+        composeRule.setContent {
+            OwnerTransaksiPurchasePhoneScrolledPreview()
+        }
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        val output = File("build/roborazzi/transaksi_pembelian_saat_discroll_ponsel.png").apply { parentFile?.mkdirs() }
         composeRule.onRoot().captureRoboImage(
             file = output,
             roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
@@ -70,32 +100,6 @@ class OwnerTransaksiScreenshotTest {
             OwnerTransaksiPurchaseTabletPreview()
         }
         val output = File("build/roborazzi/transaksi_pembelian_tablet.png").apply { parentFile?.mkdirs() }
-        composeRule.onRoot().captureRoboImage(
-            file = output,
-            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w390dp-h844dp-mdpi")
-    fun captureTransaksiDropdownOpenPhone() {
-        composeRule.setContent {
-            OwnerTransaksiDropdownOpenPhonePreview()
-        }
-        val output = File("build/roborazzi/transaksi_dropdown_terbuka_ponsel.png").apply { parentFile?.mkdirs() }
-        composeRule.onRoot().captureRoboImage(
-            file = output,
-            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w1024dp-h768dp-mdpi")
-    fun captureTransaksiDropdownOpenTablet() {
-        composeRule.setContent {
-            OwnerTransaksiDropdownOpenTabletPreview()
-        }
-        val output = File("build/roborazzi/transaksi_dropdown_terbuka_tablet.png").apply { parentFile?.mkdirs() }
         composeRule.onRoot().captureRoboImage(
             file = output,
             roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record)

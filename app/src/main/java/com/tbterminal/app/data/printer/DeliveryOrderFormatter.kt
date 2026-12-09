@@ -15,8 +15,12 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.print.pdf.PrintedPdfDocument
+import com.tbterminal.app.data.local.database.CachedStoreConfig
 import com.tbterminal.app.data.model.CashTransactionDetail
 import com.tbterminal.app.data.model.receiptNumber
+import com.tbterminal.app.ui.common.displayContactLine
+import com.tbterminal.app.ui.common.displayReceiptSubtitle
+import com.tbterminal.app.ui.common.displayReceiptTitle
 import java.io.FileOutputStream
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -183,7 +187,7 @@ object DeliveryOrderFormatter {
      */
     fun buildDeliveryOrderBytes(
         transaction: CashTransactionDetail,
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
         storeAddress: String = "",
         storePhone: String = "",
         paperSize: String = "58mm",
@@ -195,11 +199,13 @@ object DeliveryOrderFormatter {
         // 1. Header Surat Jalan
         builder.reset()
         builder.align(EscPosBuilder.Alignment.CENTER)
-            .bold(true)
-            .doubleSize(true)
-            .textLine(storeName.ifBlank { "TB TERMINAL" }.uppercase())
-            .doubleSize(false)
-            .bold(false)
+        if (storeName.isNotBlank()) {
+            builder.bold(true)
+                .doubleSize(true)
+                .textLine(storeName.trim().uppercase())
+                .doubleSize(false)
+                .bold(false)
+        }
 
         if (storeAddress.isNotBlank()) {
             builder.textLine(storeAddress)
@@ -321,7 +327,7 @@ object DeliveryOrderFormatter {
      */
     fun buildDeliveryOrderWhatsAppText(
         transaction: CashTransactionDetail,
-        storeName: String = "TB TERMINAL",
+        storeName: String = "",
         deliveryData: DeliveryOrderData? = null
     ): String {
         val delivery = deliveryData ?: parseDeliveryInfo(transaction.notes).toDeliveryOrderData(transaction.customerName)
@@ -332,7 +338,8 @@ object DeliveryOrderFormatter {
         val phone = delivery.recipientPhone.ifBlank { "-" }
 
         val sb = StringBuilder()
-        sb.appendLine("*$storeName - SURAT JALAN / BUKTI KIRIM*")
+        val waTitle = if (storeName.isNotBlank()) "${storeName.trim()} - SURAT JALAN / BUKTI KIRIM" else "SURAT JALAN / BUKTI KIRIM"
+        sb.appendLine("*$waTitle*")
         sb.appendLine("No. Surat Jalan : SJ-${transaction.receiptNumber()}")
         sb.appendLine("No. Ref Nota    : ${transaction.receiptNumber()}")
         sb.appendLine("Tanggal         : ${formatTimestamp(transaction.createdAt)}")
@@ -377,12 +384,13 @@ object DeliveryOrderFormatter {
     fun printDeliveryOrderPdf(
         context: Context,
         transaction: CashTransactionDetail,
-        deliveryData: DeliveryOrderData
+        deliveryData: DeliveryOrderData,
+        storeConfig: CachedStoreConfig = CachedStoreConfig(),
     ) {
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
         printManager.print(
             "SuratJalan-${transaction.receiptNumber()}",
-            DeliveryOrderPrintAdapter(context, transaction, deliveryData),
+            DeliveryOrderPrintAdapter(context, transaction, deliveryData, storeConfig),
             PrintAttributes.Builder()
                 .setMediaSize(PrintAttributes.MediaSize.ISO_A5)
                 .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
@@ -403,7 +411,8 @@ object DeliveryOrderFormatter {
 class DeliveryOrderPrintAdapter(
     private val context: Context,
     private val transaction: CashTransactionDetail,
-    private val deliveryData: DeliveryOrderFormatter.DeliveryOrderData
+    private val deliveryData: DeliveryOrderFormatter.DeliveryOrderData,
+    private val storeConfig: CachedStoreConfig = CachedStoreConfig(),
 ) : PrintDocumentAdapter() {
     private lateinit var attributes: PrintAttributes
 
@@ -547,15 +556,24 @@ class DeliveryOrderPrintAdapter(
         var y = 28f
 
         // 1. Header Bagian Atas
-        canvas.drawText("TB TERMINAL BAROKAH JAYA", left, y, storeTitlePaint)
+        val storeTitle = storeConfig.displayReceiptTitle()
+        val storeHeader = storeConfig.displayReceiptSubtitle()
+        val storeContact = storeConfig.displayContactLine()
+        if (storeTitle.isNotBlank()) {
+            canvas.drawText(storeTitle, left, y, storeTitlePaint)
+        }
         canvas.drawText("SURAT JALAN PENGIRIMAN", right, y, docTitlePaint)
         y += 11f
 
-        canvas.drawText("Pusat Perlengkapan & Bahan Bangunan Berkualitas", left, y, storeSubPaint)
+        if (storeHeader.isNotBlank()) {
+            canvas.drawText(storeHeader, left, y, storeSubPaint)
+        }
         canvas.drawText("BUKTI SERAH TERIMA BARANG (DO)", right, y, docSubPaint)
         y += 10f
 
-        canvas.drawText("Jl. Raya Terminal No. 45 | Telp: (031) 8921123 / WA: 0812-3456-7890", left, y, storeSubPaint)
+        if (storeContact.isNotBlank()) {
+            canvas.drawText(storeContact, left, y, storeSubPaint)
+        }
         canvas.drawText("No. SJ: SJ-${transaction.receiptNumber()}", right, y, metaValPaint.apply { textAlign = Paint.Align.RIGHT })
         y += 8f
 
@@ -750,7 +768,7 @@ class DeliveryOrderPrintAdapter(
 
         y += 34f
 
-        val cashierSign = "( ${transaction.cashierName ?: "Kasir TB Terminal"} )"
+        val cashierSign = "( ${transaction.cashierName ?: "Kasir Toko"} )"
         canvas.drawText(cashierSign, xSig1, y, sigLinePaint)
         val driverSign = if (deliveryData.courier.isNotBlank() && !deliveryData.courier.contains("Toko", true)) {
             "( ${deliveryData.courier.take(18)} )"

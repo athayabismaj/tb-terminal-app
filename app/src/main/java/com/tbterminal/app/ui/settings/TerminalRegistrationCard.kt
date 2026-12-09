@@ -3,7 +3,6 @@ package com.tbterminal.app.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,21 +27,19 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import com.tbterminal.app.ui.components.AppAlertDialog
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerAmberBg
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerBorder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,8 +56,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.data.local.receipt.ReceiptNumberFormatter
+import com.tbterminal.app.ui.components.notifications.AppNotifier
+import com.tbterminal.app.ui.components.notifications.LocalAppNotifier
 import com.tbterminal.app.ui.theme.OnBrand
-import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.OwnerDivider
 import com.tbterminal.app.ui.theme.TbAmber
 import com.tbterminal.app.ui.theme.TbAmberLight
@@ -120,19 +118,14 @@ fun TerminalRegistrationCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val canManageTerminals = role.trim().equals("owner", ignoreCase = true) ||
-        role.trim().equals("admin", ignoreCase = true)
+    val appNotifier = LocalAppNotifier.current
+    val canManageTerminals = canManageTerminalsForRole(role)
     var showReassignDialog by rememberSaveable { mutableStateOf(false) }
 
     val badgeText: String
     val badgeBg: androidx.compose.ui.graphics.Color
     val badgeFg: androidx.compose.ui.graphics.Color
     when {
-        uiState.requiresPostRestoreRecovery -> {
-            badgeText = "Perlu Sinkronisasi"
-            badgeBg = TbAmberLight
-            badgeFg = TbAmber
-        }
         !uiState.terminalCode.isNullOrBlank() -> {
             badgeText = "Aktif • Kode ${uiState.terminalCode}"
             badgeBg = TbGreenLight
@@ -239,7 +232,7 @@ fun TerminalRegistrationCard(
                 }
                 if (uiState.deviceId.isNotBlank()) {
                     IconButton(
-                        onClick = { copyDeviceId(context, uiState.deviceId) },
+                        onClick = { copyDeviceId(context, uiState.deviceId, appNotifier) },
                         modifier = Modifier.size(32.dp),
                     ) {
                         Icon(
@@ -285,32 +278,6 @@ fun TerminalRegistrationCard(
                     fontSize = 11.sp,
                     color = TbTextMuted,
                 )
-            }
-
-            if (uiState.requiresPostRestoreRecovery) {
-                Surface(
-                    color = TbAmberLight,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WarningAmber,
-                            contentDescription = null,
-                            tint = TbAmber,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "Database baru dipulihkan dari backup. Tekan Sinkron Status saat terhubung ke server sebelum transaksi pertama.",
-                            fontSize = 12.sp,
-                            color = TbAmber,
-                        )
-                    }
-                }
             }
 
             uiState.reassignWarningMessage?.let { warning ->
@@ -372,7 +339,7 @@ fun TerminalRegistrationCard(
             if (!canManageTerminals) {
                 if (uiState.terminalCode.isNullOrBlank()) {
                     Text(
-                        text = "HP ini belum didaftarkan ke kode terminal. Minta Owner atau Admin untuk mendaftarkan perangkat ini di menu Pengaturan Perangkat.",
+                        text = "HP ini belum didaftarkan ke kode terminal. Minta Owner untuk mendaftarkan perangkat ini di menu Pengaturan Perangkat.",
                         fontSize = 12.sp,
                         color = TbTextMuted,
                     )
@@ -504,115 +471,116 @@ private fun ReassignTerminalDialog(
     var labelInput by remember { mutableStateOf(initialLabel) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Pindah Kode Terminal",
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                color = TbText,
-            )
+    AppAlertDialog(
+        title = "Pindah kode terminal",
+        onDismiss = onDismiss,
+        confirmText = "Pindahkan kode",
+        onConfirm = {
+            val trimmed = targetCode.trim()
+            val padded = if (trimmed.length == 1 && trimmed[0].isDigit()) "0$trimmed" else trimmed
+            if (!ReceiptNumberFormatter.isValidTerminalCode(padded)) {
+                validationError = "Kode terminal harus 2 digit angka antara 01 dan 99."
+            } else {
+                onConfirm(padded, labelInput.trim().takeIf(String::isNotBlank))
+            }
         },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    color = TbAmberLight,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "HANYA untuk HP lama yang rusak atau hilang. Setelah dipindahkan, semua transaksi offline di HP lama yang belum tersinkron akan ditolak server. Jika HP lama masih hidup, daftarkan HP ini dengan kode terminal BARU.",
+        dismissText = "Batal",
+        confirmContainerColor = OwnerAmberInk
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(
+                color = OwnerAmberBg,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "HANYA untuk HP lama yang rusak atau hilang. Setelah dipindahkan, semua transaksi offline di HP lama yang belum tersinkron akan ditolak server. Jika HP lama masih hidup, daftarkan HP ini dengan kode terminal BARU.",
+                    style = ownerTextStyle(
                         fontSize = 12.sp,
-                        color = TbAmber,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
+                        lineHeight = 17.sp,
+                        color = OwnerAmberInk
+                    ),
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
 
-                if (registeredCodes.isNotEmpty()) {
-                    Text("Pilih kode terminal terdaftar:", fontSize = 12.sp, color = TbTextMuted)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        registeredCodes.forEach { code ->
-                            val selected = targetCode == code
-                            Surface(
-                                color = if (selected) TbGreenLight else TbSurfaceMuted,
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, if (selected) TbGreen else TbOutline),
-                                modifier = Modifier.clickable {
-                                    targetCode = code
-                                    validationError = null
-                                },
-                            ) {
-                                Text(
-                                    text = code,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = if (selected) TbGreen else TbText,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
+            if (registeredCodes.isNotEmpty()) {
+                Text(
+                    text = "Pilih kode terminal terdaftar:",
+                    style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Muted)
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    registeredCodes.forEach { code ->
+                        val selected = targetCode == code
+                        Surface(
+                            color = if (selected) BrandTint else ChipBg,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (selected) Brand else OwnerBorder),
+                            modifier = Modifier.clickable {
+                                targetCode = code
+                                validationError = null
+                            },
+                        ) {
+                            Text(
+                                text = code,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                color = if (selected) Brand else Ink,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
                         }
                     }
                 }
-
-                OutlinedTextField(
-                    value = targetCode,
-                    onValueChange = {
-                        targetCode = it.filter(Char::isDigit).take(2)
-                        validationError = null
-                    },
-                    label = { Text("Kode Terminal (01–99)", fontSize = 12.sp) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                OutlinedTextField(
-                    value = labelInput,
-                    onValueChange = { labelInput = it.take(60) },
-                    label = { Text("Label HP Pengganti (Opsional)", fontSize = 12.sp) },
-                    placeholder = { Text("HP Kasir Depan (Pengganti)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                validationError?.let { err ->
-                    Text(text = err, fontSize = 12.sp, color = TbError)
-                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val trimmed = targetCode.trim()
-                    val padded = if (trimmed.length == 1 && trimmed[0].isDigit()) "0$trimmed" else trimmed
-                    if (!ReceiptNumberFormatter.isValidTerminalCode(padded)) {
-                        validationError = "Kode terminal harus 2 digit angka antara 01 dan 99."
-                    } else {
-                        onConfirm(padded, labelInput.trim().takeIf(String::isNotBlank))
-                    }
+
+            OutlinedTextField(
+                value = targetCode,
+                onValueChange = {
+                    targetCode = it.filter(Char::isDigit).take(2)
+                    validationError = null
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = TbAmber, contentColor = OnBrand),
-            ) {
-                Text("Pindahkan Kode")
+                label = { Text("Kode Terminal (01–99)", fontSize = 12.sp) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = labelInput,
+                onValueChange = { labelInput = it.take(60) },
+                label = { Text("Label HP Pengganti (Opsional)", fontSize = 12.sp) },
+                placeholder = { Text("HP Kasir Depan (Pengganti)") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            validationError?.let { err ->
+                Text(
+                    text = err,
+                    style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = FieldErrorColor)
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Batal", color = TbTextMuted)
-            }
-        },
-    )
+        }
+    }
 }
 
-private fun copyDeviceId(context: Context, deviceId: String) {
+internal fun canManageTerminalsForRole(role: String?): Boolean =
+    role?.trim()?.equals("owner", ignoreCase = true) == true
+
+private fun copyDeviceId(
+    context: Context,
+    deviceId: String,
+    notifier: AppNotifier? = null,
+) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText("Device ID", deviceId))
-    Toast.makeText(context, "Device ID disalin", Toast.LENGTH_SHORT).show()
+    notifier?.success("Device ID disalin", key = "copy_device_id")
 }
 
 private fun formatTerminalSyncedAtWib(epochMillis: Long): String {

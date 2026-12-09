@@ -1,14 +1,9 @@
 package com.tbterminal.app.ui.checkout
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,127 +12,101 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Clear
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.PauseCircleOutline
-import androidx.compose.material.icons.outlined.PrintDisabled
-import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.ShoppingCart
-import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.model.Customer
+import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.navigation.LocalCashierSyncNavigator
 import com.tbterminal.app.ui.barcode.CameraBarcodeScannerDialog
 import com.tbterminal.app.ui.barcode.hardwareBarcodeScanner
 import com.tbterminal.app.ui.checkout.components.MaterialEstimatorDialog
+import com.tbterminal.app.ui.checkout.components.PosFilterChipsRow
+import com.tbterminal.app.ui.checkout.components.PosFilterDialog
+import com.tbterminal.app.ui.checkout.components.PosMetrics
+import com.tbterminal.app.ui.checkout.components.PosMinimalistHeader
+import com.tbterminal.app.ui.checkout.components.PosProductList
+import com.tbterminal.app.ui.checkout.components.PosProductLoadingSkeleton
+import com.tbterminal.app.ui.checkout.components.PosTabletCartPane
+import com.tbterminal.app.ui.checkout.components.PosTypography
 import com.tbterminal.app.ui.checkout.components.ProductCardGrid
 import com.tbterminal.app.ui.checkout.components.ProductErrorState
+import com.tbterminal.app.ui.checkout.components.QuickAddCustomerSheet
+import com.tbterminal.app.ui.checkout.components.formatShiftOpenedTime
 import com.tbterminal.app.ui.common.toRupiahText
+import com.tbterminal.app.ui.components.AppAlertDialog
+import com.tbterminal.app.ui.components.AppModalPrimaryButton
+import com.tbterminal.app.ui.components.AppModalSecondaryButton
+import com.tbterminal.app.ui.dashboard.owner.OwnerIcons
+import com.tbterminal.app.ui.dashboard.owner.OwnerLightStatusBarIcons
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandSoftText
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerAmberBg
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTabletLine
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import kotlinx.coroutines.delay
 import java.math.BigDecimal
 
-// ═════════════════════════════════════════════════════════════════════════════
-// INDUSTRIAL POS DESIGN TOKENS (TB Terminal Design System)
-// ═════════════════════════════════════════════════════════════════════════════
-val SurfaceBright = Color.White
-val Primary = Color(0xFF10533C)
-val PrimaryContainer = Color(0xFF0B3828)
-val OnPrimary = Color.White
-
-private val BrandForest = Color(0xFF10533C)
-private val BrandForestDark = Color(0xFF0B3828)
-private val BrandGreenLight = Color(0xFFF0FDF4)
-private val BrandGreenBorder = Color(0xFFBBF7D0)
-
-private val Slate900 = Color(0xFF0F172A)
-private val Slate800 = Color(0xFF1E293B)
-private val Slate700 = Color(0xFF334155)
-private val Slate500 = Color(0xFF64748B)
-private val Slate400 = Color(0xFF94A3B8)
-private val Slate200 = Color(0xFFE2E8F0)
-private val Slate100 = Color(0xFFF1F5F9)
-private val Slate50 = Color(0xFFF8FAFC)
-
-private val Emerald700 = Color(0xFF15803D)
-private val Emerald50 = Color(0xFFECFDF5)
-
-private val Amber700 = Color(0xFFB45309)
-private val AmberBg = Color(0xFFFEF3C7)
-private val AmberBorder = Color(0xFFF59E0B)
-
-private val DangerRed = Color(0xFFDC2626)
-
+@Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CashierPosScreen(
@@ -162,6 +131,11 @@ fun CashierPosScreen(
     onCashSessionClick: () -> Unit = {},
     onCheckout: () -> Unit,
     onNavigateToCart: () -> Unit,
+    onNavigateToPayment: () -> Unit = onNavigateToCart,
+    customerRepository: CustomerRepository? = null,
+    onOpenQuickAddCustomer: () -> Unit = {},
+    onDismissQuickAddCustomer: () -> Unit = {},
+    onQuickCreateCustomer: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> },
     onScanBarcode: (String) -> Unit = {},
     onClearScanNotification: () -> Unit = {},
     onOpenHoldCartDialog: () -> Unit = {},
@@ -180,26 +154,47 @@ fun CashierPosScreen(
     onDismissMaterialEstimator: () -> Unit = {},
     onApplyMaterialSearch: (String) -> Unit = {},
     onOpenMaterialEstimator: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onPrinterClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    cashierName: String = "",
 ) {
     var showCameraScanner by remember { mutableStateOf(false) }
+    var localShowFilterDialog by remember { mutableStateOf(false) }
+    var showPrinterInfoDialog by rememberSaveable { mutableStateOf(false) }
+    var showCustomerPickerDialog by rememberSaveable { mutableStateOf(false) }
+    var localSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    val effectiveSearchExpanded = isSearchExpanded || localSearchExpanded || state.searchQuery.isNotEmpty()
+    val openSearch: () -> Unit = {
+        localSearchExpanded = true
+        if (!isSearchExpanded) onToggleSearch()
+    }
+    val closeSearch: () -> Unit = {
+        localSearchExpanded = false
+        if (isSearchExpanded) onToggleSearch()
+        if (state.searchQuery.isNotEmpty()) onSearchChanged("")
+    }
+    BackHandler(enabled = effectiveSearchExpanded) {
+        closeSearch()
+    }
+
+    OwnerLightStatusBarIcons()
 
     val context = LocalContext.current
     val app = context.applicationContext as? TbTerminalApplication
     val appContainer = app?.appContainer
     val offlineStatusFlow = remember(appContainer) { appContainer?.offlineStatusRepository?.status }
-    val offlineStatus by (offlineStatusFlow?.collectAsState(initial = OfflineStatus()) ?: remember { mutableStateOf(OfflineStatus()) })
+    val offlineStatus by (offlineStatusFlow?.collectAsState(initial = OfflineStatus())
+        ?: remember { mutableStateOf(OfflineStatus()) })
     var devicePreferences by remember { mutableStateOf(DevicePreferences()) }
     LaunchedEffect(appContainer) {
-        devicePreferences = appContainer?.localAppSettingsDataSource?.getDevicePreferences() ?: DevicePreferences()
+        devicePreferences = appContainer?.localAppSettingsDataSource?.getDevicePreferences()
+            ?: DevicePreferences()
     }
 
     val isOnline = offlineStatus.isInternetOnline && offlineStatus.backendStatus == BackendStatus.CONNECTED
     val syncPendingCount = offlineStatus.totalSyncBadgeCount
-    val hasPending = syncPendingCount > 0
-    val hasOtherUsersPending = offlineStatus.otherUsersPendingSyncCount > 0
+    val otherUsersPendingCount = offlineStatus.otherUsersPendingSyncCount
     val isPrinterReady = devicePreferences.printerBluetoothAddress.isNotBlank()
-    val hasSystemIssue = !isOnline || hasPending || hasOtherUsersPending || !isPrinterReady
     val cashierSyncNavigator = LocalCashierSyncNavigator.current
 
     val allCategory = "Semua Kategori"
@@ -217,135 +212,163 @@ fun CashierPosScreen(
             .filter { selectedCategory == allCategory || it.categoryName == selectedCategory }
             .filter { !onlyInStock || it.stockQty > BigDecimal.ZERO }
     }
+    val isFiltered = selectedCategory != allCategory || onlyInStock
+    val activeFilterCount = (if (selectedCategory != allCategory) 1 else 0) + (if (onlyInStock) 1 else 0)
 
     val cartItemCount = state.cartItems.sumOf { it.quantity }
     val cartSubtotal = state.cartItems.fold(BigDecimal.ZERO) { acc, item ->
         acc.add(item.unitPrice.multiply(item.quantity.toBigDecimal()))
     }
 
+    val shiftSubtitle = remember(state.hasActiveCashSession, state.activeCashSession, cashierName) {
+        if (!state.hasActiveCashSession) {
+            null
+        } else {
+            val openedTime = state.activeCashSession?.openedAt?.let { formatShiftOpenedTime(it) }
+            val prefix = if (cashierName.isNotBlank()) "Shift $cashierName" else "Shift aktif"
+            if (!openedTime.isNullOrBlank()) "$prefix · $openedTime" else prefix
+        }
+    }
+
     Scaffold(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .hardwareBarcodeScanner { barcode -> onScanBarcode(barcode) },
-        containerColor = Color(0xFFF8FAF9),
+            .hardwareBarcodeScanner { barcode ->
+                if (state.hasActiveCashSession) onScanBarcode(barcode)
+            },
+        containerColor = OwnerPageBg,
         contentWindowInsets = WindowInsets(0.dp)
     ) { paddingValues ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .padding(paddingValues)
                 .fillMaxSize()
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val compact = maxWidth < 600.dp
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = if (compact) 14.dp else 24.dp)
-                        .padding(top = 8.dp)
-                ) {
-                    // ── 0. THIN ALERT BANNER (Kondisi Offline / Belum Sinkron / Printer Terputus) ──
-                    // Sesuai Keputusan 6: Hanya tampil sebagai banner tipis saat ada masalah, agar POS tetap lega.
-                    if (hasSystemIssue) {
-                        val canOpenSyncFromBanner = !isOnline || hasPending || hasOtherUsersPending
-                        PosThinAlertBanner(
-                            isOnline = isOnline,
-                            pendingSyncCount = syncPendingCount,
-                            otherUsersPendingSyncCount = offlineStatus.otherUsersPendingSyncCount,
-                            isPrinterReady = isPrinterReady,
-                            onClick = if (canOpenSyncFromBanner) cashierSyncNavigator else null,
+            val compact = maxWidth < 600.dp
+            val isTabletSplit = maxWidth >= 720.dp
+            val phoneListState = rememberLazyListState()
+            val isHeaderCollapsed by remember(isTabletSplit) {
+                derivedStateOf {
+                    !isTabletSplit && (
+                        phoneListState.firstVisibleItemIndex > 0 ||
+                            phoneListState.firstVisibleItemScrollOffset > 48
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
+                }
+            }
 
-                    if (!state.isCashSessionLoading && !state.hasActiveCashSession) {
-                        PosNoActiveSessionBanner(
-                            canOpenCashSession = state.canOpenCashSession,
-                            onNavigateToCashSession = onCashSessionClick,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-
-                    // ── 1. UNIFIED SINGLE-ROW HEADER: Search + Barcode Scanner + Parkir Nota ──
-                    // Sesuai Spesifikasi Fase 2: Satukan header jadi satu baris.
-                    PosUnifiedHeader(
-                        searchQuery = state.searchQuery,
-                        onSearchChanged = onSearchChanged,
-                        onOpenCameraScanner = { showCameraScanner = true },
-                        heldCartsCount = state.heldCarts.size,
-                        cartItemCount = cartItemCount,
-                        onOpenHeldCarts = onOpenHeldCarts,
-                        onOpenHoldCartDialog = onOpenHoldCartDialog
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // ── 2. FILTER CHIPS ROW TEPAT DI BAWAH HEADER ──
-                    // Sesuai Spesifikasi Fase 2: Filter chips tepat di bawahnya.
-                    // Produk pertama terlihat setelah paling banyak 2 lapis header!
+            val showNoSessionBanner = !state.isCashSessionLoading && !state.hasActiveCashSession
+            val noSessionBlurRadius by animateDpAsState(
+                targetValue = if (showNoSessionBanner) 12.dp else 0.dp,
+                label = "pos_no_session_blur"
+            )
+            val guardedProductClick: (Product) -> Unit = { product ->
+                if (state.hasActiveCashSession) onProductClick(product)
+            }
+            val guardedUpdateQty: (String, Int) -> Unit = { id, qty ->
+                if (state.hasActiveCashSession) onUpdateQty(id, qty)
+            }
+            val guardedToggleUnit: (String, Boolean) -> Unit = { id, useLarge ->
+                if (state.hasActiveCashSession) onToggleUnit(id, useLarge)
+            }
+            val guardedNavigateToCart: () -> Unit = {
+                if (state.hasActiveCashSession) onNavigateToCart()
+            }
+            val guardedNavigateToPayment: () -> Unit = {
+                if (state.hasActiveCashSession) onNavigateToPayment()
+            }
+            val guardedOpenCustomerPicker: () -> Unit = {
+                if (state.hasActiveCashSession) showCustomerPickerDialog = true
+            }
+            val guardedHoldCartDialog: () -> Unit = {
+                if (state.hasActiveCashSession) onOpenHoldCartDialog()
+            }
+            val catalogPane: @Composable (Modifier) -> Unit = { paneModifier ->
+                Column(modifier = paneModifier) {
                     PosFilterChipsRow(
                         categories = categories,
                         selectedCategory = selectedCategory,
                         onCategorySelected = onCategorySelected,
-                        onlyInStock = onlyInStock,
-                        onToggleOnlyInStock = onToggleOnlyInStock,
-                        onOpenMaterialEstimator = onOpenMaterialEstimator
+                        activeFilterCount = activeFilterCount,
+                        onOpenFilter = { localShowFilterDialog = true }
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(PosMetrics.SmallGap))
 
-                    // ── 3. BARCODE SCAN NOTIFICATION TOAST PILL ──
+                    val sectionTitle = if (selectedCategory == allCategory) {
+                        "Semua produk"
+                    } else {
+                        selectedCategory
+                    }
+                    val displayedCount = if (!isFiltered && state.searchQuery.isBlank() && state.productTotal > 0) {
+                        state.productTotal
+                    } else {
+                        filteredProducts.size.toLong()
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = PosMetrics.SmallGap),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = sectionTitle,
+                            style = PosTypography.section(OwnerTextPrimary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (state.isProductLoading) "Memuat\u2026" else "$displayedCount produk",
+                            style = PosTypography.supporting(OwnerTextMuted),
+                            maxLines = 1
+                        )
+                    }
+
                     state.scanNotification?.let { notification ->
                         LaunchedEffect(notification) {
                             delay(2500)
                             onClearScanNotification()
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = BrandGreenLight,
-                            border = BorderStroke(1.dp, BrandGreenBorder)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = PosMetrics.SmallGap),
+                            shape = RoundedCornerShape(PosMetrics.ControlRadius),
+                            color = BrandTint,
+                            shadowElevation = 0.dp
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
+                                    imageVector = OwnerIcons.CheckCircle,
                                     contentDescription = null,
-                                    tint = BrandForest,
+                                    tint = OwnerGreenInk,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = notification,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = BrandForestDark
+                                    style = PosTypography.caption(OwnerGreenInk, FontWeight.SemiBold)
                                 )
                             }
                         }
                     }
 
-                    // ── 4. PRODUCT CATALOG GRID WITH LAZY LOAD ──
                     val productError = state.productError
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .clipToBounds()
                     ) {
                         when {
                             state.isProductLoading -> {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CircularProgressIndicator(
-                                        color = BrandForest,
-                                        strokeWidth = 3.dp,
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                }
+                                PosProductLoadingSkeleton(
+                                    isTabletSplit = isTabletSplit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
 
                             productError != null -> {
@@ -358,34 +381,68 @@ fun CashierPosScreen(
 
                             state.products.isEmpty() -> {
                                 Box(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState()),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(PosMetrics.CardRadius),
+                                        color = SurfaceWhite,
+                                        shadowElevation = 0.dp,
+                                        modifier = Modifier.padding(24.dp)
                                     ) {
-                                        Text(
-                                            text = "Katalog Produk Kosong",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
-                                            color = Slate900
-                                        )
-                                        Text(
-                                            text = "Belum ada produk yang terdaftar di toko.",
-                                            fontSize = 12.sp,
-                                            color = Slate500
-                                        )
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .clip(CircleShape)
+                                                    .background(ChipBg),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = OwnerIcons.Box,
+                                                    contentDescription = null,
+                                                    tint = OwnerTextMuted,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = "Katalog produk kosong",
+                                                style = PosTypography.section(OwnerTextPrimary)
+                                            )
+                                            Text(
+                                                text = "Belum ada produk yang terdaftar di toko.",
+                                                style = PosTypography.supporting(OwnerTextMuted)
+                                            )
+                                        }
                                     }
                                 }
                             }
 
-                            else -> {
+                            isTabletSplit -> {
                                 ProductCardGrid(
                                     products = filteredProducts,
                                     cartItems = state.cartItems,
-                                    onProductClick = onProductClick,
-                                    onUpdateQty = onUpdateQty,
+                                    onProductClick = guardedProductClick,
+                                    onUpdateQty = guardedUpdateQty,
+                                    isLoadingMore = state.isLoadingMoreProducts,
+                                    canLoadMore = state.productPage < state.productTotalPages,
+                                    onLoadMore = onLoadMoreProducts,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
+                            else -> {
+                                PosProductList(
+                                    products = filteredProducts,
+                                    cartItems = state.cartItems,
+                                    onProductClick = guardedProductClick,
+                                    listState = phoneListState,
                                     isLoadingMore = state.isLoadingMoreProducts,
                                     canLoadMore = state.productPage < state.productTotalPages,
                                     onLoadMore = onLoadMoreProducts,
@@ -397,21 +454,150 @@ fun CashierPosScreen(
                 }
             }
 
-            // ── 7. STICKY INDUSTRIAL BOTTOM CART DOCK (POS DOCK BAR) ──
-            if (cartItemCount > 0) {
-                PosBottomCartDock(
+            val sheetShape = RoundedCornerShape(
+                topStart = PosMetrics.SheetRadius,
+                topEnd = if (isTabletSplit) 0.dp else PosMetrics.SheetRadius
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(OwnerHeroGreen)
+                    .then(
+                        if (noSessionBlurRadius > 0.dp) {
+                            Modifier.blur(noSessionBlurRadius)
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                PosMinimalistHeader(
+                    isTabletSplit = isTabletSplit,
+                    searchQuery = state.searchQuery,
+                    onSearchChanged = onSearchChanged,
+                    onOpenCameraScanner = { showCameraScanner = true },
+                    heldCartsCount = state.heldCarts.size,
                     cartItemCount = cartItemCount,
-                    cartSubtotal = cartSubtotal,
-                    onNavigateToCart = onNavigateToCart,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                    onOpenHeldCarts = onOpenHeldCarts,
+                    onOpenHoldCartDialog = guardedHoldCartDialog,
+                    onOpenMaterialEstimator = onOpenMaterialEstimator,
+                    isOnline = isOnline,
+                    pendingSyncCount = syncPendingCount,
+                    otherUsersPendingSyncCount = otherUsersPendingCount,
+                    isPrinterReady = isPrinterReady,
+                    onStatusClick = cashierSyncNavigator,
+                    onPrinterClick = { showPrinterInfoDialog = true },
+                    shiftSubtitle = shiftSubtitle,
+                    isCollapsed = isHeaderCollapsed,
+                    isSearchExpanded = effectiveSearchExpanded,
+                    onOpenSearch = openSearch,
+                    onCloseSearch = closeSearch,
                 )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(
+                            color = OwnerPageBg,
+                            shape = sheetShape
+                        )
+                ) {
+                    if (isTabletSplit) {
+                        Row(
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            catalogPane(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 20.dp)
+                                    .padding(top = 14.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(1.dp)
+                                    .background(OwnerTabletLine)
+                            )
+                            PosTabletCartPane(
+                                state = state,
+                                cartItemCount = cartItemCount,
+                                cartSubtotal = cartSubtotal,
+                                onUpdateQty = guardedUpdateQty,
+                                onToggleUnit = guardedToggleUnit,
+                                onClearCustomer = { if (state.hasActiveCashSession) onClearCustomer() },
+                                onOpenCustomerPicker = guardedOpenCustomerPicker,
+                                onOpenHoldCartDialog = guardedHoldCartDialog,
+                                onNavigateToPayment = guardedNavigateToPayment,
+                                modifier = Modifier
+                                    .widthIn(min = 320.dp, max = 350.dp)
+                                    .fillMaxHeight()
+                            )
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            catalogPane(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        horizontal = if (compact) {
+                                            PosMetrics.PhoneHorizontalPadding
+                                        } else {
+                                            20.dp
+                                        }
+                                    )
+                                    .padding(top = 14.dp)
+                            )
+
+                            if (cartItemCount > 0) {
+                                PosBottomCartDock(
+                                    cartItemCount = cartItemCount,
+                                    cartSubtotal = cartSubtotal,
+                                    onNavigateToCart = guardedNavigateToCart,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(
+                                            horizontal = if (compact) {
+                                                PosMetrics.PhoneHorizontalPadding
+                                            } else {
+                                                20.dp
+                                            },
+                                            vertical = 10.dp
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showNoSessionBanner) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0F172A).copy(alpha = 0.28f))
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                        .padding(horizontal = if (compact) 16.dp else 24.dp)
+                        .testTag("pos-no-cash-session-scrim"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PosNoActiveSessionBanner(
+                        canOpenCashSession = state.canOpenCashSession,
+                        onNavigateToCashSession = onCashSessionClick,
+                        compactLayout = compact,
+                    )
+                }
             }
         }
     }
 
-    // Modal Scanner Kamera Barcode
     if (showCameraScanner) {
         CameraBarcodeScannerDialog(
             onDismissRequest = { showCameraScanner = false },
@@ -422,7 +608,6 @@ fun CashierPosScreen(
         )
     }
 
-    // Modal Kalkulator Bahan Bangunan
     if (showMaterialEstimator) {
         MaterialEstimatorDialog(
             onDismiss = onDismissMaterialEstimator,
@@ -430,8 +615,7 @@ fun CashierPosScreen(
         )
     }
 
-    // Modal Filter Produk & Kategori POS
-    if (showFilterDialog) {
+    if (showFilterDialog || localShowFilterDialog) {
         PosFilterDialog(
             categories = categories,
             selectedCategory = selectedCategory,
@@ -439,166 +623,200 @@ fun CashierPosScreen(
             onApplyFilter = { cat, stockOnly ->
                 onCategorySelected(cat)
                 onToggleOnlyInStock(stockOnly)
+                localShowFilterDialog = false
                 onDismissFilterDialog()
             },
             onResetFilter = {
                 onCategorySelected(allCategory)
                 onToggleOnlyInStock(false)
+                localShowFilterDialog = false
                 onDismissFilterDialog()
             },
-            onDismiss = onDismissFilterDialog
+            onDismiss = {
+                localShowFilterDialog = false
+                onDismissFilterDialog()
+            }
+        )
+    }
+
+    if (showPrinterInfoDialog) {
+        PosPrinterNotConnectedDialog(
+            hasSettingsAction = onPrinterClick != null,
+            onOpenSettings = {
+                showPrinterInfoDialog = false
+                onPrinterClick?.invoke()
+            },
+            onDismiss = { showPrinterInfoDialog = false },
+        )
+    }
+
+    if (showCustomerPickerDialog) {
+        CustomerModalBottomSheet(
+            customerRepository = customerRepository,
+            initialCustomers = state.customers,
+            currentSelectedCustomer = state.selectedCustomer,
+            onCustomerSelected = { customer ->
+                if (customer != null) {
+                    onSelectCustomer(customer)
+                } else {
+                    onClearCustomer()
+                }
+                showCustomerPickerDialog = false
+            },
+            onAddNewCustomerClick = {
+                showCustomerPickerDialog = false
+                onOpenQuickAddCustomer()
+            },
+            onDismiss = { showCustomerPickerDialog = false }
+        )
+    }
+
+    if (state.isQuickAddCustomerOpen) {
+        QuickAddCustomerSheet(
+            isSubmitting = state.isQuickCustomerSubmitting,
+            onDismiss = onDismissQuickAddCustomer,
+            onSubmit = onQuickCreateCustomer
         )
     }
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// SUB-KOMPONEN 0: BANNER TIPIS ALERT (OFFLINE / SYNC / PRINTER)
-// Keputusan 6: Hanya tampil sebagai banner tipis saat ada masalah, agar POS lega.
-// ═════════════════════════════════════════════════════════════════════════════
 @Composable
-private fun PosThinAlertBanner(
-    isOnline: Boolean,
-    pendingSyncCount: Int,
-    otherUsersPendingSyncCount: Int = 0,
-    isPrinterReady: Boolean,
-    onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+private fun PosPrinterNotConnectedDialog(
+    hasSettingsAction: Boolean,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val otherInfo = if (otherUsersPendingSyncCount > 0) {
-        " • $otherUsersPendingSyncCount data kasir lain menunggu login akun terkait"
-    } else {
-        ""
-    }
-    val style = when {
-        !isOnline -> {
-            val pendingInfo = if (pendingSyncCount > 0) " • $pendingSyncCount belum sinkron" else ""
-            AlertBannerStyle(
-                bg = Color(0xFFFEF3C7),
-                border = Color(0xFFFDE68A),
-                text = Color(0xFFB45309),
-                icon = Icons.Outlined.WifiOff,
-                msg = "Mode Offline$pendingInfo$otherInfo"
-            )
+    AppAlertDialog(
+        title = "Printer belum terhubung",
+        message = "Printer struk belum diatur atau tersambung. Atur printer terlebih dahulu agar dapat mencetak struk langsung.",
+        onDismiss = onDismiss,
+        confirmText = if (hasSettingsAction) "Atur Printer" else "Mengerti",
+        onConfirm = if (hasSettingsAction) onOpenSettings else onDismiss,
+        dismissText = if (hasSettingsAction) "Tutup" else null,
+        icon = OwnerIcons.PrinterOff,
+        iconTint = OwnerAmberInk,
+        iconBackgroundColor = OwnerAmberBg,
+        dialogTestTag = "pos-printer-info-dialog",
+        customActions = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (hasSettingsAction) {
+                    AppModalPrimaryButton(
+                        text = "Atur Printer",
+                        onClick = onOpenSettings,
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "pos-printer-info-settings-btn"
+                    )
+                    AppModalSecondaryButton(
+                        text = "Tutup",
+                        onClick = onDismiss,
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "pos-printer-info-dismiss-btn"
+                    )
+                } else {
+                    AppModalPrimaryButton(
+                        text = "Mengerti",
+                        onClick = onDismiss,
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "pos-printer-info-dismiss-btn"
+                    )
+                }
+            }
         }
-        pendingSyncCount > 0 -> {
-            AlertBannerStyle(
-                bg = Color(0xFFEFF6FF),
-                border = Color(0xFFBFDBFE),
-                text = Color(0xFF1D4ED8),
-                icon = Icons.Outlined.Sync,
-                msg = "$pendingSyncCount transaksi menunggu sinkronisasi$otherInfo"
-            )
-        }
-        otherUsersPendingSyncCount > 0 -> {
-            AlertBannerStyle(
-                bg = Color(0xFFEFF6FF),
-                border = Color(0xFFBFDBFE),
-                text = Color(0xFF1D4ED8),
-                icon = Icons.Outlined.Sync,
-                msg = "$otherUsersPendingSyncCount data kasir lain menunggu login akun terkait"
-            )
-        }
-        else -> {
-            AlertBannerStyle(
-                bg = Color(0xFFFFF7ED),
-                border = Color(0xFFFFEDD5),
-                text = Color(0xFFC2410C),
-                icon = Icons.Outlined.PrintDisabled,
-                msg = "Printer struk belum terhubung"
-            )
-        }
-    }
-
-    Surface(
-        onClick = { onClick?.invoke() },
-        enabled = onClick != null,
-        shape = RoundedCornerShape(8.dp),
-        color = style.bg,
-        border = BorderStroke(1.dp, style.border),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = style.icon,
-                contentDescription = null,
-                tint = style.text,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = style.msg,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = style.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    )
 }
-
-private data class AlertBannerStyle(
-    val bg: Color,
-    val border: Color,
-    val text: Color,
-    val icon: ImageVector,
-    val msg: String
-)
 
 @Composable
 internal fun PosNoActiveSessionBanner(
     canOpenCashSession: Boolean,
     onNavigateToCashSession: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactLayout: Boolean = true,
 ) {
+    val description = if (canOpenCashSession) {
+        "Buka shift untuk mulai transaksi."
+    } else {
+        "Hanya kasir yang dapat membuka sesi kas."
+    }
+
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = AmberBg,
-        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+        shape = RoundedCornerShape(PosMetrics.CardRadius),
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, OwnerBorder),
+        shadowElevation = 6.dp,
         modifier = modifier
+            .widthIn(max = if (compactLayout) 380.dp else 440.dp)
             .fillMaxWidth()
             .testTag("pos-no-cash-session-banner")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(
-                imageVector = Icons.Outlined.LockOpen,
-                contentDescription = null,
-                tint = Amber700,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = if (canOpenCashSession) {
-                    "Shift kasir belum dibuka"
-                } else {
-                    "Shift kasir belum dibuka. Hanya kasir yang dapat membuka sesi kas."
-                },
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Amber700,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(OwnerAmberBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = OwnerIcons.LockClosed,
+                    contentDescription = null,
+                    tint = OwnerAmberInk,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Shift kasir belum dibuka",
+                    style = PosTypography.bodyMedium(OwnerTextPrimary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = description,
+                    style = PosTypography.supporting(OwnerTextMuted),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             if (canOpenCashSession) {
-                Surface(
+                Button(
                     onClick = onNavigateToCashSession,
-                    shape = RoundedCornerShape(6.dp),
-                    color = BrandForest,
+                    shape = RoundedCornerShape(PosMetrics.ControlRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Brand,
+                        contentColor = OnBrand
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                     modifier = Modifier.testTag("pos-open-cash-session-nav-button")
                 ) {
                     Text(
                         text = "Buka Shift",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        style = PosTypography.caption(OnBrand, FontWeight.SemiBold),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -606,600 +824,6 @@ internal fun PosNoActiveSessionBanner(
     }
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-// SUB-KOMPONEN 1: UNIFIED SINGLE-ROW HEADER (SEARCH + BARCODE + PARKIR NOTA)
-// Fase 2: Satukan header jadi 1 baris. Target sentuh >= 48dp.
-// ═════════════════════════════════════════════════════════════════════════════
-@Composable
-private fun PosUnifiedHeader(
-    searchQuery: String,
-    onSearchChanged: (String) -> Unit,
-    onOpenCameraScanner: () -> Unit,
-    heldCartsCount: Int,
-    cartItemCount: Int,
-    onOpenHeldCarts: () -> Unit,
-    onOpenHoldCartDialog: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // 1. Search Bar dengan Scanner Barcode terpadu (mengisi sisa ruang)
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchChanged,
-            placeholder = {
-                Text(
-                    text = "Cari produk / barcode...",
-                    color = Slate400,
-                    fontSize = 13.sp
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = "Cari",
-                    tint = Slate400,
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            trailingIcon = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { onSearchChanged("") },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Clear,
-                                contentDescription = "Hapus Pencarian",
-                                tint = Slate400,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onOpenCameraScanner,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.QrCodeScanner,
-                            contentDescription = "Scan Barcode Kamera",
-                            tint = BrandForest,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            },
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = Color.White,
-                focusedContainerColor = Color.White,
-                unfocusedBorderColor = Slate200,
-                focusedBorderColor = BrandForest
-            ),
-            singleLine = true
-        )
-
-        // 2. Tombol Aksi Parkir Nota
-        if (heldCartsCount > 0) {
-            Surface(
-                onClick = onOpenHeldCarts,
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFFEF3C7),
-                border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                modifier = Modifier.height(48.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PauseCircleOutline,
-                        contentDescription = "Buka transaksi diparkir",
-                        tint = Color(0xFFD97706),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Parkir",
-                        color = Color(0xFF92400E),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFD97706)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$heldCartsCount",
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        if (cartItemCount > 0) {
-            Surface(
-                onClick = onOpenHoldCartDialog,
-                shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Slate200),
-                modifier = Modifier.height(48.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.BookmarkAdd,
-                        contentDescription = "Tunda transaksi ini",
-                        tint = BrandForest,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Tunda",
-                        color = Slate700,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        } else if (heldCartsCount == 0) {
-            Surface(
-                onClick = onOpenHeldCarts,
-                shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Slate200),
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PauseCircleOutline,
-                        contentDescription = "Daftar Transaksi Diparkir",
-                        tint = Slate400,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// SUB-KOMPONEN 2: FILTER CHIPS ROW (TEPAT DI BAWAH HEADER)
-// Fase 2: Filter chips tepat di bawah header. Produk pertama terlihat <= 2 lapis.
-// ═════════════════════════════════════════════════════════════════════════════
-@Composable
-private fun PosFilterChipsRow(
-    categories: List<String>,
-    selectedCategory: String,
-    onCategorySelected: (String) -> Unit,
-    onlyInStock: Boolean,
-    onToggleOnlyInStock: (Boolean) -> Unit,
-    onOpenMaterialEstimator: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    val allCategory = "Semua Kategori"
-    val isFiltered = selectedCategory != allCategory || onlyInStock
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        // Chip: Semua
-        val isAllSelected = selectedCategory == allCategory
-        FilterPill(
-            label = "Semua",
-            isSelected = isAllSelected,
-            onClick = { onCategorySelected(allCategory) }
-        )
-
-        // Category Pills
-        categories.filter { it != allCategory }.forEach { category ->
-            val isSelected = selectedCategory == category
-            FilterPill(
-                label = category,
-                isSelected = isSelected,
-                onClick = { onCategorySelected(category) }
-            )
-        }
-
-        // Chip: Stok Tersedia
-        FilterPill(
-            label = "Stok Tersedia",
-            isSelected = onlyInStock,
-            leadingIcon = if (onlyInStock) Icons.Outlined.Check else null,
-            onClick = { onToggleOnlyInStock(!onlyInStock) }
-        )
-
-        // Tombol Reset jika filter aktif
-        if (isFiltered) {
-            Surface(
-                onClick = {
-                    onCategorySelected(allCategory)
-                    onToggleOnlyInStock(false)
-                },
-                shape = RoundedCornerShape(100.dp),
-                color = Color(0xFFFFF1F2),
-                border = BorderStroke(1.dp, Color(0xFFFECDD3)),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Reset Filter",
-                        tint = Color(0xFFE11D48),
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "Reset",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFE11D48)
-                    )
-                }
-            }
-        }
-
-        // Chip: Kalkulator Bahan Bangunan
-        Surface(
-            onClick = onOpenMaterialEstimator,
-            shape = RoundedCornerShape(100.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Slate200),
-            modifier = Modifier.height(32.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Calculate,
-                    contentDescription = null,
-                    tint = Slate500,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = "Hitung Bahan",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Slate700
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FilterPill(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    leadingIcon: ImageVector? = null,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(100.dp),
-        color = if (isSelected) BrandForest else Color.White,
-        border = BorderStroke(1.dp, if (isSelected) BrandForest else Slate200),
-        modifier = modifier.height(32.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = if (isSelected) Color.White else Slate500,
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) Color.White else Slate700
-            )
-        }
-    }
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// SUB-KOMPONEN 2B: POS FILTER BOTTOM SHEET (DESAIN FILTER PENJUALAN)
-// ═════════════════════════════════════════════════════════════════════════════
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PosFilterDialog(
-    categories: List<String>,
-    selectedCategory: String,
-    onlyInStock: Boolean,
-    onApplyFilter: (category: String, onlyInStock: Boolean) -> Unit,
-    onResetFilter: () -> Unit = {},
-    onDismiss: () -> Unit
-) {
-    var tempCategory by remember(selectedCategory) { mutableStateOf(selectedCategory) }
-    var tempOnlyInStock by remember(onlyInStock) { mutableStateOf(onlyInStock) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 4.dp)
-                    .width(40.dp)
-                    .height(5.dp)
-                    .background(Color(0xFFCBD5E1), CircleShape)
-            )
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("pos-filter-sheet")
-        ) {
-            // Modal Header (matching Filter Penjualan)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 20.dp, top = 4.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = "Filter Katalog Produk",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A),
-                        letterSpacing = (-0.3).sp
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Atur kategori dan ketersediaan stok produk",
-                        fontSize = 13.sp,
-                        color = Color(0xFF64748B),
-                        lineHeight = 17.sp
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Tutup Filter",
-                        tint = Color(0xFF64748B),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-            // Scrollable Filter Options (matching Filter Penjualan)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(max = 440.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
-            ) {
-                // Section 1: Ketersediaan Stok
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "KETERSEDIAAN STOK",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF64748B),
-                        letterSpacing = 0.8.sp
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        PosFilterOptionCard(
-                            label = "Semua Produk",
-                            isSelected = !tempOnlyInStock,
-                            onClick = { tempOnlyInStock = false },
-                            modifier = Modifier.weight(1f),
-                            testTag = "pos-filter-stock-all"
-                        )
-                        PosFilterOptionCard(
-                            label = "Stok Tersedia (>0)",
-                            isSelected = tempOnlyInStock,
-                            onClick = { tempOnlyInStock = true },
-                            modifier = Modifier.weight(1f),
-                            testTag = "pos-filter-stock-available"
-                        )
-                    }
-                }
-
-                // Section 2: Kategori Produk
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "KATEGORI PRODUK",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF64748B),
-                        letterSpacing = 0.8.sp
-                    )
-                    val categoryPairs = categories.chunked(2)
-                    categoryPairs.forEach { rowCategories ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowCategories.forEach { category ->
-                                PosFilterOptionCard(
-                                    label = category,
-                                    isSelected = category == tempCategory,
-                                    onClick = { tempCategory = category },
-                                    modifier = Modifier.weight(1f),
-                                    testTag = "pos-filter-cat-" + category
-                                )
-                            }
-                            if (rowCategories.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-            // Footer Action Buttons (Terapkan di atas full-width, Batal tanpa border di bawah seperti filter parkir)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Apply Button (Solid Dark Emerald 0xFF256B57, full width)
-                Button(
-                    onClick = {
-                        onApplyFilter(tempCategory, tempOnlyInStock)
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("pos-filter-apply"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF256B57),
-                        contentColor = Color.White
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp)
-                ) {
-                    Text(
-                        text = "Terapkan",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                // Batal Button (TextButton tanpa border persis seperti filter parkir)
-                TextButton(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .testTag("pos-filter-cancel")
-                ) {
-                    Text(
-                        text = "Batal",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF64748B)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PosFilterOptionCard(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    testTag: String? = null,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .height(46.dp)
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-        shape = RoundedCornerShape(12.dp),
-        color = Color.Transparent,
-        border = BorderStroke(
-            if (isSelected) 1.5.dp else 1.dp,
-            if (isSelected) Color(0xFF256B57) else Color(0xFFE2E8F0)
-        ),
-        shadowElevation = 0.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                fontSize = 14.sp,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (isSelected) Color(0xFF256B57) else Color(0xFF334155),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (isSelected) {
-                Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = null,
-                    tint = Color(0xFF256B57),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// SUB-KOMPONEN 4: FLOATING BOTTOM CART DOCK (POS DOCK BAR)
-// Fase 2: Floating cart bar tepat di atas navbar, tinggi maksimal 56dp (52dp).
-// Badge jumlah item, total rupiah tebal, chevron ke keranjang.
-// ═════════════════════════════════════════════════════════════════════════════
 @Composable
 private fun PosBottomCartDock(
     cartItemCount: Int,
@@ -1209,106 +833,46 @@ private fun PosBottomCartDock(
 ) {
     Surface(
         onClick = onNavigateToCart,
-        shape = RoundedCornerShape(14.dp),
-        color = BrandForest,
-        border = BorderStroke(1.dp, Color(0xFF065F46)),
-        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(PosMetrics.CardRadius),
+        color = Brand,
+        shadowElevation = 4.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(PosMetrics.CartBarHeight)
             .testTag("pos-bottom-cart-dock")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Sisi Kiri: Ikon Keranjang + Badge Jumlah Item + Subtotal Rupiah Tebal
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(modifier = Modifier.size(34.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(BrandForestDark),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ShoppingCart,
-                            contentDescription = "Keranjang Belanja",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    // Badge Lingkaran Jumlah Item
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 3.dp, y = (-2).dp)
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .border(1.dp, BrandForestDark, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (cartItemCount > 99) "99+" else cartItemCount.toString(),
-                            color = BrandForest,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.Center) {
-                    Text(
-                        text = "$cartItemCount item terpilih",
-                        color = Color(0xFFA7F3D0),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = 12.sp
-                    )
-                    Text(
-                        text = cartSubtotal.toRupiahText(),
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        lineHeight = 18.sp
-                    )
-                }
+            Column(verticalArrangement = Arrangement.Center) {
+                Text(
+                    text = "$cartItemCount item",
+                    style = PosTypography.caption(BrandSoftText)
+                )
+                Text(
+                    text = cartSubtotal.toRupiahText(),
+                    style = PosTypography.price(OnBrand)
+                )
             }
 
-            // Sisi Kanan: Chevron Arah ke Keranjang dengan Label "Review & Bayar"
-            Surface(
-                onClick = onNavigateToCart,
-                shape = RoundedCornerShape(10.dp),
-                color = Color.White,
-                shadowElevation = 0.dp
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "Bayar",
-                        color = BrandForest,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                        contentDescription = "Lanjut ke Keranjang",
-                        tint = BrandForest,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+                Text(
+                    text = "Bayar",
+                    style = PosTypography.section(OnBrand)
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                    contentDescription = "Lanjut ke Keranjang",
+                    tint = OnBrand,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

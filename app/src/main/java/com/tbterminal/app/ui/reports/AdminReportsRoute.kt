@@ -42,7 +42,8 @@ fun AdminReportsRoute(
     onProfileClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onBackToPrevious: (() -> Unit)? = null,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onTransactionClick: ((String) -> Unit)? = null,
 ) {
     val viewModel: AdminReportsViewModel = viewModel(
         factory = AdminReportsViewModel.factory(
@@ -103,5 +104,6 @@ fun AdminReportsRoute(
         onBackToPrevious = onBackToPrevious,
         onLogout = onLogout,
         onDismissFeedback = viewModel::clearErrors,
+        onTransactionClick = onTransactionClick,
     )
 }

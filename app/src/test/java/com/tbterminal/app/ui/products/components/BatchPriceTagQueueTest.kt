@@ -51,5 +51,13 @@ class BatchPriceTagQueueTest {
 
         val items = toPriceTagItems(queue)
         assertEquals(2, items.size)
+        assertTrue(items.all { it.showPrice })
+
+        val barcodeOnlyItems = toPriceTagItems(queue, showPrice = false)
+        assertTrue(barcodeOnlyItems.none { it.showPrice })
+
+        val stockFilled = applyStockCopiesToPrintQueue(queue)
+        assertEquals(10, stockFilled["1"]?.copies)
+        assertEquals(10, stockFilled["2"]?.copies)
     }
 }

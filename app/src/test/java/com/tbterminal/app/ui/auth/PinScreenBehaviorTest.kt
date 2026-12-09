@@ -1,22 +1,25 @@
 package com.tbterminal.app.ui.auth
 
 import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.tbterminal.app.ui.common.AppBranding
 import com.tbterminal.app.data.auth.DefaultPinUnlockService
 import com.tbterminal.app.data.auth.InMemoryOfflinePinVerifierStore
 import com.tbterminal.app.data.model.AuthenticatedSession
@@ -197,39 +200,177 @@ class PinScreenBehaviorTest {
         val keypadWidth = key3Bounds.right - key1Bounds.left
         // Tablet input panel max width 334dp minus horizontal padding (28*2 = 56dp) or 334dp
         assertTrue(keypadWidth.value in 275f..336f)
-        composeRule.onNodeWithText("Barokah Jaya").assertIsDisplayed()
+        composeRule.onNodeWithText(AppBranding.PRODUCT_NAME).assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "w390dp-h844dp-mdpi")
-    fun lockoutDisablesKeypadShowsCountdownAndKeepsForgotPinEnabled() {
-        var digitClicks = 0
+    fun lockoutHidesDotsKeypadAndOldAlertWhileKeepingForgotPinAndBackToLogin() {
+        var backClicks = 0
         var forgotClicks = 0
 
         composeRule.setContent {
             TbterminalappTheme {
                 PinScreen(
                     state = PinUiState(
+                        userName = "budi",
+                        initials = "BU",
                         error = "Terlalu banyak percobaan · 00:30",
                         isLockedOut = true,
                         lockoutSecondsRemaining = 30L
                     ),
-                    onDigit = { digitClicks++ },
-                    onBackspace = { digitClicks++ },
+                    onDigit = {},
+                    onBackspace = {},
                     onComplete = {},
-                    onSwitchAccount = {},
+                    onSwitchAccount = { backClicks++ },
                     onForgotPin = { forgotClicks++ }
                 )
             }
         }
 
-        composeRule.onNodeWithText("Terlalu banyak percobaan · 00:30").assertIsDisplayed()
-        composeRule.onNodeWithTag("pin-key-1").performClick()
-        composeRule.onNodeWithTag("pin-key-backspace").performClick()
-        assertEquals(0, digitClicks)
+        composeRule.onNodeWithText("PIN terkunci").assertIsDisplayed()
+        composeRule.onNodeWithText("Terlalu banyak percobaan salah").assertIsDisplayed()
+        composeRule.onNodeWithText("Coba lagi dalam").assertIsDisplayed()
+        composeRule.onNodeWithText("00:30").assertIsDisplayed()
+        composeRule.onNodeWithText("Terlalu banyak percobaan · 00:30").assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-dots-row").assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-key-1").assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-key-backspace").assertDoesNotExist()
 
         composeRule.onNodeWithTag("pin-forgot-pin").performClick()
         assertEquals(1, forgotClicks)
+
+        composeRule.onNodeWithContentDescription("Kembali ke login").performClick()
+        assertEquals(1, backClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-mdpi")
+    fun tabletLockoutUsesTwoColumnLayoutWithCountdownOnRightAndNoDotsOrKeypad() {
+        var backClicks = 0
+        var forgotClicks = 0
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                PinScreen(
+                    state = PinUiState(
+                        userName = "budi",
+                        initials = "BU",
+                        isLockedOut = true,
+                        lockoutSecondsRemaining = 26L
+                    ),
+                    onDigit = {},
+                    onBackspace = {},
+                    onComplete = {},
+                    onSwitchAccount = { backClicks++ },
+                    onForgotPin = { forgotClicks++ }
+                )
+            }
+        }
+
+        val backBounds = composeRule.onNodeWithTag("pin-back-button").getBoundsInRoot()
+        val chipBounds = composeRule.onNodeWithTag("pin-user-chip").getBoundsInRoot()
+        val sheetBounds = composeRule.onNodeWithTag("pin-keypad-sheet").getBoundsInRoot()
+        val lockedPanelBounds = composeRule.onNodeWithTag("pin-locked-panel").getBoundsInRoot()
+
+        assertTrue(chipBounds.right <= sheetBounds.left + 2.dp)
+        assertTrue(lockedPanelBounds.left >= sheetBounds.left)
+        assertEquals(backBounds.top.value, chipBounds.top.value, 4f)
+
+        composeRule.onNodeWithText(AppBranding.PRODUCT_NAME).assertIsDisplayed()
+        composeRule.onNodeWithText("PIN terkunci").assertIsDisplayed()
+        composeRule.onNodeWithText("Terlalu banyak percobaan salah").assertIsDisplayed()
+        composeRule.onNodeWithText("Coba lagi dalam").assertIsDisplayed()
+        composeRule.onNodeWithText("00:26").assertIsDisplayed()
+        composeRule.onNodeWithTag("pin-dots-row").assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-key-1").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("pin-forgot-pin").performClick()
+        assertEquals(1, forgotClicks)
+
+        composeRule.onNodeWithTag("pin-back-button").performClick()
+        assertEquals(1, backClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun lockoutLiveRegionThrottlesTalkBackToTenSecondIntervalsAndUnlocksBackToKeypad() {
+        var state by mutableStateOf(
+            PinUiState(
+                userName = "budi",
+                initials = "BU",
+                isLockedOut = true,
+                lockoutSecondsRemaining = 26L
+            )
+        )
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                PinScreen(
+                    state = state,
+                    onDigit = {},
+                    onBackspace = {},
+                    onComplete = {},
+                    onSwitchAccount = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("pin-locked-panel")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        composeRule.onNodeWithContentDescription("PIN terkunci, coba lagi dalam 26 detik").assertIsDisplayed()
+
+        // Intermediate second (25) updates visual countdown without spamming TalkBack announcement
+        state = state.copy(lockoutSecondsRemaining = 25L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("00:25").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("PIN terkunci, coba lagi dalam 26 detik").assertIsDisplayed()
+
+        // Multiple of 10 (20) updates TalkBack announcement
+        state = state.copy(lockoutSecondsRemaining = 20L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("00:20").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("PIN terkunci, coba lagi dalam 20 detik").assertIsDisplayed()
+
+        // Unlocking returns automatically to normal PIN keypad
+        state = state.copy(isLockedOut = false, lockoutSecondsRemaining = 0L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pin-dots-row").assertIsDisplayed()
+        composeRule.onNodeWithTag("pin-key-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("pin-locked-panel").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-mdpi")
+    fun lockoutHandlesLongUsernameSmallScreenAndLargeFontScaleCleanly() {
+        composeRule.setContent {
+            TbterminalappTheme {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = 1.8f)
+                ) {
+                    PinScreen(
+                        state = PinUiState(
+                            userName = "Kasir Cabang Utama Barokah Jaya Sejahtera",
+                            initials = "KC",
+                            isLockedOut = true,
+                            lockoutSecondsRemaining = 26L
+                        ),
+                        onDigit = {},
+                        onBackspace = {},
+                        onComplete = {},
+                        onSwitchAccount = {}
+                    )
+                }
+            }
+        }
+
+        val backBounds = composeRule.onNodeWithTag("pin-back-button").getBoundsInRoot()
+        val chipBounds = composeRule.onNodeWithTag("pin-user-chip").getBoundsInRoot()
+        assertTrue(chipBounds.left > backBounds.right)
+        assertTrue(chipBounds.right <= 320.dp)
+        composeRule.onNodeWithText("PIN terkunci").assertIsDisplayed()
+        composeRule.onNodeWithText("00:26").assertIsDisplayed()
     }
 
     @Test
@@ -407,14 +548,17 @@ class PinScreenBehaviorTest {
 
         assertEquals(5, unlockApiCalls)
         assertTrue(viewModel.unlockState.value is UnlockState.LockedOut)
-        composeRule.onNodeWithText("00:30", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("pin-key-1").assertIsNotEnabled()
-        composeRule.onNodeWithTag("pin-key-backspace").assertIsNotEnabled()
+        composeRule.onNodeWithText("PIN terkunci").assertIsDisplayed()
+        composeRule.onNodeWithText("Terlalu banyak percobaan salah").assertIsDisplayed()
+        composeRule.onNodeWithText("00:30").assertIsDisplayed()
+        composeRule.onNodeWithText("PIN terkunci hingga", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-dots-row").assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-key-1").assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-key-backspace").assertDoesNotExist()
 
-        // Tapping keypad while locked does not enter digits or trigger unlock
-        composeRule.onNodeWithTag("pin-key-1").performClick()
+        // Calling unlock while locked does not trigger API unlock
+        viewModel.unlock("123456")
         composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("0 dari 6 digit terisi").assertIsDisplayed()
         assertEquals(5, unlockApiCalls)
         viewModel.forceClearUnlockState()
     }

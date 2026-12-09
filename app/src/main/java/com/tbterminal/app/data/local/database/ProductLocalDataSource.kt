@@ -89,7 +89,7 @@ class ProductLocalDataSource(
                     discount = product.discount,
                     stock = product.stock,
                     minimumStock = product.minimumStock,
-                    photoFilename = product.photoFilename,
+                    photoFilename = product.photoFilename?.trim()?.takeIf(String::isNotBlank) ?: existing.photoFilename,
                     isActive = product.isActive,
                     syncStatus = product.syncStatus,
                     updatedAt = product.updatedAt,
