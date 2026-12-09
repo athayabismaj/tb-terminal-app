@@ -245,8 +245,8 @@ internal fun CashSessionDto.toCashSession(): CashSession = CashSession(
     id = id,
     userId = cashierUserId,
     userName = cashierName.takeIf(String::isNotBlank),
-    openedAt = openedAt,
-    closedAt = closedAt,
+    openedAt = openedAt.toDeviceOffsetIso(),
+    closedAt = closedAt?.toDeviceOffsetIso(),
     openingCash = BigDecimal.valueOf(openingCash),
     closingCash = closingCash?.let(BigDecimal::valueOf),
     systemCash = BigDecimal.valueOf(expectedCash),
@@ -276,5 +276,5 @@ internal fun CashExpenseDto.toCashExpense(): CashExpense = CashExpense(
     userName = createdByName.takeIf(String::isNotBlank),
     amount = BigDecimal.valueOf(amount),
     description = description.ifBlank { category },
-    createdAt = occurredAt.ifBlank { createdAt },
+    createdAt = occurredAt.ifBlank { createdAt }.toDeviceOffsetIso(),
 )

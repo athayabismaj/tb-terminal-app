@@ -36,7 +36,7 @@ internal fun CashierTransactionDto.toCashTransaction(): CashTransaction = CashTr
     total = total.rp(),
     paidAmount = paidAmount.rp(),
     remainingAmount = remainingAmount.rp(),
-    createdAt = occurredAt.ifBlank { createdAt },
+    createdAt = occurredAt.ifBlank { createdAt }.toDeviceOffsetIso(),
 )
 
 internal fun CashierTransactionDto.toCashTransactionDetail(): CashTransactionDetail = CashTransactionDetail(
@@ -55,7 +55,7 @@ internal fun CashierTransactionDto.toCashTransactionDetail(): CashTransactionDet
             amount = payment.amount.rp(),
             reference = payment.reference,
             paymentSource = if (payment.entryType.equals("SALE", ignoreCase = true)) "CHECKOUT" else payment.entryType,
-            paidAt = payment.createdAt,
+            paidAt = payment.createdAt.toDeviceOffsetIso(),
         )
     },
     type = "SALE",
@@ -75,7 +75,7 @@ internal fun CashierTransactionDto.toCashTransactionDetail(): CashTransactionDet
     paidAmount = paidAmount.rp(),
     amountTendered = amountTendered.rp(),
     changeAmount = changeAmount.rp(),
-    createdAt = occurredAt.ifBlank { createdAt },
+    createdAt = occurredAt.ifBlank { createdAt }.toDeviceOffsetIso(),
     notes = notes,
     items = items.map { item ->
         CashTransactionItem(
