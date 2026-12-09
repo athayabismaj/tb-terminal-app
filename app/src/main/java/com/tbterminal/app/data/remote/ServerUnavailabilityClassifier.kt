@@ -110,12 +110,13 @@ object ServerUnavailabilityClassifier {
 
     fun isAuthError(error: RepositoryResult.Error): Boolean {
         val normalizedCode = error.code.trim().uppercase(Locale.ROOT)
-        val normalizedMessage = error.message.trim().uppercase(Locale.ROOT)
         return normalizedCode == "HTTP_401" ||
             normalizedCode == "HTTP_403" ||
-            normalizedCode.contains("UNAUTHORIZED") ||
-            normalizedCode.contains("FORBIDDEN") ||
-            normalizedMessage.contains("UNAUTHORIZED") ||
-            normalizedMessage.contains("FORBIDDEN")
+            normalizedCode == ApiErrorCodes.UNAUTHORIZED ||
+            normalizedCode == ApiErrorCodes.FORBIDDEN ||
+            normalizedCode == ApiErrorCodes.TENANT_SUSPENDED ||
+            normalizedCode == ApiErrorCodes.MEMBERSHIP_DISABLED ||
+            normalizedCode == ApiErrorCodes.PASSWORD_CHANGE_REQUIRED ||
+            normalizedCode == ApiErrorCodes.PIN_MAX_ATTEMPTS_EXCEEDED
     }
 }

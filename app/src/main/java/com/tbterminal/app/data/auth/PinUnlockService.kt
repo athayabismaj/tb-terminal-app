@@ -1,13 +1,14 @@
 package com.tbterminal.app.data.auth
 
 import com.tbterminal.app.BuildConfig
-import com.tbterminal.app.data.remote.ApiResponse
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.ApiErrorCodes
+import com.tbterminal.app.data.remote.ApiErrorParser
 import com.tbterminal.app.data.remote.AuthApi
-import com.tbterminal.app.data.remote.PinUnlockResponse
 import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
-import com.tbterminal.app.data.remote.UnlockRequest
 import com.tbterminal.app.data.remote.UserFacingErrorMapper
-import com.tbterminal.app.data.remote.parseRetryAfterSeconds
+import com.tbterminal.app.data.remote.dto.UnlockDataDto
+import com.tbterminal.app.data.remote.dto.UnlockRequestDto
 import com.tbterminal.app.data.repository.PinUnlockResult
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.session.SessionManager
@@ -28,12 +29,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.Response
 
 interface PinUnlockService {
@@ -59,6 +54,7 @@ class DefaultPinUnlockService(
     },
     private val onPinConfirmed: (suspend (String) -> Unit)? = null,
     private val onBeforeSessionUnlocked: (suspend () -> Unit)? = null,
+    private val offlinePinValidDaysProvider: suspend () -> Int = { DEFAULT_OFFLINE_PIN_VALID_DAYS },
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) : PinUnlockService {
     private val resolvedElapsedRealtimeMillis: () -> Long = elapsedRealtimeMillis ?: clockMillis
@@ -78,7 +74,7 @@ class DefaultPinUnlockService(
             val unlockStartElapsed = resolvedElapsedRealtimeMillis()
             val apiStartElapsed = unlockStartElapsed
             val response = try {
-                authApi.unlock(UnlockRequest(pin = pin, deviceId = deviceIdProvider()))
+                authApi.unlock(UnlockRequestDto(pin = pin, deviceId = deviceIdProvider()))
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (io: IOException) {
@@ -176,16 +172,15 @@ class DefaultPinUnlockService(
     }
 
     private suspend fun handleOnlineResponse(
-        response: Response<ApiResponse<PinUnlockResponse>>,
+        response: Response<ApiEnvelope<UnlockDataDto>>,
         submittedPin: String,
         unlockStartElapsed: Long,
         onlineApiMs: Long,
     ): RepositoryResult<PinUnlockResult> {
         val serverDateMillis = parseHttpDateMillis(response.headers()["Date"])
         if (response.isSuccessful) {
-            val payload = response.body()
-            val status = payload?.data
-            if (payload?.success == true && (status == null || status.valid)) {
+            val status = response.body()?.data
+            if (status == null || status.valid) {
                 val recordStartElapsed = resolvedElapsedRealtimeMillis()
                 recordOnlineVerifiedPin(submittedPin)
                 val recordVerifierMs = (resolvedElapsedRealtimeMillis() - recordStartElapsed).coerceAtLeast(0L)
@@ -195,14 +190,13 @@ class DefaultPinUnlockService(
                 logPinTiming("path=online outcome=unlocked apiMs=$onlineApiMs recordVerifierMs=$recordVerifierMs totalMs=$totalMs")
                 return RepositoryResult.Success(PinUnlockResult.Unlocked)
             }
-            if (status != null) {
-                val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
-                logPinTiming("path=online outcome=rejected apiMs=$onlineApiMs totalMs=$totalMs")
-                return mapUnlockStatus(payload.code, status, serverDateMillis = serverDateMillis, validPin = null)
-            }
-            return RepositoryResult.Error(
-                code = payload?.code ?: "UNLOCK_FAILED",
-                message = payload?.message ?: payload?.error ?: "PIN salah",
+            val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
+            logPinTiming("path=online outcome=rejected apiMs=$onlineApiMs totalMs=$totalMs")
+            return mapUnlockStatus(
+                code = null,
+                data = status,
+                serverDateMillis = serverDateMillis,
+                validPin = null,
             )
         }
 
@@ -220,111 +214,99 @@ class DefaultPinUnlockService(
                 ?: trustedOfflineClock?.readNowCached()?.takeIf { it.isAnchorValid }?.millis
                 ?: clockMillis()
         }
-        val retryAfterSeconds = parseRetryAfterSeconds(response.headers()["Retry-After"], retryAfterReferenceClock)
-        val parsedStatusResponse = rawError.takeIf(String::isNotBlank)?.let {
-            runCatching { unlockJson.decodeFromString<ApiResponse<PinUnlockResponse>>(it) }.getOrNull()
-        }
-        val rootJson = rawError.takeIf(String::isNotBlank)?.let {
-            runCatching { unlockJson.parseToJsonElement(it).jsonObject }.getOrNull()
-        }
-        val dataJson = runCatching { rootJson?.get("data")?.jsonObject }.getOrNull()
-        val fallbackCode = parsedStatusResponse?.code
-            ?: rootJson?.get("code")?.jsonPrimitive?.contentOrNull
-            ?: "HTTP_${response.code()}"
-        val fallbackMessage = parsedStatusResponse?.error
-            ?: parsedStatusResponse?.message
-            ?: rootJson?.get("error")?.jsonPrimitive?.contentOrNull
-            ?: rootJson?.get("message")?.jsonPrimitive?.contentOrNull
-
-        val parsedData = parsedStatusResponse?.data
-        if (parsedData != null) {
-            val revoked401 = response.code() == 401 &&
-                fallbackCode !in WRONG_PIN_ERROR_CODES &&
-                fallbackCode != "PIN_LOCKED"
-            val result = mapUnlockStatus(
-                code = fallbackCode,
-                data = if (revoked401) parsedData.copy(forceLogout = true) else parsedData,
-                retryAfterSeconds = retryAfterSeconds,
-                serverDateMillis = serverDateMillis,
-                validPin = submittedPin,
-            )
-            val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
-            logPinTiming("path=online outcome=status_http_${response.code()} code=$fallbackCode apiMs=$onlineApiMs totalMs=$totalMs")
-            return result
-        }
-
-        val lockedUntil = dataJson?.get("locked_until")?.jsonPrimitive?.contentOrNull
-            ?: dataJson?.get("lockedUntil")?.jsonPrimitive?.contentOrNull
-            ?: rootJson?.get("locked_until")?.jsonPrimitive?.contentOrNull
-            ?: rootJson?.get("lockedUntil")?.jsonPrimitive?.contentOrNull
-        val attemptsLeft = dataJson?.get("attempts_left")?.jsonPrimitive?.intOrNull
-            ?: dataJson?.get("attemptsLeft")?.jsonPrimitive?.intOrNull
-            ?: 0
-        val valid = dataJson?.get("valid")?.jsonPrimitive?.booleanOrNull == true
-        val forceLogout = dataJson?.get("force_logout")?.jsonPrimitive?.booleanOrNull == true ||
-            dataJson?.get("forceLogout")?.jsonPrimitive?.booleanOrNull == true ||
-            fallbackCode == "PIN_MAX_ATTEMPTS_EXCEEDED" ||
-            (response.code() == 401 && fallbackCode !in WRONG_PIN_ERROR_CODES && fallbackCode != "PIN_LOCKED")
-
-        if (forceLogout ||
-            lockedUntil != null ||
-            response.code() == 423 ||
-            fallbackCode == "PIN_LOCKED" ||
-            (dataJson != null && (dataJson.containsKey("attempts_left") || dataJson.containsKey("valid")))
-        ) {
-            val result = mapUnlockStatus(
-                code = if (response.code() == 423 && fallbackCode.startsWith("HTTP_")) "PIN_LOCKED" else fallbackCode,
-                data = PinUnlockResponse(
-                    valid = valid,
-                    attemptsLeft = attemptsLeft,
-                    lockedUntil = lockedUntil,
-                    forceLogout = forceLogout,
-                ),
-                retryAfterSeconds = retryAfterSeconds,
-                serverDateMillis = serverDateMillis,
-                validPin = submittedPin,
-            )
-            val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
-            logPinTiming("path=online outcome=rejected_http_${response.code()} code=$fallbackCode apiMs=$onlineApiMs totalMs=$totalMs")
-            return result
-        }
-
-        if ((response.code() == 400 && fallbackCode != "INVALID_REQUEST") ||
-            response.code() == 422 ||
-            fallbackCode in WRONG_PIN_ERROR_CODES
-        ) {
-            val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
-            logPinTiming("path=online outcome=wrong_pin_http_${response.code()} code=$fallbackCode apiMs=$onlineApiMs totalMs=$totalMs")
-            return RepositoryResult.Error(
-                code = fallbackCode,
-                message = "PIN salah. Silakan coba lagi.",
-                retryAfterSeconds = retryAfterSeconds,
-            )
-        }
+        val parsed = ApiErrorParser.parse(
+            httpStatus = response.code(),
+            rawBody = rawError,
+            retryAfterHeader = response.headers()["Retry-After"],
+            clockMillis = retryAfterReferenceClock,
+        )
 
         val totalMs = (resolvedElapsedRealtimeMillis() - unlockStartElapsed).coerceAtLeast(0L)
-        logPinTiming("path=online outcome=error_http_${response.code()} code=$fallbackCode apiMs=$onlineApiMs totalMs=$totalMs")
-        return RepositoryResult.Error(
-            code = fallbackCode,
-            message = UserFacingErrorMapper.message(
-                httpStatus = response.code(),
-                code = fallbackCode,
-                backendMessage = fallbackMessage,
-                retryAfterSeconds = retryAfterSeconds,
-            ),
-            retryAfterSeconds = retryAfterSeconds,
-        )
+        return when {
+            parsed.code == ApiErrorCodes.PIN_MAX_ATTEMPTS_EXCEEDED || parsed.forceLogout -> {
+                logPinTiming("path=online outcome=max_attempts_http_${response.code()} code=${parsed.code} apiMs=$onlineApiMs totalMs=$totalMs")
+                mapUnlockStatus(
+                    code = parsed.code,
+                    data = UnlockDataDto(
+                        valid = false,
+                        attemptsLeft = 0,
+                        lockedUntil = parsed.lockedUntil,
+                        forceLogout = true,
+                    ),
+                    retryAfterSeconds = parsed.retryAfterSeconds,
+                    serverDateMillis = serverDateMillis,
+                    validPin = submittedPin,
+                )
+            }
+            parsed.code == ApiErrorCodes.PIN_LOCKED || response.code() == 423 -> {
+                logPinTiming("path=online outcome=locked_http_${response.code()} code=${parsed.code} apiMs=$onlineApiMs totalMs=$totalMs")
+                mapUnlockStatus(
+                    code = ApiErrorCodes.PIN_LOCKED,
+                    data = UnlockDataDto(
+                        valid = false,
+                        attemptsLeft = parsed.attemptsLeft ?: 0,
+                        lockedUntil = parsed.lockedUntil,
+                        forceLogout = false,
+                    ),
+                    retryAfterSeconds = parsed.retryAfterSeconds,
+                    serverDateMillis = serverDateMillis,
+                    validPin = submittedPin,
+                )
+            }
+            parsed.code == ApiErrorCodes.INVALID_PIN -> {
+                logPinTiming("path=online outcome=invalid_pin_http_${response.code()} apiMs=$onlineApiMs totalMs=$totalMs")
+                val attemptsLeft = parsed.attemptsLeft
+                if (attemptsLeft != null) {
+                    RepositoryResult.Success(
+                        PinUnlockResult.Failed(
+                            message = UserFacingErrorMapper.message(
+                                httpStatus = response.code(),
+                                code = parsed.code,
+                                backendMessage = parsed.message,
+                                parsedError = parsed,
+                            ),
+                            attemptsLeft = attemptsLeft.coerceAtLeast(0),
+                            isLocked = false,
+                        )
+                    )
+                } else {
+                    RepositoryResult.Error(
+                        code = parsed.code,
+                        message = UserFacingErrorMapper.message(
+                            httpStatus = response.code(),
+                            code = parsed.code,
+                            backendMessage = parsed.message,
+                            parsedError = parsed,
+                        ),
+                    )
+                }
+            }
+            else -> {
+                logPinTiming("path=online outcome=error_http_${response.code()} code=${parsed.code} apiMs=$onlineApiMs totalMs=$totalMs")
+                RepositoryResult.Error(
+                    code = parsed.code,
+                    message = UserFacingErrorMapper.message(
+                        httpStatus = response.code(),
+                        code = parsed.code,
+                        backendMessage = parsed.message,
+                        retryAfterSeconds = parsed.retryAfterSeconds,
+                        parsedError = parsed,
+                    ),
+                    retryAfterSeconds = parsed.retryAfterSeconds,
+                )
+            }
+        }
     }
 
     private suspend fun mapUnlockStatus(
         code: String?,
-        data: PinUnlockResponse,
+        data: UnlockDataDto,
         retryAfterSeconds: Long? = null,
         serverDateMillis: Long? = null,
         validPin: String? = null,
     ): RepositoryResult<PinUnlockResult> {
-        if (data.forceLogout || code == "PIN_MAX_ATTEMPTS_EXCEEDED") {
-            val message = "Batas percobaan PIN terlampaui. Silakan login kembali."
+        if (data.forceLogout || code == ApiErrorCodes.PIN_MAX_ATTEMPTS_EXCEEDED) {
+            val message = UserFacingErrorMapper.message(code = ApiErrorCodes.PIN_MAX_ATTEMPTS_EXCEEDED)
             withContext(ioDispatcher) {
                 verifierStore.clearAll()
                 sessionManager.handleUnauthorized(message)
@@ -355,7 +337,7 @@ class DefaultPinUnlockService(
             }
         val isLocked = parsedLockedUntil != null ||
             (computedRemainingMillis != null && computedRemainingMillis > 0L) ||
-            code == "PIN_LOCKED"
+            code == ApiErrorCodes.PIN_LOCKED
         val effectiveRemainingLockMillis: Long?
         val lockedMillis: Long?
         val effectiveRetryAfterSeconds: Long?
@@ -395,11 +377,11 @@ class DefaultPinUnlockService(
         val message = if (isLocked) {
             UserFacingErrorMapper.message(
                 httpStatus = 423,
-                code = "PIN_LOCKED",
+                code = ApiErrorCodes.PIN_LOCKED,
                 retryAfterSeconds = effectiveRetryAfterSeconds,
             )
         } else {
-            "PIN salah"
+            UserFacingErrorMapper.message(code = ApiErrorCodes.INVALID_PIN)
         }
         return RepositoryResult.Success(
             PinUnlockResult.Failed(
@@ -479,15 +461,18 @@ class DefaultPinUnlockService(
                     )
                 }
 
+                val offlineValidDays = offlinePinValidDaysProvider()
+                    .coerceIn(MIN_OFFLINE_PIN_VALID_DAYS, MAX_OFFLINE_PIN_VALID_DAYS)
+                val verifierTtlMillis = offlineValidDays * MILLIS_PER_DAY
                 val segmentElapsed = if (sameBootAsHighWater) {
                     highWaterMonotonicDelta!!
                 } else {
                     elapsedNow.coerceAtLeast(0L)
                 }
                 val effectiveElapsedAge = verifier.accumulatedOfflineElapsedMillis + segmentElapsed
-                val expired = wallAge > OfflinePinVerifierStore.VERIFIER_TTL_MILLIS ||
-                    (monotonicAgeFromVerified != null && monotonicAgeFromVerified > OfflinePinVerifierStore.VERIFIER_TTL_MILLIS) ||
-                    effectiveElapsedAge > OfflinePinVerifierStore.VERIFIER_TTL_MILLIS
+                val expired = wallAge > verifierTtlMillis ||
+                    (monotonicAgeFromVerified != null && monotonicAgeFromVerified > verifierTtlMillis) ||
+                    effectiveElapsedAge > verifierTtlMillis
                 if (expired) {
                     return@withContext RepositoryResult.Error(
                         code = OFFLINE_VERIFIER_EXPIRED_CODE,
@@ -716,6 +701,11 @@ class DefaultPinUnlockService(
         private const val OFFLINE_VERIFIER_EXPIRED_CODE = "OFFLINE_VERIFIER_EXPIRED"
         private const val OFFLINE_MAX_ATTEMPTS_CODE = "OFFLINE_MAX_ATTEMPTS"
 
+        const val DEFAULT_OFFLINE_PIN_VALID_DAYS = 7
+        const val MIN_OFFLINE_PIN_VALID_DAYS = 1
+        const val MAX_OFFLINE_PIN_VALID_DAYS = 30
+        private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
+
         private val CASHIER_LOCKOUT_POLICY = OfflineRoleLockoutPolicy(
             threshold = 5,
             lockoutSeconds = longArrayOf(30L, 60L, 300L, 900L),
@@ -724,17 +714,14 @@ class DefaultPinUnlockService(
             threshold = 3,
             lockoutSeconds = longArrayOf(60L, 300L, 900L, 1800L),
         )
-        private val WRONG_PIN_ERROR_CODES = setOf("INVALID_PIN", "WRONG_PIN", "PIN_MISMATCH", "UNLOCK_FAILED")
-        private val unlockJson = Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-            coerceInputValues = true
-        }
     }
 }
 
 internal fun resolvePinVerifierUserId(user: SessionUser?): String? {
     if (user == null) return null
-    return user.userId?.takeIf(String::isNotBlank)
+    val userPart = user.userId?.takeIf(String::isNotBlank)
         ?: user.username?.takeIf(String::isNotBlank)
+        ?: return null
+    val tenantPart = user.tenantId?.trim()?.takeIf(String::isNotBlank)
+    return if (tenantPart != null) "$tenantPart:$userPart" else userPart
 }

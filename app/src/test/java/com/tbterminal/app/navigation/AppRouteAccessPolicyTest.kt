@@ -173,7 +173,7 @@ class AppRouteAccessPolicyTest {
         assertFalse(AppAccessPolicy.canOpenCashSession("ADMIN"))
         assertFalse(AppAccessPolicy.canOpenCashSession("OWNER"))
         assertFalse(AppAccessPolicy.canOpenCashSession("guest"))
-        assertFalse(AppAccessPolicy.canOpenCashSession(null))
+        assertFalse(AppAccessPolicy.canOpenCashSession(null as String?))
 
         assertFalse(AppAccessPolicy.can("OWNER", AppCapability.POS))
         assertFalse(AppAccessPolicy.can("OWNER", AppCapability.CASHIER_SHIFT))
@@ -218,7 +218,7 @@ class AppRouteAccessPolicyTest {
         assertTrue(AppRouteAccessPolicy.isAllowed(route, "OWNER"))
         assertFalse(AppRouteAccessPolicy.isAllowed(route, "KASIR"))
         assertFalse(AppRouteAccessPolicy.isAllowed(route, "ADMIN"))
-        assertFalse(AppRouteAccessPolicy.isAllowed(route, null))
+        assertFalse(AppRouteAccessPolicy.isAllowed(route, null as String?))
     }
 
     @Test
@@ -230,13 +230,13 @@ class AppRouteAccessPolicyTest {
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "owner"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "OWNER"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "guest"))
-        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, null))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, null as String?))
 
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, "kasir"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, "owner"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, "admin"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, "guest"))
-        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, null))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, null as String?))
     }
 
     @Test

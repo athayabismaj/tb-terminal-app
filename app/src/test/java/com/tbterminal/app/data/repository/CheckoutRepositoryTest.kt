@@ -13,7 +13,8 @@ import com.tbterminal.app.data.remote.CheckoutPreviewResponse
 import com.tbterminal.app.data.remote.CheckoutRequest
 import com.tbterminal.app.data.remote.CheckoutResponse
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.NetworkConnectivity
@@ -128,8 +129,8 @@ class CheckoutRepositoryTest {
     @Test
     fun previewUsesPreviewApiSubmitUsesCheckoutApiAndHealthMonitorOnlyMarksUnreachableOnTransportOrGateway502_503_504() = runTest {
         val healthApi = object : HealthApi {
-            override suspend fun getReadiness(): Response<HealthResponseDto> =
-                Response.success(HealthResponseDto(status = "ready", database = "up"))
+            override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> =
+                Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
         }
         val monitor = BackendHealthMonitor(
             healthApi = healthApi,

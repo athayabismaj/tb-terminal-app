@@ -77,6 +77,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 interface AppContainer {
+    val devServerConfigStore: com.tbterminal.app.data.remote.DevServerConfigStore
+    val deviceIdProvider: DeviceIdProvider
+    val appConfigChecker: com.tbterminal.app.data.remote.AppConfigChecker
+    val tenantLocalIsolationManager: com.tbterminal.app.data.local.isolation.TenantLocalIsolationManager
     val sessionManager: SessionManager
     val idleLockTracker: IdleLockTracker
     val localDatabase: TbTerminalDatabase
@@ -135,9 +139,31 @@ class DefaultAppContainer(
     context: Context
 ) : AppContainer {
     private val appContext = context.applicationContext
-    private val networkModule = NetworkModule(context.applicationContext)
+
+    override val devServerConfigStore: com.tbterminal.app.data.remote.DevServerConfigStore by lazy {
+        com.tbterminal.app.data.remote.DevServerConfigStore(appContext)
+    }
+
+    override val deviceIdProvider: DeviceIdProvider by lazy {
+        DeviceIdProvider(appContext, devServerConfigStore)
+    }
+
+    private val networkModule = NetworkModule(
+        context = appContext,
+        devServerConfigStore = devServerConfigStore,
+        deviceIdProvider = { deviceIdProvider.deviceId },
+    )
 
     override val sessionManager: SessionManager = networkModule.sessionManager
+
+    override val appConfigChecker: com.tbterminal.app.data.remote.AppConfigChecker by lazy {
+        com.tbterminal.app.data.remote.AppConfigChecker(
+            appConfigApiProvider = { networkModule.appConfigApi },
+            sessionManager = sessionManager,
+            trustedOfflineClock = trustedOfflineClock,
+            elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
+        )
+    }
 
     private val offlinePinVerifierStore: OfflinePinVerifierStore by lazy {
         EncryptedOfflinePinVerifierStore(appContext)
@@ -289,9 +315,7 @@ class DefaultAppContainer(
         )
     }
 
-    private val deviceIdProvider: DeviceIdProvider by lazy {
-        DeviceIdProvider(appContext, networkModule.devServerConfigStore)
-    }
+    // deviceIdProvider moved earlier to inject into NetworkModule
 
     override val terminalReceiptSequenceManager: TerminalReceiptSequenceManager by lazy {
         TerminalReceiptSequenceManager(
@@ -460,6 +484,16 @@ class DefaultAppContainer(
         )
     }
 
+    override val tenantLocalIsolationManager: com.tbterminal.app.data.local.isolation.TenantLocalIsolationManager by lazy {
+        com.tbterminal.app.data.local.isolation.TenantLocalIsolationManager(
+            context = appContext,
+            database = localDatabase,
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            offlinePinVerifierStore = offlinePinVerifierStore,
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
     override val pinUnlockService: PinUnlockService by lazy {
         DefaultPinUnlockService(
             authApiProvider = { networkModule.authApi },
@@ -477,6 +511,9 @@ class DefaultAppContainer(
             onBeforeSessionUnlocked = {
                 idleLockTracker.markSessionActiveNow()
             },
+            offlinePinValidDaysProvider = {
+                localAppSettingsDataSource.getOfflinePinValidDays()
+            },
         )
     }
 
@@ -486,6 +523,9 @@ class DefaultAppContainer(
             authApiProvider = { networkModule.authApi },
             deviceIdProvider = { deviceIdProvider.deviceId },
             userApiProvider = { networkModule.userApi },
+            settingsV1ApiProvider = { networkModule.settingsV1Api },
+            tenantLocalIsolationManager = tenantLocalIsolationManager,
+            localAppSettingsDataSource = localAppSettingsDataSource,
             pinUnlockService = pinUnlockService,
             onLoginSuccess = { terminalReceiptSequenceManager.syncFromServer() },
             onBeforeSessionActivated = { idleLockTracker.markSessionActiveNow() },

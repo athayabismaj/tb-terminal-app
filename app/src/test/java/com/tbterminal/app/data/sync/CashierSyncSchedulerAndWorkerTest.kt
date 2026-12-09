@@ -20,7 +20,8 @@ import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
@@ -113,8 +114,8 @@ class CashierSyncSchedulerAndWorkerTest {
         val onlineFlow = MutableStateFlow(true)
         val healthMonitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> =
-                    Response.success(HealthResponseDto(status = "ready", database = "up"))
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> =
+                    Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
             },
             networkMonitor = object : NetworkConnectivity {
                 override fun isOnline(): Boolean = onlineFlow.value
@@ -179,7 +180,7 @@ class CashierSyncSchedulerAndWorkerTest {
         }
         val healthMonitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> = Response.error(
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> = Response.error(
                     503,
                     okhttp3.ResponseBody.create(null, ""),
                 )
@@ -314,9 +315,9 @@ class CashierSyncSchedulerAndWorkerTest {
         lateinit var healthMonitor: BackendHealthMonitor
         healthMonitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
                     return if (backendAlive) {
-                        Response.success(HealthResponseDto(status = "ready", database = "up"))
+                        Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
                     } else {
                         Response.error(503, okhttp3.ResponseBody.create(null, ""))
                     }
@@ -377,9 +378,9 @@ class CashierSyncSchedulerAndWorkerTest {
         var backendAlive = true
         val healthMonitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
                     return if (backendAlive) {
-                        Response.success(HealthResponseDto(status = "ready", database = "up"))
+                        Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
                     } else {
                         Response.error(503, okhttp3.ResponseBody.create(null, ""))
                     }

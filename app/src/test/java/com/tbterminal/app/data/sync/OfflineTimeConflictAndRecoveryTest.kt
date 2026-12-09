@@ -18,7 +18,8 @@ import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.remote.SalesApi
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.session.SessionUser
@@ -112,14 +113,14 @@ class OfflineTimeConflictAndRecoveryTest {
 
         healthMonitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
                     val timeIso = readinessTimeProvider?.invoke()
                     return Response.success(
-                        HealthResponseDto(
+                        ApiEnvelope(data = ReadinessDataDto(
                             status = "ready",
                             database = "up",
-                            time = timeIso,
-                        )
+                            serverTime = timeIso,
+                        ))
                     )
                 }
             },

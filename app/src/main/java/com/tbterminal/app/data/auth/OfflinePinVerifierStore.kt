@@ -81,7 +81,7 @@ interface OfflinePinVerifierStore {
 
     companion object {
         const val DEFAULT_PBKDF2_ITERATIONS = 120_000
-        const val VERIFIER_TTL_MILLIS = 72L * 60L * 60L * 1000L
+        const val VERIFIER_TTL_MILLIS = 7L * 24L * 60L * 60L * 1000L
         const val SALT_LENGTH_BYTES = 16
         const val DERIVED_KEY_LENGTH_BITS = 256
     }

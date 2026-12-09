@@ -26,7 +26,8 @@ import com.tbterminal.app.data.model.RefundDisposition
 import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.model.TransactionVoidResult
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.remote.PreDispatchIOException
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.RepositoryResult
@@ -73,8 +74,8 @@ class CashReconciliationViewModelOfflineTest {
     private lateinit var backendHealthMonitor: BackendHealthMonitor
     private lateinit var offlineStatusRepository: OfflineStatusRepository
     private var readinessCalls = 0
-    private var readinessResponder: suspend () -> Response<HealthResponseDto> = {
-        Response.success(HealthResponseDto(status = "ready", database = "up"))
+    private var readinessResponder: suspend () -> Response<ApiEnvelope<ReadinessDataDto>> = {
+        Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
     }
     private var nowMillis = 1_800_000_000_000L
 
@@ -83,7 +84,7 @@ class CashReconciliationViewModelOfflineTest {
         Dispatchers.setMain(dispatcher)
         readinessCalls = 0
         readinessResponder = {
-            Response.success(HealthResponseDto(status = "ready", database = "up"))
+            Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
         }
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, TbTerminalDatabase::class.java)
@@ -106,7 +107,7 @@ class CashReconciliationViewModelOfflineTest {
         }
         backendHealthMonitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
                     readinessCalls++
                     return readinessResponder()
                 }
@@ -524,7 +525,7 @@ class CashReconciliationViewModelOfflineTest {
         ).forEach { ambiguousResult ->
             database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
             database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
-            readinessResponder = { Response.success(HealthResponseDto(status = "ready", database = "up")) }
+            readinessResponder = { Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))) }
             val openRepo = FakeCashReconciliationOfflineRepo().apply {
                 activeSessionResult = RepositoryResult.Success(null)
             }
@@ -567,7 +568,7 @@ class CashReconciliationViewModelOfflineTest {
         // 4. Ambiguous openSession when server ALREADY opened session -> immediate retry adopts remote without re-calling openSession()
         database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
         database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
-        readinessResponder = { Response.success(HealthResponseDto(status = "ready", database = "up")) }
+        readinessResponder = { Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))) }
         backendHealthMonitor.refresh(force = true)
         val serverCreatedRepo = FakeCashReconciliationOfflineRepo().apply {
             activeSessionResult = RepositoryResult.Success(null)
@@ -704,7 +705,7 @@ class CashReconciliationViewModelOfflineTest {
             notes = null,
             status = "OPEN",
         )
-        readinessResponder = { Response.success(HealthResponseDto(status = "ready", database = "up")) }
+        readinessResponder = { Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))) }
         backendHealthMonitor.refresh(force = true)
         val expenseRepo = FakeCashReconciliationOfflineRepo().apply {
             activeSessionResult = RepositoryResult.Success(remoteOpenSession)

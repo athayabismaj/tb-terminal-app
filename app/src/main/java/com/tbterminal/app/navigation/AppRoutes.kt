@@ -22,6 +22,22 @@ sealed interface AppRoute {
         override val route = "login"
     }
 
+    data object TenantSelection : AppRoute {
+        override val route = "auth/tenant-selection"
+    }
+
+    data object ForceChangePassword : AppRoute {
+        override val route = "auth/force-change-password"
+    }
+
+    data object ForgotPassword : AppRoute {
+        override val route = "auth/forgot-password"
+    }
+
+    data object AccountSuspended : AppRoute {
+        override val route = "auth/account-suspended"
+    }
+
     data object Pin : AppRoute {
         override val route = "pin"
     }
@@ -398,6 +414,25 @@ internal fun resolveLandingRouteForRole(role: String?): String =
         AppRoute.CashierPos.route
     }
 
+internal fun resolveLandingRoute(user: com.tbterminal.app.data.session.SessionUser?): String {
+    if (user == null) return AppRoute.Login.route
+    if (user.mustChangePassword) return AppRoute.ForceChangePassword.route
+    val caps = AppAccessPolicy.effectiveCapabilities(user)
+    return if (AppAccessPolicy.can(caps, AppCapability.BACKOFFICE)) {
+        AppRoute.Dashboard.route
+    } else {
+        AppRoute.CashierPos.route
+    }
+}
+
+internal fun resolveLandingRoute(capabilities: Set<String>): String {
+    return if (AppAccessPolicy.can(capabilities, AppCapability.BACKOFFICE)) {
+        AppRoute.Dashboard.route
+    } else {
+        AppRoute.CashierPos.route
+    }
+}
+
 internal fun NavHostController.navigateToCashierPosRoot() {
     if (!popBackStack(AppRoute.CashierPos.route, inclusive = false)) {
         val graphId = runCatching { graph.id }.getOrNull()
@@ -421,9 +456,13 @@ internal fun SessionManager.resolveStartDestination(): String {
         return AppRoute.Login.route
     }
 
+    if (sessionUser.mustChangePassword) {
+        return AppRoute.ForceChangePassword.route
+    }
+
     return if (requiresPinUnlock()) {
         AppRoute.Pin.route
     } else {
-        resolveLandingRouteForRole(sessionUser.role)
+        resolveLandingRoute(sessionUser)
     }
 }

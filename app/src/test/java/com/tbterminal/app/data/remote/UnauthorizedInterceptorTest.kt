@@ -8,6 +8,7 @@ import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UnauthorizedInterceptorTest {
@@ -26,7 +27,7 @@ class UnauthorizedInterceptorTest {
                 .addInterceptor(UnauthorizedInterceptor(sessionManager))
                 .build()
             val request = Request.Builder()
-                .url(server.url("/api/protected"))
+                .url(server.url("/api/v1/sales"))
                 .header("Authorization", "Bearer access-token")
                 .build()
 
@@ -44,18 +45,18 @@ class UnauthorizedInterceptorTest {
         server.enqueue(
             MockResponse()
                 .setResponseCode(422)
-                .setBody("""{"success":false,"code":"INVALID_PIN","data":{"valid":false,"attempts_left":4,"locked_until":null,"force_logout":false}}""")
+                .setBody("""{"error":{"code":"INVALID_PIN","message":"PIN salah","details":{"attemptsLeft":4}},"requestId":"req-1"}""")
         )
         server.enqueue(
             MockResponse()
                 .setResponseCode(423)
-                .setBody("""{"success":false,"code":"PIN_LOCKED","data":{"valid":false,"attempts_left":0,"locked_until":"2026-11-19T10:00:30Z","force_logout":false}}""")
+                .setBody("""{"error":{"code":"PIN_LOCKED","message":"PIN terkunci","details":{"retryAfterSeconds":30,"lockedUntil":"2026-11-19T10:00:30Z"}},"requestId":"req-2"}""")
         )
         server.start()
         try {
             val tokenStore = InMemoryTokenStore().apply {
                 saveTokens("access-token", "refresh-token")
-                saveSessionUser(SessionUser("Kasir", "kasir", true, "2026-09-01", null))
+                saveSessionUser(SessionUser("Kasir", "KASIR", true, "2026-09-01", null))
             }
             val sessionManager = SessionManager(tokenStore)
             val client = OkHttpClient.Builder()
@@ -64,36 +65,36 @@ class UnauthorizedInterceptorTest {
 
             repeat(2) {
                 val request = Request.Builder()
-                    .url(server.url("/api/auth/unlock"))
+                    .url(server.url("/api/v1/auth/unlock"))
                     .header("Authorization", "Bearer access-token")
                     .build()
                 client.newCall(request).execute().close()
             }
 
-            org.junit.Assert.assertTrue(sessionManager.hasAccessToken())
+            assertTrue(sessionManager.hasAccessToken())
         } finally {
             server.shutdown()
         }
     }
 
     @Test
-    fun unlock401InvalidPinPreservesSessionWhileMaxAttemptsRevokesWithReason() {
+    fun unlock401InvalidPinPreservesSessionWhile403MaxAttemptsRevokes() {
         val server = MockWebServer()
         server.enqueue(
             MockResponse()
                 .setResponseCode(401)
-                .setBody("""{"success":false,"code":"INVALID_PIN","data":{"valid":false,"attempts_left":2}}""")
+                .setBody("""{"error":{"code":"INVALID_PIN","message":"PIN salah","details":{"attemptsLeft":2}},"requestId":"req-1"}""")
         )
         server.enqueue(
             MockResponse()
-                .setResponseCode(401)
-                .setBody("""{"success":false,"code":"UNAUTHORIZED","message":"Batas percobaan terlampaui. Silakan login kembali."}""")
+                .setResponseCode(403)
+                .setBody("""{"error":{"code":"PIN_MAX_ATTEMPTS_EXCEEDED","message":"Batas percobaan PIN terlampaui"},"requestId":"req-2"}""")
         )
         server.start()
         try {
             val tokenStore = InMemoryTokenStore().apply {
                 saveTokens("access-token", "refresh-token")
-                saveSessionUser(SessionUser("Kasir", "kasir", true, "2026-09-01", null))
+                saveSessionUser(SessionUser("Kasir", "KASIR", true, "2026-09-01", null))
             }
             val sessionManager = SessionManager(tokenStore)
             val client = OkHttpClient.Builder()
@@ -102,15 +103,15 @@ class UnauthorizedInterceptorTest {
 
             client.newCall(
                 Request.Builder()
-                    .url(server.url("/api/auth/unlock"))
+                    .url(server.url("/api/v1/auth/unlock"))
                     .header("Authorization", "Bearer access-token")
                     .build()
             ).execute().close()
-            org.junit.Assert.assertTrue(sessionManager.hasAccessToken())
+            assertTrue(sessionManager.hasAccessToken())
 
             client.newCall(
                 Request.Builder()
-                    .url(server.url("/api/system/users/me/password"))
+                    .url(server.url("/api/v1/auth/unlock"))
                     .header("Authorization", "Bearer access-token")
                     .build()
             ).execute().close()

@@ -1,5 +1,6 @@
 package com.tbterminal.app.data.sync
 
+import com.tbterminal.app.data.remote.ApiErrorCodes
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -24,34 +25,44 @@ private data class SyncConflictGuidance(
     val recommendation: String
 )
 
+/**
+ * Classifies sync errors strictly by HTTP status, `error.code`, `details.retryable`,
+ * and transport [Throwable] — never by matching substrings inside error message text.
+ */
 object SyncErrorClassifier {
     fun classify(
         httpCode: Int? = null,
         message: String? = null,
         throwable: Throwable? = null,
-        errorCode: String? = null
+        errorCode: String? = null,
+        retryable: Boolean? = null,
     ): SyncErrorClassification {
         val normalizedCode = errorCode?.trim()?.uppercase(Locale.ROOT).orEmpty()
         val codeGuidance = CONFLICT_GUIDANCE_BY_CODE[normalizedCode]
 
         val category = when {
             codeGuidance != null || normalizedCode in OFFLINE_CONFLICT_CODES -> SyncErrorCategory.CONFLICT
-            httpCode == 401 -> SyncErrorCategory.AUTH
+            httpCode == 401 || normalizedCode == ApiErrorCodes.UNAUTHORIZED -> SyncErrorCategory.AUTH
             httpCode == 403 || httpCode == 409 -> SyncErrorCategory.CONFLICT
             httpCode == 429 || normalizedCode in RATE_LIMIT_CODES -> SyncErrorCategory.NETWORK
             httpCode != null && httpCode >= 500 -> SyncErrorCategory.NETWORK
-            throwable.isNetworkError() || message.hasNetworkKeyword() -> SyncErrorCategory.NETWORK
-            message.hasConflictKeyword() -> SyncErrorCategory.CONFLICT
+            throwable.isNetworkError() || normalizedCode in TRANSPORT_CODES -> SyncErrorCategory.NETWORK
+            retryable == true -> SyncErrorCategory.NETWORK
             httpCode != null && httpCode in 400..499 -> SyncErrorCategory.VALIDATION
             else -> SyncErrorCategory.UNKNOWN
         }
-        val title = codeGuidance?.title ?: if (httpCode == 403) "Akses sinkronisasi ditolak" else null
+        val title = codeGuidance?.title ?: if (httpCode == 403 || normalizedCode == ApiErrorCodes.FORBIDDEN) {
+            "Akses sinkronisasi ditolak"
+        } else {
+            null
+        }
         val recommendation = when {
             codeGuidance != null -> codeGuidance.recommendation
-            httpCode == 403 -> "Peran akun saat ini tidak diizinkan untuk melakukan tindakan sinkronisasi ini."
+            httpCode == 403 || normalizedCode == ApiErrorCodes.FORBIDDEN ->
+                "Peran akun saat ini tidak diizinkan untuk melakukan tindakan sinkronisasi ini."
             httpCode == 429 || normalizedCode in RATE_LIMIT_CODES ->
                 "Server sedang membatasi permintaan sementara. Sinkronisasi akan dicoba ulang otomatis."
-            else -> category.recommendation(message)
+            else -> category.recommendation()
         }
         return SyncErrorClassification(
             category = category,
@@ -68,102 +79,55 @@ object SyncErrorClassifier {
         return this is IOException || this is SocketTimeoutException || this is UnknownHostException
     }
 
-    private fun String?.hasNetworkKeyword(): Boolean {
-        val value = normalized()
-        if (value.isBlank()) return false
-        return NETWORK_KEYWORDS.any { keyword -> value.contains(keyword) }
-    }
-
-    private fun String?.hasConflictKeyword(): Boolean {
-        val value = normalized()
-        if (value.isBlank()) return false
-        return CONFLICT_KEYWORDS.any { keyword -> value.contains(keyword) }
-    }
-
-    private fun SyncErrorCategory.recommendation(message: String?): String {
-        val value = message.normalized()
-        return when {
-            this == SyncErrorCategory.CONFLICT && (value.contains("stok") || value.contains("stock")) ->
-                "Cek stok server atau lakukan koreksi stok sebelum mencoba sync ulang."
-            this == SyncErrorCategory.CONFLICT && (value.contains("customer") || value.contains("pelanggan")) ->
-                "Pastikan pelanggan masih valid di server, lalu coba sinkronkan ulang."
-            this == SyncErrorCategory.CONFLICT && (value.contains("session") || value.contains("sesi")) ->
-                "Periksa sesi kas terkait. Jika sesi server sudah ditutup, tinjau transaksi lokal sebelum retry."
-            this == SyncErrorCategory.CONFLICT ->
+    private fun SyncErrorCategory.recommendation(): String {
+        return when (this) {
+            SyncErrorCategory.CONFLICT ->
                 "Tinjau data lokal dan aturan bisnis server sebelum mencoba sync ulang."
-            this == SyncErrorCategory.AUTH ->
+            SyncErrorCategory.AUTH ->
                 "Login ulang, lalu coba sinkronisasi kembali."
-            this == SyncErrorCategory.NETWORK ->
+            SyncErrorCategory.NETWORK ->
                 "Periksa koneksi dan status server, lalu coba lagi."
-            this == SyncErrorCategory.VALIDATION ->
+            SyncErrorCategory.VALIDATION ->
                 "Periksa kelengkapan data lokal yang diminta server."
-            else ->
+            SyncErrorCategory.UNKNOWN ->
                 "Tinjau detail error sebelum retry."
         }
     }
 
-    private fun String?.normalized(): String {
-        return this.orEmpty().lowercase(Locale.ROOT)
-    }
-
-    private val NETWORK_KEYWORDS = listOf(
-        "timeout",
-        "timed out",
-        "unable to resolve host",
-        "failed to connect",
-        "connection refused",
-        "connection reset",
-        "network",
-        "gagal terhubung",
-        "koneksi"
-    )
-
-    private val CONFLICT_KEYWORDS = listOf(
-        "stok",
-        "stock",
-        "insufficient",
-        "tidak cukup",
-        "customer invalid",
-        "pelanggan tidak valid",
-        "customer tidak valid",
-        "customer not found",
-        "pelanggan tidak ditemukan",
-        "session invalid",
-        "sesi kas tidak valid",
-        "cash session",
-        "sesi sudah ditutup",
-        "session already closed",
-        "already closed",
-        "sudah closed",
-        "sudah ditutup",
-        "sesi kas ditolak",
-        "cash session rejected",
-        "business rule",
-        "rule violation",
-        "referensi",
-        "reference",
-        "produk tidak ditemukan",
-        "product not found"
+    private val TRANSPORT_CODES = setOf(
+        ApiErrorCodes.NETWORK_TIMEOUT,
+        ApiErrorCodes.NETWORK_UNAVAILABLE,
+        ApiErrorCodes.CONNECTION_FAILED,
+        ApiErrorCodes.CONNECT_TIMEOUT,
+        ApiErrorCodes.CONNECTION_INTERRUPTED,
     )
 
     private val RATE_LIMIT_CODES = setOf(
-        "RATE_LIMITED",
+        ApiErrorCodes.RATE_LIMITED,
         "TOO_MANY_REQUESTS",
     )
 
     private val OFFLINE_CONFLICT_CODES = setOf(
-        "OFFLINE_PRICE_CONFLICT",
+        ApiErrorCodes.OFFLINE_PRICE_CONFLICT,
         "OFFLINE_ROUNDING_CONFLICT",
-        "OFFLINE_TAX_CONFLICT",
-        "OFFLINE_UNIT_CONFLICT",
+        ApiErrorCodes.OFFLINE_TAX_CONFLICT,
+        ApiErrorCodes.OFFLINE_UNIT_CONFLICT,
+        ApiErrorCodes.OFFLINE_TIME_IN_FUTURE,
+        ApiErrorCodes.OFFLINE_TIME_BEFORE_SESSION,
+        ApiErrorCodes.OFFLINE_SESSION_TOO_OLD,
+        ApiErrorCodes.OFFLINE_AFTER_SESSION_CLOSED,
+        ApiErrorCodes.OFFLINE_DEPENDENCY_MISSING,
+        ApiErrorCodes.OFFLINE_MANUAL_DISCOUNT_NOT_ALLOWED,
+        ApiErrorCodes.OFFLINE_STOCK_INSUFFICIENT,
         "OFFLINE_OCCURRED_AT_INVALID",
         "OFFLINE_OPENED_AT_INVALID",
         "OFFLINE_CLOSED_AT_INVALID",
         "FORBIDDEN_CASH_SESSION_ROLE",
-        "TERMINAL_NOT_REGISTERED",
-        "TERMINAL_DEVICE_MISMATCH",
-        "RECEIPT_DATE_MISMATCH",
-        "RECEIPT_NUMBER_CONFLICT",
+        ApiErrorCodes.TERMINAL_NOT_REGISTERED,
+        ApiErrorCodes.TERMINAL_DEVICE_MISMATCH,
+        ApiErrorCodes.RECEIPT_DATE_MISMATCH,
+        ApiErrorCodes.RECEIPT_NUMBER_CONFLICT,
+        ApiErrorCodes.ACTIVE_CASH_SESSION_EXISTS,
     )
 
     private val CONFLICT_GUIDANCE_BY_CODE = mapOf(

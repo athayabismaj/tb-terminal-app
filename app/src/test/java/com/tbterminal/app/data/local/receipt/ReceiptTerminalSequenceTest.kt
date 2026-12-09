@@ -73,7 +73,8 @@ import com.tbterminal.app.data.remote.CashExpenseRequestDto
 import com.tbterminal.app.data.remote.CloseSessionRequestDto
 import com.tbterminal.app.data.remote.CreateQuotationRequestDto
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.remote.OfflineCashExpenseSyncRequestDto
 import com.tbterminal.app.data.remote.OfflineCashSessionCloseSyncRequestDto
 import com.tbterminal.app.data.remote.OfflineCashSessionOpenSyncRequestDto
@@ -189,7 +190,7 @@ class ReceiptTerminalSequenceTest {
             bootCountProvider = { 1L },
         )
         connectivity = FakeSeqConnectivity(true)
-        healthApi = FakeSeqHealthApi(Response.success(HealthResponseDto(status = "ready", database = "up")))
+        healthApi = FakeSeqHealthApi(Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))))
         backendHealthMonitor = BackendHealthMonitor(
             healthApi = healthApi,
             networkMonitor = connectivity,
@@ -869,8 +870,8 @@ class ReceiptTerminalSequenceTest {
         override fun observeOnline(): Flow<Boolean> = MutableStateFlow(online)
     }
 
-    private class FakeSeqHealthApi(var nextResponse: Response<HealthResponseDto>) : HealthApi {
-        override suspend fun getReadiness(): Response<HealthResponseDto> = nextResponse
+    private class FakeSeqHealthApi(var nextResponse: Response<ApiEnvelope<ReadinessDataDto>>) : HealthApi {
+        override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> = nextResponse
     }
 
     private open class FakeSeqCheckoutRepository : CheckoutRepository {

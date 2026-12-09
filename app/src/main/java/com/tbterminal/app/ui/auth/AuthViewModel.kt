@@ -3,6 +3,11 @@ package com.tbterminal.app.ui.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.tbterminal.app.data.local.isolation.TenantIsolationResult
+import com.tbterminal.app.data.remote.ApiErrorCodes
+import com.tbterminal.app.data.remote.TenantOption
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
+import com.tbterminal.app.data.repository.AuthLoginOutcome
 import com.tbterminal.app.data.repository.AuthRepository
 import com.tbterminal.app.data.repository.PinUnlockResult
 import com.tbterminal.app.data.repository.RepositoryResult
@@ -10,6 +15,7 @@ import com.tbterminal.app.data.sync.defaultElapsedRealtimeMillis
 import com.tbterminal.app.data.validation.CredentialValidator
 import com.tbterminal.app.navigation.AppAccessPolicy
 import com.tbterminal.app.ui.common.viewModelFactory
+import java.util.Locale
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -18,17 +24,68 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+enum class LoginMode {
+    OWNER,
+    CASHIER,
+}
+
+data class TenantSelectionState(
+    val email: String,
+    val password: String,
+    val tenants: List<TenantOption>,
+    val message: String,
+)
+
 sealed class AuthState {
     object Idle : AuthState()
     object Loading : AuthState()
-    data class Success(val token: String, val role: String, val name: String) : AuthState()
+    data class Success(
+        val token: String,
+        val role: String,
+        val name: String,
+        val mustChangePassword: Boolean = false,
+    ) : AuthState()
+    data class TenantSelectionRequired(val selection: TenantSelectionState) : AuthState()
+    data class IsolationBlocked(val blocked: TenantIsolationResult.Blocked) : AuthState()
     data class Error(
         val message: String,
         val usernameError: String? = null,
         val passwordError: String? = null,
+        val tenantCodeError: String? = null,
         val isUsernameHighlighted: Boolean = false,
-        val isPasswordHighlighted: Boolean = false
+        val isPasswordHighlighted: Boolean = false,
+        val isTenantCodeHighlighted: Boolean = false,
+        val isNetworkError: Boolean = false,
     ) : AuthState()
+}
+
+sealed interface ForcePasswordState {
+    data object Idle : ForcePasswordState
+    data object Loading : ForcePasswordState
+    data object Success : ForcePasswordState
+    data class Error(val message: String) : ForcePasswordState
+}
+
+sealed interface ForgotPasswordState {
+    data object EnterEmail : ForgotPasswordState
+    data object Loading : ForgotPasswordState
+    data class OtpStep(
+        val email: String,
+        val notice: String,
+        val error: String? = null,
+    ) : ForgotPasswordState
+    data class ResetSuccess(val message: String) : ForgotPasswordState
+    data class Error(val email: String, val message: String) : ForgotPasswordState
+}
+
+sealed interface SwitchTenantState {
+    data object Idle : SwitchTenantState
+    data class LoadingList(val tenants: List<TenantOption> = emptyList()) : SwitchTenantState
+    data class Ready(val tenants: List<TenantOption>) : SwitchTenantState
+    data class Switching(val tenants: List<TenantOption>) : SwitchTenantState
+    data class Switched(val tenantName: String) : SwitchTenantState
+    data class Blocked(val blocked: TenantIsolationResult.Blocked, val tenants: List<TenantOption>) : SwitchTenantState
+    data class Error(val message: String, val tenants: List<TenantOption> = emptyList()) : SwitchTenantState
 }
 
 sealed interface UnlockState {
@@ -42,7 +99,12 @@ sealed interface UnlockState {
         val remainingSeconds: Long
     ) : UnlockState
     data class ForceLogout(val message: String) : UnlockState
-    data class Error(val message: String) : UnlockState
+    data class Error(
+        val message: String,
+        val isNetworkError: Boolean = false,
+        val isOfflineVerifierRequired: Boolean = false,
+        val isInvalidPinError: Boolean = false,
+    ) : UnlockState
 }
 
 sealed interface ResetPinState {
@@ -61,6 +123,24 @@ class AuthViewModel(
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    private val _loginMode = MutableStateFlow(LoginMode.OWNER)
+    val loginMode: StateFlow<LoginMode> = _loginMode.asStateFlow()
+
+    private val _lastCashierTenantCode = MutableStateFlow("")
+    val lastCashierTenantCode: StateFlow<String> = _lastCashierTenantCode.asStateFlow()
+
+    private val _pendingTenantSelection = MutableStateFlow<TenantSelectionState?>(null)
+    val pendingTenantSelection: StateFlow<TenantSelectionState?> = _pendingTenantSelection.asStateFlow()
+
+    private val _forcePasswordState = MutableStateFlow<ForcePasswordState>(ForcePasswordState.Idle)
+    val forcePasswordState: StateFlow<ForcePasswordState> = _forcePasswordState.asStateFlow()
+
+    private val _forgotPasswordState = MutableStateFlow<ForgotPasswordState>(ForgotPasswordState.EnterEmail)
+    val forgotPasswordState: StateFlow<ForgotPasswordState> = _forgotPasswordState.asStateFlow()
+
+    private val _switchTenantState = MutableStateFlow<SwitchTenantState>(SwitchTenantState.Idle)
+    val switchTenantState: StateFlow<SwitchTenantState> = _switchTenantState.asStateFlow()
 
     private val _unlockState = MutableStateFlow<UnlockState>(UnlockState.Idle)
     val unlockState: StateFlow<UnlockState> = _unlockState.asStateFlow()
@@ -163,70 +243,425 @@ class AuthViewModel(
                 }
 
                 is RepositoryResult.Error -> {
-                    val rawMessage = result.message.trim()
-                    val lower = rawMessage.lowercase()
-                    val isUnsupportedRoleError = result.code == "UNSUPPORTED_ROLE"
-                    val isNetwork = lower.contains("koneksi") || lower.contains("internet") ||
-                        lower.contains("network") || lower.contains("timeout") ||
-                        lower.contains("jaringan") || lower.contains("server tidak dapat") ||
-                        lower.contains("server sedang")
-                    val isCredentialFailure = result.code == "401" ||
-                        result.code.contains("401") ||
-                        result.code == "LOGIN_FAILED" ||
-                        result.code == "INVALID_CREDENTIALS" ||
-                        result.code == "UNAUTHORIZED" ||
-                        lower.contains("username atau password") ||
-                        lower.contains("nama pengguna atau kata sandi") ||
-                        lower.contains("kredensial") ||
-                        lower.contains("sesi anda telah habis") ||
-                        lower.contains("unauthorized") ||
-                        lower.contains("login gagal") ||
-                        lower.contains("nama pengguna tidak") ||
-                        lower.contains("user tidak") ||
-                        lower.contains("user not found") ||
-                        lower.contains("sandi") ||
-                        lower.contains("password")
-
-                    val errorState = when {
-                        isUnsupportedRoleError -> AuthState.Error(
-                            message = rawMessage,
-                            isUsernameHighlighted = true,
-                            isPasswordHighlighted = true
-                        )
-                        lower.contains("akun tidak aktif") -> AuthState.Error(
-                            message = "Akun tidak aktif. Hubungi owner toko.",
-                            isUsernameHighlighted = true,
-                            isPasswordHighlighted = true,
-                            passwordError = "Akun tidak aktif. Hubungi owner toko."
-                        )
-                        lower.contains("kredensial default") -> AuthState.Error(
-                            message = "Kredensial default tidak diizinkan pada production.",
-                            isUsernameHighlighted = true,
-                            isPasswordHighlighted = true,
-                            passwordError = "Kredensial default tidak diizinkan pada production."
-                        )
-                        isNetwork -> AuthState.Error(message = rawMessage)
-                        isCredentialFailure -> AuthState.Error(
-                            message = "Nama pengguna atau kata sandi salah",
-                            usernameError = null,
-                            passwordError = "Nama pengguna atau kata sandi salah",
-                            isUsernameHighlighted = true,
-                            isPasswordHighlighted = true
-                        )
-                        else -> AuthState.Error(
-                            message = rawMessage,
-                            isUsernameHighlighted = true,
-                            isPasswordHighlighted = true,
-                            passwordError = rawMessage
-                        )
-                    }
-                    _authState.value = errorState
+                    _authState.value = mapLegacyLoginError(result.code, result.message)
                 }
 
                 is RepositoryResult.Exception -> {
                     _authState.value = AuthState.Error("Terjadi kesalahan tak terduga. Silakan coba lagi.")
                 }
             }
+        }
+    }
+
+    private fun mapLegacyLoginError(code: String, rawMessage: String): AuthState {
+        val normalized = code.trim().uppercase(Locale.ROOT)
+        return when {
+            normalized == "UNSUPPORTED_ROLE" -> AuthState.Error(
+                message = rawMessage,
+                isUsernameHighlighted = true,
+                isPasswordHighlighted = true,
+            )
+            normalized == ApiErrorCodes.MEMBERSHIP_DISABLED || normalized == ApiErrorCodes.TENANT_SUSPENDED -> AuthState.Error(
+                message = rawMessage,
+                isUsernameHighlighted = true,
+                isPasswordHighlighted = true,
+                passwordError = rawMessage,
+            )
+            normalized == ApiErrorCodes.DEFAULT_CREDENTIAL_FORBIDDEN -> AuthState.Error(
+                message = rawMessage,
+                isUsernameHighlighted = true,
+                isPasswordHighlighted = true,
+                passwordError = rawMessage,
+            )
+            UserFacingErrorMapper.isNetworkErrorCode(normalized) -> AuthState.Error(
+                message = rawMessage,
+                isNetworkError = true,
+            )
+            normalized == ApiErrorCodes.UNAUTHORIZED ||
+                normalized == "HTTP_401" ||
+                normalized == "LOGIN_FAILED" ||
+                normalized == "INVALID_CREDENTIALS" -> AuthState.Error(
+                message = "Nama pengguna atau kata sandi salah",
+                usernameError = null,
+                passwordError = "Nama pengguna atau kata sandi salah",
+                isUsernameHighlighted = true,
+                isPasswordHighlighted = true,
+            )
+            else -> AuthState.Error(
+                message = rawMessage,
+                isUsernameHighlighted = true,
+                isPasswordHighlighted = true,
+                passwordError = rawMessage,
+            )
+        }
+    }
+
+    fun setLoginMode(mode: LoginMode) {
+        _loginMode.value = mode
+        _authState.value = AuthState.Idle
+        if (mode == LoginMode.CASHIER && _lastCashierTenantCode.value.isBlank()) {
+            loadRememberedCashierTenantCode()
+        }
+    }
+
+    fun loadRememberedCashierTenantCode() {
+        viewModelScope.launch {
+            val saved = runCatching { authRepository.readLastCashierTenantCode() }.getOrNull().orEmpty()
+            if (saved.isNotBlank()) {
+                _lastCashierTenantCode.value = saved
+            }
+        }
+    }
+
+    fun loginOwner(
+        email: String,
+        password: String,
+        tenantCode: String? = null,
+    ) {
+        _loginNotice.value = null
+        val normalizedEmail = email.trim()
+        val isEmailBlank = normalizedEmail.isBlank()
+        val isPasswordBlank = password.isBlank()
+        if (isEmailBlank || isPasswordBlank) {
+            val emailMsg = if (isEmailBlank) "Email wajib diisi" else null
+            val passwordMsg = if (isPasswordBlank) "Kata sandi wajib diisi" else null
+            val summary = when {
+                isEmailBlank && isPasswordBlank -> "Email dan kata sandi wajib diisi"
+                isEmailBlank -> "Email wajib diisi"
+                else -> "Kata sandi wajib diisi"
+            }
+            _authState.value = AuthState.Error(
+                message = summary,
+                usernameError = emailMsg,
+                passwordError = passwordMsg,
+                isUsernameHighlighted = isEmailBlank,
+                isPasswordHighlighted = isPasswordBlank,
+            )
+            return
+        }
+        if (password.length < CredentialValidator.PASSWORD_MIN_LENGTH) {
+            _authState.value = AuthState.Error(
+                message = "Kata sandi minimal ${CredentialValidator.PASSWORD_MIN_LENGTH} karakter",
+                passwordError = "Kata sandi minimal ${CredentialValidator.PASSWORD_MIN_LENGTH} karakter",
+                isPasswordHighlighted = true,
+            )
+            return
+        }
+        _authState.value = AuthState.Loading
+        viewModelScope.launch {
+            handleAuthLoginOutcome(
+                outcome = authRepository.loginOwner(normalizedEmail, password, tenantCode),
+                pendingEmail = normalizedEmail,
+                pendingPassword = password,
+            )
+        }
+    }
+
+    fun loginCashier(
+        tenantCode: String,
+        username: String,
+        password: String,
+    ) {
+        _loginNotice.value = null
+        val normalizedCode = tenantCode.trim()
+        val normalizedUsername = username.trim()
+        val isCodeBlank = normalizedCode.isBlank()
+        val isUsernameBlank = normalizedUsername.isBlank()
+        val isPasswordBlank = password.isBlank()
+        if (isCodeBlank || isUsernameBlank || isPasswordBlank) {
+            val codeMsg = if (isCodeBlank) "Kode usaha wajib diisi" else null
+            val userMsg = if (isUsernameBlank) "Username kasir wajib diisi" else null
+            val passMsg = if (isPasswordBlank) "Kata sandi wajib diisi" else null
+            val summary = listOfNotNull(codeMsg, userMsg, passMsg).firstOrNull() ?: "Semua kolom wajib diisi"
+            _authState.value = AuthState.Error(
+                message = summary,
+                usernameError = userMsg,
+                passwordError = passMsg,
+                tenantCodeError = codeMsg,
+                isUsernameHighlighted = isUsernameBlank,
+                isPasswordHighlighted = isPasswordBlank,
+                isTenantCodeHighlighted = isCodeBlank,
+            )
+            return
+        }
+        _authState.value = AuthState.Loading
+        viewModelScope.launch {
+            val outcome = authRepository.loginCashier(normalizedCode, normalizedUsername, password)
+            if (outcome is AuthLoginOutcome.Success) {
+                _lastCashierTenantCode.value = normalizedCode
+            }
+            handleAuthLoginOutcome(
+                outcome = outcome,
+                pendingEmail = null,
+                pendingPassword = password,
+            )
+        }
+    }
+
+    fun selectTenantAndLogin(tenantCode: String) {
+        val pending = _pendingTenantSelection.value ?: return
+        loginOwner(
+            email = pending.email,
+            password = pending.password,
+            tenantCode = tenantCode,
+        )
+    }
+
+    fun cancelTenantSelection() {
+        _pendingTenantSelection.value = null
+        if (_authState.value is AuthState.TenantSelectionRequired) {
+            _authState.value = AuthState.Idle
+        }
+    }
+
+    private fun handleAuthLoginOutcome(
+        outcome: AuthLoginOutcome,
+        pendingEmail: String?,
+        pendingPassword: String,
+    ) {
+        when (outcome) {
+            is AuthLoginOutcome.Success -> {
+                _pendingTenantSelection.value = null
+                if (!AppAccessPolicy.isSupportedRole(outcome.session.user.role)) {
+                    verifiedPasswordForPinReset = null
+                    _authState.value = AuthState.Error(
+                        message = "Role akun tidak didukung. Hubungi pemilik usaha.",
+                        isUsernameHighlighted = true,
+                        isPasswordHighlighted = true,
+                    )
+                } else {
+                    if (_pendingForgotPinReset.value) {
+                        verifiedPasswordForPinReset = pendingPassword
+                    }
+                    _authState.value = AuthState.Success(
+                        token = outcome.session.token,
+                        role = outcome.session.user.role,
+                        name = outcome.session.user.name,
+                        mustChangePassword = outcome.mustChangePassword,
+                    )
+                }
+            }
+            is AuthLoginOutcome.TenantSelectionRequired -> {
+                val selection = TenantSelectionState(
+                    email = pendingEmail.orEmpty(),
+                    password = pendingPassword,
+                    tenants = outcome.tenants,
+                    message = outcome.message,
+                )
+                _pendingTenantSelection.value = selection
+                _authState.value = AuthState.TenantSelectionRequired(selection)
+            }
+            is AuthLoginOutcome.IsolationBlocked -> {
+                _authState.value = AuthState.IsolationBlocked(outcome.blocked)
+            }
+            is AuthLoginOutcome.Failure -> {
+                _authState.value = mapLegacyLoginError(outcome.code, outcome.message)
+            }
+        }
+    }
+
+    fun submitForceChangePassword(
+        oldPassword: String,
+        newPassword: String,
+        confirmPassword: String,
+    ) {
+        if (oldPassword.isBlank()) {
+            _forcePasswordState.value = ForcePasswordState.Error("Kata sandi lama wajib diisi")
+            return
+        }
+        CredentialValidator.validatePassword(
+            password = newPassword,
+            requiredMessage = "Kata sandi baru wajib diisi",
+            minMessage = "Kata sandi baru minimal ${CredentialValidator.PASSWORD_MIN_LENGTH} karakter",
+            maxMessage = "Kata sandi baru maksimal ${CredentialValidator.PASSWORD_MAX_LENGTH} karakter",
+        )?.let { msg ->
+            _forcePasswordState.value = ForcePasswordState.Error(msg)
+            return
+        }
+        if (newPassword == oldPassword) {
+            _forcePasswordState.value = ForcePasswordState.Error("Kata sandi baru harus berbeda dari kata sandi lama")
+            return
+        }
+        if (newPassword != confirmPassword) {
+            _forcePasswordState.value = ForcePasswordState.Error("Konfirmasi kata sandi baru tidak cocok")
+            return
+        }
+
+        _forcePasswordState.value = ForcePasswordState.Loading
+        viewModelScope.launch {
+            when (val result = authRepository.changeMyPassword(oldPassword, newPassword)) {
+                is RepositoryResult.Success -> _forcePasswordState.value = ForcePasswordState.Success
+                is RepositoryResult.Error -> _forcePasswordState.value = ForcePasswordState.Error(result.message)
+                is RepositoryResult.Exception -> _forcePasswordState.value =
+                    ForcePasswordState.Error("Terjadi kesalahan tak terduga. Silakan coba lagi.")
+            }
+        }
+    }
+
+    fun resetForcePasswordState() {
+        _forcePasswordState.value = ForcePasswordState.Idle
+    }
+
+    fun requestForgotPasswordOtp(email: String) {
+        val trimmed = email.trim()
+        if (trimmed.isBlank()) {
+            _forgotPasswordState.value = ForgotPasswordState.Error(trimmed, "Email pemilik wajib diisi.")
+            return
+        }
+        _forgotPasswordState.value = ForgotPasswordState.Loading
+        viewModelScope.launch {
+            when (val result = authRepository.forgotPassword(trimmed)) {
+                is RepositoryResult.Success -> {
+                    _forgotPasswordState.value = ForgotPasswordState.OtpStep(
+                        email = trimmed,
+                        notice = result.data,
+                    )
+                }
+                is RepositoryResult.Error -> {
+                    _forgotPasswordState.value = ForgotPasswordState.Error(trimmed, result.message)
+                }
+                is RepositoryResult.Exception -> {
+                    _forgotPasswordState.value = ForgotPasswordState.Error(
+                        trimmed,
+                        "Gagal mengirim permintaan reset kata sandi. Periksa koneksi Anda.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun submitResetPasswordOtp(
+        email: String,
+        code: String,
+        newPassword: String,
+        confirmPassword: String,
+    ) {
+        val currentNotice = (_forgotPasswordState.value as? ForgotPasswordState.OtpStep)?.notice
+            ?: "Masukkan kode OTP 6 digit dari email Anda."
+        val trimmedCode = code.trim()
+        if (trimmedCode.length != 6 || trimmedCode.any { !it.isDigit() }) {
+            _forgotPasswordState.value = ForgotPasswordState.OtpStep(
+                email = email,
+                notice = currentNotice,
+                error = "Kode OTP harus 6 digit angka.",
+            )
+            return
+        }
+        if (newPassword != confirmPassword) {
+            _forgotPasswordState.value = ForgotPasswordState.OtpStep(
+                email = email,
+                notice = currentNotice,
+                error = "Konfirmasi kata sandi tidak cocok.",
+            )
+            return
+        }
+        _forgotPasswordState.value = ForgotPasswordState.Loading
+        viewModelScope.launch {
+            when (val result = authRepository.resetPasswordWithOtp(email, trimmedCode, newPassword)) {
+                is RepositoryResult.Success -> {
+                    _forgotPasswordState.value = ForgotPasswordState.ResetSuccess(
+                        "Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru."
+                    )
+                }
+                is RepositoryResult.Error -> {
+                    _forgotPasswordState.value = ForgotPasswordState.OtpStep(
+                        email = email,
+                        notice = currentNotice,
+                        error = result.message,
+                    )
+                }
+                is RepositoryResult.Exception -> {
+                    _forgotPasswordState.value = ForgotPasswordState.OtpStep(
+                        email = email,
+                        notice = currentNotice,
+                        error = "Terjadi kesalahan jaringan saat mereset kata sandi.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun resetForgotPasswordState() {
+        _forgotPasswordState.value = ForgotPasswordState.EnterEmail
+    }
+
+    fun loadOwnerTenantsForSwitch() {
+        _switchTenantState.value = SwitchTenantState.LoadingList()
+        viewModelScope.launch {
+            when (val result = authRepository.getOwnerTenants()) {
+                is RepositoryResult.Success -> {
+                    _switchTenantState.value = SwitchTenantState.Ready(result.data)
+                }
+                is RepositoryResult.Error -> {
+                    _switchTenantState.value = SwitchTenantState.Error(result.message)
+                }
+                is RepositoryResult.Exception -> {
+                    _switchTenantState.value = SwitchTenantState.Error("Gagal memuat daftar usaha.")
+                }
+            }
+        }
+    }
+
+    fun switchToTenant(tenantCode: String) {
+        val currentList = when (val st = _switchTenantState.value) {
+            is SwitchTenantState.Ready -> st.tenants
+            is SwitchTenantState.Blocked -> st.tenants
+            is SwitchTenantState.Error -> st.tenants
+            is SwitchTenantState.LoadingList -> st.tenants
+            is SwitchTenantState.Switching -> st.tenants
+            else -> emptyList()
+        }
+        _switchTenantState.value = SwitchTenantState.Switching(currentList)
+        viewModelScope.launch {
+            when (val outcome = authRepository.switchTenant(tenantCode)) {
+                is AuthLoginOutcome.Success -> {
+                    _switchTenantState.value = SwitchTenantState.Switched(
+                        outcome.session.user.name
+                    )
+                }
+                is AuthLoginOutcome.IsolationBlocked -> {
+                    _switchTenantState.value = SwitchTenantState.Blocked(outcome.blocked, currentList)
+                }
+                is AuthLoginOutcome.TenantSelectionRequired -> {
+                    _switchTenantState.value = SwitchTenantState.Ready(outcome.tenants)
+                }
+                is AuthLoginOutcome.Failure -> {
+                    _switchTenantState.value = SwitchTenantState.Error(outcome.message, currentList)
+                }
+            }
+        }
+    }
+
+    fun dismissSwitchTenantState() {
+        _switchTenantState.value = SwitchTenantState.Idle
+    }
+
+    fun logoutAllDevices(
+        onDone: () -> Unit = {},
+        onError: (String) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            when (val result = authRepository.logoutAllDevices()) {
+                is RepositoryResult.Success -> {
+                    forceClearUnlockState()
+                    _authState.value = AuthState.Idle
+                    onDone()
+                }
+                is RepositoryResult.Error -> onError(result.message)
+                is RepositoryResult.Exception -> onError("Gagal keluar dari semua perangkat. Periksa koneksi Anda.")
+            }
+        }
+    }
+
+    fun onTenantCodeChanged() {
+        val current = _authState.value as? AuthState.Error ?: return
+        val next = current.copy(tenantCodeError = null, isTenantCodeHighlighted = false)
+        if (next.usernameError == null && next.passwordError == null && next.tenantCodeError == null &&
+            !next.isUsernameHighlighted && !next.isPasswordHighlighted && !next.isTenantCodeHighlighted
+        ) {
+            _authState.value = AuthState.Idle
+        } else {
+            _authState.value = next
         }
     }
 
@@ -440,7 +875,14 @@ class AuthViewModel(
 
                     is RepositoryResult.Error -> {
                         _pinInput.value = ""
-                        _unlockState.value = UnlockState.Error(result.message)
+                        _unlockState.value = UnlockState.Error(
+                            message = result.message,
+                            isNetworkError = UserFacingErrorMapper.isNetworkErrorCode(result.code),
+                            isOfflineVerifierRequired = result.code == "OFFLINE_VERIFIER_UNAVAILABLE" ||
+                                result.code == "OFFLINE_VERIFIER_EXPIRED",
+                            isInvalidPinError = result.code == ApiErrorCodes.INVALID_PIN ||
+                                result.code == ApiErrorCodes.VALIDATION_ERROR,
+                        )
                     }
 
                     is RepositoryResult.Exception -> {

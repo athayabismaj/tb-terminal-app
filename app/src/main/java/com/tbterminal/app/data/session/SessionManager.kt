@@ -4,7 +4,13 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.tbterminal.app.data.remote.TenantOption
+import java.security.KeyStore
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,14 +18,12 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 interface TokenStore {
     fun readAccessToken(): String?
+
     /**
      * Checks session presence without decrypting the token. Implementations backed by
      * Android Keystore must override this so startup never waits for Keystore I/O.
@@ -31,17 +35,34 @@ interface TokenStore {
     fun readSessionUser(): SessionUser?
     fun saveSessionUser(user: SessionUser)
     fun clearAccessToken()
+
+    fun readLastCashierTenantCode(): String? = null
+    fun saveLastCashierTenantCode(tenantCode: String) {}
+    fun readCachedOwnerTenants(): List<TenantOption> = emptyList()
+    fun saveCachedOwnerTenants(tenants: List<TenantOption>) {}
 }
 
 data class SessionUser(
     val name: String,
     val role: String,
     val isActive: Boolean,
-    val joinedAt: String,
-    val lastLoginAt: String?,
+    val joinedAt: String = "",
+    val lastLoginAt: String? = null,
     val userId: String? = null,
     val username: String? = null,
-    val email: String? = null
+    val email: String? = null,
+    val mustChangePassword: Boolean = false,
+    val membershipId: String? = null,
+    val membershipStatus: String = "ACTIVE",
+    val outletId: String? = null,
+    val outletCode: String? = null,
+    val outletName: String? = null,
+    val tenantId: String? = null,
+    val tenantCode: String? = null,
+    val tenantName: String? = null,
+    val tenantTimezone: String = "Asia/Jakarta",
+    val tenantStatus: String = "ACTIVE",
+    val capabilities: Set<String> = emptySet(),
 )
 
 class SharedPreferencesTokenStore(
@@ -108,10 +129,22 @@ class SharedPreferencesTokenStore(
                 val username = preferences.getString(USER_USERNAME_KEY, null)
                 val email = preferences.getString(USER_EMAIL_KEY, null)
                 val isActive = preferences.getBoolean(USER_IS_ACTIVE_KEY, true)
-                val joinedAt = preferences.getString(USER_JOINED_AT_KEY, null)
+                val joinedAt = preferences.getString(USER_JOINED_AT_KEY, null).orEmpty()
                 val lastLoginAt = preferences.getString(USER_LAST_LOGIN_KEY, null)
+                val mustChangePassword = preferences.getBoolean(USER_MUST_CHANGE_PASSWORD_KEY, false)
+                val membershipId = preferences.getString(MEMBERSHIP_ID_KEY, null)
+                val membershipStatus = preferences.getString(MEMBERSHIP_STATUS_KEY, "ACTIVE") ?: "ACTIVE"
+                val outletId = preferences.getString(OUTLET_ID_KEY, null)
+                val outletCode = preferences.getString(OUTLET_CODE_KEY, null)
+                val outletName = preferences.getString(OUTLET_NAME_KEY, null)
+                val tenantId = preferences.getString(TENANT_ID_KEY, null)
+                val tenantCode = preferences.getString(TENANT_CODE_KEY, null)
+                val tenantName = preferences.getString(TENANT_NAME_KEY, null)
+                val tenantTimezone = preferences.getString(TENANT_TIMEZONE_KEY, "Asia/Jakarta") ?: "Asia/Jakarta"
+                val tenantStatus = preferences.getString(TENANT_STATUS_KEY, "ACTIVE") ?: "ACTIVE"
+                val capabilities = preferences.getStringSet(CAPABILITIES_KEY, emptySet()).orEmpty()
 
-                cachedSessionUser = if (name.isNullOrBlank() || role.isNullOrBlank() || joinedAt.isNullOrBlank()) {
+                cachedSessionUser = if (name.isNullOrBlank() || role.isNullOrBlank()) {
                     null
                 } else {
                     SessionUser(
@@ -122,7 +155,19 @@ class SharedPreferencesTokenStore(
                         lastLoginAt = lastLoginAt,
                         userId = userId?.takeIf(String::isNotBlank),
                         username = username?.takeIf(String::isNotBlank),
-                        email = email?.takeIf(String::isNotBlank)
+                        email = email?.takeIf(String::isNotBlank),
+                        mustChangePassword = mustChangePassword,
+                        membershipId = membershipId?.takeIf(String::isNotBlank),
+                        membershipStatus = membershipStatus,
+                        outletId = outletId?.takeIf(String::isNotBlank),
+                        outletCode = outletCode?.takeIf(String::isNotBlank),
+                        outletName = outletName?.takeIf(String::isNotBlank),
+                        tenantId = tenantId?.takeIf(String::isNotBlank),
+                        tenantCode = tenantCode?.takeIf(String::isNotBlank),
+                        tenantName = tenantName?.takeIf(String::isNotBlank),
+                        tenantTimezone = tenantTimezone,
+                        tenantStatus = tenantStatus,
+                        capabilities = capabilities,
                     )
                 }
                 sessionUserLoaded = true
@@ -132,33 +177,44 @@ class SharedPreferencesTokenStore(
     }
 
     override fun saveSessionUser(user: SessionUser) {
-        val normalizedUserId = user.userId?.takeIf(String::isNotBlank)
-        val normalizedUsername = user.username?.takeIf(String::isNotBlank)
-        val normalizedEmail = user.email?.takeIf(String::isNotBlank)
         val normalizedUser = user.copy(
-            userId = normalizedUserId,
-            username = normalizedUsername,
-            email = normalizedEmail,
+            userId = user.userId?.takeIf(String::isNotBlank),
+            username = user.username?.takeIf(String::isNotBlank),
+            email = user.email?.takeIf(String::isNotBlank),
+            membershipId = user.membershipId?.takeIf(String::isNotBlank),
+            outletId = user.outletId?.takeIf(String::isNotBlank),
+            outletCode = user.outletCode?.takeIf(String::isNotBlank),
+            outletName = user.outletName?.takeIf(String::isNotBlank),
+            tenantId = user.tenantId?.takeIf(String::isNotBlank),
+            tenantCode = user.tenantCode?.takeIf(String::isNotBlank),
+            tenantName = user.tenantName?.takeIf(String::isNotBlank),
         )
         synchronized(cacheLock) {
             cachedSessionUser = normalizedUser
             sessionUserLoaded = true
         }
         preferences.edit().apply {
-            if (normalizedUserId == null) {
-                remove(USER_ID_KEY)
-            } else {
-                putString(USER_ID_KEY, normalizedUserId)
-            }
-            if (normalizedUsername == null) remove(USER_USERNAME_KEY) else putString(USER_USERNAME_KEY, normalizedUsername)
-            if (normalizedEmail == null) remove(USER_EMAIL_KEY) else putString(USER_EMAIL_KEY, normalizedEmail)
-        }
-            .putString(USER_NAME_KEY, user.name)
-            .putString(USER_ROLE_KEY, user.role)
-            .putBoolean(USER_IS_ACTIVE_KEY, user.isActive)
-            .putString(USER_JOINED_AT_KEY, user.joinedAt)
-            .putString(USER_LAST_LOGIN_KEY, user.lastLoginAt)
-            .apply()
+            putNullableString(USER_ID_KEY, normalizedUser.userId)
+            putNullableString(USER_USERNAME_KEY, normalizedUser.username)
+            putNullableString(USER_EMAIL_KEY, normalizedUser.email)
+            putNullableString(MEMBERSHIP_ID_KEY, normalizedUser.membershipId)
+            putString(MEMBERSHIP_STATUS_KEY, normalizedUser.membershipStatus)
+            putNullableString(OUTLET_ID_KEY, normalizedUser.outletId)
+            putNullableString(OUTLET_CODE_KEY, normalizedUser.outletCode)
+            putNullableString(OUTLET_NAME_KEY, normalizedUser.outletName)
+            putNullableString(TENANT_ID_KEY, normalizedUser.tenantId)
+            putNullableString(TENANT_CODE_KEY, normalizedUser.tenantCode)
+            putNullableString(TENANT_NAME_KEY, normalizedUser.tenantName)
+            putString(TENANT_TIMEZONE_KEY, normalizedUser.tenantTimezone)
+            putString(TENANT_STATUS_KEY, normalizedUser.tenantStatus)
+            putStringSet(CAPABILITIES_KEY, normalizedUser.capabilities)
+            putBoolean(USER_MUST_CHANGE_PASSWORD_KEY, normalizedUser.mustChangePassword)
+            putString(USER_NAME_KEY, normalizedUser.name)
+            putString(USER_ROLE_KEY, normalizedUser.role)
+            putBoolean(USER_IS_ACTIVE_KEY, normalizedUser.isActive)
+            putString(USER_JOINED_AT_KEY, normalizedUser.joinedAt)
+            putString(USER_LAST_LOGIN_KEY, normalizedUser.lastLoginAt)
+        }.commit()
     }
 
     override fun clearAccessToken() {
@@ -179,7 +235,45 @@ class SharedPreferencesTokenStore(
             .remove(USER_IS_ACTIVE_KEY)
             .remove(USER_JOINED_AT_KEY)
             .remove(USER_LAST_LOGIN_KEY)
+            .remove(USER_MUST_CHANGE_PASSWORD_KEY)
+            .remove(MEMBERSHIP_ID_KEY)
+            .remove(MEMBERSHIP_STATUS_KEY)
+            .remove(OUTLET_ID_KEY)
+            .remove(OUTLET_CODE_KEY)
+            .remove(OUTLET_NAME_KEY)
+            .remove(TENANT_ID_KEY)
+            .remove(TENANT_CODE_KEY)
+            .remove(TENANT_NAME_KEY)
+            .remove(TENANT_TIMEZONE_KEY)
+            .remove(TENANT_STATUS_KEY)
+            .remove(CAPABILITIES_KEY)
+            .remove(CACHED_OWNER_TENANTS_KEY)
             .commit()
+    }
+
+    override fun readLastCashierTenantCode(): String? {
+        return preferences.getString(LAST_CASHIER_TENANT_CODE_KEY, null)?.trim()?.takeIf(String::isNotBlank)
+    }
+
+    override fun saveLastCashierTenantCode(tenantCode: String) {
+        val cleaned = tenantCode.trim()
+        if (cleaned.isEmpty()) return
+        preferences.edit().putString(LAST_CASHIER_TENANT_CODE_KEY, cleaned).commit()
+    }
+
+    override fun readCachedOwnerTenants(): List<TenantOption> {
+        val raw = preferences.getString(CACHED_OWNER_TENANTS_KEY, null)?.takeIf(String::isNotBlank) ?: return emptyList()
+        return runCatching { tenantJson.decodeFromString<List<TenantOption>>(raw) }.getOrDefault(emptyList())
+    }
+
+    override fun saveCachedOwnerTenants(tenants: List<TenantOption>) {
+        if (tenants.isEmpty()) return
+        val encoded = runCatching { tenantJson.encodeToString(tenants) }.getOrNull() ?: return
+        preferences.edit().putString(CACHED_OWNER_TENANTS_KEY, encoded).commit()
+    }
+
+    private fun android.content.SharedPreferences.Editor.putNullableString(key: String, value: String?) {
+        if (value == null) remove(key) else putString(key, value)
     }
 
     private fun writeSecret(key: String, value: String) {
@@ -243,6 +337,7 @@ class SharedPreferencesTokenStore(
     }
 
     private companion object {
+        val tenantJson = Json { ignoreUnknownKeys = true }
         const val PREFERENCES_NAME = "session"
         const val ACCESS_TOKEN_KEY = "access_token"
         const val REFRESH_TOKEN_KEY = "refresh_token"
@@ -254,6 +349,20 @@ class SharedPreferencesTokenStore(
         const val USER_IS_ACTIVE_KEY = "user_is_active"
         const val USER_JOINED_AT_KEY = "user_joined_at"
         const val USER_LAST_LOGIN_KEY = "user_last_login"
+        const val USER_MUST_CHANGE_PASSWORD_KEY = "user_must_change_password"
+        const val MEMBERSHIP_ID_KEY = "membership_id"
+        const val MEMBERSHIP_STATUS_KEY = "membership_status"
+        const val OUTLET_ID_KEY = "outlet_id"
+        const val OUTLET_CODE_KEY = "outlet_code"
+        const val OUTLET_NAME_KEY = "outlet_name"
+        const val TENANT_ID_KEY = "tenant_id"
+        const val TENANT_CODE_KEY = "tenant_code"
+        const val TENANT_NAME_KEY = "tenant_name"
+        const val TENANT_TIMEZONE_KEY = "tenant_timezone"
+        const val TENANT_STATUS_KEY = "tenant_status"
+        const val CAPABILITIES_KEY = "capabilities"
+        const val LAST_CASHIER_TENANT_CODE_KEY = "last_cashier_tenant_code"
+        const val CACHED_OWNER_TENANTS_KEY = "cached_owner_tenants"
         const val ANDROID_KEY_STORE = "AndroidKeyStore"
         const val KEY_ALIAS = "tb_terminal_session_key_v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -264,24 +373,36 @@ class SharedPreferencesTokenStore(
 sealed interface SessionEvent {
     data class Unauthorized(val reason: String? = null) : SessionEvent
     data object PasswordChanged : SessionEvent
+    data object PasswordChangeRequired : SessionEvent
+    data class AppUpdateRequired(
+        val message: String,
+        val minVersion: String? = null,
+        val latestVersion: String? = null,
+    ) : SessionEvent
+    data class AccountSuspended(
+        val code: String,
+        val message: String,
+    ) : SessionEvent
 }
 
 class SessionManager(
     private val tokenStore: TokenStore
 ) {
     @Volatile
-    private var remoteLogout: ((String) -> Unit)? = null
+    private var remoteLogout: ((accessToken: String, refreshToken: String?) -> Unit)? = null
     private var requiresPinUnlock = hasAccessToken()
     private val sessionClearedListeners = CopyOnWriteArrayList<() -> Unit>()
     private val beforeSessionClearedListeners = CopyOnWriteArrayList<() -> Unit>()
     private val _activeUserIdFlow = MutableStateFlow(resolveOwnerUserId())
     val activeUserIdFlow: StateFlow<String?> = _activeUserIdFlow.asStateFlow()
+    private val _activeSessionFlow = MutableStateFlow(tokenStore.readSessionUser())
+    val activeSessionFlow: StateFlow<SessionUser?> = _activeSessionFlow.asStateFlow()
     private val _pinUnlockRequiredFlow = MutableStateFlow(requiresPinUnlock)
     val pinUnlockRequiredFlow: StateFlow<Boolean> = _pinUnlockRequiredFlow.asStateFlow()
 
     private val _events = MutableSharedFlow<SessionEvent>(
         replay = 0,
-        extraBufferCapacity = 1,
+        extraBufferCapacity = 4,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     val events: SharedFlow<SessionEvent> = _events.asSharedFlow()
@@ -319,6 +440,7 @@ class SessionManager(
         }
         tokenStore.saveTokens(token, refreshToken)
         tokenStore.saveSessionUser(user)
+        _activeSessionFlow.value = tokenStore.readSessionUser() ?: user
         _activeUserIdFlow.value = nextIdentity
         requiresPinUnlock = false
         _pinUnlockRequiredFlow.value = false
@@ -334,7 +456,20 @@ class SessionManager(
 
     fun updateSessionUser(user: SessionUser) {
         tokenStore.saveSessionUser(user)
+        _activeSessionFlow.value = tokenStore.readSessionUser() ?: user
         _activeUserIdFlow.value = resolveSessionIdentity(user)
+    }
+
+    fun readLastCashierTenantCode(): String? = tokenStore.readLastCashierTenantCode()
+
+    fun saveLastCashierTenantCode(tenantCode: String) {
+        tokenStore.saveLastCashierTenantCode(tenantCode)
+    }
+
+    fun readCachedOwnerTenants(): List<TenantOption> = tokenStore.readCachedOwnerTenants()
+
+    fun saveCachedOwnerTenants(tenants: List<TenantOption>) {
+        tokenStore.saveCachedOwnerTenants(tenants)
     }
 
     fun hasAccessToken(): Boolean {
@@ -371,6 +506,7 @@ class SessionManager(
         requiresPinUnlock = false
         _pinUnlockRequiredFlow.value = false
         _activeUserIdFlow.value = null
+        _activeSessionFlow.value = null
         notifySessionClearedListeners()
     }
 
@@ -393,15 +529,16 @@ class SessionManager(
             ?: user.name.takeIf(String::isNotBlank)
     }
 
-    fun configureRemoteLogout(action: (String) -> Unit) {
+    fun configureRemoteLogout(action: (accessToken: String, refreshToken: String?) -> Unit) {
         remoteLogout = action
     }
 
     fun logout() {
         val accessToken = tokenStore.readAccessToken()?.takeIf(String::isNotBlank)
+        val refreshToken = tokenStore.readRefreshToken()?.takeIf(String::isNotBlank)
         clearSession()
         if (accessToken != null) {
-            runCatching { remoteLogout?.invoke(accessToken) }
+            runCatching { remoteLogout?.invoke(accessToken, refreshToken) }
         }
     }
 
@@ -413,5 +550,38 @@ class SessionManager(
     fun handlePasswordChanged() {
         clearSession()
         _events.tryEmit(SessionEvent.PasswordChanged)
+    }
+
+    fun handlePasswordChangeRequired() {
+        readSessionUser()?.let { current ->
+            if (!current.mustChangePassword) {
+                updateSessionUser(current.copy(mustChangePassword = true))
+            }
+        }
+        _events.tryEmit(SessionEvent.PasswordChangeRequired)
+    }
+
+    fun handleAppUpdateRequired(
+        message: String,
+        minVersion: String? = null,
+        latestVersion: String? = null,
+    ) {
+        _events.tryEmit(
+            SessionEvent.AppUpdateRequired(
+                message = message.ifBlank { "Versi aplikasi sudah tidak didukung. Silakan perbarui aplikasi." },
+                minVersion = minVersion,
+                latestVersion = latestVersion,
+            )
+        )
+    }
+
+    fun handleAccountSuspended(code: String, message: String) {
+        clearSession()
+        _events.tryEmit(
+            SessionEvent.AccountSuspended(
+                code = code,
+                message = message,
+            )
+        )
     }
 }

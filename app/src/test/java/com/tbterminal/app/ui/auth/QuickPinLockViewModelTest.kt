@@ -3,16 +3,14 @@ package com.tbterminal.app.ui.auth
 import com.tbterminal.app.data.auth.DefaultPinUnlockService
 import com.tbterminal.app.data.auth.InMemoryOfflinePinVerifierStore
 import com.tbterminal.app.data.auth.PinUnlockService
-import com.tbterminal.app.data.remote.ApiResponse
+import com.tbterminal.app.data.remote.ApiEnvelope
 import com.tbterminal.app.data.remote.AuthApi
-import com.tbterminal.app.data.remote.ChangePasswordRequestDto
-import com.tbterminal.app.data.remote.ChangePinRequestDto
-import com.tbterminal.app.data.remote.CurrentUserDto
-import com.tbterminal.app.data.remote.LoginRequest
-import com.tbterminal.app.data.remote.LoginResponse
-import com.tbterminal.app.data.remote.PinUnlockResponse
-import com.tbterminal.app.data.remote.ResetPinRequestDto
-import com.tbterminal.app.data.remote.UnlockRequest
+import com.tbterminal.app.data.remote.dto.UnlockDataDto
+import com.tbterminal.app.data.remote.dto.UnlockRequestDto
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import com.tbterminal.app.data.repository.PinUnlockResult
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.session.SessionManager
@@ -152,26 +150,32 @@ class QuickPinLockViewModelTest {
         )
         val verifierStore = InMemoryOfflinePinVerifierStore(pbkdf2Iterations = 100)
         val api = object : AuthApi {
-            override suspend fun login(request: LoginRequest): Response<ApiResponse<LoginResponse>> = error("unused")
-            override suspend fun unlock(request: UnlockRequest): Response<ApiResponse<PinUnlockResponse>> {
+            override suspend fun ownerLogin(request: com.tbterminal.app.data.remote.dto.OwnerLoginRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.AuthDataDto>> = error("unused")
+            override suspend fun cashierLogin(request: com.tbterminal.app.data.remote.dto.CashierLoginRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.AuthDataDto>> = error("unused")
+            override suspend fun getOwnerTenants(): Response<ApiEnvelope<JsonElement>> = error("unused")
+            override suspend fun switchTenant(request: com.tbterminal.app.data.remote.dto.SwitchTenantRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.AuthDataDto>> = error("unused")
+            override suspend fun logout(request: com.tbterminal.app.data.remote.dto.LogoutRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+            override suspend fun logoutAll(): Response<ApiEnvelope<JsonObject>> = error("unused")
+            override suspend fun getMe(): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.MeDataDto>> = error("unused")
+            override suspend fun unlock(request: UnlockRequestDto): Response<ApiEnvelope<UnlockDataDto>> {
                 if (!isOnline) throw ConnectException("offline")
                 return if (request.pin == "654321") {
-                    Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+                    Response.success(ApiEnvelope(data = UnlockDataDto(valid = true, attemptsLeft = 5)))
                 } else {
-                    Response.success(
-                        ApiResponse(
-                            success = false,
-                            error = "PIN salah",
-                            code = "INVALID_PIN",
-                            data = PinUnlockResponse(valid = false, attemptsLeft = 4),
-                        )
+                    Response.error(
+                        422,
+                        """{"error":{"code":"INVALID_PIN","message":"PIN salah","details":{"attemptsLeft":4}}}"""
+                            .toResponseBody("application/json".toMediaType())
                     )
                 }
             }
-            override suspend fun resetPinWithPassword(request: ResetPinRequestDto): Response<ApiResponse<Unit>> = error("unused")
-            override suspend fun getMe(): Response<ApiResponse<CurrentUserDto>> = error("unused")
-            override suspend fun changeMyPassword(request: ChangePasswordRequestDto): Response<ApiResponse<Unit>> = error("unused")
-            override suspend fun changeMyPin(request: ChangePinRequestDto): Response<ApiResponse<Unit>> = error("unused")
+            override suspend fun changeMyPassword(request: com.tbterminal.app.data.remote.dto.ChangePasswordRequestDto): Response<ApiEnvelope<JsonElement>> = error("unused")
+            override suspend fun changeMyPin(request: com.tbterminal.app.data.remote.dto.ChangePinRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+            override suspend fun resetOwnerPin(request: com.tbterminal.app.data.remote.dto.ResetOwnerPinRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+            override suspend fun forgotPassword(request: com.tbterminal.app.data.remote.dto.ForgotPasswordRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.ForgotPasswordDataDto>> = error("unused")
+            override suspend fun resetPasswordWithOtp(request: com.tbterminal.app.data.remote.dto.ResetPasswordOtpRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+            override suspend fun getSessions(): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.DeviceSessionListDataDto>> = error("unused")
+            override suspend fun revokeSession(familyId: String): Response<ApiEnvelope<JsonObject>> = error("unused")
         }
         val service = DefaultPinUnlockService(
             authApiProvider = { api },

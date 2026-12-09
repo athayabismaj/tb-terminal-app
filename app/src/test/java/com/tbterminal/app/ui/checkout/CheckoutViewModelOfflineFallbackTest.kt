@@ -58,7 +58,8 @@ import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.model.TransactionVoidResult
 import com.tbterminal.app.data.model.UpdateProductCommand
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.remote.PreDispatchIOException
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.CheckoutRepository
@@ -146,7 +147,7 @@ class CheckoutViewModelOfflineFallbackTest {
             clockMillis = { nowMillis },
         )
         connectivity = FakeCheckoutConnectivity(true)
-        healthApi = FakeCheckoutHealthApi(Response.success(HealthResponseDto(status = "ready", database = "up")))
+        healthApi = FakeCheckoutHealthApi(Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))))
         backendHealthMonitor = BackendHealthMonitor(
             healthApi = healthApi,
             networkMonitor = connectivity,
@@ -403,7 +404,7 @@ class CheckoutViewModelOfflineFallbackTest {
         ).forEach { ambiguous ->
             database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
             database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
-            healthApi.nextResponse = Response.success(HealthResponseDto(status = "ready", database = "up"))
+            healthApi.nextResponse = Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
             backendHealthMonitor.refresh(force = true)
             val cashRepo = FakeOfflineFallbackCashRepo().apply {
                 activeSessionResult = RepositoryResult.Success(null)
@@ -446,7 +447,7 @@ class CheckoutViewModelOfflineFallbackTest {
         // Ambiguous openSession when server ALREADY opened -> immediate retry adopts remote without re-calling openSession()
         database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
         database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
-        healthApi.nextResponse = Response.success(HealthResponseDto(status = "ready", database = "up"))
+        healthApi.nextResponse = Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
         backendHealthMonitor.refresh(force = true)
         val serverOpenedRepo = FakeOfflineFallbackCashRepo().apply {
             activeSessionResult = RepositoryResult.Success(null)
@@ -526,7 +527,7 @@ class CheckoutViewModelOfflineFallbackTest {
 
         // 2. Clean local DB + fresh CONNECTED, server connect timeout (CONNECT_TIMEOUT) -> falls back locally
         database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
-        healthApi.nextResponse = Response.success(HealthResponseDto(status = "ready", database = "up"))
+        healthApi.nextResponse = Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
         backendHealthMonitor.refresh(force = true)
         cashRepo.openSessionCalls = 0
         cashRepo.openSessionResult = RepositoryResult.Error("CONNECT_TIMEOUT", "Koneksi bermasalah")
@@ -798,7 +799,7 @@ class CheckoutViewModelOfflineFallbackTest {
         // Scenario B: WiFi server unreachable (ConnectException) even while readiness wasn't updated
         database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
         database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions WHERE cashierUserId = 'kasir-1'")
-        healthApi.nextResponse = Response.success(HealthResponseDto(status = "ready", database = "up"))
+        healthApi.nextResponse = Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
         backendHealthMonitor.refresh(force = true)
         val wifiRepo = FakeOfflineFallbackCashRepo().apply {
             activeSessionResult = RepositoryResult.Exception(ConnectException("Connection refused"))
@@ -957,10 +958,10 @@ private class FakeCheckoutConnectivity(initial: Boolean) : NetworkConnectivity {
 }
 
 private class FakeCheckoutHealthApi(
-    var nextResponse: Response<HealthResponseDto>,
+    var nextResponse: Response<ApiEnvelope<ReadinessDataDto>>,
 ) : HealthApi {
     var calls = 0
-    override suspend fun getReadiness(): Response<HealthResponseDto> {
+    override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
         calls++
         return nextResponse
     }

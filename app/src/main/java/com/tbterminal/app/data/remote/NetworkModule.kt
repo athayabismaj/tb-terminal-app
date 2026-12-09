@@ -2,9 +2,22 @@ package com.tbterminal.app.data.remote
 
 import android.content.Context
 import com.tbterminal.app.BuildConfig
+import com.tbterminal.app.data.local.id.DeviceIdProvider
+import com.tbterminal.app.data.remote.dto.LogoutRequestDto
+import com.tbterminal.app.data.remote.v1.InventoryV1Api
+import com.tbterminal.app.data.remote.v1.MembersV1Api
+import com.tbterminal.app.data.remote.v1.PurchasingV1Api
+import com.tbterminal.app.data.remote.v1.ReceivablesV1Api
+import com.tbterminal.app.data.remote.v1.ReportsV1Api
+import com.tbterminal.app.data.remote.v1.SalesV1Api
+import com.tbterminal.app.data.remote.v1.SettingsV1Api
+import com.tbterminal.app.data.remote.v1.SyncV1Api
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.session.SharedPreferencesTokenStore
 import com.tbterminal.app.data.session.TokenStore
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -13,12 +26,14 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
-import java.util.concurrent.TimeUnit
 
 class NetworkModule(
     context: Context,
     baseUrl: String = BuildConfig.BASE_URL,
     val devServerConfigStore: DevServerConfigStore = DevServerConfigStore(context.applicationContext),
+    private val deviceIdProvider: () -> String = {
+        DeviceIdProvider(context.applicationContext, devServerConfigStore).deviceId
+    },
 ) {
     val tokenStore: TokenStore = SharedPreferencesTokenStore(context.applicationContext)
     val sessionManager: SessionManager = SessionManager(tokenStore)
@@ -64,11 +79,27 @@ class NetworkModule(
         }
     }
 
+    private val unauthenticatedHeadersInterceptor: StandardHeadersInterceptor by lazy {
+        StandardHeadersInterceptor(
+            tokenStore = null,
+            deviceIdProvider = deviceIdProvider,
+        )
+    }
+
+    private val authenticatedHeadersInterceptor: StandardHeadersInterceptor by lazy {
+        StandardHeadersInterceptor(
+            tokenStore = tokenStore,
+            deviceIdProvider = deviceIdProvider,
+        )
+    }
+
     private val refreshOkHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .applyStandardTimeouts()
             .retryOnConnectionFailure(false)
             .apply { if (BuildConfig.DEBUG) addInterceptor(devDynamicBaseUrlInterceptor) }
+            .addInterceptor(unauthenticatedHeadersInterceptor)
+            .addInterceptor(GlobalPolicyInterceptor(sessionManager))
             .build()
     }
 
@@ -89,7 +120,8 @@ class NetworkModule(
             .eventListenerFactory(preDispatchTracker.eventListenerFactory)
             .addInterceptor(preDispatchTracker.interceptor)
             .apply { if (BuildConfig.DEBUG) addInterceptor(devDynamicBaseUrlInterceptor) }
-            .addInterceptor(AuthInterceptor(tokenStore))
+            .addInterceptor(authenticatedHeadersInterceptor)
+            .addInterceptor(GlobalPolicyInterceptor(sessionManager))
             .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
             .addInterceptor(UnauthorizedInterceptor(sessionManager))
             .build()
@@ -101,6 +133,8 @@ class NetworkModule(
             .readTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .callTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .apply { if (BuildConfig.DEBUG) addInterceptor(devDynamicBaseUrlInterceptor) }
+            .addInterceptor(unauthenticatedHeadersInterceptor)
+            .addInterceptor(GlobalPolicyInterceptor(sessionManager))
             .build()
     }
 
@@ -112,7 +146,8 @@ class NetworkModule(
             .callTimeout(PREVIEW_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
             .apply { if (BuildConfig.DEBUG) addInterceptor(devDynamicBaseUrlInterceptor) }
-            .addInterceptor(AuthInterceptor(tokenStore))
+            .addInterceptor(authenticatedHeadersInterceptor)
+            .addInterceptor(GlobalPolicyInterceptor(sessionManager))
             .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
             .addInterceptor(UnauthorizedInterceptor(sessionManager))
             .build()
@@ -146,14 +181,43 @@ class NetworkModule(
         retrofit.create(AuthApi::class.java)
     }
 
+    val appConfigApi: AppConfigApi by lazy {
+        healthRetrofit.create(AppConfigApi::class.java)
+    }
+
+    // Modular /api/v1 Go API interfaces aligned with OpenAPI tags
+    val settingsV1Api: SettingsV1Api by lazy { retrofit.create(SettingsV1Api::class.java) }
+    val membersV1Api: MembersV1Api by lazy { retrofit.create(MembersV1Api::class.java) }
+    val inventoryV1Api: InventoryV1Api by lazy { retrofit.create(InventoryV1Api::class.java) }
+    val salesV1Api: SalesV1Api by lazy { retrofit.create(SalesV1Api::class.java) }
+    val syncV1Api: SyncV1Api by lazy { retrofit.create(SyncV1Api::class.java) }
+    val receivablesV1Api: ReceivablesV1Api by lazy { retrofit.create(ReceivablesV1Api::class.java) }
+    val purchasingV1Api: PurchasingV1Api by lazy { retrofit.create(PurchasingV1Api::class.java) }
+    val reportsV1Api: ReportsV1Api by lazy { retrofit.create(ReportsV1Api::class.java) }
+
     init {
-        sessionManager.configureRemoteLogout { accessToken ->
-            val request = Request.Builder()
-                .url("${normalizedBaseUrl}api/auth/logout")
+        sessionManager.configureRemoteLogout { accessToken, refreshToken ->
+            val effectiveBaseUrl = if (BuildConfig.DEBUG) {
+                devServerConfigStore.resolveBaseUrl(normalizedBaseUrl)
+            } else {
+                normalizedBaseUrl
+            }
+            val payload = json.encodeToString(LogoutRequestDto(refreshToken = refreshToken))
+            val builder = Request.Builder()
+                .url("${effectiveBaseUrl}api/v1/auth/logout")
                 .header("Authorization", "Bearer $accessToken")
-                .post(ByteArray(0).toRequestBody(null))
-                .build()
-            refreshOkHttpClient.newCall(request).enqueue(object : okhttp3.Callback {
+                .header(StandardHeadersInterceptor.HEADER_REQUEST_ID, UUID.randomUUID().toString())
+                .header(
+                    StandardHeadersInterceptor.HEADER_APP_NAME,
+                    StandardHeadersInterceptor.APP_NAME_HEADER_VALUE,
+                )
+                .header(StandardHeadersInterceptor.HEADER_APP_VERSION, BuildConfig.VERSION_NAME)
+                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            val deviceId = deviceIdProvider().trim()
+            if (deviceId.isNotEmpty()) {
+                builder.header(StandardHeadersInterceptor.HEADER_DEVICE_ID, deviceId)
+            }
+            refreshOkHttpClient.newCall(builder.build()).enqueue(object : okhttp3.Callback {
                 override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = Unit
                 override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
                     response.close()

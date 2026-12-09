@@ -38,20 +38,20 @@ class RefreshTokenAuthenticatorTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 return when {
-                    request.path == "/api/auth/refresh" -> {
+                    request.path == "/api/v1/auth/refresh" -> {
                         val callNum = refreshCalls.incrementAndGet()
                         Thread.sleep(60)
                         val body = request.body.readUtf8()
                         if (callNum == 1 && body.contains("\"refresh-1\"")) {
                             MockResponse()
                                 .setResponseCode(200)
-                                .setBody("""{"success":true,"data":{"token":"access-2","refreshToken":"refresh-2"}}""")
+                                .setBody("""{"data":{"accessToken":"access-2","refreshToken":"refresh-2","tokenType":"Bearer","expiresIn":900},"meta":{"requestId":"r1"}}""")
                         } else {
                             MockResponse().setResponseCode(401)
                         }
                     }
                     request.getHeader("Authorization") == "Bearer access-2" -> {
-                        MockResponse().setResponseCode(200).setBody("""{"ok":true}""")
+                        MockResponse().setResponseCode(200).setBody("""{"data":{"ok":true}}""")
                     }
                     else -> {
                         MockResponse().setResponseCode(401)
@@ -75,7 +75,7 @@ class RefreshTokenAuthenticatorTest {
                 Callable {
                     startLatch.await(3, TimeUnit.SECONDS)
                     client.newCall(
-                        Request.Builder().url(server.url("/api/orders/$idx")).build()
+                        Request.Builder().url(server.url("/api/v1/sales/$idx")).build()
                     ).execute().use { it.code }
                 }
             }
@@ -108,7 +108,7 @@ class RefreshTokenAuthenticatorTest {
                 .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
                 .build()
 
-            val response = client.newCall(Request.Builder().url(server.url("/api/orders")).build()).execute()
+            val response = client.newCall(Request.Builder().url(server.url("/api/v1/sales")).build()).execute()
             val code = response.code
             response.close()
 
@@ -138,7 +138,7 @@ class RefreshTokenAuthenticatorTest {
                 .authenticator(authenticator)
                 .build()
 
-            val firstResponse = client.newCall(Request.Builder().url(apiServer.url("/api/protected")).build()).execute()
+            val firstResponse = client.newCall(Request.Builder().url(apiServer.url("/api/v1/protected")).build()).execute()
             assertEquals(401, firstResponse.code)
             firstResponse.close()
 
@@ -169,7 +169,7 @@ class RefreshTokenAuthenticatorTest {
                 .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
                 .build()
 
-            val response = client.newCall(Request.Builder().url(apiServer.url("/api/protected")).build()).execute()
+            val response = client.newCall(Request.Builder().url(apiServer.url("/api/v1/protected")).build()).execute()
             assertEquals(401, response.code)
             response.close()
 
@@ -181,17 +181,17 @@ class RefreshTokenAuthenticatorTest {
     }
 
     @Test
-    fun unlockInvalidPin401SkipsRefreshAndCredentialMaxAttemptsRevokesWithoutRefreshing() {
+    fun unlockInvalidPin401SkipsRefreshAndMaxAttemptsRevokesWithoutRefreshing() {
         val server = MockWebServer()
         server.enqueue(
             MockResponse()
                 .setResponseCode(401)
-                .setBody("""{"success":false,"code":"INVALID_PIN","message":"PIN salah"}""")
+                .setBody("""{"error":{"code":"INVALID_PIN","message":"PIN salah","details":{"attemptsLeft":2}},"requestId":"r1"}""")
         )
         server.enqueue(
             MockResponse()
                 .setResponseCode(401)
-                .setBody("""{"success":false,"code":"UNAUTHORIZED","message":"Batas percobaan terlampaui. Silakan login kembali."}""")
+                .setBody("""{"error":{"code":"PIN_MAX_ATTEMPTS_EXCEEDED","message":"Batas percobaan terlampaui"},"requestId":"r2"}""")
         )
         server.start()
         try {
@@ -203,13 +203,13 @@ class RefreshTokenAuthenticatorTest {
                 .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
                 .build()
 
-            client.newCall(Request.Builder().url(server.url("/api/auth/unlock")).build()).execute().use {
+            client.newCall(Request.Builder().url(server.url("/api/v1/auth/unlock")).build()).execute().use {
                 assertEquals(401, it.code)
             }
             assertTrue(sessionManager.hasAccessToken())
             assertEquals(1, server.requestCount)
 
-            client.newCall(Request.Builder().url(server.url("/api/system/users/me/password")).build()).execute().use {
+            client.newCall(Request.Builder().url(server.url("/api/v1/auth/me/password")).build()).execute().use {
                 assertEquals(401, it.code)
             }
             assertFalse(sessionManager.hasAccessToken())
@@ -226,23 +226,23 @@ class RefreshTokenAuthenticatorTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 return when {
-                    request.path == "/api/auth/refresh" -> {
+                    request.path == "/api/v1/auth/refresh" -> {
                         val body = request.body.readUtf8()
                         seenRefreshBodies += body
                         when {
                             body.contains("\"refresh-1\"") -> MockResponse()
                                 .setResponseCode(200)
-                                .setBody("""{"success":true,"data":{"token":"access-2","refreshToken":"refresh-2"}}""")
+                                .setBody("""{"data":{"accessToken":"access-2","refreshToken":"refresh-2","tokenType":"Bearer","expiresIn":900}}""")
                             body.contains("\"refresh-2\"") -> MockResponse()
                                 .setResponseCode(200)
-                                .setBody("""{"success":true,"data":{"token":"access-3","refreshToken":"refresh-3"}}""")
+                                .setBody("""{"data":{"accessToken":"access-3","refreshToken":"refresh-3","tokenType":"Bearer","expiresIn":900}}""")
                             else -> MockResponse().setResponseCode(401)
                         }
                     }
-                    request.path == "/api/orders/1" && request.getHeader("Authorization") == "Bearer access-2" ->
-                        MockResponse().setResponseCode(200).setBody("""{"ok":true}""")
-                    request.path == "/api/orders/2" && request.getHeader("Authorization") == "Bearer access-3" ->
-                        MockResponse().setResponseCode(200).setBody("""{"ok":true}""")
+                    request.path == "/api/v1/sales/1" && request.getHeader("Authorization") == "Bearer access-2" ->
+                        MockResponse().setResponseCode(200).setBody("""{"data":{"ok":true}}""")
+                    request.path == "/api/v1/sales/2" && request.getHeader("Authorization") == "Bearer access-3" ->
+                        MockResponse().setResponseCode(200).setBody("""{"data":{"ok":true}}""")
                     else -> MockResponse().setResponseCode(401)
                 }
             }
@@ -257,10 +257,10 @@ class RefreshTokenAuthenticatorTest {
                 .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
                 .build()
 
-            client.newCall(Request.Builder().url(server.url("/api/orders/1")).build()).execute().use {
+            client.newCall(Request.Builder().url(server.url("/api/v1/sales/1")).build()).execute().use {
                 assertEquals(200, it.code)
             }
-            client.newCall(Request.Builder().url(server.url("/api/orders/2")).build()).execute().use {
+            client.newCall(Request.Builder().url(server.url("/api/v1/sales/2")).build()).execute().use {
                 assertEquals(200, it.code)
             }
 
@@ -291,7 +291,7 @@ private class TestRefreshTokenStore(
     private var access: String?,
     private var refresh: String?,
 ) : TokenStore {
-    private var user: SessionUser? = SessionUser("Kasir", "kasir", true, "2026-01-01", null, userId = "u1")
+    private var user: SessionUser? = SessionUser("Kasir", "KASIR", true, "2026-01-01", null, userId = "u1")
 
     override fun readAccessToken(): String? = access
     override fun hasStoredAccessToken(): Boolean = !access.isNullOrBlank()

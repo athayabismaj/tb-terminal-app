@@ -21,7 +21,8 @@ import com.tbterminal.app.data.model.RefundDisposition
 import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.model.TransactionVoidResult
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.sync.BackendHealthMonitor
@@ -247,7 +248,7 @@ class CashierDashboardViewModelTest {
             }
             val healthMonitor = BackendHealthMonitor(
                 healthApi = object : HealthApi {
-                    override suspend fun getReadiness(): Response<HealthResponseDto> =
+                    override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> =
                         Response.error(503, okhttp3.ResponseBody.Companion.create(null, ""))
                 },
                 networkMonitor = connectivity,
