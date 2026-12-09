@@ -183,6 +183,7 @@ fun KasHeroHeader(
     hasActiveSession: Boolean,
     openedAt: String?,
     isOfflineLocal: Boolean,
+    sessionNumber: String? = null,
     onLockClick: (() -> Unit)? = null,
     omzet: BigDecimal = BigDecimal.ZERO,
     transactionCount: Long = 0L,
@@ -273,7 +274,11 @@ fun KasHeroHeader(
                                     .background(OwnerOnlineDot),
                             )
                             Text(
-                                text = "Shift berjalan · Mulai ${formatTimestamp(openedAt)}",
+                                text = listOfNotNull(
+                                    "Shift berjalan",
+                                    sessionNumber?.takeIf(String::isNotBlank),
+                                    "Mulai ${formatTimestamp(openedAt)}",
+                                ).joinToString(" · "),
                                 style = PosTypography.caption(OwnerOnGreenMuted, FontWeight.Normal),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

@@ -583,10 +583,18 @@ class DefaultAppContainer(
     }
 
     override val cashReconciliationRepository: CashReconciliationRepository by lazy {
-        RemoteCashReconciliationRepository(
-            salesApi = networkModule.salesApi,
+        com.tbterminal.app.data.repository.v1.V1CashReconciliationRepository(
+            apiProvider = { networkModule.cashSessionV1Api },
+            legacy = RemoteCashReconciliationRepository(
+                salesApi = networkModule.salesApi,
+                backendHealthMonitor = backendHealthMonitor,
+                transactionHistoryCacheStore = transactionHistoryCacheStore,
+            ),
+            keyLedger = com.tbterminal.app.data.repository.v1.IdempotencyKeyLedger(pendingSubmissionStore),
+            deviceIdProvider = { deviceIdProvider.deviceId },
+            currentUserIdProvider = { sessionManager.readSessionUser()?.userId },
+            localTerminalCodeProvider = { terminalReceiptSequenceManager.getCachedTerminalConfig().terminalCode },
             backendHealthMonitor = backendHealthMonitor,
-            transactionHistoryCacheStore = transactionHistoryCacheStore,
         )
     }
 

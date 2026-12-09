@@ -1,5 +1,6 @@
 package com.tbterminal.app.ui.checkout
 
+import com.tbterminal.app.data.repository.v1.CashMovementPolicy
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -1838,7 +1839,9 @@ class CheckoutViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isPettyCashSubmitting = true, pettyCashError = null) }
+            // Sesi lokal/offline → antrean lokal; sesi server saat online → langsung ke /api/v1.
             val localSession = state.activeCashSession?.localId
+                ?.takeIf { state.activeCashSession.isLocalOnlySession() || shouldUseLocalForMutation() }
             if (localSession != null && localCashExpenseService != null) {
                 when (val res = localCashExpenseService.addLocalCashMovement(localSession, type, amount, desc, cat)) {
                     is com.tbterminal.app.data.local.cashexpense.LocalCashExpenseResult.Success -> {
@@ -1855,11 +1858,7 @@ class CheckoutViewModel(
                     }
                 }
             } else {
-                when (val res = if (type == com.tbterminal.app.data.local.cashexpense.CashMovementType.CASH_IN) {
-                    cashReconciliationRepository.addExpense(amount, "KAS MASUK: $desc ($cat)")
-                } else {
-                    cashReconciliationRepository.addExpense(amount, "$desc ($cat)")
-                }) {
+                when (val res = CashMovementPolicy.submitOnline(cashReconciliationRepository, type, amount, cat, desc)) {
                     is RepositoryResult.Success -> {
                         _uiState.update {
                             it.copy(
@@ -3509,7 +3508,8 @@ private fun CashSession.toActiveCashSessionUi(localId: Long? = null): ActiveCash
         cashierUserId = userId,
         openedAt = openedAt,
         startingCash = openingCash,
-        status = status
+        status = status,
+        sessionNumber = sessionNumber,
     )
 }
 

@@ -15,7 +15,10 @@ data class CashSession(
     val totalExpenses: BigDecimal,
     val totalCashIn: BigDecimal = BigDecimal.ZERO,
     val notes: String?,
-    val status: String
+    val status: String,
+    /** Nomor sesi server Go (`SHF-…`); null untuk sesi legacy/lokal. */
+    val sessionNumber: String? = null,
+    val terminalCode: String? = null,
 )
 
 data class CashSessionPage(
