@@ -108,7 +108,9 @@ object ReceiptEscPosFormatter {
         receiptFooter: String = "Terima kasih telah berbelanja",
         paperSize: String = "58mm",
         openDrawer: Boolean = false,
-        autoCut: Boolean = true
+        autoCut: Boolean = true,
+        /** Rekening outlet `showOnReceipt` dari `/settings` (sudah terurut sortOrder). */
+        bankAccounts: List<ReceiptBankLine> = emptyList(),
     ): ByteArray {
         val builder = EscPosBuilder(paperSize)
 
@@ -309,6 +311,14 @@ object ReceiptEscPosFormatter {
 
         // 6. Footer
         builder.align(EscPosBuilder.Alignment.CENTER)
+        if (bankAccounts.isNotEmpty()) {
+            builder.textLine("Pembayaran transfer:")
+            bankAccounts.forEach { account ->
+                builder.textLine("${account.bankName} ${account.accountNumber}")
+                builder.textLine("a.n. ${account.accountHolder}")
+            }
+            builder.textLine("---")
+        }
         if (receiptFooter.isNotBlank()) {
             builder.textLine(receiptFooter)
         }
@@ -381,3 +391,5 @@ object ReceiptEscPosFormatter {
         return EscPosBuilder("58mm").openCashDrawer().build()
     }
 }
+
+data class ReceiptBankLine(val bankName: String, val accountNumber: String, val accountHolder: String)

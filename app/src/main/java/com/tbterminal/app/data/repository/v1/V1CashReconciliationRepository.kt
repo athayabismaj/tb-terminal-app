@@ -2,6 +2,9 @@ package com.tbterminal.app.data.repository.v1
 
 import com.tbterminal.app.data.model.CashExpense
 import com.tbterminal.app.data.model.CashSession
+import com.tbterminal.app.data.model.CashTransactionDetail
+import com.tbterminal.app.data.model.CashTransactionPage
+import com.tbterminal.app.data.remote.v1.TransactionV1Api
 import com.tbterminal.app.data.remote.ApiEnvelope
 import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
 import com.tbterminal.app.data.remote.safeApiCall
@@ -38,6 +41,7 @@ class V1CashReconciliationRepository(
     private val currentUserIdProvider: () -> String?,
     private val localTerminalCodeProvider: suspend () -> String?,
     private val backendHealthMonitor: BackendHealthMonitor? = null,
+    private val transactionApiProvider: (() -> TransactionV1Api)? = null,
 ) : CashReconciliationRepository by legacy {
 
     private val api: CashSessionV1Api get() = apiProvider()
@@ -119,6 +123,47 @@ class V1CashReconciliationRepository(
         }.updateBackendHealth()
         keyLedger.settle(scope, result)
         return result
+    }
+
+    override suspend fun getTransactions(
+        page: Int,
+        limit: Int,
+        sessionId: String?,
+        search: String?,
+        receiptNumber: String?,
+        cashierId: String?,
+        customerId: String?,
+        paymentMethod: String?,
+        status: String?,
+        startDate: String?,
+        endDate: String?,
+    ): RepositoryResult<CashTransactionPage> {
+        val api = transactionApiProvider?.invoke()
+            ?: return legacy.getTransactions(page, limit, sessionId, search, receiptNumber, cashierId, customerId, paymentMethod, status, startDate, endDate)
+        val serverSessionId = sessionId?.trim()?.takeUnless { it.isEmpty() || it.startsWith("LOCAL-", ignoreCase = true) }
+        val query = (receiptNumber ?: search)?.trim()?.takeIf(String::isNotEmpty)
+        return safeApiCall {
+            api.list(page, limit, search = query, status = status, sessionId = serverSessionId, startDate = startDate, endDate = endDate)
+        }.toRepositoryResult { envelope ->
+            val meta = envelope.paginationMeta()
+            val rows = envelope.data.orEmpty().map { it.toCashTransaction() }
+            RepositoryResult.Success(
+                CashTransactionPage(
+                    data = rows,
+                    total = meta?.total ?: rows.size.toLong(),
+                    page = meta?.page ?: page,
+                    limit = meta?.limit ?: limit,
+                    totalPages = meta?.totalPages?.coerceAtLeast(1) ?: 1,
+                )
+            )
+        }.updateBackendHealth()
+    }
+
+    override suspend fun getTransactionById(id: String): RepositoryResult<CashTransactionDetail> {
+        val api = transactionApiProvider?.invoke() ?: return legacy.getTransactionById(id)
+        return safeApiCall { api.detail(id) }.toRepositoryResult { envelope ->
+            envelope.data?.let { RepositoryResult.Success(it.toCashTransactionDetail()) } ?: emptyBody("TRANSACTION_DETAIL_FAILED")
+        }.updateBackendHealth()
     }
 
     override suspend fun getExpenses(sessionId: String): RepositoryResult<List<CashExpense>> =

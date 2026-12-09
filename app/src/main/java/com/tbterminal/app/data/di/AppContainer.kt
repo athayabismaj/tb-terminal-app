@@ -594,6 +594,7 @@ class DefaultAppContainer(
             currentUserIdProvider = { sessionManager.readSessionUser()?.userId },
             localTerminalCodeProvider = { terminalReceiptSequenceManager.getCachedTerminalConfig().terminalCode },
             backendHealthMonitor = backendHealthMonitor,
+            transactionApiProvider = { networkModule.transactionV1Api },
         )
     }
 
@@ -612,11 +613,15 @@ class DefaultAppContainer(
     }
 
     override val inventoryRepository: InventoryRepository by lazy {
-        RemoteInventoryRepository(
-            inventoryApi = networkModule.inventoryApi,
-            productLocalDataSource = productLocalDataSource,
-            categoryLocalDataSource = categoryLocalDataSource,
-            unitLocalDataSource = unitLocalDataSource
+        com.tbterminal.app.data.repository.v1.V1InventoryRepository(
+            catalogApiProvider = { networkModule.catalogV1Api },
+            legacy = RemoteInventoryRepository(
+                inventoryApi = networkModule.inventoryApi,
+                productLocalDataSource = productLocalDataSource,
+                categoryLocalDataSource = categoryLocalDataSource,
+                unitLocalDataSource = unitLocalDataSource
+            ),
+            productDao = localDatabase.productDao(),
         )
     }
 
@@ -625,9 +630,14 @@ class DefaultAppContainer(
     }
 
     override val customerRepository: CustomerRepository by lazy {
-        RemoteCustomerRepository(
-            receivableApi = networkModule.receivableApi,
-            customerLocalDataSource = customerLocalDataSource
+        com.tbterminal.app.data.repository.v1.V1CustomerRepository(
+            catalogApiProvider = { networkModule.catalogV1Api },
+            legacy = RemoteCustomerRepository(
+                receivableApi = networkModule.receivableApi,
+                customerLocalDataSource = customerLocalDataSource
+            ),
+            customerDao = localDatabase.customerDao(),
+            deviceIdProvider = { deviceIdProvider.deviceId },
         )
     }
 
