@@ -412,7 +412,7 @@ fun TerminalRegistrationCard(
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(
-                        text = "Daftarkan Terminal",
+                        text = "Daftarkan perangkat ini sebagai terminal",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )

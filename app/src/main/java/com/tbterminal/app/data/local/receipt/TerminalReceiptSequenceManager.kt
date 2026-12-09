@@ -8,14 +8,16 @@ import com.tbterminal.app.data.local.entity.LocalReceiptCounterEntity
 import com.tbterminal.app.data.model.PosTerminalDto
 import com.tbterminal.app.data.model.ReassignTerminalRequestDto
 import com.tbterminal.app.data.model.ReassignTerminalResponseDto
-import com.tbterminal.app.data.model.RegisterTerminalRequestDto
-import com.tbterminal.app.data.network.SystemApi
 import com.tbterminal.app.data.remote.NetworkResult
-import com.tbterminal.app.data.remote.SalesApi
+import com.tbterminal.app.data.remote.dto.TerminalV1Dto
 import com.tbterminal.app.data.remote.safeApiCall
+import com.tbterminal.app.data.remote.v1.CheckoutV1Api
+import com.tbterminal.app.data.remote.v1.CreateTerminalRequestDto
+import com.tbterminal.app.data.remote.v1.TerminalV1Api
 import com.tbterminal.app.data.sync.TrustedOfflineClock
 import com.tbterminal.app.data.sync.defaultElapsedRealtimeMillis
 import java.time.LocalDate
+import java.time.ZoneId
 
 data class AllocatedReceiptNumber(
     val receiptNumber: String,
@@ -48,6 +50,15 @@ sealed interface TerminalActionResult<out T> {
     data class Error(val code: String, val message: String) : TerminalActionResult<Nothing>
 }
 
+/**
+ * Pendaftaran terminal perangkat + counter nota `TRX-DDMMYYYY-TT-NNN` per terminal per
+ * tanggal bisnis (zona usaha) — backend Go `/api/v1`:
+ * - `GET /terminals/me`, `POST /terminals`, `GET /terminals`, `PUT /terminals/{code}/reassign`
+ * - `GET /sales/receipt-sequence/next` untuk memulihkan counter (awal hari & setelah konflik).
+ *
+ * Counter lokal tetap satu urutan untuk online & offline; pemulihan memakai
+ * `max(counter lokal, nota lokal, lastSequence server)` sehingga tidak pernah mundur.
+ */
 class TerminalReceiptSequenceManager(
     private val database: TbTerminalDatabase,
     private val localAppSettingsDataSource: LocalAppSettingsDataSource,
@@ -55,8 +66,9 @@ class TerminalReceiptSequenceManager(
     private val trustedOfflineClock: TrustedOfflineClock? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val elapsedRealtimeMillis: () -> Long = { defaultElapsedRealtimeMillis() },
-    private val systemApiProvider: (() -> SystemApi)? = null,
-    private val salesApiProvider: (() -> SalesApi)? = null,
+    private val terminalApiProvider: (() -> TerminalV1Api)? = null,
+    private val checkoutApiProvider: (() -> CheckoutV1Api)? = null,
+    private val businessZoneProvider: () -> ZoneId = { ReceiptNumberFormatter.WIB_ZONE },
 ) {
     fun getDeviceId(): String = deviceIdProvider().trim()
 
@@ -64,20 +76,22 @@ class TerminalReceiptSequenceManager(
         return localAppSettingsDataSource.getTerminalConfig()
     }
 
+    private fun zone(): ZoneId = runCatching { businessZoneProvider() }.getOrDefault(ReceiptNumberFormatter.WIB_ZONE)
+
+    private suspend fun nowMillis(): Long = trustedOfflineClock?.nowMillis() ?: clockMillis()
+
     /**
-     * Allocates the next receipt number inside an already-open Room transaction.
-     * Used by [com.tbterminal.app.data.local.checkout.LocalCheckoutService] so transaction insert,
-     * stock decrement, sync queue insert, and counter increment commit atomically.
+     * Alokasi nomor berikutnya di dalam transaksi Room yang sudah terbuka
+     * (dipakai `LocalCheckoutService` agar insert transaksi + counter atomik).
      */
     suspend fun allocateInsideCurrentTransaction(occurredAtMillis: Long): ReceiptAllocationResult {
         val terminalCode = localAppSettingsDataSource.getTerminalCode()
         if (!ReceiptNumberFormatter.isValidTerminalCode(terminalCode)) {
-            return ReceiptAllocationResult.TerminalNotRegistered(
-                TERMINAL_NOT_REGISTERED_MESSAGE
-            )
+            return ReceiptAllocationResult.TerminalNotRegistered(TERMINAL_NOT_REGISTERED_MESSAGE)
         }
         val validCode = terminalCode!!
-        val date = ReceiptNumberFormatter.dateWibFromMillis(occurredAtMillis)
+        val zone = zone()
+        val date = ReceiptNumberFormatter.dateWibFromMillis(occurredAtMillis, zone)
         val dateWib = ReceiptNumberFormatter.isoDateWib(date)
         val counterDao = database.receiptCounterDao()
         val existing = counterDao.get(validCode, dateWib)
@@ -95,27 +109,27 @@ class TerminalReceiptSequenceManager(
                 updatedAt = occurredAtMillis,
             )
         )
-        val receiptNumber = ReceiptNumberFormatter.format(date, validCode, nextSeq)
         return ReceiptAllocationResult.Success(
             AllocatedReceiptNumber(
-                receiptNumber = receiptNumber,
+                receiptNumber = ReceiptNumberFormatter.format(date, validCode, nextSeq),
                 terminalCode = validCode,
                 dateWib = dateWib,
                 sequence = nextSeq,
                 issuedAtMillis = occurredAtMillis,
-                issuedAtIso = ReceiptNumberFormatter.toWibOffsetIso(occurredAtMillis),
+                issuedAtIso = ReceiptNumberFormatter.toWibOffsetIso(occurredAtMillis, zone),
             )
         )
     }
 
     /**
-     * Allocates the next receipt number in its own Room transaction right before online checkout POST.
-     * If local terminal code is empty, tries syncing with the server first.
+     * Alokasi nomor sesaat sebelum `POST /sales/checkout`.
+     * - Terminal belum tersimpan → cek server dulu.
+     * - Belum ada counter untuk tanggal bisnis hari ini → pulihkan dari server (best effort).
      */
     suspend fun allocateForOnlineCheckout(): ReceiptAllocationResult {
         val needsSync = !ReceiptNumberFormatter.isValidTerminalCode(localAppSettingsDataSource.getTerminalCode())
         if (needsSync) {
-            when (val syncResult = syncFromServer()) {
+            when (syncFromServer()) {
                 is TerminalSyncResult.Unregistered -> {
                     return ReceiptAllocationResult.TerminalNotRegistered(TERMINAL_NOT_REGISTERED_MESSAGE)
                 }
@@ -126,21 +140,50 @@ class TerminalReceiptSequenceManager(
                 }
                 is TerminalSyncResult.Synced -> Unit
             }
+        } else {
+            ensureDailySequenceRecovered()
         }
-        val issuedAtMillis = trustedOfflineClock?.nowMillis() ?: clockMillis()
+        val issuedAtMillis = nowMillis()
         trustedOfflineClock?.advanceLastTrustedFloor(issuedAtMillis)
         return database.withTransaction {
             allocateInsideCurrentTransaction(issuedAtMillis)
         }
     }
 
+    /** Awal hari bisnis: bila counter hari ini belum ada, ambil `lastSequence` server (abaikan kegagalan). */
+    suspend fun ensureDailySequenceRecovered() {
+        val code = localAppSettingsDataSource.getTerminalCode()
+        if (!ReceiptNumberFormatter.isValidTerminalCode(code)) return
+        val dateWib = ReceiptNumberFormatter.isoDateWib(ReceiptNumberFormatter.dateWibFromMillis(nowMillis(), zone()))
+        if (database.receiptCounterDao().get(code!!, dateWib) != null) return
+        recoverSequenceFromServer(code, minimumSequence = 0)
+    }
+
     /**
-     * Rolls back the local sequence by 1 ONLY if [receiptNumber] is still the latest sequence
-     * for its (terminalCode, dateWib). Used on definite non-ambiguous 4xx rejections.
+     * Setelah `RECEIPT_NUMBER_CONFLICT`: pulihkan counter dari server dan pastikan nomor
+     * berikutnya melewati nomor yang bentrok. Idempotency key upaya bayar TIDAK diganti
+     * (backend me-rollback key saat aksi gagal).
+     */
+    suspend fun recoverAfterConflict(conflictingReceiptNumber: String?): TerminalSyncResult {
+        val parsed = ReceiptNumberFormatter.parse(conflictingReceiptNumber)
+        val code = parsed?.terminalCode ?: localAppSettingsDataSource.getTerminalCode()
+        if (!ReceiptNumberFormatter.isValidTerminalCode(code)) {
+            return TerminalSyncResult.Unregistered(TERMINAL_NOT_REGISTERED_MESSAGE)
+        }
+        return recoverSequenceFromServer(
+            terminalCode = code!!,
+            minimumSequence = parsed?.sequence ?: 0,
+            minimumDateWib = parsed?.isoDateWib,
+        )
+    }
+
+    /**
+     * Mundurkan counter 1 langkah HANYA bila [receiptNumber] masih nomor terakhir untuk
+     * (terminal, tanggal). Dipakai pada penolakan 4xx yang pasti (bukan ambigu).
      */
     suspend fun rollbackIfLatest(receiptNumber: String): Boolean {
         val parsed = ReceiptNumberFormatter.parse(receiptNumber) ?: return false
-        val updatedAt = trustedOfflineClock?.nowMillis() ?: clockMillis()
+        val updatedAt = nowMillis()
         return database.withTransaction {
             database.receiptCounterDao().rollbackIfLatest(
                 terminalCode = parsed.terminalCode,
@@ -151,136 +194,117 @@ class TerminalReceiptSequenceManager(
         }
     }
 
+    /** `GET /terminals/me`; bila terdaftar & aktif simpan konfigurasi lalu pulihkan counter. */
     suspend fun syncFromServer(): TerminalSyncResult {
-        val systemApi = systemApiProvider?.invoke()
+        val api = terminalApiProvider?.invoke()
             ?: return TerminalSyncResult.Failed("API_UNAVAILABLE", "Layanan sinkronisasi terminal belum tersedia.")
         val deviceId = getDeviceId()
         if (deviceId.isBlank()) {
             return TerminalSyncResult.Failed("DEVICE_ID_REQUIRED", "Device ID perangkat tidak tersedia.")
         }
-
-        val meResult = safeApiCall {
-            systemApi.getMyTerminal(deviceId = deviceId, headerDeviceId = deviceId)
-        }
-        return when (meResult) {
+        return when (val result = safeApiCall { api.getMyTerminal(deviceId = deviceId, deviceIdQuery = deviceId) }) {
             is NetworkResult.Success -> {
-                val body = meResult.data
-                if (!body.success) {
-                    TerminalSyncResult.Failed(
-                        code = body.code ?: "TERMINAL_SYNC_FAILED",
-                        message = body.message ?: body.error ?: "Gagal memeriksa status terminal.",
-                    )
+                val terminal = result.data.data
+                val now = nowMillis()
+                if (terminal == null || !terminal.isActive) {
+                    localAppSettingsDataSource.clearTerminalConfig(now)
+                    TerminalSyncResult.Unregistered(TERMINAL_NOT_REGISTERED_MESSAGE)
                 } else {
-                    val terminal = body.data
-                    val now = trustedOfflineClock?.nowMillis() ?: clockMillis()
-                    if (terminal == null || !terminal.isActive) {
-                        localAppSettingsDataSource.clearTerminalConfig(now)
-                        TerminalSyncResult.Unregistered(
-                            body.message ?: "Perangkat belum terdaftar ke kode terminal."
+                    localAppSettingsDataSource.setTerminalConfig(
+                        terminalCode = terminal.terminalCode,
+                        label = terminal.label,
+                        syncedAtMillis = now,
+                    )
+                    when (val recovered = recoverSequenceFromServer(terminal.terminalCode, minimumSequence = 0)) {
+                        is TerminalSyncResult.Synced -> recovered.copy(terminal = terminal.toPosTerminal())
+                        else -> TerminalSyncResult.Synced(
+                            terminal = terminal.toPosTerminal(),
+                            serverMaxSequence = 0,
+                            effectiveLocalSequence = currentLocalSequence(terminal.terminalCode),
                         )
-                    } else {
-                        localAppSettingsDataSource.setTerminalConfig(
-                            terminalCode = terminal.terminalCode,
-                            label = terminal.label,
-                            syncedAtMillis = now,
-                        )
-                        syncMaxSequenceForTerminal(terminal)
                     }
                 }
             }
-            is NetworkResult.Error -> TerminalSyncResult.Failed(meResult.code, meResult.message)
+            is NetworkResult.Error -> TerminalSyncResult.Failed(result.code, result.message)
             is NetworkResult.Exception -> TerminalSyncResult.Failed(
                 code = "NETWORK_UNAVAILABLE",
-                message = meResult.e.message ?: "Koneksi ke server bermasalah.",
+                message = result.e.message ?: "Koneksi ke server bermasalah.",
             )
         }
     }
 
-    private suspend fun syncMaxSequenceForTerminal(terminal: PosTerminalDto): TerminalSyncResult {
-        val salesApi = salesApiProvider?.invoke()
+    private suspend fun currentLocalSequence(terminalCode: String): Int {
+        val dateWib = ReceiptNumberFormatter.isoDateWib(ReceiptNumberFormatter.dateWibFromMillis(nowMillis(), zone()))
+        return database.receiptCounterDao().get(terminalCode, dateWib)?.lastSequence ?: 0
+    }
+
+    private suspend fun recoverSequenceFromServer(
+        terminalCode: String,
+        minimumSequence: Int,
+        minimumDateWib: String? = null,
+    ): TerminalSyncResult {
+        val api = checkoutApiProvider?.invoke()
             ?: return TerminalSyncResult.Failed("API_UNAVAILABLE", "Layanan sinkronisasi nomor nota belum tersedia.")
         val deviceId = getDeviceId()
+        val zone = zone()
+        val requestedDate = minimumDateWib
+            ?: ReceiptNumberFormatter.isoDateWib(ReceiptNumberFormatter.dateWibFromMillis(nowMillis(), zone))
         val reqElapsed = elapsedRealtimeMillis()
-        val maxResult = safeApiCall {
-            salesApi.getReceiptSequenceMax(
-                deviceId = deviceId,
-                terminalCode = terminal.terminalCode,
-                headerDeviceId = deviceId,
-            )
-        }
+        val result = safeApiCall { api.receiptSequenceNext(deviceId = deviceId, date = requestedDate) }
         val resElapsed = elapsedRealtimeMillis()
 
-        return when (maxResult) {
+        return when (result) {
             is NetworkResult.Success -> {
-                val body = maxResult.data
-                val dto = body.data
-                if (!body.success || dto == null) {
-                    TerminalSyncResult.Failed(
-                        code = body.code ?: "SEQUENCE_SYNC_FAILED",
-                        message = body.message ?: body.error ?: "Gagal mengambil urutan nota terakhir dari server.",
-                    )
-                } else {
-                    if (!dto.serverTime.isNullOrBlank()) {
-                        trustedOfflineClock?.recordServerSample(dto.serverTime, reqElapsed, resElapsed)
-                    }
-                    val now = trustedOfflineClock?.nowMillis() ?: clockMillis()
-                    val date = runCatching { LocalDate.parse(dto.date) }.getOrNull()
-                        ?: ReceiptNumberFormatter.dateWibFromMillis(now)
-                    val dateWib = ReceiptNumberFormatter.isoDateWib(date)
-                    val datePrefix = "TRX-${ReceiptNumberFormatter.ddMMyyyy(date)}-${terminal.terminalCode}-%"
-                    val localTxMax = database.transactionDao()
-                        .getTransactionCodesForDatePrefix(datePrefix)
-                        .mapNotNull { ReceiptNumberFormatter.parse(it)?.sequence }
-                        .maxOrNull() ?: 0
+                val dto = result.data.data
+                    ?: return TerminalSyncResult.Failed("SEQUENCE_SYNC_FAILED", "Gagal mengambil urutan nota dari server.")
+                dto.serverTime?.takeIf(String::isNotBlank)?.let {
+                    trustedOfflineClock?.recordServerSample(it, reqElapsed, resElapsed)
+                }
+                val now = nowMillis()
+                val date = runCatching { LocalDate.parse(dto.date) }.getOrNull()
+                    ?: runCatching { LocalDate.parse(requestedDate) }.getOrNull()
+                    ?: ReceiptNumberFormatter.dateWibFromMillis(now, zone)
+                val dateWib = ReceiptNumberFormatter.isoDateWib(date)
+                val code = dto.terminalCode.takeIf(ReceiptNumberFormatter::isValidTerminalCode) ?: terminalCode
+                val localTxMax = database.transactionDao()
+                    .getTransactionCodesForDatePrefix("TRX-${ReceiptNumberFormatter.ddMMyyyy(date)}-$code-%")
+                    .mapNotNull { ReceiptNumberFormatter.parse(it)?.sequence }
+                    .maxOrNull() ?: 0
+                val serverLast = dto.lastSequence.coerceIn(0L, MAX_DAILY_SEQUENCE.toLong()).toInt()
 
-                    var effectiveSeq = 0
-                    database.withTransaction {
-                        val existing = database.receiptCounterDao().get(terminal.terminalCode, dateWib)
-                        effectiveSeq = maxOf(
-                            existing?.lastSequence ?: 0,
-                            localTxMax,
-                            dto.maxSequence,
+                var effectiveSeq = 0
+                database.withTransaction {
+                    val existing = database.receiptCounterDao().get(code, dateWib)
+                    effectiveSeq = maxOf(existing?.lastSequence ?: 0, localTxMax, serverLast, minimumSequence)
+                    database.receiptCounterDao().upsert(
+                        LocalReceiptCounterEntity(
+                            terminalCode = code,
+                            dateWib = dateWib,
+                            lastSequence = effectiveSeq,
+                            updatedAt = now,
                         )
-                        database.receiptCounterDao().upsert(
-                            LocalReceiptCounterEntity(
-                                terminalCode = terminal.terminalCode,
-                                dateWib = dateWib,
-                                lastSequence = effectiveSeq,
-                                updatedAt = now,
-                            )
-                        )
-                    }
-                    TerminalSyncResult.Synced(
-                        terminal = terminal,
-                        serverMaxSequence = dto.maxSequence,
-                        effectiveLocalSequence = effectiveSeq,
                     )
                 }
+                TerminalSyncResult.Synced(
+                    terminal = PosTerminalDto(id = "", terminalCode = code, deviceId = deviceId),
+                    serverMaxSequence = serverLast,
+                    effectiveLocalSequence = effectiveSeq,
+                )
             }
-            is NetworkResult.Error -> TerminalSyncResult.Failed(maxResult.code, maxResult.message)
+            is NetworkResult.Error -> TerminalSyncResult.Failed(result.code, result.message)
             is NetworkResult.Exception -> TerminalSyncResult.Failed(
                 code = "NETWORK_UNAVAILABLE",
-                message = maxResult.e.message ?: "Koneksi ke server bermasalah.",
+                message = result.e.message ?: "Koneksi ke server bermasalah.",
             )
         }
     }
 
+    /** `GET /terminals` (OWNER). */
     suspend fun listAllTerminals(): TerminalActionResult<List<PosTerminalDto>> {
-        val systemApi = systemApiProvider?.invoke()
+        val api = terminalApiProvider?.invoke()
             ?: return TerminalActionResult.Error("API_UNAVAILABLE", "Layanan terminal belum tersedia.")
-        return when (val result = safeApiCall { systemApi.getTerminals() }) {
-            is NetworkResult.Success -> {
-                val body = result.data
-                val list = body.data
-                if (body.success && list != null) {
-                    TerminalActionResult.Success(list)
-                } else {
-                    TerminalActionResult.Error(
-                        code = body.code ?: "TERMINALS_LIST_FAILED",
-                        message = body.message ?: body.error ?: "Daftar terminal gagal dimuat.",
-                    )
-                }
-            }
+        return when (val result = safeApiCall { api.listTerminals() }) {
+            is NetworkResult.Success -> TerminalActionResult.Success(result.data.data.orEmpty().map { it.toPosTerminal() })
             is NetworkResult.Error -> TerminalActionResult.Error(result.code, result.message)
             is NetworkResult.Exception -> TerminalActionResult.Error(
                 code = "NETWORK_UNAVAILABLE",
@@ -289,6 +313,11 @@ class TerminalReceiptSequenceManager(
         }
     }
 
+    /**
+     * `POST /terminals` (OWNER) untuk deviceId perangkat ini. Kode error backend
+     * (`TERMINAL_CODE_TAKEN`, `TERMINAL_DEVICE_ALREADY_REGISTERED`, `PLAN_LIMIT_REACHED`)
+     * diteruskan apa adanya di [TerminalActionResult.Error.code].
+     */
     suspend fun registerTerminal(
         terminalCode: String,
         label: String?,
@@ -300,40 +329,27 @@ class TerminalReceiptSequenceManager(
                 message = "Kode terminal harus 2 digit angka antara 01 dan 99.",
             )
         }
-        val systemApi = systemApiProvider?.invoke()
+        val api = terminalApiProvider?.invoke()
             ?: return TerminalActionResult.Error("API_UNAVAILABLE", "Layanan terminal belum tersedia.")
         val deviceId = getDeviceId()
-        return when (
-            val result = safeApiCall {
-                systemApi.registerTerminal(
-                    RegisterTerminalRequestDto(
-                        terminalCode = normalizedCode,
-                        deviceId = deviceId,
-                        label = label?.trim()?.takeIf(String::isNotBlank),
-                    )
-                )
-            }
-        ) {
+        val request = CreateTerminalRequestDto(
+            terminalCode = normalizedCode,
+            deviceId = deviceId,
+            label = label?.trim()?.takeIf(String::isNotBlank),
+        )
+        return when (val result = safeApiCall { api.registerTerminal(request) }) {
             is NetworkResult.Success -> {
-                val body = result.data
-                val terminal = body.data
-                if (body.success && terminal != null) {
-                    val now = trustedOfflineClock?.nowMillis() ?: clockMillis()
-                    localAppSettingsDataSource.setTerminalConfig(
-                        terminalCode = terminal.terminalCode,
-                        label = terminal.label,
-                        syncedAtMillis = now,
-                    )
-                    syncMaxSequenceForTerminal(terminal)
-                    TerminalActionResult.Success(terminal)
-                } else {
-                    TerminalActionResult.Error(
-                        code = body.code ?: "REGISTER_TERMINAL_FAILED",
-                        message = body.message ?: body.error ?: "Gagal mendaftarkan terminal.",
-                    )
-                }
+                val terminal = result.data.data
+                    ?: return TerminalActionResult.Error("REGISTER_TERMINAL_FAILED", "Gagal mendaftarkan terminal.")
+                localAppSettingsDataSource.setTerminalConfig(
+                    terminalCode = terminal.terminalCode,
+                    label = terminal.label,
+                    syncedAtMillis = nowMillis(),
+                )
+                recoverSequenceFromServer(terminal.terminalCode, minimumSequence = 0)
+                TerminalActionResult.Success(terminal.toPosTerminal())
             }
-            is NetworkResult.Error -> TerminalActionResult.Error(result.code, result.message)
+            is NetworkResult.Error -> TerminalActionResult.Error(result.code, terminalErrorMessage(result.code, result.message))
             is NetworkResult.Exception -> TerminalActionResult.Error(
                 code = "NETWORK_UNAVAILABLE",
                 message = result.e.message ?: "Koneksi bermasalah saat mendaftarkan terminal.",
@@ -341,6 +357,7 @@ class TerminalReceiptSequenceManager(
         }
     }
 
+    /** `PUT /terminals/{code}/reassign` (OWNER) ke deviceId perangkat ini. */
     suspend fun reassignTerminal(
         terminalCode: String,
         label: String?,
@@ -352,40 +369,31 @@ class TerminalReceiptSequenceManager(
                 message = "Kode terminal harus 2 digit angka antara 01 dan 99.",
             )
         }
-        val systemApi = systemApiProvider?.invoke()
+        val api = terminalApiProvider?.invoke()
             ?: return TerminalActionResult.Error("API_UNAVAILABLE", "Layanan terminal belum tersedia.")
-        val deviceId = getDeviceId()
-        return when (
-            val result = safeApiCall {
-                systemApi.reassignTerminal(
-                    terminalCode = normalizedCode,
-                    request = ReassignTerminalRequestDto(
-                        deviceId = deviceId,
-                        label = label?.trim()?.takeIf(String::isNotBlank),
+        val request = ReassignTerminalRequestDto(
+            deviceId = getDeviceId(),
+            label = label?.trim()?.takeIf(String::isNotBlank),
+        )
+        return when (val result = safeApiCall { api.reassignTerminal(normalizedCode, request) }) {
+            is NetworkResult.Success -> {
+                val payload = result.data.data
+                    ?: return TerminalActionResult.Error("REASSIGN_TERMINAL_FAILED", "Gagal memindahkan kode terminal.")
+                localAppSettingsDataSource.setTerminalConfig(
+                    terminalCode = payload.terminal.terminalCode,
+                    label = payload.terminal.label,
+                    syncedAtMillis = nowMillis(),
+                )
+                recoverSequenceFromServer(payload.terminal.terminalCode, minimumSequence = 0)
+                TerminalActionResult.Success(
+                    ReassignTerminalResponseDto(
+                        terminal = payload.terminal.toPosTerminal(),
+                        previousDeviceId = payload.previousDeviceId,
+                        warning = payload.warning,
                     )
                 )
             }
-        ) {
-            is NetworkResult.Success -> {
-                val body = result.data
-                val payload = body.data
-                if (body.success && payload != null) {
-                    val now = trustedOfflineClock?.nowMillis() ?: clockMillis()
-                    localAppSettingsDataSource.setTerminalConfig(
-                        terminalCode = payload.terminal.terminalCode,
-                        label = payload.terminal.label,
-                        syncedAtMillis = now,
-                    )
-                    syncMaxSequenceForTerminal(payload.terminal)
-                    TerminalActionResult.Success(payload)
-                } else {
-                    TerminalActionResult.Error(
-                        code = body.code ?: "REASSIGN_TERMINAL_FAILED",
-                        message = body.message ?: body.error ?: "Gagal memindahkan kode terminal.",
-                    )
-                }
-            }
-            is NetworkResult.Error -> TerminalActionResult.Error(result.code, result.message)
+            is NetworkResult.Error -> TerminalActionResult.Error(result.code, terminalErrorMessage(result.code, result.message))
             is NetworkResult.Exception -> TerminalActionResult.Error(
                 code = "NETWORK_UNAVAILABLE",
                 message = result.e.message ?: "Koneksi bermasalah saat memindahkan kode terminal.",
@@ -396,6 +404,24 @@ class TerminalReceiptSequenceManager(
     companion object {
         const val MAX_DAILY_SEQUENCE = 999_999
         const val TERMINAL_NOT_REGISTERED_MESSAGE =
-            "Perangkat belum terdaftar ke kode terminal. Buka Pengaturan Perangkat untuk mendaftarkan terminal terlebih dahulu."
+            "Perangkat belum terdaftar ke kode terminal. Minta pemilik mendaftarkan perangkat ini sebagai terminal."
+
+        /** Pesan berdasarkan `error.code` backend; fallback ke pesan yang sudah dipetakan. */
+        fun terminalErrorMessage(code: String, fallback: String): String = when (code.uppercase()) {
+            "TERMINAL_CODE_TAKEN" -> "Kode terminal ini sudah dipakai perangkat lain. Pilih kode lain."
+            "TERMINAL_DEVICE_ALREADY_REGISTERED" -> "Perangkat ini sudah terdaftar sebagai terminal lain."
+            "PLAN_LIMIT_REACHED" -> "Batas jumlah terminal pada paket usaha sudah tercapai."
+            else -> fallback
+        }
     }
 }
+
+internal fun TerminalV1Dto.toPosTerminal(): PosTerminalDto = PosTerminalDto(
+    id = id,
+    terminalCode = terminalCode,
+    deviceId = deviceId,
+    label = label,
+    isActive = isActive,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)

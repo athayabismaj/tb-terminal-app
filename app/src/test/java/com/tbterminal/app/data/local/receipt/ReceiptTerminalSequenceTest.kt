@@ -85,6 +85,15 @@ import com.tbterminal.app.data.remote.PreDispatchIOException
 import com.tbterminal.app.data.remote.ReceiptSequenceMaxDto
 import com.tbterminal.app.data.remote.RefundTransactionRequestDto
 import com.tbterminal.app.data.remote.SalesApi
+import com.tbterminal.app.data.remote.dto.TerminalV1Dto
+import com.tbterminal.app.data.remote.v1.CheckoutPreviewRequestDto
+import com.tbterminal.app.data.remote.v1.CheckoutRequestDto
+import com.tbterminal.app.data.remote.v1.CheckoutV1Api
+import com.tbterminal.app.data.remote.v1.CreateManagerApprovalRequestDto
+import com.tbterminal.app.data.remote.v1.CreateTerminalRequestDto
+import com.tbterminal.app.data.remote.v1.ReassignTerminalV1Dto
+import com.tbterminal.app.data.remote.v1.ReceiptSequenceDto
+import com.tbterminal.app.data.remote.v1.TerminalV1Api
 import com.tbterminal.app.data.remote.UpdateQuotationStatusRequestDto
 import com.tbterminal.app.data.remote.VoidTransactionRequestDto
 import com.tbterminal.app.data.repository.CashReconciliationRepository
@@ -221,6 +230,8 @@ class ReceiptTerminalSequenceTest {
             // Wrong device wall clock is 2026-12-05, timezone is UTC, but TrustedOfflineClock is 2026-11-29T23:59:50+07:00
             trustedClock.recordServerSample("2026-11-29T23:59:50+07:00", elapsedMillis, elapsedMillis)
             settingsDataSource.setTerminalConfig("01", "HP Kasir", elapsedMillis)
+            // Pemulihan counter awal hari ke server tidak boleh menggeser jam tepercaya di test ini.
+            fakeSalesApi.serverTimeIso = ""
             val manager = buildSequenceManager()
 
             val first = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
@@ -571,6 +582,48 @@ class ReceiptTerminalSequenceTest {
     }
 
     @Test
+    fun startOfBusinessDay_recoversCounterFromServerBeforeFirstAllocation() = runTest(dispatcher) {
+        trustedClock.recordServerSample("2026-11-29T08:00:00+07:00", elapsedMillis, elapsedMillis)
+        settingsDataSource.setTerminalConfig("01", "HP 1", elapsedMillis)
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 7 // nota 001..007 sudah dibuat perangkat ini sebelum reinstall
+        fakeSalesApi.serverTimeIso = "2026-11-29T08:00:00+07:00"
+        val manager = buildSequenceManager()
+
+        val alloc = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
+        assertEquals("TRX-29112026-01-008", alloc.allocation.receiptNumber)
+
+        // Counter hari ini sudah ada -> tidak bertanya ke server lagi, urutan tetap lokal.
+        fakeSalesApi.maxSequence = 100
+        val next = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
+        assertEquals("TRX-29112026-01-009", next.allocation.receiptNumber)
+    }
+
+    @Test
+    fun receiptNumberConflict_recoversPastConflictingNumberAndServerLastSequence() = runTest(dispatcher) {
+        trustedClock.recordServerSample("2026-11-29T09:00:00+07:00", elapsedMillis, elapsedMillis)
+        settingsDataSource.setTerminalConfig("01", "HP 1", elapsedMillis)
+        fakeSalesApi.maxDate = "2026-11-29"
+        fakeSalesApi.maxSequence = 0
+        fakeSalesApi.serverTimeIso = "2026-11-29T09:00:00+07:00"
+        val manager = buildSequenceManager()
+        val first = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
+        assertEquals("TRX-29112026-01-001", first.allocation.receiptNumber)
+
+        // Server ternyata sudah punya s/d 004 (mis. HP lama dengan kode sama) -> 001 bentrok.
+        fakeSalesApi.maxSequence = 4
+        val recovered = manager.recoverAfterConflict(first.allocation.receiptNumber) as TerminalSyncResult.Synced
+        assertEquals(4, recovered.effectiveLocalSequence)
+        val retry = manager.allocateForOnlineCheckout() as ReceiptAllocationResult.Success
+        assertEquals("TRX-29112026-01-005", retry.allocation.receiptNumber)
+
+        // Bila server tertinggal dari nomor yang bentrok, counter tetap melewati nomor bentrok itu.
+        fakeSalesApi.maxSequence = 2
+        val recoveredAgain = manager.recoverAfterConflict("TRX-29112026-01-009") as TerminalSyncResult.Synced
+        assertEquals(9, recoveredAgain.effectiveLocalSequence)
+    }
+
+    @Test
     fun unregisteredDeviceBlocksBothOnlineAndOfflineCheckoutWithSettingsMessage() = runTest(dispatcher) {
         trustedClock.recordServerSample("2026-11-29T10:00:00+07:00", elapsedMillis, elapsedMillis)
         fakeSystemApi.myTerminal = null
@@ -591,7 +644,7 @@ class ReceiptTerminalSequenceTest {
         assertEquals(0, checkoutRepo.previewCalls)
         assertEquals(0, checkoutRepo.submittedCommands.size)
         val onlineErr = (vm.uiState.value.errorEvent as UiText.DynamicString).value
-        assertTrue(onlineErr.contains("Pengaturan Perangkat"))
+        assertTrue(onlineErr.contains("belum terdaftar"))
 
         // Offline blocked without creating local tx
         connectivity.online = false
@@ -599,7 +652,7 @@ class ReceiptTerminalSequenceTest {
         advanceUntilIdle()
         assertEquals(0, database.transactionDao().getNonDeletedForCashier("kasir-A").size)
         val offlineErr = (vm.uiState.value.errorEvent as UiText.DynamicString).value
-        assertTrue(offlineErr.contains("Pengaturan Perangkat"))
+        assertTrue(offlineErr.contains("belum terdaftar"))
     }
 
     @Test
@@ -767,8 +820,8 @@ class ReceiptTerminalSequenceTest {
             trustedOfflineClock = trustedClock,
             clockMillis = { trustedClock.readNowCached().millis },
             elapsedRealtimeMillis = { elapsedMillis },
-            systemApiProvider = { fakeSystemApi },
-            salesApiProvider = { fakeSalesApi },
+            terminalApiProvider = { FakeSeqTerminalV1Api(fakeSystemApi) },
+            checkoutApiProvider = { FakeSeqCheckoutV1Api(fakeSalesApi) },
         )
     }
 
@@ -1123,5 +1176,73 @@ class ReceiptTerminalSequenceTest {
         override suspend fun createQuotation(request: CreateQuotationRequestDto) = error("unused")
         override suspend fun getQuotationById(id: String) = error("unused")
         override suspend fun updateQuotationStatus(id: String, request: UpdateQuotationStatusRequestDto) = error("unused")
+    }
+
+    /** Adapter v1 di atas state [FakeSeqSystemApi] (terminals/me, POST/GET terminals, reassign). */
+    private class FakeSeqTerminalV1Api(private val legacy: FakeSeqSystemApi) : TerminalV1Api {
+        private fun PosTerminalDto.toV1() = TerminalV1Dto(
+            id = id,
+            outletId = "outlet-1",
+            terminalCode = terminalCode,
+            deviceId = deviceId,
+            label = label.orEmpty(),
+            isActive = isActive,
+        )
+
+        override suspend fun getMyTerminal(deviceId: String, deviceIdQuery: String?): Response<ApiEnvelope<TerminalV1Dto?>> {
+            val active = legacy.myTerminal?.takeIf { it.deviceId == deviceId && it.isActive }
+            return Response.success(ApiEnvelope(data = active?.toV1()))
+        }
+
+        override suspend fun registerTerminal(request: CreateTerminalRequestDto): Response<ApiEnvelope<TerminalV1Dto>> {
+            val body = legacy.registerTerminal(
+                RegisterTerminalRequestDto(request.terminalCode, request.deviceId, request.label)
+            ).body()!!.data!!
+            return Response.success(ApiEnvelope(data = body.toV1()))
+        }
+
+        override suspend fun listTerminals(): Response<ApiEnvelope<List<TerminalV1Dto>>> =
+            Response.success(ApiEnvelope(data = legacy.allTerminals.map { it.toV1() }))
+
+        override suspend fun reassignTerminal(
+            code: String,
+            request: ReassignTerminalRequestDto,
+        ): Response<ApiEnvelope<ReassignTerminalV1Dto>> {
+            val payload = legacy.reassignTerminal(code, request).body()!!.data!!
+            return Response.success(
+                ApiEnvelope(
+                    data = ReassignTerminalV1Dto(
+                        terminal = payload.terminal.toV1(),
+                        previousDeviceId = payload.previousDeviceId,
+                        warning = payload.warning,
+                    )
+                )
+            )
+        }
+    }
+
+    /** Adapter v1 `GET /sales/receipt-sequence/next` di atas state [FakeSeqSalesApi]. */
+    private class FakeSeqCheckoutV1Api(private val legacy: FakeSeqSalesApi) : CheckoutV1Api {
+        var requestedDates = mutableListOf<String?>()
+
+        override suspend fun receiptSequenceNext(deviceId: String, date: String?): Response<ApiEnvelope<ReceiptSequenceDto>> {
+            requestedDates += date
+            return Response.success(
+                ApiEnvelope(
+                    data = ReceiptSequenceDto(
+                        terminalCode = "",
+                        date = date ?: legacy.maxDate,
+                        lastSequence = legacy.maxSequence.toLong(),
+                        nextSequence = legacy.maxSequence + 1L,
+                        serverTime = legacy.serverTimeIso,
+                    )
+                )
+            )
+        }
+
+        override suspend fun preview(request: CheckoutPreviewRequestDto) = error("unused")
+        override suspend fun checkout(request: CheckoutRequestDto, deviceId: String) = error("unused")
+        override suspend fun listApprovers() = error("unused")
+        override suspend fun createManagerApproval(request: CreateManagerApprovalRequestDto, deviceId: String) = error("unused")
     }
 }

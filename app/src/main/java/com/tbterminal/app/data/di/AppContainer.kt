@@ -324,10 +324,16 @@ class DefaultAppContainer(
             deviceIdProvider = { deviceIdProvider.deviceId },
             trustedOfflineClock = trustedOfflineClock,
             elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
-            systemApiProvider = { networkModule.systemApi },
-            salesApiProvider = { networkModule.salesApi },
+            terminalApiProvider = { networkModule.terminalV1Api },
+            checkoutApiProvider = { networkModule.checkoutV1Api },
+            businessZoneProvider = { businessZone() },
         )
     }
+
+    /** Zona waktu usaha dari sesi login (fallback WIB) untuk tanggal bisnis nota/sesi. */
+    private fun businessZone(): java.time.ZoneId = runCatching {
+        java.time.ZoneId.of(sessionManager.readSessionUser()?.tenantTimezone ?: "Asia/Jakarta")
+    }.getOrDefault(com.tbterminal.app.data.local.receipt.ReceiptNumberFormatter.WIB_ZONE)
 
     override val localCheckoutService: LocalCheckoutService by lazy {
         LocalCheckoutService(
