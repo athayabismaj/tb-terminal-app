@@ -609,6 +609,7 @@ internal fun OwnerRiwayatAktivitasFilterModal(
             onDismiss = onDismiss,
             sheetTestTag = "audit-filter-sheet",
             closeTestTag = "audit-filter-close",
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
             footer = {
                 FilterFooter(
                     isTablet = isTablet,

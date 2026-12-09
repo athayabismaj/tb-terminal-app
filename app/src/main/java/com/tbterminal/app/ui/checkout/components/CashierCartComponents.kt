@@ -2,8 +2,8 @@ package com.tbterminal.app.ui.checkout.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,29 +26,26 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.LocalOffer
+import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Receipt
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,25 +53,32 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tbterminal.app.data.model.DiscountType
 import com.tbterminal.app.ui.checkout.CartItem
 import com.tbterminal.app.ui.checkout.PaymentMethod
 import com.tbterminal.app.ui.checkout.estimateDiscountAmount
-import com.tbterminal.app.data.model.DiscountType
+import com.tbterminal.app.ui.dashboard.owner.OwnerIcons
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerAmberBg
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerCardBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
 
-private val CartSurface = Color.White
-private val CartSurfaceContainerLow = Color(0xFFF0FDF4)
-private val CartOnSurface = Color(0xFF0F172A)
-private val CartOnSurfaceVariant = Color(0xFF64748B)
-private val CartOutlineVariant = Color(0xFFE2E8F0)
-private val CartOutline = Color(0xFF94A3B8)
-private val CartPrimary = Color(0xFF10533C)
-private val CartPrimaryContainer = Color(0xFF10533C)
-private val CartOnPrimary = Color(0xFFFFFFFF)
-private val CartTertiary = Color(0xFFB45309)
-private val CartError = Color(0xFFDC2626)
+private val CartQtyIncreaseBg = Color(0xFFD7EDE0)
+private val CartTagBorderAmber = Color(0xFFEBD39E)
+private val CartTagBorderGreen = Color(0xFF93C5AC)
 
 @Composable
 fun CartItemCard(
@@ -92,380 +98,355 @@ fun CartItemCard(
     val discountAmount = estimateDiscountAmount(lineGross, item.discountRequest)
     val hasDiscount = item.discountRequest != null && discountAmount > BigDecimal.ZERO
     val lineNet = lineGross.subtract(discountAmount).coerceAtLeast(BigDecimal.ZERO)
+    val effectiveUnit = unitName.ifBlank { "pcs" }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = if (isReceiptMode) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(16.dp),
-        color = if (isReceiptMode) Color.Transparent else Color.White,
-        border = if (isReceiptMode) null else BorderStroke(1.dp, Color(0xFFE2E8F0)),
-        shadowElevation = if (isReceiptMode) 0.dp else 0.5.dp
+        shape = if (isReceiptMode) RectangleShape else RoundedCornerShape(PosMetrics.CardRadius),
+        color = if (isReceiptMode) Color.Transparent else SurfaceWhite,
+        border = if (isReceiptMode) null else BorderStroke(1.dp, OwnerCardBorder),
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(if (isReceiptMode) PaddingValues(horizontal = 16.dp, vertical = 12.dp) else PaddingValues(14.dp)),
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = if (isReceiptMode) 14.dp else 14.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // ── BARIS 1: Info Produk & Subtotal Harga ──
+            // Baris 1: Nama produk + harga satuan/SKU (kiri) dan subtotal baris (kanan)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                // Sisi Kiri: Avatar Inisial & Info Produk
-                Row(
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    // Kotak Inisial Produk (44dp x 44dp, rounded-xl 12dp)
-                    Surface(
-                        modifier = Modifier.size(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF1F5F9),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = item.productName.take(2).uppercase(),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF334155)
+                    Text(
+                        text = item.productName,
+                        style = PosTypography.itemTitle(OwnerTextPrimary),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    val unitAndSku = buildString {
+                        append(formatRupiah(item.unitPrice))
+                        append(" / $effectiveUnit")
+                        if (sku.isNotBlank()) {
+                            append(" · $sku")
+                        }
+                    }
+                    Text(
+                        text = unitAndSku,
+                        style = PosTypography.supporting(OwnerTextMuted),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (item.isContractorPriceApplied) {
+                        CartInlineTag(
+                            text = "Harga Kontraktor",
+                            bg = Color(0xFFE6F0FA),
+                            border = Color(0xFFBFDBFE),
+                            textColor = Color(0xFF1D4ED8),
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    } else {
+                        val minTierQty = item.appliedPriceTierMinQty
+                        if (minTierQty != null) {
+                            val minQtyText = minTierQty.stripTrailingZeros().toPlainString()
+                            val tierUnitLabel = item.baseUnitName.ifBlank { effectiveUnit }.trim()
+                            val suffix = if (tierUnitLabel.isNotBlank()) " $tierUnitLabel" else ""
+                            CartInlineTag(
+                                text = "Grosir >= $minQtyText$suffix",
+                                bg = CartQtyIncreaseBg,
+                                border = CartTagBorderGreen,
+                                textColor = OwnerGreenInk,
+                                modifier = Modifier.padding(top = 2.dp)
                             )
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = item.productName,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0F172A),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = 18.sp
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    val request = item.discountRequest
+                    if (request != null) {
+                        val discountLabel = when (request.type) {
+                            DiscountType.PERCENTAGE -> "Diskon ${request.value.stripTrailingZeros().toPlainString()}%"
+                            DiscountType.FIXED_AMOUNT -> {
+                                val prefix = if (item.isMasterDiscountApplied) "Promo" else "Diskon"
+                                "$prefix ${formatRupiah(request.value)}"
+                            }
+                        }
+                        Surface(
+                            onClick = onDiscountClick,
+                            shape = RoundedCornerShape(8.dp),
+                            color = OwnerAmberBg,
+                            border = BorderStroke(1.dp, CartTagBorderAmber),
+                            modifier = Modifier.padding(top = 2.dp)
                         ) {
-                            Text(
-                                text = formatRupiah(item.unitPrice),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFF64748B)
-                            )
-                            if (unitName.isNotBlank()) {
-                                Text(
-                                    text = "/ $unitName",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF94A3B8)
-                                )
-                            }
-                        }
-                        if (sku.isNotBlank()) {
-                            Text(
-                                text = "SKU: $sku",
-                                fontSize = 11.sp,
-                                color = Color(0xFF94A3B8)
-                            )
-                        }
-                        if (item.isContractorPriceApplied) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFE0F2FE),
-                                border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
-                                modifier = Modifier.padding(top = 3.dp)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Text(
-                                    text = "Harga Kontraktor",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF0369A1),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                Icon(
+                                    imageVector = Icons.Outlined.LocalOffer,
+                                    contentDescription = null,
+                                    tint = OwnerAmberInk,
+                                    modifier = Modifier.size(12.dp)
                                 )
-                            }
-                        } else {
-                            val minTierQty = item.appliedPriceTierMinQty
-                            if (minTierQty != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFFECFDF5),
-                                    border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
-                                    modifier = Modifier.padding(top = 3.dp)
-                                ) {
-                                    val minQtyText = minTierQty.stripTrailingZeros().toPlainString()
-                                    val tierUnitLabel = item.baseUnitName.ifBlank { unitName }.trim()
-                                    val suffix = if (tierUnitLabel.isNotBlank()) " $tierUnitLabel" else ""
-                                    Text(
-                                        text = "Grosir >= $minQtyText$suffix",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF047857),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
+                                Text(
+                                    text = discountLabel,
+                                    style = PosTypography.caption(OwnerAmberInk, FontWeight.SemiBold)
+                                )
+                                if (onRemoveDiscount != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .clickable(role = Role.Button, onClick = onRemoveDiscount),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = "Hapus diskon",
+                                            tint = OwnerAmberInk,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
-                        if (!item.note.isNullOrBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = null,
-                                modifier = Modifier.padding(top = 4.dp)
+                    }
+
+                    if (!item.note.isNullOrBlank()) {
+                        Surface(
+                            onClick = { onNoteClick?.invoke() },
+                            enabled = onNoteClick != null,
+                            shape = RoundedCornerShape(8.dp),
+                            color = OwnerPageBg,
+                            modifier = Modifier.padding(top = 2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.EditNote,
+                                    contentDescription = null,
+                                    tint = OwnerTextMuted,
+                                    modifier = Modifier.size(13.dp)
+                                )
                                 Text(
-                                    text = "Catatan: ${item.note}",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF475569),
+                                    text = item.note,
+                                    style = PosTypography.caption(OwnerTextPrimary, FontWeight.Normal),
                                     maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
                 }
 
-                // Sisi Kanan: Subtotal Nominal Produk (Dengan harga coret jika ada diskon)
                 Column(horizontalAlignment = Alignment.End) {
                     if (hasDiscount) {
                         Text(
                             text = formatRupiah(lineGross),
-                            fontSize = 11.5.sp,
-                            color = Color(0xFF94A3B8),
-                            style = TextStyle(textDecoration = TextDecoration.LineThrough)
+                            style = PosTypography.caption(OwnerTextMuted, FontWeight.Normal)
+                                .merge(TextStyle(textDecoration = TextDecoration.LineThrough))
                         )
                     }
                     Text(
                         text = formatRupiah(if (hasDiscount) lineNet else lineGross),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A),
-                        letterSpacing = (-0.3).sp
+                        style = PosTypography.price(OwnerTextPrimary),
+                        maxLines = 1
                     )
                 }
             }
 
-            // Divider Line
-            HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-            // ── BARIS 2: Modifiers / Diskon (Kiri) + Stepper Qty (Kanan) ──
+            // Baris 2: Modifier ringkas (kiri) + Stepper kuantitas bersih (kanan)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Sisi Kiri: Opsi Satuan Alternatif & Diskon Item & Catatan
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f, fill = false)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Tombol Ganti Satuan jika ada secondary unit
                     if (item.hasSecondaryUnit && onToggleUnit != null) {
-                        Surface(
-                            onClick = { onToggleUnit(!item.isSecondaryUnit) },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (item.isSecondaryUnit) Color(0xFFF0FDF4) else Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, if (item.isSecondaryUnit) Color(0xFFBBF7D0) else Color(0xFFE2E8F0))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.SyncAlt,
-                                    contentDescription = null,
-                                    tint = if (item.isSecondaryUnit) Color(0xFF10533C) else Color(0xFF64748B),
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = if (item.isSecondaryUnit) (item.secondaryUnitName ?: "Satuan 2") else (item.baseUnitName.ifBlank { "Utama" }),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (item.isSecondaryUnit) Color(0xFF10533C) else Color(0xFF475569)
-                                )
-                            }
+                        val unitLabel = if (item.isSecondaryUnit) {
+                            item.secondaryUnitName ?: "Satuan 2"
+                        } else {
+                            item.baseUnitName.ifBlank { "Utama" }
                         }
+                        CartModifierChip(
+                            label = unitLabel,
+                            icon = Icons.Outlined.SyncAlt,
+                            isActive = item.isSecondaryUnit,
+                            onClick = { onToggleUnit(!item.isSecondaryUnit) }
+                        )
                     }
 
-                    // Modifiers Diskon
-                    val request = item.discountRequest
-                    if (request == null) {
-                        Surface(
-                            onClick = onDiscountClick,
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.LocalOffer,
-                                    contentDescription = null,
-                                    tint = Color(0xFF94A3B8),
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = "+ Diskon",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF475569)
-                                )
-                            }
-                        }
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                            shadowElevation = 0.5.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.LocalOffer,
-                                    contentDescription = null,
-                                    tint = Color(0xFFD97706),
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = when (request.type) {
-                                        DiscountType.PERCENTAGE -> "Diskon ${request.value.stripTrailingZeros().toPlainString()}%"
-                                        DiscountType.FIXED_AMOUNT -> {
-                                            val prefix = if (item.isMasterDiscountApplied) "Promo" else "Diskon"
-                                            "$prefix ${formatRupiah(request.value)}"
-                                        }
-                                    },
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF92400E),
-                                    modifier = Modifier.clickable { onDiscountClick() }
-                                )
-                                if (onRemoveDiscount != null) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = "Hapus diskon",
-                                        tint = Color(0xFF94A3B8),
-                                        modifier = Modifier
-                                            .size(13.dp)
-                                            .clickable { onRemoveDiscount() }
-                                    )
-                                }
-                            }
-                        }
+                    if (item.discountRequest == null) {
+                        CartModifierChip(
+                            label = "Diskon",
+                            icon = Icons.Outlined.LocalOffer,
+                            isActive = false,
+                            onClick = onDiscountClick
+                        )
                     }
 
-                    if (onNoteClick != null) {
-                        val hasNote = !item.note.isNullOrBlank()
-                        Surface(
-                            onClick = onNoteClick,
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (hasNote) Color(0xFFFEF3C7) else Color(0xFFF8FAFC),
-                            border = null
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.EditNote,
-                                    contentDescription = null,
-                                    tint = if (hasNote) Color(0xFFB45309) else Color(0xFF94A3B8),
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = if (hasNote) "Catatan" else "+ Catatan",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (hasNote) Color(0xFF92400E) else Color(0xFF475569)
-                                )
-                            }
-                        }
+                    if (onNoteClick != null && item.note.isNullOrBlank()) {
+                        CartModifierChip(
+                            label = "Catatan",
+                            icon = Icons.Outlined.EditNote,
+                            isActive = false,
+                            onClick = onNoteClick
+                        )
                     }
                 }
 
-                // Sisi Kanan: Quantity Stepper (Sleek Minimalist)
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(2.dp)
-                    ) {
-                        // Tombol Kurang / Hapus (minimal 48dp)
-                        Surface(
-                            onClick = if (item.quantity <= 1) onRemove else onDecrease,
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.Transparent,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (item.quantity <= 1) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Hapus Item",
-                                        tint = Color(0xFFE11D48),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Remove,
-                                        contentDescription = "Kurang Qty",
-                                        tint = Color(0xFF475569),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
+                CartQuantityStepper(
+                    quantity = item.quantity,
+                    onDecrease = if (item.quantity <= 1) onRemove else onDecrease,
+                    onIncrease = onIncrease,
+                    isDeleteOnDecrease = item.quantity <= 1
+                )
+            }
+        }
+    }
+}
 
-                        // Angka Kuantitas
-                        Box(
-                            modifier = Modifier.widthIn(min = 32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = item.quantity.toString(),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E293B),
-                                textAlign = TextAlign.Center
-                            )
-                        }
+@Composable
+private fun CartInlineTag(
+    text: String,
+    bg: Color,
+    border: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border),
+        modifier = modifier
+    ) {
+        Text(
+            text = text,
+            style = PosTypography.caption(textColor, FontWeight.SemiBold),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
 
-                        // Tombol Tambah (Hijau Kasir #10533C, minimal 48dp)
-                        Surface(
-                            onClick = onIncrease,
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF10533C),
-                            shadowElevation = 0.5.dp,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Add,
-                                    contentDescription = "Tambah Qty",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+@Composable
+private fun CartModifierChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isActive: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = if (isActive) BrandTint else OwnerPageBg,
+        border = if (isActive) BorderStroke(1.dp, CartTagBorderGreen) else null,
+        modifier = Modifier.heightIn(min = 32.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isActive) OwnerGreenInk else OwnerTextMuted,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                style = PosTypography.caption(
+                    color = if (isActive) OwnerGreenInk else OwnerTextMuted,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun CartQuantityStepper(
+    quantity: Int,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    isDeleteOnDecrease: Boolean,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 40.dp, height = 44.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onDecrease),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(if (isDeleteOnDecrease) Color(0xFFFEE2E2) else ChipBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isDeleteOnDecrease) OwnerIcons.Trash else OwnerIcons.Minus,
+                    contentDescription = if (isDeleteOnDecrease) "Hapus Item" else "Kurang Qty",
+                    tint = if (isDeleteOnDecrease) FieldErrorColor else OwnerTextPrimary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
+
+        Text(
+            text = quantity.toString(),
+            style = PosTypography.bodyMedium(OwnerTextPrimary).copy(fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 24.dp)
+        )
+
+        Box(
+            modifier = Modifier
+                .size(width = 40.dp, height = 44.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onIncrease),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(CartQtyIncreaseBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = OwnerIcons.Plus,
+                    contentDescription = "Tambah Qty",
+                    tint = OwnerGreenInk,
+                    modifier = Modifier.size(15.dp)
+                )
             }
         }
     }
@@ -480,20 +461,19 @@ fun CartCalculationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            label,
-            fontSize = 13.5.sp,
-            color = Color(0xFF64748B)
+            text = label,
+            style = PosTypography.supporting(OwnerTextMuted)
         )
         Text(
-            value,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isDiscount) Color(0xFFB45309) else Color(0xFF0F172A)
+            text = value,
+            style = PosTypography.bodyMedium(
+                color = if (isDiscount) OwnerAmberInk else OwnerTextPrimary
+            )
         )
     }
 }
@@ -510,127 +490,107 @@ fun PaymentMethodSelector(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "METODE PEMBAYARAN",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF64748B),
-                letterSpacing = 0.8.sp
+                text = "Metode pembayaran",
+                style = PosTypography.caption(OwnerTextMuted, FontWeight.SemiBold)
             )
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = Color(0xFFF0FDF4),
-                border = BorderStroke(1.dp, Color(0xFFBBF7D0))
+                shape = RoundedCornerShape(999.dp),
+                color = CartQtyIncreaseBg
             ) {
                 Text(
                     text = selectedMethod.displayName(),
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF004528),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    style = PosTypography.caption(OwnerGreenInk, FontWeight.SemiBold),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
         }
 
-        // Baris 1: Pembayaran Langsung (Tunai, QRIS, Transfer)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             listOf(PaymentMethod.TUNAI, PaymentMethod.QRIS, PaymentMethod.TRANSFER).forEach { method ->
                 val isSelected = method == selectedMethod
-                Surface(
+                PaymentMethodOptionTile(
+                    label = method.displayName(),
+                    icon = when (method) {
+                        PaymentMethod.TUNAI -> Icons.Outlined.Payments
+                        PaymentMethod.QRIS -> Icons.Outlined.QrCode2
+                        PaymentMethod.TRANSFER -> Icons.Outlined.AccountBalance
+                        else -> Icons.Outlined.Payments
+                    },
+                    isSelected = isSelected,
                     onClick = { onSelectPayment(method) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) Color(0xFF004528) else Color(0xFFF8FAFC),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) Color(0xFF004528) else Color(0xFFE2E8F0)
-                    ),
-                    shadowElevation = if (isSelected) 1.dp else 0.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = when (method) {
-                                PaymentMethod.TUNAI -> Icons.Outlined.Payments
-                                PaymentMethod.QRIS -> Icons.Outlined.QrCode2
-                                PaymentMethod.TRANSFER -> Icons.Outlined.AccountBalance
-                                else -> Icons.Outlined.Payments
-                            },
-                            contentDescription = method.displayName(),
-                            tint = if (isSelected) Color.White else Color(0xFF475569),
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = method.displayName(),
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else Color(0xFF334155),
-                            maxLines = 1
-                        )
-                    }
-                }
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
-        // Baris 2: Piutang & Bertahap (Hutang / Tempo & DP Proyek)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             listOf(PaymentMethod.HUTANG, PaymentMethod.DP).forEach { method ->
                 val isSelected = method == selectedMethod
                 val label = if (method == PaymentMethod.HUTANG) "Hutang / Tempo" else "DP Proyek"
-                Surface(
+                PaymentMethodOptionTile(
+                    label = label,
+                    icon = when (method) {
+                        PaymentMethod.HUTANG -> Icons.Outlined.Receipt
+                        PaymentMethod.DP -> Icons.Outlined.AccountBalanceWallet
+                        else -> Icons.Outlined.Receipt
+                    },
+                    isSelected = isSelected,
                     onClick = { onSelectPayment(method) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) Color(0xFF004528) else Color(0xFFF8FAFC),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) Color(0xFF004528) else Color(0xFFE2E8F0)
-                    ),
-                    shadowElevation = if (isSelected) 1.dp else 0.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = when (method) {
-                                PaymentMethod.HUTANG -> Icons.Outlined.Receipt
-                                PaymentMethod.DP -> Icons.Outlined.AccountBalanceWallet
-                                else -> Icons.Outlined.Receipt
-                            },
-                            contentDescription = label,
-                            tint = if (isSelected) Color.White else Color(0xFF475569),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = label,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else Color(0xFF334155),
-                            maxLines = 1
-                        )
-                    }
-                }
+                    modifier = Modifier.weight(1f)
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun PaymentMethodOptionTile(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(PosMetrics.ControlRadius),
+        color = if (isSelected) Brand else SurfaceWhite,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isSelected) Brand else OwnerCardBorder
+        ),
+        shadowElevation = 0.dp,
+        modifier = modifier.height(44.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (isSelected) OnBrand else OwnerTextMuted,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = PosTypography.caption(
+                    color = if (isSelected) OnBrand else OwnerTextPrimary,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -638,72 +598,98 @@ fun PaymentMethodSelector(
 @Composable
 fun CartEmptyState(
     onBackToPos: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    heldCartsCount: Int = 0,
+    onOpenHeldCarts: (() -> Unit)? = null,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
+            .fillMaxSize()
+            .background(OwnerPageBg)
+            .padding(24.dp)
     ) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(100.dp)
-                    .background(
-                        CartSurfaceContainerLow,
-                        CircleShape
-                    ),
+                    .size(72.dp)
+                    .background(BrandTint, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Outlined.ShoppingCart,
+                    imageVector = OwnerIcons.Cart,
                     contentDescription = null,
-                    tint = CartOutline,
-                    modifier = Modifier.size(48.dp)
+                    tint = OwnerGreenInk,
+                    modifier = Modifier.size(32.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                "Keranjang Kosong",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = CartOnSurface
+                text = "Keranjang masih kosong",
+                style = ownerTextStyle(20.sp, 26.sp, FontWeight.Bold, OwnerTextPrimary)
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
             Text(
-                "Tambahkan produk dari katalog untuk memulai transaksi",
-                fontSize = 15.sp,
-                color = CartOnSurfaceVariant,
+                text = "Pilih produk dari katalog POS untuk memulai transaksi.",
+                style = PosTypography.supporting(OwnerTextMuted),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 320.dp)
+                modifier = Modifier.widthIn(max = 300.dp)
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = onBackToPos,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(PosMetrics.ControlRadius),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = CartPrimary
+                    containerColor = Brand,
+                    contentColor = OnBrand
                 ),
-                modifier = Modifier.height(48.dp)
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp),
+                modifier = Modifier.height(PosMetrics.MinTouchTarget)
             ) {
                 Icon(
-                    Icons.Outlined.Add,
+                    imageVector = OwnerIcons.Plus,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    "Mulai Belanja",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    text = "Pilih Produk",
+                    style = PosTypography.bodyMedium(OnBrand)
                 )
+            }
+
+            if (heldCartsCount > 0 && onOpenHeldCarts != null) {
+                OutlinedButton(
+                    onClick = onOpenHeldCarts,
+                    shape = RoundedCornerShape(PosMetrics.ControlRadius),
+                    border = BorderStroke(1.dp, OwnerCardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = SurfaceWhite,
+                        contentColor = OwnerTextPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    modifier = Modifier.height(PosMetrics.MinTouchTarget)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PauseCircleOutline,
+                        contentDescription = null,
+                        tint = OwnerAmberInk,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Buka parkir ($heldCartsCount)",
+                        style = PosTypography.bodyMedium(OwnerTextPrimary)
+                    )
+                }
             }
         }
     }
@@ -713,3 +699,4 @@ private fun formatRupiah(amount: BigDecimal): String {
     val formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID"))
     return "Rp ${formatter.format(amount)}"
 }
+

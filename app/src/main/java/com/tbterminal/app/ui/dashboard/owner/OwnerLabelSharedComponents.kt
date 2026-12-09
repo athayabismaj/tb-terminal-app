@@ -344,7 +344,7 @@ internal fun OwnerLabelPrintFooter(
     tagPrefix: String = "batch-label"
 ) {
     val startEndPadding = if (isTablet) 24.dp else 20.dp
-    val buttonShape = RoundedCornerShape(14.dp)
+    val buttonShape = RoundedCornerShape(16.dp)
 
     Column(
         modifier = Modifier

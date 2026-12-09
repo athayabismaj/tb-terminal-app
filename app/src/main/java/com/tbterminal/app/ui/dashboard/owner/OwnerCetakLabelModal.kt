@@ -1,6 +1,5 @@
 package com.tbterminal.app.ui.dashboard.owner
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -45,12 +45,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import com.tbterminal.app.data.printer.PriceTagItem
 import com.tbterminal.app.data.printer.PriceTagPrintHelper
 import com.tbterminal.app.data.printer.PrinterResult
 import com.tbterminal.app.data.printer.ThermalPrinterManager
 import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.components.TopFloatingCapsule
+import com.tbterminal.app.ui.components.notifications.LocalAppNotifier
 import com.tbterminal.app.ui.theme.Ink
 import com.tbterminal.app.ui.theme.OwnerBorder
 import com.tbterminal.app.ui.theme.Placeholder
@@ -80,11 +83,13 @@ internal fun OwnerCetakLabelModal(
     onPrintThermalOverride: (suspend (List<PriceTagItem>) -> PrinterResult)? = null
 ) {
     val context = LocalContext.current
+    val appNotifier = LocalAppNotifier.current
     val coroutineScope = rememberCoroutineScope()
 
     var labelMode by remember { mutableStateOf(BatchLabelContentMode.PRICE_TAG) }
     var copies by remember { mutableIntStateOf(1) }
     var isPrinting by remember { mutableStateOf(false) }
+    var printError by remember { mutableStateOf<String?>(null) }
 
     val resolvedCode = sku.ifBlank { barcode.orEmpty() }.ifBlank { "000000" }
     val resolvedStore = storeName.trim()
@@ -130,15 +135,14 @@ internal fun OwnerCetakLabelModal(
             }
             when (result) {
                 is PrinterResult.Success -> {
-                    Toast.makeText(
-                        context,
-                        "$copies label dikirim ke printer thermal.",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    appNotifier?.success(
+                        title = "$copies label dikirim ke printer thermal.",
+                        key = "print_single_label",
+                    )
                     onDismissRequest()
                 }
                 is PrinterResult.Error -> {
-                    Toast.makeText(context, "Gagal mencetak: ${result.message}", Toast.LENGTH_LONG).show()
+                    printError = "Gagal mencetak: ${result.message}"
                 }
             }
             isPrinting = false
@@ -249,6 +253,18 @@ internal fun OwnerCetakLabelModal(
                             .testTag("single-label-modal")
                     )
                 }
+
+                TopFloatingCapsule(
+                    message = null,
+                    error = printError,
+                    onDismiss = { printError = null },
+                    preferLocalRender = true,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .zIndex(99f),
+                )
             }
         }
     }

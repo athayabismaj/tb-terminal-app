@@ -19,7 +19,7 @@ class AppRouteAccessPolicyTest {
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.Customers.route, "kasir"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.Receivables.route, "kasir"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.ReceivablePayments.route, "kasir"))
-        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierStockCheck.route, "kasir"))
+        assertFalse(AppRouteAccessPolicy.isAllowed("cashier/stock-check", "kasir"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.StockReport.route, "kasir"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.StockOpname.route, "kasir"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.PriceManagement.route, "kasir"))
@@ -137,7 +137,6 @@ class AppRouteAccessPolicyTest {
                 AppMenuFeature.RECEIVABLE_PAYMENTS,
                 AppMenuFeature.OWN_TRANSACTIONS,
                 AppMenuFeature.POS,
-                AppMenuFeature.CASH_SESSIONS,
                 AppMenuFeature.DEVICE_SETTINGS,
                 AppMenuFeature.ACCOUNT,
             ),
@@ -148,7 +147,6 @@ class AppRouteAccessPolicyTest {
     @Test
     fun sharedActionsUseCentralCapabilities() {
         assertTrue(AppAccessPolicy.can("KASIR", AppCapability.MANAGE_CUSTOMERS))
-        assertTrue(AppAccessPolicy.can("KASIR", AppCapability.STOCK_VIEW))
         assertFalse(AppAccessPolicy.can("KASIR", AppCapability.STOCK))
         assertFalse(AppAccessPolicy.can("KASIR", AppCapability.MANAGE_INVENTORY))
         assertFalse(AppAccessPolicy.can("KASIR", AppCapability.ADJUST_RECEIVABLES))
@@ -163,8 +161,10 @@ class AppRouteAccessPolicyTest {
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminEditProfile.route, "OWNER"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminProfile.route, "ADMIN"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminEditProfile.route, "ADMIN"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminProfile.route, "KASIR"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminEditProfile.route, "KASIR"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierProfile.route, "KASIR"))
-        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierEditProfile.route, "KASIR"))
+        assertFalse(AppRouteAccessPolicy.isAllowed("cashier_profile/edit", "KASIR"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminEditProfile.route, "guest"))
     }
 
@@ -183,28 +183,44 @@ class AppRouteAccessPolicyTest {
         assertFalse(AppAccessPolicy.can("ADMIN", AppCapability.CASHIER_SHIFT))
         assertFalse(AppAccessPolicy.can("ADMIN", AppCapability.POS))
         assertFalse(AppAccessPolicy.can("ADMIN", AppCapability.CASH_SESSIONS))
+        assertFalse(AppAccessPolicy.can("KASIR", AppCapability.CASH_SESSIONS))
 
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierCashSession.route, "kasir"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierCashSession.route, "admin"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierCashSession.route, "owner"))
 
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashReconciliation.route, "admin"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashReconciliation.route, "kasir"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashSessionHistory.route, "kasir"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashReconciliationDetail.createRoute(), "kasir"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashExpenses.route, "kasir"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashReconciliation.route, "owner"))
     }
 
     @Test
     fun ownerReceiptAndDeviceSettingsRoutesRespectRoleAccess() {
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminSettings.route, "OWNER"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminStoreSettings.route, "OWNER"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminDeviceSettings.route, "OWNER"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminReceiptSettings.route, "OWNER"))
 
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminSettings.route, "KASIR"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminStoreSettings.route, "KASIR"))
-        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.AdminDeviceSettings.route, "KASIR"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminDeviceSettings.route, "KASIR"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminReceiptSettings.route, "KASIR"))
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSettings.route, "KASIR"))
 
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminReceiptSettings.route, "ADMIN"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.AdminReceiptSettings.route, "guest"))
+    }
+
+    @Test
+    fun openingReceivableFormIsRestrictedToOwner() {
+        val route = AppRoute.OpeningReceivableForm.createRoute()
+        assertTrue(AppRouteAccessPolicy.isAllowed(route, "OWNER"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(route, "KASIR"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(route, "ADMIN"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(route, null))
     }
 
     @Test
@@ -217,5 +233,19 @@ class AppRouteAccessPolicyTest {
         assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "OWNER"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, "guest"))
         assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, null))
+
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, "kasir"))
+        assertTrue(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, "owner"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, "admin"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, "guest"))
+        assertFalse(AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, null))
+    }
+
+    @Test
+    fun landingRouteForRoleSkipsOldDashboardForCashier() {
+        assertEquals(AppRoute.CashierPos.route, resolveLandingRouteForRole("kasir"))
+        assertEquals(AppRoute.CashierPos.route, resolveLandingRouteForRole("KASIR"))
+        assertEquals(AppRoute.Dashboard.route, resolveLandingRouteForRole("owner"))
+        assertEquals(AppRoute.Dashboard.route, resolveLandingRouteForRole("OWNER"))
     }
 }

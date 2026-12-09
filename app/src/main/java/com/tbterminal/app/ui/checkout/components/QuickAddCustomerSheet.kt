@@ -1,44 +1,26 @@
 package com.tbterminal.app.ui.checkout.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Business
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,29 +29,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.SurfaceWhite
 
-private val BrandGreen = Color(0xFF10533C)
-private val BrandGreenLight = Color(0xFFE8F5E9)
-private val TextDark = Color(0xFF0F172A)
-private val TextMuted = Color(0xFF64748B)
-private val BorderColor = Color(0xFFE2E8F0)
-private val ErrorRed = Color(0xFFEF4444)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickAddCustomerSheet(
     initialName: String = "",
     isSubmitting: Boolean = false,
     errorMessage: String? = null,
     onDismiss: () -> Unit,
-    onSubmit: (name: String, phone: String, address: String, isContractor: Boolean) -> Unit,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    onSubmit: (name: String, phone: String, address: String, isContractor: Boolean) -> Unit
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
     var phone by remember { mutableStateOf("") }
@@ -77,76 +61,52 @@ fun QuickAddCustomerSheet(
     var isContractor by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        scrimColor = Color(0xFF0F172A).copy(alpha = 0.5f)
+    AppSheetModal(
+        title = "Tambah pelanggan baru",
+        subtitle = "Daftarkan pelanggan cepat untuk nota & riwayat",
+        onDismiss = { if (!isSubmitting) onDismiss() },
+        dismissOnClickOutside = !isSubmitting,
+        maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = if (isSubmitting) "Menyimpan..." else "Simpan & pilih",
+                onPrimaryClick = {
+                    if (name.trim().isBlank()) {
+                        validationError = "Nama pelanggan wajib diisi."
+                    } else {
+                        onSubmit(name.trim(), phone.trim(), address.trim(), isContractor)
+                    }
+                },
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss,
+                primaryEnabled = !isSubmitting,
+                secondaryEnabled = !isSubmitting,
+                isLoading = isSubmitting
+            )
+        }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Header Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Tambah Pelanggan Baru",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextDark
-                    )
-                    Text(
-                        text = "Daftarkan pelanggan cepat untuk nota & riwayat",
-                        fontSize = 12.sp,
-                        color = TextMuted
-                    )
-                }
-
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Outlined.Close,
-                        contentDescription = "Tutup",
-                        tint = TextMuted
-                    )
-                }
-            }
-
-            HorizontalDivider(color = BorderColor, thickness = 1.dp)
-
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val displayError = validationError ?: errorMessage
             if (!displayError.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFFFEF2F2))
+                        .background(FieldErrorColor.copy(alpha = 0.08f))
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = displayError,
-                        color = ErrorRed,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = FieldErrorColor)
                     )
                 }
             }
 
-            // Field Nama Pelanggan
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Nama Lengkap Pelanggan *",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextDark
+                    text = "Nama lengkap pelanggan *",
+                    style = ownerTextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 )
                 OutlinedTextField(
                     value = name,
@@ -154,109 +114,100 @@ fun QuickAddCustomerSheet(
                         name = it
                         validationError = null
                     },
-                    placeholder = { Text("Contoh: Pak Haji Bambang", color = TextMuted, fontSize = 13.sp) },
+                    placeholder = { Text("Contoh: Pak Haji Bambang", style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Muted)) },
                     leadingIcon = {
-                        Icon(Icons.Outlined.Person, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.Person, contentDescription = null, tint = Muted, modifier = Modifier.size(20.dp))
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandGreen,
-                        unfocusedBorderColor = BorderColor,
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color(0xFFF8FAFC)
+                        focusedBorderColor = Brand,
+                        unfocusedBorderColor = OwnerBorder,
+                        focusedContainerColor = SurfaceWhite,
+                        unfocusedContainerColor = ChipBg
                     ),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
                 )
             }
 
-            // Field No Telepon / WhatsApp
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "No. Telepon / WhatsApp",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextDark
+                    text = "No. telepon / WhatsApp",
+                    style = ownerTextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 )
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    placeholder = { Text("Contoh: 081234567890", color = TextMuted, fontSize = 13.sp) },
+                    placeholder = { Text("Contoh: 081234567890", style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Muted)) },
                     leadingIcon = {
-                        Icon(Icons.Outlined.Phone, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.Phone, contentDescription = null, tint = Muted, modifier = Modifier.size(20.dp))
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandGreen,
-                        unfocusedBorderColor = BorderColor,
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color(0xFFF8FAFC)
+                        focusedBorderColor = Brand,
+                        unfocusedBorderColor = OwnerBorder,
+                        focusedContainerColor = SurfaceWhite,
+                        unfocusedContainerColor = ChipBg
                     ),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next)
                 )
             }
 
-            // Field Alamat / Lokasi
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Alamat / Catatan Lokasi (Opsional)",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextDark
+                    text = "Alamat / catatan lokasi (opsional)",
+                    style = ownerTextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 )
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
-                    placeholder = { Text("Contoh: Proyek Ruko Jl. Sudirman No. 12", color = TextMuted, fontSize = 13.sp) },
+                    placeholder = { Text("Contoh: Proyek Ruko Jl. Sudirman No. 12", style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Muted)) },
                     leadingIcon = {
-                        Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = Muted, modifier = Modifier.size(20.dp))
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     maxLines = 2,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandGreen,
-                        unfocusedBorderColor = BorderColor,
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color(0xFFF8FAFC)
+                        focusedBorderColor = Brand,
+                        unfocusedBorderColor = OwnerBorder,
+                        focusedContainerColor = SurfaceWhite,
+                        unfocusedContainerColor = ChipBg
                     )
                 )
             }
 
-            // Switch Pelanggan Kontraktor / Proyek
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFF8FAFC))
+                    .background(ChipBg)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         Icons.Outlined.Business,
                         contentDescription = null,
-                        tint = BrandGreen,
+                        tint = Brand,
                         modifier = Modifier.size(22.dp)
                     )
                     Column {
                         Text(
-                            text = "Pelanggan Proyek / Kontraktor",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextDark
+                            text = "Pelanggan proyek / kontraktor",
+                            style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                         )
                         Text(
                             text = "Tandai untuk harga khusus atau proyek",
-                            fontSize = 11.sp,
-                            color = TextMuted
+                            style = ownerTextStyle(fontSize = 11.5.sp, lineHeight = 16.sp, color = Muted)
                         )
                     }
                 }
@@ -264,68 +215,12 @@ fun QuickAddCustomerSheet(
                     checked = isContractor,
                     onCheckedChange = { isContractor = it },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = BrandGreen
+                        checkedThumbColor = OnBrand,
+                        checkedTrackColor = Brand
                     )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Action Buttons
-            Button(
-                onClick = {
-                    if (name.trim().isBlank()) {
-                        validationError = "Nama pelanggan wajib diisi."
-                        return@Button
-                    }
-                    onSubmit(name.trim(), phone.trim(), address.trim(), isContractor)
-                },
-                enabled = !isSubmitting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreen)
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text("MENYIMPAN PELANGGAN...", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                } else {
-                    Icon(
-                        Icons.Outlined.PersonAdd,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        "SIMPAN & PILIH PELANGGAN",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
-                    )
-                }
-            }
-
-            TextButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-            ) {
-                Text(
-                    text = "Batal",
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF64748B)
                 )
             }
         }
     }
 }
+

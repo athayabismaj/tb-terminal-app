@@ -383,6 +383,7 @@ internal fun TransaksiScreenContent(
             title = "Gagal memuat transaksi",
             message = state.error.orEmpty(),
             actionLabel = "Coba lagi",
+            isRetrying = state.loading,
             onAction = onRetryError,
             onDismiss = onDismissError,
             visible = !state.error.isNullOrBlank(),

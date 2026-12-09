@@ -8,7 +8,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.tbterminal.app.data.di.AppContainer
 import com.tbterminal.app.data.session.SessionManager
-import com.tbterminal.app.ui.cashier.stock.CashierStockCheckScreen
 import com.tbterminal.app.ui.products.AdminProductCategoriesScreen
 import com.tbterminal.app.ui.products.AdminProductDetailScreen
 import com.tbterminal.app.ui.products.AdminProductFormScreen
@@ -17,77 +16,6 @@ import com.tbterminal.app.ui.products.AdminProductUnitsScreen
 import com.tbterminal.app.ui.stockopname.AdminStockOpnameFormScreen
 import com.tbterminal.app.ui.stockopname.AdminStockOpnameScreen
 internal fun NavGraphBuilder.inventoryGraph(navController: NavHostController, sessionManager: SessionManager, appContainer: AppContainer) {
-        composable(AppRoute.CashierStockCheck.route) {
-            val sessionUser = sessionManager.readSessionUser()
-
-            if (sessionUser == null) {
-                LaunchedEffect(Unit) {
-                    sessionManager.logout()
-                    navController.navigate(AppRoute.Login.route) {
-                        popUpTo(0)
-                        launchSingleTop = true
-                    }
-                }
-            } else {
-                val logout: () -> Unit = {
-                    sessionManager.logout()
-                    navController.navigate(AppRoute.Login.route) {
-                        popUpTo(0)
-                        launchSingleTop = true
-                    }
-                }
-
-                CashierStockCheckScreen(
-                    name = sessionUser.name,
-                    role = sessionUser.role,
-                    inventoryRepository = appContainer.inventoryRepository,
-                    onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onPosClick = {
-                        navController.navigate(AppRoute.CashierPos.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onCashSessionClick = {
-                        navController.navigate(AppRoute.CashierCashSession.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onTransactionHistoryClick = {
-                        navController.navigate(AppRoute.CashierTransactionHistory.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onStockCheckClick = {
-                        navController.navigate(AppRoute.CashierStockCheck.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onProfileClick = {
-                        navController.navigate(AppRoute.CashierProfile.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onSettingsClick = {
-                        navController.navigate(AppRoute.CashierSettings.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onBackClick = {
-                        if (!navController.popBackStack()) {
-                            navController.navigate(AppRoute.Dashboard.route) {
-                                launchSingleTop = true
-                            }
-                        }
-                    },
-                    onLogout = logout
-                )
-            }
-        }
-
         composable(AppRoute.Products.route) {
             val sessionUser = sessionManager.readSessionUser()
 

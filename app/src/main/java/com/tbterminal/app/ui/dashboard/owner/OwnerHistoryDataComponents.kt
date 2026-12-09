@@ -130,7 +130,9 @@ internal fun <T> OwnerHistoryDataLayout(
     dividerStartPadding: Dp = 52.dp,
     phoneFloatingActions: List<OwnerSpeedDialAction> = emptyList(),
     phoneFloatingSpeedDialTestTag: String = "history-speed-dial-fab",
-    phoneFloatingSpeedDialContentDescription: String = "Menu aksi"
+    phoneFloatingSpeedDialContentDescription: String = "Menu aksi",
+    showBackButton: Boolean = true,
+    trailingTopBarAction: OwnerTopBarIconAction? = null,
 ) {
     OwnerSecondaryLazyListScaffold(
         title = title,
@@ -146,6 +148,7 @@ internal fun <T> OwnerHistoryDataLayout(
                 searchQuery = searchQuery,
                 isFiltered = isFiltered,
                 showCollapsedAddCta = isCollapsed && showCollapsedAddCta && !isSearchExpanded,
+                showBackButton = showBackButton,
                 onBack = onBack,
                 onOpenSearch = onOpenSearch,
                 onCloseSearch = onCloseSearch,
@@ -163,7 +166,8 @@ internal fun <T> OwnerHistoryDataLayout(
                 onOpenFilter = onOpenFilter,
                 collapsedAddTestTag = collapsedAddTestTag,
                 collapsedAddContentDescription = collapsedAddContentDescription,
-                onAddClick = onAddClick
+                onAddClick = onAddClick,
+                trailingAction = trailingTopBarAction,
             )
         },
         summaryContent = heroSummary,

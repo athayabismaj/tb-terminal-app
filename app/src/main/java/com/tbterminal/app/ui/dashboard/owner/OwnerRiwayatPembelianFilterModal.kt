@@ -141,6 +141,7 @@ internal fun OwnerPurchaseFilterModal(
             onDismiss = onDismiss,
             sheetTestTag = "purchase-history-filter-sheet",
             closeTestTag = "purchase-history-filter-close",
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
             footer = {
                 FilterFooter(
                     isTablet = isTablet,
@@ -216,7 +217,7 @@ internal fun OwnerPurchaseFilterFormBody(
     onDraftChange: (PurchaseFilterDraftState) -> Unit,
     onOpenDatePicker: () -> Unit
 ) {
-    val sectionSpacing = if (isTablet) 28.dp else 32.dp
+    val sectionSpacing = if (isTablet) 24.dp else 28.dp
     val isCustomDate = draft.preset.equals("Kustom", ignoreCase = true)
     val customDateLabel = remember(isCustomDate, draft.startDate, draft.endDate) {
         if (isCustomDate) {
@@ -625,12 +626,15 @@ internal fun PurchaseFilterReferenceFrame(
                     )
                 }
             } else {
-                val sheetHeight = (availableHeight - 56.dp).coerceAtLeast(320.dp)
+                val fullSheetHeight = (availableHeight - 56.dp).coerceAtLeast(320.dp)
+                val cappedSheetHeight = (availableHeight * OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION)
+                    .coerceAtMost(fullSheetHeight)
+                    .coerceAtLeast(320.dp)
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(sheetHeight)
+                        .heightIn(max = cappedSheetHeight)
                         .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                         .background(SurfaceWhite)
                 ) {
@@ -644,7 +648,7 @@ internal fun PurchaseFilterReferenceFrame(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .weight(1f, fill = false)
                             .verticalScroll(rememberScrollState())
                             .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 16.dp)
                     ) {

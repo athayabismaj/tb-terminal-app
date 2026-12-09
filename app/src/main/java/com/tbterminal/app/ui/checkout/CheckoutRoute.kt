@@ -28,10 +28,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.zIndex
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Schedule
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.ui.quotations.formatQuotationMoney
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -49,7 +51,22 @@ import com.tbterminal.app.ui.managerapproval.ManagerApprovalDialog
 import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.UiText
 import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.components.AppAlertDialog
+import com.tbterminal.app.ui.components.AppModalPrimaryButton
+import com.tbterminal.app.ui.components.AppModalSecondaryButton
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
 import com.tbterminal.app.ui.components.TopFloatingCapsule
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerAmberBg
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import com.tbterminal.app.ui.checkout.components.HeldCartsSheet
 import com.tbterminal.app.ui.checkout.components.HoldCartDialog
 import com.tbterminal.app.ui.checkout.components.QuickPinLockOverlay
@@ -96,6 +113,7 @@ fun CashierPosRoute(
     onSettingsClick: () -> Unit = {},
     onLogout: () -> Unit,
     onNavigateToCart: () -> Unit = {},
+    onNavigateToPayment: () -> Unit = onNavigateToCart,
     onNavigateToReceipt: (String) -> Unit = {},
     viewModel: CheckoutViewModel = viewModel(
         factory = CheckoutViewModel.factory(
@@ -126,12 +144,11 @@ fun CashierPosRoute(
         if (preview?.approvalRequired == true) approvalAttemptId = preview.checkoutAttemptId
     }
 
-    LaunchedEffect(viewModel.errorEvent, snackbarHostState) {
+    LaunchedEffect(viewModel.errorEvent) {
         viewModel.errorEvent
             .filterNotNull()
             .collect { error ->
                 feedbackMessage = error.message()
-                snackbarHostState.showSnackbar(error.message())
                 viewModel.clearErrorEvent()
             }
     }
@@ -240,23 +257,14 @@ fun CashierPosRoute(
         onLockScreen = viewModel::lockScreen
     ) { contentModifier ->
         Box(modifier = contentModifier.fillMaxSize()) {
-            TopFloatingCapsule(
-                message = feedbackMessage ?: uiState.quickFeedbackMessage,
-                isError = feedbackMessage != null,
-                onDismiss = {
-                    feedbackMessage = null
-                    viewModel.clearQuickFeedback()
-                }
-            )
-
             Scaffold(
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                containerColor = Color(0xFFF8FAF9),
+                containerColor = com.tbterminal.app.ui.theme.OwnerPageBg,
                 contentWindowInsets = WindowInsets(0.dp),
                 modifier = Modifier.fillMaxSize()
             ) { contentPadding ->
             CashierPosScreen(
                 state = uiState,
+                cashierName = name,
                 onSearchChanged = viewModel::onSearchChanged,
                 onRefreshProducts = viewModel::refreshProducts,
                 onProductPageChanged = viewModel::onProductPageChanged,
@@ -294,6 +302,11 @@ fun CashierPosRoute(
                     }
                 },
                 onNavigateToCart = onNavigateToCart,
+                onNavigateToPayment = onNavigateToPayment,
+                customerRepository = customerRepository,
+                onOpenQuickAddCustomer = viewModel::openQuickAddCustomer,
+                onDismissQuickAddCustomer = viewModel::dismissQuickAddCustomer,
+                onQuickCreateCustomer = viewModel::quickCreateCustomer,
                 onScanBarcode = { barcode -> viewModel.onScanBarcode(barcode, context) },
                 onClearScanNotification = viewModel::clearScanNotification,
                 onOpenHoldCartDialog = viewModel::openHoldCartDialog,
@@ -309,6 +322,7 @@ fun CashierPosRoute(
                 showMaterialEstimator = showMaterialEstimator,
                 onDismissMaterialEstimator = { showMaterialEstimator = false },
                 onOpenMaterialEstimator = { showMaterialEstimator = true },
+                onPrinterClick = onSettingsClick,
                 onApplyMaterialSearch = { query ->
                     isSearchExpanded = true
                     viewModel.onSearchChanged(query)
@@ -319,8 +333,30 @@ fun CashierPosRoute(
                     .padding(contentPadding)
             )
         }
+
+            val isPosRetryable = feedbackMessage != null &&
+                UserFacingErrorMapper.isNetworkOrServerMessage(feedbackMessage)
+            TopFloatingCapsule(
+                message = feedbackMessage ?: uiState.quickFeedbackMessage,
+                isError = feedbackMessage != null,
+                actionLabel = if (isPosRetryable) "Coba lagi" else null,
+                onAction = if (isPosRetryable) {
+                    { viewModel.refreshProducts() }
+                } else {
+                    null
+                },
+                onDismiss = {
+                    feedbackMessage = null
+                    viewModel.clearQuickFeedback()
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .zIndex(99f),
+            )
+        }
     }
-}
     if (uiState.isHoldCartDialogOpen) {
         HoldCartDialog(
             itemCount = uiState.cartItems.sumOf { it.quantity },
@@ -432,12 +468,11 @@ fun CashierCartRoute(
         if (preview?.approvalRequired == true) approvalAttemptId = preview.checkoutAttemptId
     }
 
-    LaunchedEffect(viewModel.errorEvent, snackbarHostState) {
+    LaunchedEffect(viewModel.errorEvent) {
         viewModel.errorEvent
             .filterNotNull()
             .collect { error ->
                 feedbackMessage = error.message()
-                snackbarHostState.showSnackbar(error.message())
                 viewModel.clearErrorEvent()
             }
     }
@@ -451,15 +486,6 @@ fun CashierCartRoute(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        TopFloatingCapsule(
-            message = feedbackMessage ?: uiState.quickFeedbackMessage,
-            isError = feedbackMessage != null,
-            onDismiss = {
-                feedbackMessage = null
-                viewModel.clearQuickFeedback()
-            }
-        )
-
         CashierCartScreen(
             name = name,
             role = role,
@@ -536,7 +562,21 @@ fun CashierCartRoute(
         onOpenSaveQuotation = viewModel::openSaveQuotationDialog,
         onOpenQuotations = onOpenQuotations,
     )
-}
+
+        TopFloatingCapsule(
+            message = feedbackMessage ?: uiState.quickFeedbackMessage,
+            isError = feedbackMessage != null,
+            onDismiss = {
+                feedbackMessage = null
+                viewModel.clearQuickFeedback()
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .zIndex(99f),
+        )
+    }
     if (uiState.isHoldCartDialogOpen) {
         HoldCartDialog(
             itemCount = uiState.cartItems.sumOf { it.quantity },
@@ -546,67 +586,30 @@ fun CashierCartRoute(
         )
     }
     if (uiState.isSaveQuotationDialogOpen) {
-        ModalBottomSheet(
-            onDismissRequest = viewModel::dismissSaveQuotationDialog,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            scrimColor = Color(0xFF0F172A).copy(alpha = 0.5f),
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(vertical = 10.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .background(Color(0xFFCBD5E1), RoundedCornerShape(2.dp))
+        AppSheetModal(
+            title = "Simpan penawaran (RAB)",
+            subtitle = "Simpan keranjang menjadi dokumen RAB tanpa memotong stok",
+            onDismiss = { if (!uiState.isSavingQuotation) viewModel.dismissSaveQuotationDialog() },
+            dismissOnClickOutside = !uiState.isSavingQuotation,
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+            footer = { isTablet ->
+                AppSheetFooter(
+                    isTablet = isTablet,
+                    primaryText = if (uiState.isSavingQuotation) "Menyimpan..." else "Simpan RAB",
+                    onPrimaryClick = viewModel::submitQuotation,
+                    secondaryText = "Batal",
+                    onSecondaryClick = viewModel::dismissSaveQuotationDialog,
+                    primaryEnabled = !uiState.isSavingQuotation,
+                    secondaryEnabled = !uiState.isSavingQuotation,
+                    isLoading = uiState.isSavingQuotation
                 )
             }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Header Bar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Simpan Penawaran Harga (RAB)",
-                            fontSize = 18.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            color = Color(0xFF0F172A)
-                        )
-                        Text(
-                            text = "Simpan keranjang menjadi dokumen RAB tanpa memotong stok",
-                            fontSize = 12.sp,
-                            color = Color(0xFF64748B)
-                        )
-                    }
-
-                    IconButton(onClick = viewModel::dismissSaveQuotationDialog) {
-                        Icon(
-                            Icons.Outlined.Close,
-                            contentDescription = "Tutup",
-                            tint = Color(0xFF64748B)
-                        )
-                    }
-                }
-
-                HorizontalDivider(
-                    color = Color(0xFFE2E8F0),
-                    thickness = 1.dp
-                )
-
-                // Info Box Keranjang
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    color = ChipBg,
+                    border = BorderStroke(1.dp, OwnerBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -617,69 +620,72 @@ fun CashierCartRoute(
                         Surface(
                             modifier = Modifier.size(38.dp),
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFFEF3C7),
-                            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                            color = OwnerAmberBg
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Outlined.Description,
                                     contentDescription = null,
-                                    tint = Color(0xFFB45309),
+                                    tint = OwnerAmberInk,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             val custName = uiState.selectedCustomer?.name
                                 ?: uiState.customerSearchQuery.trim().takeIf { it.isNotEmpty() }
                                 ?: "Pelanggan Umum"
                             Text(
                                 text = "Pelanggan: $custName",
-                                fontSize = 13.sp,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                color = Color(0xFF0F172A)
+                                style = ownerTextStyle(
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                    color = Ink
+                                )
                             )
                             Text(
                                 text = "${uiState.cartItems.size} barang • Total: ${formatQuotationMoney(uiState.finalTotal)}",
-                                fontSize = 12.sp,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                                color = Color(0xFF10533C)
+                                style = ownerTextStyle(
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                    color = Brand,
+                                    tabularNumbers = true
+                                )
                             )
                         }
                     }
                 }
 
-                // Field 1: Masa Berlaku (Hari)
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Masa Berlaku (Hari) *",
-                        fontSize = 12.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        color = Color(0xFF0F172A)
+                        text = "Masa berlaku (hari) *",
+                        style = ownerTextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = Ink
+                        )
                     )
                     OutlinedTextField(
                         value = uiState.quotationValidDaysInput,
                         onValueChange = viewModel::onQuotationValidDaysChanged,
                         placeholder = {
-                            Text("14", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                            Text("14", style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Muted))
                         },
                         leadingIcon = {
                             Icon(
                                 Icons.Outlined.Schedule,
                                 contentDescription = null,
-                                tint = Color(0xFF64748B),
+                                tint = Muted,
                                 modifier = Modifier.size(20.dp)
                             )
                         },
                         trailingIcon = {
                             Text(
                                 text = "hari",
-                                color = Color(0xFF64748B),
-                                fontSize = 12.sp,
+                                style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Muted),
                                 modifier = Modifier.padding(end = 12.dp)
                             )
                         },
@@ -687,26 +693,26 @@ fun CashierCartRoute(
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF10533C),
-                            unfocusedBorderColor = Color(0xFFE2E8F0),
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color(0xFFF8FAFC),
-                            cursorColor = Color(0xFF10533C),
-                            focusedTextColor = Color(0xFF0F172A),
-                            unfocusedTextColor = Color(0xFF0F172A),
+                            focusedBorderColor = Brand,
+                            unfocusedBorderColor = OwnerBorder,
+                            focusedContainerColor = SurfaceWhite,
+                            unfocusedContainerColor = ChipBg,
+                            cursorColor = Brand,
+                            focusedTextColor = Ink,
+                            unfocusedTextColor = Ink
                         )
                     )
                 }
 
-                // Field 2: Catatan Penawaran
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Catatan Penawaran (Opsional)",
-                        fontSize = 12.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        color = Color(0xFF0F172A)
+                        text = "Catatan penawaran (opsional)",
+                        style = ownerTextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = Ink
+                        )
                     )
                     OutlinedTextField(
                         value = uiState.quotationNotesInput,
@@ -714,15 +720,14 @@ fun CashierCartRoute(
                         placeholder = {
                             Text(
                                 "Contoh: Penawaran renovasi ruko, ongkir ditanggung pembeli...",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 13.sp
+                                style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
                             )
                         },
                         leadingIcon = {
                             Icon(
                                 Icons.Outlined.EditNote,
                                 contentDescription = null,
-                                tint = Color(0xFF64748B),
+                                tint = Muted,
                                 modifier = Modifier.size(20.dp)
                             )
                         },
@@ -730,73 +735,14 @@ fun CashierCartRoute(
                         shape = RoundedCornerShape(12.dp),
                         maxLines = 3,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF10533C),
-                            unfocusedBorderColor = Color(0xFFE2E8F0),
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color(0xFFF8FAFC),
-                            cursorColor = Color(0xFF10533C),
-                            focusedTextColor = Color(0xFF0F172A),
-                            unfocusedTextColor = Color(0xFF0F172A),
+                            focusedBorderColor = Brand,
+                            unfocusedBorderColor = OwnerBorder,
+                            focusedContainerColor = SurfaceWhite,
+                            unfocusedContainerColor = ChipBg,
+                            cursorColor = Brand,
+                            focusedTextColor = Ink,
+                            unfocusedTextColor = Ink
                         )
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Action Button: Simpan RAB
-                Button(
-                    onClick = viewModel::submitQuotation,
-                    enabled = !uiState.isSavingQuotation,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF10533C)
-                    )
-                ) {
-                    if (uiState.isSavingQuotation) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "MENYIMPAN DOKUMEN RAB...",
-                            fontSize = 12.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                        )
-                    } else {
-                        Icon(
-                            Icons.Outlined.Description,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "SIMPAN DOKUMEN RAB",
-                            fontSize = 12.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        )
-                    }
-                }
-
-                // Action Button: Batal
-                TextButton(
-                    onClick = viewModel::dismissSaveQuotationDialog,
-                    enabled = !uiState.isSavingQuotation,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                ) {
-                    Text(
-                        text = "Batal",
-                        fontSize = 13.5.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                        color = Color(0xFF64748B)
                     )
                 }
             }
@@ -848,48 +794,63 @@ fun CashierCartRoute(
     }
     if (uiState.pendingReorderConflict != null) {
         val conflict = uiState.pendingReorderConflict!!
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = viewModel::dismissReorderConflict,
-            title = {
-                androidx.compose.material3.Text("Keranjang Sudah Berisi Barang")
-            },
-            text = {
-                androidx.compose.foundation.layout.Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+        AppAlertDialog(
+            title = "Keranjang sudah berisi barang",
+            message = "Anda menyalin ${conflict.plan.items.size} item dari nota #${conflict.receiptNumber}. Pilih cara memuat ke keranjang:",
+            onDismiss = viewModel::dismissReorderConflict,
+            confirmText = "Ganti keranjang",
+            onConfirm = { viewModel.resolveReorderConflict(replaceExisting = true) },
+            customActions = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    androidx.compose.material3.Text(
-                        text = "Anda menyalin ${conflict.plan.items.size} item dari nota #${conflict.receiptNumber}. Pilih cara memuat ke keranjang:"
+                    AppModalPrimaryButton(
+                        text = "Ganti keranjang",
+                        onClick = { viewModel.resolveReorderConflict(replaceExisting = true) },
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    if (conflict.plan.adjustedItems.isNotEmpty() || conflict.plan.skippedItems.isNotEmpty()) {
-                        androidx.compose.material3.Text(
-                            text = conflict.plan.buildFeedbackMessage(),
-                            color = Color(0xFFB45309)
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.Button(
-                    onClick = { viewModel.resolveReorderConflict(replaceExisting = true) }
-                ) {
-                    androidx.compose.material3.Text("Ganti Keranjang")
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.TextButton(
-                        onClick = viewModel::dismissReorderConflict
-                    ) {
-                        androidx.compose.material3.Text("Batal")
-                    }
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = { viewModel.resolveReorderConflict(replaceExisting = false) }
-                    ) {
-                        androidx.compose.material3.Text("Tambahkan")
-                    }
+                    AppModalSecondaryButton(
+                        text = "Tambahkan",
+                        onClick = { viewModel.resolveReorderConflict(replaceExisting = false) },
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    AppModalSecondaryButton(
+                        text = "Batal",
+                        onClick = viewModel::dismissReorderConflict,
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
-        )
+        ) {
+            if (conflict.plan.adjustedItems.isNotEmpty() || conflict.plan.skippedItems.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(OwnerAmberBg, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = conflict.plan.buildFeedbackMessage(),
+                        style = ownerTextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                            color = OwnerAmberInk
+                        )
+                    )
+                }
+            }
+        }
     }
     approvalAttemptId?.let { attemptId ->
         ManagerApprovalDialog(
@@ -948,12 +909,11 @@ fun CashierPaymentRoute(
         if (preview?.approvalRequired == true) approvalAttemptId = preview.checkoutAttemptId
     }
 
-    LaunchedEffect(viewModel.errorEvent, snackbarHostState) {
+    LaunchedEffect(viewModel.errorEvent) {
         viewModel.errorEvent
             .filterNotNull()
             .collect { error ->
                 feedbackMessage = error.message()
-                snackbarHostState.showSnackbar(error.message())
                 viewModel.clearErrorEvent()
             }
     }
@@ -967,15 +927,6 @@ fun CashierPaymentRoute(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        TopFloatingCapsule(
-            message = feedbackMessage ?: uiState.quickFeedbackMessage,
-            isError = feedbackMessage != null,
-            onDismiss = {
-                feedbackMessage = null
-                viewModel.clearQuickFeedback()
-            }
-        )
-
         CashierPaymentScreen(
             name = name,
             role = role,
@@ -1037,6 +988,20 @@ fun CashierPaymentRoute(
             onDismissQuickAddCustomer = viewModel::dismissQuickAddCustomer,
             onQuickCreateCustomer = viewModel::quickCreateCustomer,
             onLockScreen = viewModel::lockScreen
+        )
+
+        TopFloatingCapsule(
+            message = feedbackMessage ?: uiState.quickFeedbackMessage,
+            isError = feedbackMessage != null,
+            onDismiss = {
+                feedbackMessage = null
+                viewModel.clearQuickFeedback()
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .zIndex(99f),
         )
     }
 

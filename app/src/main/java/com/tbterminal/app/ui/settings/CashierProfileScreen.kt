@@ -14,13 +14,9 @@ fun CashierProfileScreen(
     onPosClick: () -> Unit = {},
     onCashSessionClick: () -> Unit = {},
     onTransactionHistoryClick: () -> Unit = {},
-    onStockCheckClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
-    onEditProfile: (() -> Unit)? = null,
-    editMode: Boolean = false,
     onBack: (() -> Unit)? = null,
-    onProfileSaved: () -> Unit = {},
     onLogout: () -> Unit,
     profileViewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.factory(authRepository))
 ) {
@@ -33,34 +29,19 @@ fun CashierProfileScreen(
         }
     }
 
-    if (editMode) {
-        SharedEditProfileScreen(
-            uiState = uiState,
-            onSave = profileViewModel::updateProfile,
-            onBack = handleBack,
-            onSaved = {
-                profileViewModel.consumeProfileUpdated()
-                onProfileSaved()
-            },
-            onClearMessage = profileViewModel::clearMessage,
-            fallbackName = userName,
-            fallbackRole = role,
-        )
-    } else {
-        SharedProfileScreen(
-            uiState = uiState,
-            onReload = profileViewModel::loadProfile,
-            onChangePassword = profileViewModel::changePassword,
-            onChangePin = profileViewModel::changePin,
-            onClearMessage = profileViewModel::clearMessage,
-            showHeader = true,
-            pageTitle = "Profil Kasir",
-            onBack = handleBack,
-            onLogout = onLogout,
-            onEditProfile = onEditProfile,
-            onVerifyCurrentPin = profileViewModel::verifyCurrentPin,
-            onResetPinWithPassword = profileViewModel::resetPinWithPassword,
-            onForceLogout = onLogout,
-        )
-    }
+    SharedProfileScreen(
+        uiState = uiState,
+        onReload = profileViewModel::loadProfile,
+        onChangePassword = profileViewModel::changePassword,
+        onChangePin = profileViewModel::changePin,
+        onClearMessage = profileViewModel::clearMessage,
+        showHeader = true,
+        pageTitle = "Profil Kasir",
+        onBack = handleBack,
+        onLogout = onLogout,
+        onEditProfile = null,
+        onVerifyCurrentPin = profileViewModel::verifyCurrentPin,
+        onResetPinWithPassword = profileViewModel::resetPinWithPassword,
+        onForceLogout = onLogout,
+    )
 }

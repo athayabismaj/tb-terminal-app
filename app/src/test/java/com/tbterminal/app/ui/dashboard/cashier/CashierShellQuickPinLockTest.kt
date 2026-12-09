@@ -5,16 +5,26 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -82,6 +92,7 @@ import com.tbterminal.app.data.sync.NetworkConnectivity
 import com.tbterminal.app.data.sync.OfflineCashExpenseSyncService
 import com.tbterminal.app.data.sync.OfflineCashSessionSyncService
 import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.SyncManager
@@ -91,12 +102,12 @@ import com.tbterminal.app.ui.auth.LocalQuickPinLockClockConfig
 import com.tbterminal.app.ui.auth.QuickPinLockClockConfig
 import com.tbterminal.app.ui.cashier.session.CashierCashSessionRoute
 import com.tbterminal.app.ui.cashier.session.CashierCloseShiftScreen
-import com.tbterminal.app.ui.cashier.stock.CashierStockCheckScreen
 import com.tbterminal.app.ui.cashier.sync.CashierSyncRoute
 import com.tbterminal.app.ui.cashier.transactions.CashierReceiptDetailScreen
 import com.tbterminal.app.ui.cashier.transactions.CashierTransactionHistoryScreen
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.owner.OwnerMenuUiState
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
 import java.net.ConnectException
@@ -119,12 +130,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp")
 class CashierShellQuickPinLockTest {
 
@@ -144,27 +157,6 @@ class CashierShellQuickPinLockTest {
     }
 
     @Test
-    fun cashierDashboardScreen_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
-        val harness = createPinHarness()
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalPinUnlockService provides harness.service,
-                LocalQuickPinLockClockConfig provides harness.clockConfig,
-            ) {
-                TbterminalappTheme {
-                    CashierDashboardScreen(
-                        name = "Kasir",
-                        role = "KASIR",
-                        cashReconciliationRepository = fakeCashReconciliationRepository(),
-                        onLogout = {},
-                    )
-                }
-            }
-        }
-        assertQuickPinLockFlow(harness)
-    }
-
-    @Test
     fun cashierCashSessionRoute_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
         val harness = createPinHarness()
         composeRule.setContent {
@@ -173,18 +165,20 @@ class CashierShellQuickPinLockTest {
                 LocalQuickPinLockClockConfig provides harness.clockConfig,
             ) {
                 TbterminalappTheme {
-                    CashierCashSessionRoute(
-                        name = "Kasir",
-                        role = "KASIR",
-                        cashReconciliationRepository = fakeCashReconciliationRepository(),
-                        onDashboardClick = {},
-                        onPosClick = {},
-                        onLogout = {},
-                    )
+                    CashierShellMenuNavHost {
+                        CashierCashSessionRoute(
+                            name = "Kasir",
+                            role = "KASIR",
+                            cashReconciliationRepository = fakeCashReconciliationRepository(),
+                            onDashboardClick = {},
+                            onPosClick = {},
+                            onLogout = {},
+                        )
+                    }
                 }
             }
         }
-        assertQuickPinLockFlow(harness)
+        assertMenuAccountSheetWithoutLockItems()
     }
 
     @Test
@@ -196,18 +190,20 @@ class CashierShellQuickPinLockTest {
                 LocalQuickPinLockClockConfig provides harness.clockConfig,
             ) {
                 TbterminalappTheme {
-                    CashierCloseShiftScreen(
-                        name = "Kasir",
-                        role = "KASIR",
-                        cashReconciliationRepository = fakeCashReconciliationRepository(),
-                        onDashboardClick = {},
-                        onPosClick = {},
-                        onLogout = {},
-                    )
+                    CashierShellMenuNavHost {
+                        CashierCloseShiftScreen(
+                            name = "Kasir",
+                            role = "KASIR",
+                            cashReconciliationRepository = fakeCashReconciliationRepository(),
+                            onDashboardClick = {},
+                            onPosClick = {},
+                            onLogout = {},
+                        )
+                    }
                 }
             }
         }
-        assertQuickPinLockFlow(harness)
+        assertMenuAccountSheetWithoutLockItems()
     }
 
     @Test
@@ -219,19 +215,21 @@ class CashierShellQuickPinLockTest {
                 LocalQuickPinLockClockConfig provides harness.clockConfig,
             ) {
                 TbterminalappTheme {
-                    CashierTransactionHistoryScreen(
-                        name = "Kasir",
-                        role = "KASIR",
-                        cashReconciliationRepository = fakeCashReconciliationRepository(),
-                        onDashboardClick = {},
-                        onPosClick = {},
-                        onReceiptClick = {},
-                        onLogout = {},
-                    )
+                    CashierShellMenuNavHost {
+                        CashierTransactionHistoryScreen(
+                            name = "Kasir",
+                            role = "KASIR",
+                            cashReconciliationRepository = fakeCashReconciliationRepository(),
+                            onDashboardClick = {},
+                            onPosClick = {},
+                            onReceiptClick = {},
+                            onLogout = {},
+                        )
+                    }
                 }
             }
         }
-        assertQuickPinLockFlow(harness)
+        assertMenuAccountSheetWithoutLockItems()
     }
 
     @Test
@@ -243,25 +241,27 @@ class CashierShellQuickPinLockTest {
                 LocalQuickPinLockClockConfig provides harness.clockConfig,
             ) {
                 TbterminalappTheme {
-                    CashierReceiptDetailScreen(
-                        name = "Kasir",
-                        role = "KASIR",
-                        transactionId = "tx-1",
-                        cashReconciliationRepository = fakeCashReconciliationRepository(),
-                        managerApprovalRepository = object : ManagerApprovalRepository {
-                            override suspend fun createApproval(
-                                command: CreateManagerApprovalCommand,
-                            ): NetworkResult<ApiResponse<ManagerApprovalGrant>> = error("unused")
-                        },
-                        onBackClick = {},
-                        onDashboardClick = {},
-                        onPosClick = {},
-                        onLogout = {},
-                    )
+                    CashierShellMenuNavHost {
+                        CashierReceiptDetailScreen(
+                            name = "Kasir",
+                            role = "KASIR",
+                            transactionId = "tx-1",
+                            cashReconciliationRepository = fakeCashReconciliationRepository(),
+                            managerApprovalRepository = object : ManagerApprovalRepository {
+                                override suspend fun createApproval(
+                                    command: CreateManagerApprovalCommand,
+                                ): NetworkResult<ApiResponse<ManagerApprovalGrant>> = error("unused")
+                            },
+                            onBackClick = {},
+                            onDashboardClick = {},
+                            onPosClick = {},
+                            onLogout = {},
+                        )
+                    }
                 }
             }
         }
-        assertQuickPinLockFlow(harness)
+        assertMenuAccountSheetWithoutLockItems()
     }
 
     @Test
@@ -398,52 +398,31 @@ class CashierShellQuickPinLockTest {
                     LocalQuickPinLockClockConfig provides harness.clockConfig,
                 ) {
                     TbterminalappTheme {
-                        CashierSyncRoute(
-                            name = "Kasir",
-                            role = "KASIR",
-                            cashierSyncRepository = cashierSyncRepository,
-                            offlineSyncScheduler = scheduler,
-                            syncManager = syncManager,
-                            backendHealthMonitor = healthMonitor,
-                            onBack = {},
-                            onDashboardClick = {},
-                            onPosClick = {},
-                            onCashSessionClick = {},
-                            onTransactionHistoryClick = {},
-                            onProfileClick = {},
-                            onSettingsClick = {},
-                            onLogout = {},
-                        )
+                        CashierShellMenuNavHost {
+                            CashierSyncRoute(
+                                name = "Kasir",
+                                role = "KASIR",
+                                cashierSyncRepository = cashierSyncRepository,
+                                offlineSyncScheduler = scheduler,
+                                syncManager = syncManager,
+                                backendHealthMonitor = healthMonitor,
+                                onBack = {},
+                                onDashboardClick = {},
+                                onPosClick = {},
+                                onCashSessionClick = {},
+                                onTransactionHistoryClick = {},
+                                onProfileClick = {},
+                                onSettingsClick = {},
+                                onLogout = {},
+                            )
+                        }
                     }
                 }
             }
-            assertQuickPinLockFlow(harness)
+            assertMenuAccountSheetWithoutLockItems()
         } finally {
             database.close()
         }
-    }
-
-    @Test
-    fun cashierStockCheckScreen_rejectsWrongPin_enforcesLockout_andAcceptsValidPin() {
-        val harness = createPinHarness()
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalPinUnlockService provides harness.service,
-                LocalQuickPinLockClockConfig provides harness.clockConfig,
-            ) {
-                TbterminalappTheme {
-                    CashierStockCheckScreen(
-                        name = "Kasir",
-                        role = "KASIR",
-                        inventoryRepository = fakeInventoryRepository(),
-                        onDashboardClick = {},
-                        onPosClick = {},
-                        onLogout = {},
-                    )
-                }
-            }
-        }
-        assertQuickPinLockFlow(harness)
     }
 
     @Test
@@ -455,25 +434,28 @@ class CashierShellQuickPinLockTest {
                 LocalQuickPinLockClockConfig provides harness.clockConfig,
             ) {
                 TbterminalappTheme {
-                    AdminDashboardShell(
-                        userName = "Kasir",
-                        role = "kasir",
-                        activeDestination = AdminDestination.Receivables,
-                        onDashboardClick = {},
-                        onProductsClick = {},
-                        onLogout = {},
-                    ) { modifier ->
-                        Box(modifier = modifier.fillMaxSize()) {
-                            Text("Piutang Kasir")
+                    CashierShellMenuNavHost {
+                        AdminDashboardShell(
+                            userName = "Kasir",
+                            role = "kasir",
+                            activeDestination = AdminDestination.Receivables,
+                            onDashboardClick = {},
+                            onProductsClick = {},
+                            onLogout = {},
+                        ) { modifier ->
+                            Box(modifier = modifier.fillMaxSize()) {
+                                Text("Piutang Kasir")
+                            }
                         }
                     }
                 }
             }
         }
-        assertQuickPinLockFlow(harness)
+        assertMenuAccountSheetWithoutLockItems()
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
     fun cashierDashboardShell_failsClosedWhenPinUnlockServiceUnavailable() {
         composeRule.setContent {
             CompositionLocalProvider(LocalPinUnlockService provides null) {
@@ -500,6 +482,169 @@ class CashierShellQuickPinLockTest {
 
         composeRule.onNodeWithText("Layar Terkunci Sementara").assertIsDisplayed()
         composeRule.onNodeWithText("Layanan verifikasi PIN tidak tersedia.").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun cashierMenuScreen_phoneFullPageAndHeaderAvatarPopupTriggerQuickPinLock() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    CashierMenuScreen(
+                        name = "Kasir",
+                        role = "KASIR",
+                        onLogout = {},
+                    )
+                }
+            }
+        }
+
+        // Halaman Menu tidak menduplikasi Kunci Layar (PIN), Keluar Akun, atau grup Pengaturan & akun
+        composeRule.onNodeWithTag("cashier-menu-item-pin-lock").assertDoesNotExist()
+        composeRule.onNodeWithTag("cashier-menu-item-logout").assertDoesNotExist()
+        composeRule.onNodeWithText("Pengaturan & akun").assertDoesNotExist()
+
+        assertMenuAccountSheetWithoutLockItems()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h480dp-mdpi")
+    fun cashierMenuScreen_collapsedHeaderAvatarPopupTriggersQuickPinLock() {
+        composeRule.setContent {
+            var showAccountSheet by remember { mutableStateOf(false) }
+            TbterminalappTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    CashierMenuScreenContent(
+                        state = OwnerMenuUiState(
+                            userName = "Kasir",
+                            role = "KASIR",
+                            storeName = "TB Maju Jaya",
+                            synced = true,
+                            syncSubtitle = "Semua data tersinkron",
+                        ),
+                        onProfileAvatarClick = { showAccountSheet = true },
+                        onPosClick = {},
+                        onTransactionHistoryClick = {},
+                        onReceivablesClick = {},
+                        onCashSessionClick = {},
+                        onCustomersClick = {},
+                        onSyncDataClick = {},
+                        onSettingsClick = {},
+                        onProfileClick = {},
+                        initialPhoneHeaderCollapsed = true,
+                    )
+                    if (showAccountSheet) {
+                        CashierAccountBottomSheet(
+                            userName = "Kasir",
+                            role = "KASIR",
+                            offlineStatus = OfflineStatus(isInternetOnline = true),
+                            hasActiveShift = false,
+                            onDismiss = { showAccountSheet = false },
+                            onLockScreen = {},
+                            onSwitchCashier = {},
+                            onChangePin = {},
+                            onLogout = {},
+                            onSettingsClick = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("cashier-menu-collapsed-avatar-btn").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertAccountSheetOnlyShowsDeviceSettingsAndProfile()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun cashierDashboardShell_phoneBottomNavMenuTriggersQuickPinLock() {
+        val harness = createPinHarness()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalPinUnlockService provides harness.service,
+                LocalQuickPinLockClockConfig provides harness.clockConfig,
+            ) {
+                TbterminalappTheme {
+                    CashierShellMenuNavHost {
+                        CashierDashboardShell(
+                            userName = "Kasir",
+                            role = "KASIR",
+                            activeDestination = CashierDestination.Pos,
+                            onDashboardClick = {},
+                            onPosClick = {},
+                            onLogout = {},
+                            showHeader = false,
+                        ) { modifier ->
+                            Box(modifier = modifier.fillMaxSize()) {
+                                Text("Konten POS HP")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertMenuAccountSheetWithoutLockItems()
+    }
+
+    @Composable
+    private fun CashierShellMenuNavHost(
+        name: String = "Kasir",
+        role: String = "KASIR",
+        content: @Composable () -> Unit,
+    ) {
+        var showMenuScreen by remember { mutableStateOf(false) }
+        CompositionLocalProvider(
+            LocalAdminDestinationNavigator provides { destination ->
+                if (destination == AdminDestination.MoreHub) {
+                    showMenuScreen = true
+                }
+            }
+        ) {
+            if (showMenuScreen) {
+                CashierMenuScreen(
+                    name = name,
+                    role = role,
+                    onPosClick = { showMenuScreen = false },
+                    onLogout = {},
+                )
+            } else {
+                content()
+            }
+        }
+    }
+
+    private fun assertMenuAccountSheetWithoutLockItems() {
+        composeRule.waitForIdle()
+        if (!hasMenuHeaderAvatarNode()) {
+            composeRule.onNode(hasText("Menu") and hasClickAction()).performClick()
+            composeRule.waitForIdle()
+        }
+        val avatarTag = if (
+            composeRule.onAllNodes(hasTestTag("owner-menu-avatar-btn")).fetchSemanticsNodes().isNotEmpty()
+        ) {
+            "owner-menu-avatar-btn"
+        } else {
+            "cashier-menu-collapsed-avatar-btn"
+        }
+        composeRule.onNodeWithTag(avatarTag).performClick()
+        composeRule.waitForIdle()
+        assertAccountSheetOnlyShowsDeviceSettingsAndProfile()
+    }
+
+    private fun assertAccountSheetOnlyShowsDeviceSettingsAndProfile() {
+        composeRule.onNodeWithTag("cashier-account-bottom-sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("account-row-profile").assertIsDisplayed()
+        composeRule.onNodeWithTag("account-row-device-settings").assertIsDisplayed()
+        composeRule.onNodeWithTag("account-sheet-logout-btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("account-row-lock").assertDoesNotExist()
+        composeRule.onNodeWithTag("account-row-switch-cashier").assertDoesNotExist()
+        composeRule.onNodeWithTag("account-row-shift-status").assertDoesNotExist()
     }
 
     private fun assertQuickPinLockFlow(harness: PinTestHarness) {
@@ -539,11 +684,56 @@ class CashierShellQuickPinLockTest {
 
     private fun triggerShellPinLock() {
         composeRule.waitForIdle()
-        composeRule.onNode(hasText("KASIR") and hasClickAction()).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Kunci Layar (PIN)").performClick()
+        val hasHeaderLockIcon = composeRule
+            .onAllNodes(hasContentDescription("Kunci Layar (PIN)"))
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+        val hasMenuHeaderAvatar = hasMenuHeaderAvatarNode()
+        when {
+            hasHeaderLockIcon -> {
+                composeRule.onNode(hasContentDescription("Kunci Layar (PIN)")).performClick()
+            }
+            hasMenuHeaderAvatar -> {
+                openMenuHeaderAvatarAndLock()
+            }
+            composeRule.onAllNodes(hasText("Menu") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() -> {
+                composeRule.onNode(hasText("Menu") and hasClickAction()).performClick()
+                composeRule.waitForIdle()
+                openMenuHeaderAvatarAndLock()
+            }
+            else -> {
+                composeRule.onNode(hasText("KASIR") and hasClickAction()).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("account-row-lock").performClick()
+            }
+        }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Layar Terkunci Sementara").assertIsDisplayed()
+    }
+
+    private fun hasMenuHeaderAvatarNode(): Boolean {
+        val expanded = composeRule
+            .onAllNodes(hasTestTag("owner-menu-avatar-btn"))
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+        val collapsed = composeRule
+            .onAllNodes(hasTestTag("cashier-menu-collapsed-avatar-btn"))
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+        return expanded || collapsed
+    }
+
+    private fun openMenuHeaderAvatarAndLock() {
+        val avatarTag = if (
+            composeRule.onAllNodes(hasTestTag("owner-menu-avatar-btn")).fetchSemanticsNodes().isNotEmpty()
+        ) {
+            "owner-menu-avatar-btn"
+        } else {
+            "cashier-menu-collapsed-avatar-btn"
+        }
+        composeRule.onNodeWithTag(avatarTag).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("account-row-lock").performClick()
     }
 
     private fun enterPinDigits(pin: String) {

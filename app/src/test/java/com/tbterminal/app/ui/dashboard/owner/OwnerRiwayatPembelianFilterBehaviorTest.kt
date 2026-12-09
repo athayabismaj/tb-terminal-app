@@ -64,6 +64,8 @@ class OwnerRiwayatPembelianFilterBehaviorTest {
         }
 
         composeRule.onNodeWithText("Filter pembelian").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("purchase-history-filter-sheet").getBoundsInRoot()
+        assertTrue((sheetBounds.bottom - sheetBounds.top) <= 564.dp)
         composeRule.onNodeWithText("Periode").assertIsDisplayed()
         composeRule.onNodeWithText("Supplier").assertIsDisplayed()
         composeRule.onNodeWithText("Urutkan").assertIsDisplayed()

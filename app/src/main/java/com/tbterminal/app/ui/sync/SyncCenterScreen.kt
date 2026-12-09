@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,6 +78,9 @@ import com.tbterminal.app.data.repository.SyncQueueUiModel
 import com.tbterminal.app.data.sync.SyncErrorCategory
 import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
+import com.tbterminal.app.ui.components.AppSheetFooterContainer
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
 import com.tbterminal.app.ui.components.OfflineSessionAgeBanner
 import com.tbterminal.app.ui.components.SkeletonBox
 import com.tbterminal.app.ui.components.TopFloatingCapsule
@@ -184,7 +188,8 @@ fun SyncCenterScreen(
             onDismiss = onDismissMessage,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
                 .zIndex(99f)
         )
     }
@@ -1383,6 +1388,7 @@ private fun SyncQueueRow(
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SyncStatusBottomSheet(
     uiState: SyncCenterUiState,
@@ -1391,136 +1397,18 @@ fun SyncStatusBottomSheet(
     onRetryAllFailed: () -> Unit,
     isTablet: Boolean = false
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(FilterModalScrimColor)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onDismiss
-                    )
-            )
+    val canRetryFailed = !uiState.isRefreshing && !uiState.isRetrying && uiState.canRetry && uiState.totalFailed > 0
+    val canSync = !uiState.isRefreshing && !uiState.isRetrying && uiState.canRetry &&
+        (uiState.totalPending > 0 || uiState.queueItems.isNotEmpty())
 
-            val containerModifier = if (isTablet) {
-                Modifier
-                    .align(Alignment.Center)
-                    .width(440.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(SurfaceWhite)
-                    .border(1.dp, OwnerBorder, RoundedCornerShape(24.dp))
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .padding(24.dp)
-            } else {
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(SurfaceWhite)
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 24.dp)
-            }
-
-            Column(modifier = containerModifier.testTag("sync-status-sheet")) {
-                if (!isTablet) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .width(36.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(SyncSheetHandleColor)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Rincian sinkronisasi",
-                            style = ownerTextStyle(
-                                fontSize = 18.sp,
-                                lineHeight = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Ink
-                            )
-                        )
-                        Text(
-                            text = "Pantau status dan antrean data perangkat",
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Muted
-                            )
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clickable(role = Role.Button, onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        OwnerVectorIcon(
-                            imageVector = OwnerIcons.CloseX,
-                            tint = Muted,
-                            size = 18.dp
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                SyncStatusMetricRow(
-                    label = "Menunggu",
-                    value = uiState.totalPending,
-                    dotColor = OwnerHistoryAmberDotColor
-                )
-                SyncRowDivider()
-                SyncStatusMetricRow(
-                    label = "Diproses",
-                    value = uiState.totalSyncing,
-                    dotColor = Brand
-                )
-                SyncRowDivider()
-                SyncStatusMetricRow(
-                    label = "Gagal",
-                    value = uiState.totalFailed,
-                    dotColor = SyncErrorDotColor
-                )
-                SyncRowDivider()
-                SyncStatusMetricRow(
-                    label = "Konflik",
-                    value = uiState.totalConflict,
-                    dotColor = FieldErrorColor
-                )
-                SyncRowDivider()
-                SyncStatusMetricRow(
-                    label = "Berhasil hari ini",
-                    value = uiState.totalSyncedToday,
-                    dotColor = OwnerHistoryLunasDotColor
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                val canRetryFailed = !uiState.isRefreshing && !uiState.isRetrying && uiState.canRetry && uiState.totalFailed > 0
-                val canSync = !uiState.isRefreshing && !uiState.isRetrying && uiState.canRetry &&
-                    (uiState.totalPending > 0 || uiState.queueItems.isNotEmpty())
-
+    AppSheetModal(
+        title = "Rincian sinkronisasi",
+        subtitle = "Pantau status dan antrean data perangkat",
+        onDismiss = onDismiss,
+        maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+        sheetTestTag = "sync-status-sheet",
+        footer = { modalIsTablet ->
+            AppSheetFooterContainer(isTablet = modalIsTablet) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1554,6 +1442,36 @@ fun SyncStatusBottomSheet(
                 }
             }
         }
+    ) {
+        SyncStatusMetricRow(
+            label = "Menunggu",
+            value = uiState.totalPending,
+            dotColor = OwnerHistoryAmberDotColor
+        )
+        SyncRowDivider()
+        SyncStatusMetricRow(
+            label = "Diproses",
+            value = uiState.totalSyncing,
+            dotColor = Brand
+        )
+        SyncRowDivider()
+        SyncStatusMetricRow(
+            label = "Gagal",
+            value = uiState.totalFailed,
+            dotColor = SyncErrorDotColor
+        )
+        SyncRowDivider()
+        SyncStatusMetricRow(
+            label = "Konflik",
+            value = uiState.totalConflict,
+            dotColor = FieldErrorColor
+        )
+        SyncRowDivider()
+        SyncStatusMetricRow(
+            label = "Berhasil hari ini",
+            value = uiState.totalSyncedToday,
+            dotColor = OwnerHistoryLunasDotColor
+        )
     }
 }
 

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,6 +57,7 @@ import androidx.compose.ui.zIndex
 import com.tbterminal.app.data.media.ImageSize
 import com.tbterminal.app.data.model.ProductCsvPreview
 import com.tbterminal.app.data.model.ProductStock
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
@@ -472,13 +475,18 @@ internal fun OwnerDaftarProdukRoute(
         }
 
         if (uiState.actionMessage != null || (accumulatedProducts.isNotEmpty() && !isLoadMoreError && uiState.errorMessage != null)) {
+            val transientProductError = if (accumulatedProducts.isNotEmpty() && !isLoadMoreError) uiState.errorMessage else null
+            val isProductRetryable = UserFacingErrorMapper.isNetworkOrServerMessage(transientProductError)
             TopFloatingCapsule(
                 message = uiState.actionMessage,
-                error = if (accumulatedProducts.isNotEmpty() && !isLoadMoreError) uiState.errorMessage else null,
+                error = transientProductError,
+                actionLabel = if (isProductRetryable) "Coba lagi" else null,
+                onAction = if (isProductRetryable) onRefresh else null,
                 onDismiss = onDismissMessage,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
                     .zIndex(99f)
             )
         }
@@ -1175,125 +1183,55 @@ internal fun OwnerCsvImportPreviewDialog(
 ) {
     val confirmEnabled = !isImporting && preview != null && preview.invalidRows == 0 && preview.totalRows > 0
 
-    Dialog(onDismissRequest = { if (!isImporting) onDismiss() }) {
+    com.tbterminal.app.ui.components.AppAlertDialog(
+        title = "Preview Impor Produk",
+        onDismiss = onDismiss,
+        confirmText = if (isImporting) "Memproses..." else "Simpan atomik",
+        onConfirm = onConfirm,
+        dismissText = "Batal",
+        confirmEnabled = confirmEnabled,
+        isLoading = isImporting,
+        dismissOnClickOutside = !isImporting,
+        dialogTestTag = "owner-csv-import-dialog",
+        dismissTestTag = "owner-csv-import-cancel",
+        confirmTestTag = "owner-csv-import-confirm"
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(SurfaceWhite)
-                .padding(24.dp)
-                .testTag("owner-csv-import-dialog")
+                .heightIn(max = 260.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Preview Impor Produk",
-                style = ownerTextStyle(
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
+            if (isImporting && preview == null) {
+                Text(
+                    text = "Memvalidasi CSV...",
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Muted
+                    )
                 )
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (isImporting && preview == null) {
+            } else if (preview != null) {
+                Text(
+                    text = "Total ${preview.totalRows} baris \u2022 ${preview.validRows} valid \u2022 ${preview.invalidRows} gagal",
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Muted,
+                        tabularNumbers = true
+                    )
+                )
+                preview.rows.filter { !it.valid }.forEach { row ->
                     Text(
-                        text = "Memvalidasi CSV...",
+                        text = "Baris ${row.rowNumber} (${row.sku.ifBlank { "tanpa SKU" }}): ${row.errors.joinToString("; ")}",
                         style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
                             fontWeight = FontWeight.Normal,
-                            color = Muted
-                        )
-                    )
-                } else if (preview != null) {
-                    Text(
-                        text = "Total ${preview.totalRows} baris \u2022 ${preview.validRows} valid \u2022 ${preview.invalidRows} gagal",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Muted,
-                            tabularNumbers = true
-                        )
-                    )
-                    preview.rows.filter { !it.valid }.forEach { row ->
-                        Text(
-                            text = "Baris ${row.rowNumber} (${row.sku.ifBlank { "tanpa SKU" }}): ${row.errors.joinToString("; ")}",
-                            style = ownerTextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = FieldErrorColor
-                            )
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(
-                            enabled = !isImporting,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onDismiss
-                        )
-                        .padding(horizontal = 16.dp)
-                        .testTag("owner-csv-import-cancel"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Batal",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (!isImporting) Brand else Placeholder
-                        )
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (confirmEnabled) Brand else OwnerBorder)
-                        .clickable(
-                            enabled = confirmEnabled,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onConfirm
-                        )
-                        .padding(horizontal = 20.dp)
-                        .testTag("owner-csv-import-confirm"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isImporting) "Memproses..." else "Simpan Atomik",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (confirmEnabled) OnBrand else Muted
+                            color = FieldErrorColor
                         )
                     )
                 }

@@ -259,6 +259,66 @@ class CashReconciliationMoneyInputTest {
     }
 
     @Test
+    fun onlineLoad_separatesSalesTransactionsFromCashMovements() = runTest(testDispatcher) {
+        val onlineRepo = RecordingOnlineCashRepo().apply {
+            stubbedTransactions = listOf(
+                com.tbterminal.app.data.model.CashTransaction(
+                    id = "tx-1",
+                    receiptId = "TRX-0001",
+                    sessionId = "srv-sess-online-1",
+                    customerId = null,
+                    customerName = "Umum",
+                    paymentMethods = listOf("TUNAI"),
+                    type = "SALE",
+                    status = "COMPLETED",
+                    total = BigDecimal("125000"),
+                    paidAmount = BigDecimal("125000"),
+                    createdAt = "2026-11-26T09:10:00+07:00",
+                )
+            )
+            stubbedExpenses = listOf(
+                CashExpense(
+                    id = "exp-1",
+                    sessionId = "srv-sess-online-1",
+                    userId = "kasir-1",
+                    amount = BigDecimal("50000"),
+                    description = "KAS MASUK: Pecahan 5rb (Tambah Modal Kembalian)",
+                    createdAt = "2026-11-26T08:15:00+07:00",
+                ),
+                CashExpense(
+                    id = "exp-2",
+                    sessionId = "srv-sess-online-1",
+                    userId = "kasir-1",
+                    amount = BigDecimal("15000"),
+                    description = "Bensin Armada (Bensin Armada)",
+                    createdAt = "2026-11-26T09:00:00+07:00",
+                )
+            )
+        }
+        val vm = CashReconciliationViewModel(
+            repository = onlineRepo,
+            cashSessionLocalDataSource = CashSessionLocalDataSource(database.cashSessionDao()),
+            localCashSessionService = LocalCashSessionService(database, deviceId = "android-dev-1"),
+            localCashExpenseService = LocalCashExpenseService(database, deviceId = "android-dev-1"),
+            cashierUserId = "kasir-1",
+            actorRole = "KASIR"
+        )
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertEquals(listOf("TRX-0001"), state.transactions.map { it.receiptId })
+        assertEquals(2, state.cashMovements.size)
+        assertEquals("Bensin Armada", state.cashMovements[0].title)
+        assertNull(state.cashMovements[0].categoryLabel)
+        assertEquals(false, state.cashMovements[0].isCashIn)
+        assertEquals("Pecahan 5rb", state.cashMovements[1].title)
+        assertEquals("Tambah Modal Kembalian", state.cashMovements[1].categoryLabel)
+        assertEquals(true, state.cashMovements[1].isCashIn)
+        assertEquals(0, BigDecimal("50000").compareTo(state.totalCashIn))
+        assertEquals(0, BigDecimal("15000").compareTo(state.totalCashOut))
+    }
+
+    @Test
     fun offlineCashSession_openingAndClosingCash_parsePlainThousandSeparatedAndZero() = runTest(testDispatcher) {
         val vm = CashReconciliationViewModel(
             repository = OfflineCashRepo(),
@@ -456,6 +516,8 @@ private class OfflineCashRepo : CashReconciliationRepository {
 private class RecordingOnlineCashRepo : CashReconciliationRepository {
     val recordedExpenses = mutableListOf<Pair<BigDecimal, String>>()
     val openedSessions = mutableListOf<BigDecimal>()
+    var stubbedTransactions: List<com.tbterminal.app.data.model.CashTransaction> = emptyList()
+    var stubbedExpenses: List<CashExpense> = emptyList()
 
     override suspend fun getActiveSession(): RepositoryResult<CashSession?> = RepositoryResult.Success(
         CashSession(
@@ -496,7 +558,7 @@ private class RecordingOnlineCashRepo : CashReconciliationRepository {
     override suspend fun closeSession(endingCashPhysical: BigDecimal, notes: String?): RepositoryResult<CashSession> = error("unused")
     override suspend fun forceCloseSession(sessionId: String, endingCashPhysical: BigDecimal, notes: String?): RepositoryResult<CashSession> = error("unused")
     override suspend fun getTransactions(page: Int, limit: Int, sessionId: String?, search: String?, receiptNumber: String?, cashierId: String?, customerId: String?, paymentMethod: String?, status: String?, startDate: String?, endDate: String?): RepositoryResult<CashTransactionPage> =
-        RepositoryResult.Success(CashTransactionPage(emptyList(), 0L, page, limit, 1))
+        RepositoryResult.Success(CashTransactionPage(stubbedTransactions, stubbedTransactions.size.toLong(), page, limit, 1))
     override suspend fun getTransactionById(id: String): RepositoryResult<CashTransactionDetail> = error("unused")
     override suspend fun voidTransaction(id: String, reason: String, idempotencyKey: String, managerApprovalId: String?): RepositoryResult<TransactionVoidResult> = error("unused")
     override suspend fun refundTransaction(id: String, reason: String, disposition: RefundDisposition, idempotencyKey: String, managerApprovalId: String?): RepositoryResult<TransactionRefundResult> = error("unused")
@@ -515,7 +577,7 @@ private class RecordingOnlineCashRepo : CashReconciliationRepository {
     }
 
     override suspend fun getExpenses(sessionId: String): RepositoryResult<List<CashExpense>> =
-        RepositoryResult.Success(emptyList())
+        RepositoryResult.Success(stubbedExpenses)
     override suspend fun getExpenseHistory(page: Int, limit: Int, sessionId: String?, startDate: String?, endDate: String?): RepositoryResult<CashExpensePage> = error("unused")
     override suspend fun payTransactionDebt(transactionId: String, amount: BigDecimal, method: String, idempotencyKey: String?): RepositoryResult<CashTransactionDetail> = error("unused")
 }

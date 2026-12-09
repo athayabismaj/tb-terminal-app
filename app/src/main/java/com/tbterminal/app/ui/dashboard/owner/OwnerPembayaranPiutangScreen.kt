@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -254,7 +255,9 @@ internal fun OwnerPembayaranPiutangRoute(
     onDismissFeedback: () -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    topContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
 ) {
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val pageBack = LocalBackofficePageNavigation.current.onBack
@@ -401,6 +404,8 @@ internal fun OwnerPembayaranPiutangRoute(
                         onNavSelect = handleNavSelect,
                         centerPanelContent = false,
                         autoFocusSearch = autoFocusSearch,
+                        topContent = topContent,
+                        showBackButton = showBackButton,
                         panelContent = { isTablet ->
                             OwnerHistoryLoadingSkeleton(
                                 compact = !isTablet,
@@ -424,6 +429,8 @@ internal fun OwnerPembayaranPiutangRoute(
                         onNavSelect = handleNavSelect,
                         centerPanelContent = true,
                         autoFocusSearch = autoFocusSearch,
+                        topContent = topContent,
+                        showBackButton = showBackButton,
                         panelContent = {
                             CatalogErrorPanel(
                                 message = blockingError,
@@ -448,6 +455,8 @@ internal fun OwnerPembayaranPiutangRoute(
                         onNavSelect = handleNavSelect,
                         centerPanelContent = true,
                         autoFocusSearch = autoFocusSearch,
+                        topContent = topContent,
+                        showBackButton = showBackButton,
                         panelContent = { isTablet ->
                             EmptyState(
                                 icon = emptySpec.icon,
@@ -496,7 +505,9 @@ internal fun OwnerPembayaranPiutangRoute(
                         onRetryLoadMore = { onRetryLoadMore((uiState.page + 1).coerceAtLeast(2)) },
                         onNavSelect = handleNavSelect,
                         autoFocusSearch = autoFocusSearch,
-                        listState = listState
+                        listState = listState,
+                        topNoticeContent = topContent,
+                        showBackButton = showBackButton,
                     )
                 }
             }
@@ -509,7 +520,8 @@ internal fun OwnerPembayaranPiutangRoute(
                 onDismiss = onDismissFeedback,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
                     .zIndex(99f)
                     .testTag("payment-history-toast")
             )
@@ -579,11 +591,37 @@ internal fun OwnerPembayaranPiutangEmptyScreen(
     centerPanelContent: Boolean,
     panelContent: @Composable (isTablet: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    topContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
 ) {
     OwnerCatalogEmptyScreen(
         headerBar = {
-            if (isSearchExpanded) {
+            if (!showBackButton) {
+                OwnerSecondaryTopBar(
+                    title = "Pembayaran piutang",
+                    isSearchExpanded = isSearchExpanded,
+                    searchQuery = searchQuery,
+                    isFiltered = isFiltered,
+                    showCollapsedAddCta = false,
+                    showBackButton = false,
+                    onBack = onBack,
+                    onOpenSearch = onOpenSearch,
+                    onCloseSearch = onCloseSearch,
+                    onSearchChanged = onSearchChanged,
+                    autoFocusSearch = autoFocusSearch,
+                    backTestTag = "payment-history-back-btn",
+                    searchTestTag = "payment-history-toggle-search",
+                    filterTestTag = "payment-history-open-filters",
+                    searchBackTestTag = "payment-history-search-back",
+                    searchInputTestTag = "payment-history-search-input",
+                    searchClearTestTag = "payment-history-search-clear",
+                    searchPlaceholder = "Cari pelanggan, no. bukti, atau kasir...",
+                    searchContentDescription = "Cari pembayaran piutang",
+                    filterContentDescription = "Filter pembayaran piutang",
+                    onOpenFilter = onOpenFilter
+                )
+            } else if (isSearchExpanded) {
                 SearchTopBar(
                     query = searchQuery,
                     onQueryChanged = onSearchChanged,
@@ -612,8 +650,29 @@ internal fun OwnerPembayaranPiutangEmptyScreen(
         },
         summaryStats = { isTablet -> PembayaranPiutangSummaryHero(summary = summary, isTablet = isTablet) },
         onNavSelect = onNavSelect,
-        centerPanelContent = centerPanelContent,
-        panelContent = panelContent,
+        centerPanelContent = if (topContent != null) false else centerPanelContent,
+        panelContent = { isTablet ->
+            if (topContent != null) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    topContent()
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (centerPanelContent) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            panelContent(isTablet)
+                        }
+                    } else {
+                        panelContent(isTablet)
+                    }
+                }
+            } else {
+                panelContent(isTablet)
+            }
+        },
         modifier = modifier.testTag("owner-pembayaran-piutang-screen"),
         activeNavDestination = DashboardNavDestination.KEUANGAN
     )
@@ -641,7 +700,9 @@ internal fun OwnerPembayaranPiutangDataScreen(
     onNavSelect: (DashboardNavDestination) -> Unit,
     modifier: Modifier = Modifier,
     autoFocusSearch: Boolean = true,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    topNoticeContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
 ) {
     val currentYear = remember { LocalDate.now(PembayaranPiutangWibZone).year }
 
@@ -693,7 +754,9 @@ internal fun OwnerPembayaranPiutangDataScreen(
         autoFocusSearch = autoFocusSearch,
         listState = listState,
         activeNavDestination = DashboardNavDestination.KEUANGAN,
-        isFiltered = isFiltered
+        isFiltered = isFiltered,
+        topNoticeContent = topNoticeContent,
+        showBackButton = showBackButton,
     )
 }
 
@@ -1212,7 +1275,7 @@ private fun OwnerPaymentSheetFooter(
     onPrimaryClick: () -> Unit
 ) {
     val startEndPadding = if (isTablet) 24.dp else 20.dp
-    val buttonShape = RoundedCornerShape(14.dp)
+    val buttonShape = RoundedCornerShape(16.dp)
 
     Column(
         modifier = Modifier
@@ -1247,14 +1310,14 @@ private fun OwnerPaymentSheetFooter(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
+                        .height(52.dp)
                         .let { if (secondaryTestTag != null) it.testTag(secondaryTestTag) else it }
                 ) {
                     Text(
                         text = secondaryLabel,
                         style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = secondaryColor
                         ),
@@ -1274,7 +1337,7 @@ private fun OwnerPaymentSheetFooter(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .height(52.dp)
                     .let { if (primaryTestTag != null) it.testTag(primaryTestTag) else it }
             ) {
                 if (primaryIcon != null) {
@@ -1288,8 +1351,8 @@ private fun OwnerPaymentSheetFooter(
                 Text(
                     text = primaryLabel,
                     style = ownerTextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = OnBrand
                     ),

@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
@@ -40,15 +39,12 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,9 +58,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -95,23 +95,44 @@ import com.tbterminal.app.ui.dashboard.BrandedRoleTopBar
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
 import com.tbterminal.app.ui.dashboard.RoleHeaderDropdownItem
 import com.tbterminal.app.ui.dashboard.RoleHeaderMenuItem
+import com.tbterminal.app.ui.dashboard.resolveRoleStatusBadge
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
+import com.tbterminal.app.ui.dashboard.owner.OwnerIcons
+import com.tbterminal.app.ui.dashboard.owner.OwnerVectorIcon
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
 import com.tbterminal.app.ui.offline.OfflineStatusIndicatorHost
-import com.tbterminal.app.ui.theme.TbBackground
-import com.tbterminal.app.ui.theme.TbGreen
-import com.tbterminal.app.ui.theme.TbGreenLight
-import com.tbterminal.app.ui.theme.TbSurface
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerAmberBg
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerAmberWarning
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerIconTintSoft
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerOnlineDot
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val CashierShellBackground = TbBackground
-private val CashierSidebarBackground = TbSurface
-private val CashierSidebarTextPrimary = Color(0xFF111111)
-private val CashierSidebarTextSecondary = Color(0xFF6B7378)
-private val CashierSidebarLine = Color(0xFFD8E0E4)
-private val CashierSidebarTeal = TbGreen
-private val CashierSidebarSelected = TbGreenLight
+private val CashierShellBackground = OwnerPageBg
+private val CashierSidebarBackground = SurfaceWhite
+private val CashierSidebarTextPrimary = OwnerTextPrimary
+private val CashierSidebarTextSecondary = OwnerTextMuted
+private val CashierSidebarLine = OwnerLine
+private val CashierSidebarTeal = OwnerGreenInk
+private val CashierSidebarSelected = OwnerIconTintSoft
 internal val CashierExpandedBreakpoint = 840.dp
 
 enum class CashierDestination {
@@ -122,8 +143,8 @@ enum class CashierDestination {
     Customers,
     Receivables,
     ReceivablePayments,
-    StockCheck,
     SyncData,
+    Menu,
     Profile,
     Settings
 }
@@ -133,13 +154,120 @@ internal fun CashierDestination.isCashierRootDestination(): Boolean = when (this
     CashierDestination.Pos,
     CashierDestination.CashSession,
     CashierDestination.TransactionHistory,
-    CashierDestination.Receivables -> true
+    CashierDestination.Receivables,
+    CashierDestination.Menu -> true
     CashierDestination.Customers,
     CashierDestination.ReceivablePayments,
-    CashierDestination.StockCheck,
     CashierDestination.SyncData,
     CashierDestination.Profile,
     CashierDestination.Settings -> false
+}
+
+internal class CashierQuickPinLockHostState(
+    val uiState: QuickPinLockUiState,
+    val onLock: () -> Unit,
+    val onPinChange: (String) -> Unit,
+    val onUnlock: () -> Unit,
+)
+
+@Composable
+internal fun rememberCashierQuickPinLockHostState(
+    keySuffix: String,
+    onLockScreen: (() -> Unit)? = null,
+    pinUnlockService: PinUnlockService? = null,
+): CashierQuickPinLockHostState {
+    val context = LocalContext.current
+    val appContainer = (context.applicationContext as? TbTerminalApplication)?.appContainer
+    val effectivePinUnlockService = pinUnlockService ?: LocalPinUnlockService.current ?: appContainer?.pinUnlockService
+    val clockConfig = LocalQuickPinLockClockConfig.current
+    val viewModelStoreOwner = LocalViewModelStoreOwner.current
+    val lockViewModel = if (onLockScreen == null && viewModelStoreOwner != null) {
+        viewModel<QuickPinLockViewModel>(
+            viewModelStoreOwner = viewModelStoreOwner,
+            key = "cashier_quick_pin_lock_$keySuffix",
+            factory = QuickPinLockViewModel.factory(
+                pinUnlockService = effectivePinUnlockService,
+                clockMillis = clockConfig.clockMillis,
+                elapsedRealtimeMillis = clockConfig.elapsedRealtimeMillis,
+                lockoutTickIntervalMillis = clockConfig.lockoutTickIntervalMillis,
+            ),
+        )
+    } else {
+        null
+    }
+    val fallbackScope = rememberCoroutineScope()
+    val fallbackController = if (onLockScreen == null && lockViewModel == null) {
+        remember(effectivePinUnlockService, clockConfig) {
+            QuickPinLockController(
+                scope = fallbackScope,
+                pinUnlockService = effectivePinUnlockService,
+                clockMillis = clockConfig.clockMillis,
+                elapsedRealtimeMillis = clockConfig.elapsedRealtimeMillis,
+                lockoutTickIntervalMillis = clockConfig.lockoutTickIntervalMillis,
+            )
+        }
+    } else {
+        null
+    }
+    if (fallbackController != null) {
+        DisposableEffect(fallbackController) {
+            onDispose { fallbackController.clear() }
+        }
+    }
+    val quickPinLockState by (
+        lockViewModel?.uiState ?: fallbackController?.uiState
+        )?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(QuickPinLockUiState()) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    if (onLockScreen == null && quickPinLockState.isScreenLocked) {
+        DisposableEffect(lifecycleOwner, lockViewModel, fallbackController) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    lockViewModel?.refreshLockout() ?: fallbackController?.refreshLockout()
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+    }
+
+    return CashierQuickPinLockHostState(
+        uiState = quickPinLockState,
+        onLock = {
+            if (onLockScreen != null) {
+                onLockScreen()
+            } else {
+                lockViewModel?.lockScreen() ?: fallbackController?.lockScreen()
+            }
+        },
+        onPinChange = { pin ->
+            lockViewModel?.updatePinInput(pin) ?: fallbackController?.updatePinInput(pin)
+        },
+        onUnlock = {
+            lockViewModel?.unlockScreen() ?: fallbackController?.unlockScreen()
+        },
+    )
+}
+
+@Composable
+internal fun CashierQuickPinLockHostOverlay(
+    userName: String,
+    enabled: Boolean,
+    lockHost: CashierQuickPinLockHostState,
+) {
+    if (enabled && lockHost.uiState.isScreenLocked) {
+        com.tbterminal.app.ui.checkout.components.QuickPinLockOverlay(
+            cashierName = userName,
+            pinInput = lockHost.uiState.pinInput,
+            errorMessage = lockHost.uiState.errorMessage,
+            onPinChange = lockHost.onPinChange,
+            onUnlock = lockHost.onUnlock,
+            isLoading = lockHost.uiState.isUnlocking,
+            isLockedOut = lockHost.uiState.isLockedOut,
+        )
+    }
 }
 
 @Composable
@@ -151,13 +279,14 @@ fun CashierDashboardShell(
     onPosClick: () -> Unit,
     onCashSessionClick: () -> Unit = {},
     onTransactionHistoryClick: () -> Unit = {},
-    onStockCheckClick: () -> Unit = {},
+    onStockCheckClick: (() -> Unit)? = null,
     onReceivablesClick: (() -> Unit)? = null,
     onCustomersClick: (() -> Unit)? = null,
     onReceivablePaymentsClick: (() -> Unit)? = null,
     onProfileClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onSyncDataClick: (() -> Unit)? = null,
+    onMenuClick: (() -> Unit)? = null,
     onBackClick: (() -> Unit)? = null,
     onLogout: () -> Unit,
     onLockScreen: (() -> Unit)? = null,
@@ -214,74 +343,22 @@ fun CashierDashboardShell(
         adminNavigator?.invoke(AdminDestination.ReceivablePayments)
         Unit
     }
+    val openMenu: () -> Unit = onMenuClick ?: {
+        adminNavigator?.invoke(AdminDestination.MoreHub)
+        Unit
+    }
 
     var showTerminalModal by rememberSaveable { mutableStateOf(false) }
     val storeIdentity = LocalStoreIdentity.current
     val terminalIdentity = LocalTerminalIdentity.current
     val resolvedStoreName = storeIdentity.displayStoreName()
     val resolvedTerminalCode = terminalIdentity.displayTerminalCode()
-    val effectivePinUnlockService = pinUnlockService ?: LocalPinUnlockService.current ?: appContainer?.pinUnlockService
-    val clockConfig = LocalQuickPinLockClockConfig.current
-    val viewModelStoreOwner = LocalViewModelStoreOwner.current
-    val lockViewModel = if (onLockScreen == null && viewModelStoreOwner != null) {
-        viewModel<QuickPinLockViewModel>(
-            viewModelStoreOwner = viewModelStoreOwner,
-            key = "cashier_quick_pin_lock_${activeDestination.name}",
-            factory = QuickPinLockViewModel.factory(
-                pinUnlockService = effectivePinUnlockService,
-                clockMillis = clockConfig.clockMillis,
-                elapsedRealtimeMillis = clockConfig.elapsedRealtimeMillis,
-                lockoutTickIntervalMillis = clockConfig.lockoutTickIntervalMillis,
-            ),
-        )
-    } else {
-        null
-    }
-    val fallbackScope = rememberCoroutineScope()
-    val fallbackController = if (onLockScreen == null && lockViewModel == null) {
-        remember(effectivePinUnlockService, clockConfig) {
-            QuickPinLockController(
-                scope = fallbackScope,
-                pinUnlockService = effectivePinUnlockService,
-                clockMillis = clockConfig.clockMillis,
-                elapsedRealtimeMillis = clockConfig.elapsedRealtimeMillis,
-                lockoutTickIntervalMillis = clockConfig.lockoutTickIntervalMillis,
-            )
-        }
-    } else {
-        null
-    }
-    if (fallbackController != null) {
-        DisposableEffect(fallbackController) {
-            onDispose { fallbackController.clear() }
-        }
-    }
-    val quickPinLockState by (
-        lockViewModel?.uiState ?: fallbackController?.uiState
-        )?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(QuickPinLockUiState()) }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    if (onLockScreen == null && quickPinLockState.isScreenLocked) {
-        DisposableEffect(lifecycleOwner, lockViewModel, fallbackController) {
-            val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    lockViewModel?.refreshLockout() ?: fallbackController?.refreshLockout()
-                }
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(observer)
-            }
-        }
-    }
-
-    val handleLock: () -> Unit = {
-        if (onLockScreen != null) {
-            onLockScreen()
-        } else {
-            lockViewModel?.lockScreen() ?: fallbackController?.lockScreen()
-        }
-    }
+    val lockHost = rememberCashierQuickPinLockHostState(
+        keySuffix = activeDestination.name,
+        onLockScreen = onLockScreen,
+        pinUnlockService = pinUnlockService,
+    )
+    val handleLock = lockHost.onLock
 
     BoxWithConstraints(
         modifier = Modifier
@@ -292,26 +369,15 @@ fun CashierDashboardShell(
 
         if (isExpandedScreen) {
             Row(modifier = Modifier.fillMaxSize()) {
-                CashierShellSidebar(
-                    userName = userName,
-                    role = role,
-                    storeName = resolvedStoreName,
+                CashierPosTabletNavRail(
                     activeDestination = activeDestination,
-                    onDashboardClick = onDashboardClick,
                     onPosClick = onPosClick,
-                    onCashSessionClick = onCashSessionClick,
                     onTransactionHistoryClick = onTransactionHistoryClick,
-                    onCustomersClick = openCustomers,
                     onReceivablesClick = openReceivables,
-                    onReceivablePaymentsClick = openReceivablePayments,
-                    onProfileClick = onProfileClick,
-                    onSettingsClick = onSettingsClick,
-                    onSyncDataClick = openSyncData,
-                    syncBadgeCount = syncBadgeCount,
-                    onLogout = onLogout,
-                    onLockClick = handleLock,
+                    onCashSessionClick = onCashSessionClick,
+                    onMenuClick = openMenu,
                     onTerminalInfoClick = { showTerminalModal = true },
-                    modifier = Modifier.width(266.dp)
+                    syncBadgeCount = syncBadgeCount,
                 )
                 Column(
                     modifier = Modifier
@@ -333,6 +399,7 @@ fun CashierDashboardShell(
                             offlineStatus = offlineStatus,
                             devicePreferences = devicePreferences,
                             onAccountClick = { showAccountBottomSheet = true },
+                            onSettingsClick = onSettingsClick,
                             onSyncDataClick = openSyncData,
                             onLockClick = handleLock
                         )
@@ -340,14 +407,15 @@ fun CashierDashboardShell(
                         CashierCompactTopBar(
                             userName = userName,
                             role = role,
+                            offlineStatus = offlineStatus,
                             title = pageTitle ?: when (activeDestination) {
                                 CashierDestination.TransactionHistory -> "Riwayat Transaksi"
                                 CashierDestination.Pos -> "Transaksi Kasir (POS)"
                                 CashierDestination.Receivables -> "Piutang Pelanggan"
                                 CashierDestination.ReceivablePayments -> "Riwayat Pembayaran Piutang"
                                 CashierDestination.Customers -> "Pelanggan"
-                                CashierDestination.StockCheck -> "Cek Stok"
                                 CashierDestination.SyncData -> "Sinkron Data"
+                                CashierDestination.Menu -> "Menu"
                                 else -> "POS"
                             },
                             subtitle = resolvedStoreName.ifBlank { AppBranding.PRODUCT_NAME },
@@ -371,7 +439,9 @@ fun CashierDashboardShell(
                         onPosClick = onPosClick,
                         onCashSessionClick = onCashSessionClick,
                         onTransactionHistoryClick = onTransactionHistoryClick,
-                        onReceivablesClick = openReceivables
+                        onReceivablesClick = openReceivables,
+                        onMenuClick = openMenu,
+                        syncBadgeCount = syncBadgeCount,
                     )
                 }
             }
@@ -384,16 +454,18 @@ fun CashierDashboardShell(
                 terminalId = resolvedTerminalCode,
                 storeName = resolvedStoreName,
                 offlineStatus = offlineStatus,
-                devicePreferences = devicePreferences,
                 hasActiveShift = hasActiveShift,
                 onDismiss = { showAccountBottomSheet = false },
                 onLockScreen = handleLock,
                 onSwitchCashier = handleLock,
                 onChangePin = onProfileClick,
-                onSettingsClick = onSettingsClick,
                 onSyncDataClick = openSyncData,
                 syncBadgeCount = syncBadgeCount,
-                onLogout = onLogout
+                onLogout = onLogout,
+                devicePreferences = devicePreferences,
+                onProfileClick = onProfileClick,
+                onCashSessionClick = onCashSessionClick,
+                onSettingsClick = onSettingsClick,
             )
         }
 
@@ -408,21 +480,11 @@ fun CashierDashboardShell(
             )
         }
 
-        if (onLockScreen == null && quickPinLockState.isScreenLocked) {
-            com.tbterminal.app.ui.checkout.components.QuickPinLockOverlay(
-                cashierName = userName,
-                pinInput = quickPinLockState.pinInput,
-                errorMessage = quickPinLockState.errorMessage,
-                onPinChange = { pin ->
-                    lockViewModel?.updatePinInput(pin) ?: fallbackController?.updatePinInput(pin)
-                },
-                onUnlock = {
-                    lockViewModel?.unlockScreen() ?: fallbackController?.unlockScreen()
-                },
-                isLoading = quickPinLockState.isUnlocking,
-                isLockedOut = quickPinLockState.isLockedOut,
-            )
-        }
+        CashierQuickPinLockHostOverlay(
+            userName = userName,
+            enabled = onLockScreen == null,
+            lockHost = lockHost,
+        )
     }
 }
 
@@ -435,6 +497,7 @@ internal fun CashierKasTopBar(
     offlineStatus: OfflineStatus,
     devicePreferences: DevicePreferences,
     onAccountClick: () -> Unit,
+    onSettingsClick: () -> Unit = onAccountClick,
     onSyncDataClick: () -> Unit = onAccountClick,
     onLockClick: () -> Unit
 ) {
@@ -451,10 +514,18 @@ internal fun CashierKasTopBar(
     }
 
     Surface(
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
-        shadowElevation = 0.5.dp,
-        modifier = Modifier.fillMaxWidth()
+        color = SurfaceWhite,
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val strokePx = 1.dp.toPx()
+                drawLine(
+                    color = OwnerLine,
+                    start = Offset(0f, size.height - strokePx / 2f),
+                    end = Offset(size.width, size.height - strokePx / 2f),
+                    strokeWidth = strokePx
+                )
+            }
     ) {
         Column(
             modifier = Modifier
@@ -466,24 +537,30 @@ internal fun CashierKasTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
                         text = title,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A),
+                        style = ownerTextStyle(
+                            fontSize = 18.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Ink
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = subtitle,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF64748B),
+                        style = ownerTextStyle(
+                            fontSize = 11.5.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Muted
+                        ),
                         maxLines = 1
                     )
                 }
@@ -496,8 +573,8 @@ internal fun CashierKasTopBar(
                     Surface(
                         onClick = onAccountClick,
                         shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFFF1F5F9),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        color = ChipBg,
+                        border = BorderStroke(1.dp, OwnerBorder),
                         modifier = Modifier.heightIn(min = 36.dp)
                     ) {
                         Row(
@@ -509,21 +586,27 @@ internal fun CashierKasTopBar(
                                 modifier = Modifier
                                     .size(22.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFE8F3EC)),
+                                    .background(BrandTint),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = userInitial,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1B5E3C)
+                                    style = ownerTextStyle(
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = OwnerGreenInk
+                                    )
                                 )
                             }
                             Text(
                                 text = displayName,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF0F172A),
+                                style = ownerTextStyle(
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Ink
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -535,11 +618,11 @@ internal fun CashierKasTopBar(
                         onClick = onLockClick,
                         modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
+                        OwnerVectorIcon(
+                            imageVector = OwnerIcons.LockClosed,
                             contentDescription = "Kunci Layar (PIN)",
-                            tint = Color(0xFF334155),
-                            modifier = Modifier.size(20.dp)
+                            tint = Ink,
+                            size = 20.dp
                         )
                     }
                 }
@@ -549,12 +632,12 @@ internal fun CashierKasTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CashierNetworkStatusChip(status = offlineStatus, onClick = onSyncDataClick)
-                CashierPrinterStatusChip(preferences = devicePreferences, onClick = onAccountClick)
+                CashierPrinterStatusChip(preferences = devicePreferences, onClick = onSettingsClick)
             }
         }
     }
@@ -570,24 +653,21 @@ fun CashierNetworkStatusChip(
     val syncCount = status.totalSyncBadgeCount
     val hasPending = syncCount > 0
     val dotColor = when {
-        !status.isInternetOnline || status.backendStatus == BackendStatus.UNREACHABLE -> Color(0xFFD97706)
-        hasPending -> Color(0xFF2563EB)
-        else -> Color(0xFF10B981)
+        !status.isInternetOnline || status.backendStatus == BackendStatus.UNREACHABLE -> OwnerAmberInk
+        hasPending -> Brand
+        else -> OwnerGreenInk
     }
     val chipBg = when {
-        !isOnline -> Color(0xFFFEF3C7)
-        hasPending -> Color(0xFFEFF6FF)
-        else -> Color(0xFFECFDF5)
+        !isOnline || hasPending -> OwnerAmberBg
+        else -> BrandTint
     }
     val chipBorder = when {
-        !isOnline -> Color(0xFFFDE68A)
-        hasPending -> Color(0xFFBFDBFE)
-        else -> Color(0xFFA7F3D0)
+        !isOnline || hasPending -> Color(0xFFEBD39E)
+        else -> OwnerBorder
     }
     val textColor = when {
-        !isOnline -> Color(0xFFB45309)
-        hasPending -> Color(0xFF1D4ED8)
-        else -> Color(0xFF047857)
+        !isOnline || hasPending -> OwnerAmberInk
+        else -> OwnerGreenInk
     }
     val label = when {
         !status.isInternetOnline -> "Offline"
@@ -632,10 +712,10 @@ fun CashierPrinterStatusChip(
     modifier: Modifier = Modifier
 ) {
     val isConfigured = preferences.printerBluetoothAddress.isNotBlank()
-    val chipBg = if (isConfigured) Color(0xFFF8FAFC) else Color(0xFFFFF7ED)
-    val chipBorder = if (isConfigured) Color(0xFFE2E8F0) else Color(0xFFFFEDD5)
-    val textColor = if (isConfigured) Color(0xFF334155) else Color(0xFFC2410C)
-    val label = if (isConfigured) "🖨️ ${preferences.paperSize} Siap" else "🖨️ Printer Belum Diatur"
+    val chipBg = if (isConfigured) ChipBg else OwnerAmberBg
+    val chipBorder = if (isConfigured) OwnerBorder else Color(0xFFEBD39E)
+    val textColor = if (isConfigured) Ink else OwnerAmberInk
+    val label = if (isConfigured) "${preferences.paperSize} Siap" else "Printer Belum Diatur"
 
     Surface(
         onClick = { onClick?.invoke() },
@@ -648,13 +728,21 @@ fun CashierPrinterStatusChip(
         Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            OwnerVectorIcon(
+                imageVector = if (isConfigured) OwnerIcons.Printer else OwnerIcons.PrinterOff,
+                tint = textColor,
+                size = 13.dp
+            )
             Text(
                 text = label,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = textColor
+                style = ownerTextStyle(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor
+                )
             )
         }
     }
@@ -664,6 +752,7 @@ fun CashierPrinterStatusChip(
 private fun CashierCompactTopBar(
     userName: String,
     role: String,
+    offlineStatus: OfflineStatus = OfflineStatus(),
     title: String = AppBranding.PRODUCT_NAME,
     subtitle: String = "Terminal Kasir",
     storeName: String = "",
@@ -694,12 +783,17 @@ private fun CashierCompactTopBar(
     val roleSubtitle = remember(storeName) {
         storeName.trim().takeIf(String::isNotBlank)?.let { "KASIR · ${it.uppercase()}" } ?: "KASIR"
     }
+    val statusBadge = remember(offlineStatus) {
+        resolveRoleStatusBadge(offlineStatus = offlineStatus, onlineLabel = "Online")
+    }
 
     BrandedRoleTopBar(
         displayName = displayName,
         defaultInitial = "K",
         roleSubtitle = roleSubtitle,
-        statusBadgeText = "Online",
+        statusBadgeText = statusBadge.text,
+        statusBadgeDotColor = statusBadge.dotColor,
+        statusBadgeTextColor = statusBadge.textColor,
         title = title,
         subtitle = subtitle,
         onBackClick = onBackClick,
@@ -741,6 +835,7 @@ private fun CashierCompactTopBar(
     )
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun CashierBottomNavigation(
     activeDestination: CashierDestination,
@@ -748,109 +843,124 @@ internal fun CashierBottomNavigation(
     onPosClick: () -> Unit,
     onCashSessionClick: () -> Unit,
     onTransactionHistoryClick: () -> Unit,
-    onReceivablesClick: () -> Unit
+    onReceivablesClick: () -> Unit,
+    onMenuClick: () -> Unit = {},
+    syncBadgeCount: Int = 0,
+    modifier: Modifier = Modifier,
 ) {
-    val items = listOf(
-        CashierBottomNavItem(
-            destination = CashierDestination.Pos,
-            label = "POS",
-            icon = Icons.Outlined.PointOfSale,
-            onClick = onPosClick
-        ),
-        CashierBottomNavItem(
-            destination = CashierDestination.TransactionHistory,
-            label = "Riwayat",
-            icon = Icons.Outlined.History,
-            onClick = onTransactionHistoryClick
-        ),
-        CashierBottomNavItem(
-            destination = CashierDestination.CashSession,
-            label = "Kas",
-            icon = Icons.Outlined.Payments,
-            onClick = onCashSessionClick
-        ),
-        CashierBottomNavItem(
-            destination = CashierDestination.Receivables,
-            label = "Piutang",
-            icon = Icons.Outlined.AccountBalanceWallet,
-            onClick = onReceivablesClick
-        )
+    val items = cashierPrimaryNavItems(
+        onPosClick = onPosClick,
+        onTransactionHistoryClick = onTransactionHistoryClick,
+        onReceivablesClick = onReceivablesClick,
+        onCashSessionClick = onCashSessionClick,
     )
+    val isMenuSelected = isCashierSecondaryMenuSelected(activeDestination)
 
-    Surface(
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(OwnerPageBg)
+            .drawBehind {
+                val strokePx = 1.dp.toPx()
+                drawLine(
+                    color = OwnerLine,
+                    start = Offset(0f, strokePx / 2f),
+                    end = Offset(size.width, strokePx / 2f),
+                    strokeWidth = strokePx
+                )
+            }
+            .navigationBarsPadding()
+            .height(80.dp)
+            .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp)
+            .testTag("cashier-bottom-nav"),
+        verticalAlignment = Alignment.Top
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEach { item ->
-                val selected = activeDestination == item.destination ||
-                    (item.destination == CashierDestination.Receivables && activeDestination in setOf(
-                        CashierDestination.Customers,
-                        CashierDestination.ReceivablePayments,
-                    ))
+        items.forEach { item ->
+            val selected = isCashierPrimaryNavSelected(item.destination, activeDestination)
 
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = item.onClick)
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                        .heightIn(min = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 56.dp)
+                    .clickable(
+                        role = Role.Tab,
+                        onClick = item.onClick
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(width = 56.dp, height = 32.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (selected) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(Color(0xFFE7EFEA))
-                                .padding(horizontal = 14.dp, vertical = 2.5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = Color(0xFF10533C),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Text(
-                            text = item.label,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF10533C),
-                            maxLines = 1
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = Color(0xFF94A3B8),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Text(
-                            text = item.label,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF94A3B8),
-                            maxLines = 1
-                        )
-                    }
+                    OwnerVectorIcon(
+                        imageVector = item.icon,
+                        contentDescription = item.label,
+                        tint = if (selected) OwnerGreenInk else OwnerTextMuted,
+                        size = 24.dp
+                    )
+                }
+                Text(
+                    text = item.label,
+                    style = ownerTextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) OwnerGreenInk else OwnerTextMuted
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 56.dp)
+                .clickable(
+                    role = Role.Button,
+                    onClick = onMenuClick
+                )
+                .testTag("cashier-bottom-nav-menu"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(width = 56.dp, height = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                OwnerVectorIcon(
+                    imageVector = OwnerIcons.MenuGrid,
+                    contentDescription = "Menu kasir",
+                    tint = if (isMenuSelected) OwnerGreenInk else OwnerTextMuted,
+                    size = 24.dp
+                )
+                if (syncBadgeCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 2.dp, end = 12.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(OwnerAmberWarning)
+                            .border(1.5.dp, OwnerPageBg, CircleShape)
+                    )
                 }
             }
+            Text(
+                text = "Menu",
+                style = ownerTextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = if (isMenuSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isMenuSelected) OwnerGreenInk else OwnerTextMuted
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -862,6 +972,177 @@ private data class CashierBottomNavItem(
     val onClick: () -> Unit
 )
 
+private fun cashierPrimaryNavItems(
+    onPosClick: () -> Unit,
+    onTransactionHistoryClick: () -> Unit,
+    onReceivablesClick: () -> Unit,
+    onCashSessionClick: () -> Unit,
+): List<CashierBottomNavItem> = listOf(
+    CashierBottomNavItem(CashierDestination.Pos, "POS", OwnerIcons.Cart, onPosClick),
+    CashierBottomNavItem(CashierDestination.TransactionHistory, "Riwayat", OwnerIcons.Receipt, onTransactionHistoryClick),
+    CashierBottomNavItem(CashierDestination.Receivables, "Piutang", OwnerIcons.Wallet, onReceivablesClick),
+    CashierBottomNavItem(CashierDestination.CashSession, "Kas", OwnerIcons.Banknote, onCashSessionClick),
+)
+
+private fun isCashierPrimaryNavSelected(
+    itemDestination: CashierDestination,
+    activeDestination: CashierDestination,
+): Boolean = activeDestination == itemDestination ||
+    (itemDestination == CashierDestination.Receivables &&
+        activeDestination == CashierDestination.ReceivablePayments)
+
+private fun isCashierSecondaryMenuSelected(activeDestination: CashierDestination): Boolean =
+    activeDestination in setOf(
+        CashierDestination.Menu,
+        CashierDestination.Customers,
+        CashierDestination.SyncData,
+        CashierDestination.Profile,
+        CashierDestination.Settings,
+    )
+
+@Composable
+internal fun CashierPosTabletNavRail(
+    activeDestination: CashierDestination,
+    onPosClick: () -> Unit,
+    onTransactionHistoryClick: () -> Unit,
+    onReceivablesClick: () -> Unit,
+    onCashSessionClick: () -> Unit,
+    onMenuClick: () -> Unit = {},
+    onTerminalInfoClick: () -> Unit,
+    syncBadgeCount: Int = 0,
+    modifier: Modifier = Modifier,
+) {
+    val primaryItems = cashierPrimaryNavItems(
+        onPosClick = onPosClick,
+        onTransactionHistoryClick = onTransactionHistoryClick,
+        onReceivablesClick = onReceivablesClick,
+        onCashSessionClick = onCashSessionClick,
+    )
+    val isSecondaryMenuDestination = isCashierSecondaryMenuSelected(activeDestination)
+
+    Column(
+        modifier = modifier
+            .width(88.dp)
+            .fillMaxHeight()
+            .background(SurfaceWhite)
+            .drawBehind {
+                val strokePx = 1.dp.toPx()
+                drawLine(
+                    color = OwnerLine,
+                    start = Offset(size.width - strokePx / 2f, 0f),
+                    end = Offset(size.width - strokePx / 2f, size.height),
+                    strokeWidth = strokePx
+                )
+            }
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(top = 16.dp, bottom = 20.dp)
+            .testTag("cashier-tablet-nav-rail"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(bottom = 16.dp)
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(OwnerHeroGreen)
+                .clickable(role = Role.Button, onClick = onTerminalInfoClick),
+            contentAlignment = Alignment.Center
+        ) {
+            OwnerVectorIcon(
+                imageVector = OwnerIcons.Storefront,
+                contentDescription = "Info Terminal",
+                tint = OnBrand,
+                size = 20.dp
+            )
+        }
+
+        primaryItems.forEach { item ->
+            val selected = isCashierPrimaryNavSelected(item.destination, activeDestination)
+            Column(
+                modifier = Modifier
+                    .width(72.dp)
+                    .heightIn(min = 64.dp)
+                    .clickable(role = Role.Tab, onClick = item.onClick),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(width = 56.dp, height = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    OwnerVectorIcon(
+                        imageVector = item.icon,
+                        contentDescription = item.label,
+                        tint = if (selected) OwnerGreenInk else OwnerTextMuted,
+                        size = 22.dp
+                    )
+                }
+                Text(
+                    text = item.label,
+                    style = ownerTextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) OwnerGreenInk else OwnerTextMuted
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Column(
+            modifier = Modifier
+                .width(72.dp)
+                .heightIn(min = 64.dp)
+                .clickable(
+                    role = Role.Button,
+                    onClick = onMenuClick
+                )
+                .testTag("cashier-tablet-nav-rail-menu"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(width = 56.dp, height = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                OwnerVectorIcon(
+                    imageVector = OwnerIcons.MenuGrid,
+                    contentDescription = "Menu kasir",
+                    tint = if (isSecondaryMenuDestination) OwnerGreenInk else OwnerTextMuted,
+                    size = 22.dp
+                )
+                if (syncBadgeCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 2.dp, end = 12.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(OwnerAmberWarning)
+                            .border(1.5.dp, SurfaceWhite, CircleShape)
+                    )
+                }
+            }
+            Text(
+                text = "Menu",
+                style = ownerTextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = if (isSecondaryMenuDestination) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSecondaryMenuDestination) OwnerGreenInk else OwnerTextMuted
+                ),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun CashierShellSidebar(
     userName: String,
@@ -872,6 +1153,7 @@ internal fun CashierShellSidebar(
     onPosClick: () -> Unit,
     onCashSessionClick: () -> Unit,
     onTransactionHistoryClick: () -> Unit,
+    onStockCheckClick: () -> Unit = {},
     onCustomersClick: () -> Unit,
     onReceivablesClick: () -> Unit,
     onReceivablePaymentsClick: () -> Unit,
@@ -888,62 +1170,73 @@ internal fun CashierShellSidebar(
         modifier = modifier
             .fillMaxHeight()
             .background(CashierSidebarBackground)
+            .drawBehind {
+                val strokePx = 1.dp.toPx()
+                drawLine(
+                    color = CashierSidebarLine,
+                    start = Offset(size.width - strokePx / 2f, 0f),
+                    end = Offset(size.width - strokePx / 2f, size.height),
+                    strokeWidth = strokePx
+                )
+            }
+            .statusBarsPadding()
     ) {
         CashierSidebarBrand(
             storeName = storeName,
             onTerminalInfoClick = onTerminalInfoClick,
         )
-        Text(
-            text = "TERMINAL KASIR",
-            color = CashierSidebarTextSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 27.dp, top = 30.dp, bottom = 14.dp)
-        )
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            CashierSidebarSectionHeader("TRANSAKSI")
             CashierShellSidebarItem(
-                icon = Icons.Outlined.PointOfSale,
+                icon = OwnerIcons.Cart,
                 text = "POS",
                 isActive = activeDestination == CashierDestination.Pos,
                 onClick = onPosClick
             )
             CashierShellSidebarItem(
-                icon = Icons.Outlined.History,
+                icon = OwnerIcons.Receipt,
                 text = "Riwayat Transaksi",
                 isActive = activeDestination == CashierDestination.TransactionHistory,
                 onClick = onTransactionHistoryClick
             )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            CashierSidebarSectionHeader("PELANGGAN & PIUTANG")
             CashierShellSidebarItem(
-                icon = Icons.Outlined.Payments,
-                text = "Kas Harian & Shift",
-                isActive = activeDestination == CashierDestination.CashSession,
-                onClick = onCashSessionClick
-            )
-            CashierShellSidebarItem(
-                icon = Icons.Outlined.AccountBalanceWallet,
+                icon = OwnerIcons.Wallet,
                 text = "Piutang Pelanggan",
                 isActive = activeDestination == CashierDestination.Receivables,
                 onClick = onReceivablesClick
             )
             CashierShellSidebarItem(
-                icon = Icons.Outlined.Person,
-                text = "Pelanggan",
-                isActive = activeDestination == CashierDestination.Customers,
-                onClick = onCustomersClick
-            )
-            CashierShellSidebarItem(
-                icon = Icons.Outlined.Payments,
+                icon = OwnerIcons.CreditCard,
                 text = "Pembayaran Piutang",
                 isActive = activeDestination == CashierDestination.ReceivablePayments,
                 onClick = onReceivablePaymentsClick
             )
             CashierShellSidebarItem(
-                icon = Icons.Outlined.Sync,
+                icon = OwnerIcons.Customers,
+                text = "Pelanggan",
+                isActive = activeDestination == CashierDestination.Customers,
+                onClick = onCustomersClick
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            CashierSidebarSectionHeader("SHIFT & SISTEM")
+            CashierShellSidebarItem(
+                icon = OwnerIcons.Banknote,
+                text = "Kas Harian & Shift",
+                isActive = activeDestination == CashierDestination.CashSession,
+                onClick = onCashSessionClick
+            )
+            CashierShellSidebarItem(
+                icon = OwnerIcons.SyncArrows,
                 text = "Sinkron Data",
                 isActive = activeDestination == CashierDestination.SyncData,
                 badgeCount = syncBadgeCount,
@@ -951,10 +1244,10 @@ internal fun CashierShellSidebar(
             )
         }
         OfflineStatusIndicatorHost(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             onClick = onSyncDataClick,
         )
-        HorizontalDivider(color = CashierSidebarLine)
+        HorizontalDivider(color = OwnerDivider)
         CashierSidebarProfileSection(
             userName = userName,
             role = role,
@@ -968,70 +1261,83 @@ internal fun CashierShellSidebar(
 }
 
 @Composable
+private fun CashierSidebarSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = ownerTextStyle(
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CashierSidebarTextSecondary,
+            letterSpacing = 0.6.sp
+        ),
+        modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
 private fun CashierSidebarBrand(
     storeName: String = "",
     onTerminalInfoClick: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
+            .fillMaxWidth()
             .clickable(onClick = onTerminalInfoClick)
-            .padding(start = 22.dp, top = 24.dp, end = 20.dp),
+            .padding(start = 18.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier.size(38.dp)
-        ) {
+        Box(modifier = Modifier.size(40.dp)) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(38.dp)
                     .align(Alignment.TopStart)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFF4F9F5))
-                    .border(1.dp, Color(0xFF1B5E3C).copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(OwnerHeroGreen),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "TB",
-                    color = Color(0xFF1B5E3C),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp
+                OwnerVectorIcon(
+                    imageVector = OwnerIcons.Storefront,
+                    tint = OnBrand,
+                    size = 20.dp
                 )
             }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(11.dp)
-                    .background(Color.White, CircleShape)
+                    .background(SurfaceWhite, CircleShape)
                     .padding(1.5.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .background(Color(0xFF10B981))
+                        .background(OwnerOnlineDot)
                 )
             }
         }
         Spacer(modifier = Modifier.width(11.dp))
-        Column(verticalArrangement = Arrangement.spacedBy((-1).dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 text = storeName.trim().ifBlank { AppBranding.PRODUCT_NAME },
-                color = Color(0xFF0F172A),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+                style = ownerTextStyle(
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink
+                ),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                letterSpacing = (-0.3).sp,
-                lineHeight = 18.sp
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "Terminal Kasir",
-                color = Color(0xFF64748B),
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.15).sp,
-                lineHeight = 14.sp
+                style = ownerTextStyle(
+                    fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Muted
+                )
             )
         }
     }
@@ -1051,19 +1357,28 @@ private fun CashierShellSidebarItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(if (isActive) CashierSidebarSelected else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = text, tint = contentColor, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(13.dp))
+        OwnerVectorIcon(
+            imageVector = icon,
+            tint = if (isActive) CashierSidebarTeal else CashierSidebarTextSecondary,
+            contentDescription = text,
+            size = 20.dp
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = text,
-            color = contentColor,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
+            style = ownerTextStyle(
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -1072,22 +1387,26 @@ private fun CashierShellSidebarItem(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFFFEF3C7))
-                    .border(1.dp, Color(0xFFFDE68A), RoundedCornerShape(999.dp))
+                    .background(OwnerAmberBg)
                     .padding(horizontal = 7.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = badgeCount.toString(),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFB45309)
+                    style = ownerTextStyle(
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OwnerAmberInk,
+                        tabularNumbers = true
+                    )
                 )
             }
         }
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun CashierSidebarProfileSection(
     userName: String,
@@ -1116,11 +1435,11 @@ private fun CashierSidebarProfileSection(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
-                shadowElevation = 4.dp
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, OwnerBorder),
+                shadowElevation = 2.dp
             ) {
                 Column(
                     modifier = Modifier.padding(6.dp),
@@ -1129,8 +1448,8 @@ private fun CashierSidebarProfileSection(
                     RoleHeaderDropdownItem(
                         icon = Icons.Outlined.Person,
                         label = "Profil Saya",
-                        textColor = Color(0xFF334155),
-                        iconColor = Color(0xFF64748B),
+                        textColor = Ink,
+                        iconColor = Muted,
                         onClick = {
                             expanded = false
                             onProfileClick()
@@ -1139,23 +1458,23 @@ private fun CashierSidebarProfileSection(
                     RoleHeaderDropdownItem(
                         icon = Icons.Outlined.Settings,
                         label = "Pengaturan",
-                        textColor = Color(0xFF334155),
-                        iconColor = Color(0xFF64748B),
+                        textColor = Ink,
+                        iconColor = Muted,
                         onClick = {
                             expanded = false
                             onSettingsClick()
                         }
                     )
                     HorizontalDivider(
-                        color = Color(0xFFF1F5F9),
+                        color = OwnerDivider,
                         thickness = 1.dp,
                         modifier = Modifier.padding(vertical = 2.dp)
                     )
                     RoleHeaderDropdownItem(
                         icon = Icons.Outlined.Lock,
                         label = "Kunci Layar (PIN)",
-                        textColor = Color(0xFF334155),
-                        iconColor = Color(0xFF64748B),
+                        textColor = Ink,
+                        iconColor = Muted,
                         trailingBadge = "Shift",
                         onClick = {
                             expanded = false
@@ -1165,8 +1484,8 @@ private fun CashierSidebarProfileSection(
                     RoleHeaderDropdownItem(
                         icon = Icons.AutoMirrored.Outlined.Logout,
                         label = "Keluar",
-                        textColor = Color(0xFFE11D48),
-                        iconColor = Color(0xFFE11D48),
+                        textColor = FieldErrorColor,
+                        iconColor = FieldErrorColor,
                         onClick = {
                             expanded = false
                             onLogout()
@@ -1186,46 +1505,54 @@ private fun CashierSidebarProfileSection(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFE8F3EC)),
+                    .background(BrandTint),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = userInitial,
-                    color = Color(0xFF1B5E3C),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OwnerGreenInk
+                    )
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = displayName,
-                    color = Color(0xFF0F172A),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = ownerTextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = storeName.trim().takeIf(String::isNotBlank)?.let { "KASIR · ${it.uppercase()}" } ?: "KASIR",
-                    color = Color(0xFF64748B),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = ownerTextStyle(
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Muted
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Icon(
-                imageVector = if (expanded) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandMore,
+                imageVector = Icons.Outlined.ExpandMore,
                 contentDescription = null,
-                tint = if (expanded) Color(0xFF1B5E3C) else Color(0xFF94A3B8),
+                tint = if (expanded) OwnerGreenInk else Muted,
                 modifier = Modifier.size(18.dp)
             )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CashierTerminalInfoModalSheet(
     userName: String,
@@ -1235,117 +1562,49 @@ fun CashierTerminalInfoModalSheet(
     onSyncDataClick: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFFE2E8F0))
+    com.tbterminal.app.ui.components.AppSheetModal(
+        title = "Detail Terminal Kasir",
+        subtitle = "Online · Sinkronisasi Berjalan",
+        onDismiss = onDismiss,
+        maxPhoneHeightFraction = com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+        footer = { isTablet ->
+            com.tbterminal.app.ui.components.AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Tutup",
+                onPrimaryClick = onDismiss,
+                secondaryText = if (syncBadgeCount > 0) "Sinkron Data ($syncBadgeCount)" else "Sinkron Data",
+                onSecondaryClick = {
+                    onDismiss()
+                    onSyncDataClick()
+                },
+                secondaryWeight = 1.2f,
+                primaryWeight = 1f
             )
         }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF4F9F5))
-                            .border(1.dp, Color(0xFF1B5E3C).copy(alpha = 0.15f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "TB",
-                            color = Color(0xFF1B5E3C),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "Detail Terminal Kasir",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A)
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(top = 2.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF10B981))
-                            )
-                            Text(
-                                text = "Online · Sinkronisasi Berjalan",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF047857)
-                            )
-                        }
-                    }
-                }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Tutup",
-                        tint = Color(0xFF64748B),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
             // Status Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFFECFDF5))
-                    .border(1.dp, Color(0xFFA7F3D0), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(BrandTint)
+                    .border(1.dp, OwnerBorder, RoundedCornerShape(14.dp))
                     .padding(14.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "STATUS JARINGAN & TERMINAL",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF64748B),
-                        letterSpacing = 0.5.sp
+                        style = ownerTextStyle(
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Muted,
+                            letterSpacing = 0.5.sp
+                        )
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1353,22 +1612,31 @@ fun CashierTerminalInfoModalSheet(
                     ) {
                         Text(
                             text = "ONLINE",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF1B5E3C)
+                            style = ownerTextStyle(
+                                fontSize = 14.5.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = OwnerGreenInk
+                            )
                         )
                         Text(
                             text = "· Tersambung Cloud Server",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF475569)
+                            style = ownerTextStyle(
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Muted
+                            )
                         )
                     }
                     Text(
                         text = "Transaksi kasir otomatis tersinkronisasi langsung ke cloud dan data stok terintegrasi real-time.",
-                        fontSize = 11.sp,
-                        color = Color(0xFF475569),
-                        lineHeight = 16.sp
+                        style = ownerTextStyle(
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Muted
+                        )
                     )
                 }
             }
@@ -1392,29 +1660,39 @@ fun CashierTerminalInfoModalSheet(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF8FAFC))
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                            .background(ChipBg)
+                            .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         Column {
                             Text(
                                 text = "ID Terminal",
-                                fontSize = 11.sp,
-                                color = Color(0xFF94A3B8),
-                                fontWeight = FontWeight.Medium
+                                style = ownerTextStyle(
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Muted
+                                )
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "$terminalCode ",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F172A)
+                                    style = ownerTextStyle(
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Ink
+                                    )
                                 )
                                 Text(
                                     text = "(Kasir)",
-                                    fontSize = 10.sp,
-                                    color = Color(0xFF64748B)
+                                    style = ownerTextStyle(
+                                        fontSize = 10.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = Muted
+                                    )
                                 )
                             }
                         }
@@ -1423,30 +1701,39 @@ fun CashierTerminalInfoModalSheet(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFF8FAFC))
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                            .background(ChipBg)
+                            .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         Column {
                             Text(
                                 text = "Versi Aplikasi",
-                                fontSize = 11.sp,
-                                color = Color(0xFF94A3B8),
-                                fontWeight = FontWeight.Medium
+                                style = ownerTextStyle(
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Muted
+                                )
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "v1.0.0 ",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F172A)
+                                    style = ownerTextStyle(
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Ink
+                                    )
                                 )
                                 Text(
                                     text = "(Build 1)",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF047857)
+                                    style = ownerTextStyle(
+                                        fontSize = 10.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = OwnerGreenInk
+                                    )
                                 )
                             }
                         }
@@ -1459,119 +1746,11 @@ fun CashierTerminalInfoModalSheet(
                     subValue = "(Online)"
                 )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFF8FAFC))
-                        .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF10B981))
-                            )
-                            Text(
-                                text = "Printer POS",
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B),
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Thermal 58mm",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFFECFDF5))
-                                    .border(1.dp, Color(0xFFA7F3D0), RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "Siap Cetak",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF047857)
-                                )
-                            }
-                        }
-                    }
-                }
-
                 TerminalDetailRow(
                     label = "Kasir Bertugas",
                     value = userName.ifBlank { "Kasir" },
                     subValue = "(Shift Aktif)"
                 )
-            }
-
-            // Action Buttons
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        onDismiss()
-                        onSyncDataClick()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFCBD5E1))
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Sync,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = Color(0xFF334155)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (syncBadgeCount > 0) "Sinkron Data ($syncBadgeCount)" else "Sinkron Data",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF334155)
-                    )
-                }
-
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF1B5E3C),
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text(
-                        text = "Tutup",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
             }
         }
     }
@@ -1587,8 +1766,8 @@ private fun TerminalDetailRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFFF8FAFC))
-            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+            .background(ChipBg)
+            .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
@@ -1598,23 +1777,33 @@ private fun TerminalDetailRow(
         ) {
             Text(
                 text = label,
-                fontSize = 12.sp,
-                color = Color(0xFF64748B),
-                fontWeight = FontWeight.Medium
+                style = ownerTextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Muted
+                )
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = value,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A)
+                    style = ownerTextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    )
                 )
                 if (subValue.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = subValue,
-                        fontSize = 10.sp,
-                        color = Color(0xFF64748B)
+                        style = ownerTextStyle(
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Muted
+                        )
                     )
                 }
             }

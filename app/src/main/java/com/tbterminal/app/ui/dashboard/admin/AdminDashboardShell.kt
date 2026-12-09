@@ -91,6 +91,7 @@ fun AdminDashboardShell(
             onPosClick = navigateOrFallback(AdminDestination.NewTransaction, onSalesTransactionsClick),
             onCashSessionClick = navigateOrFallback(AdminDestination.CashierCashSession, onCashReconciliationClick),
             onTransactionHistoryClick = navigateOrFallback(AdminDestination.CashierTransactionHistory, onSalesTransactionsClick),
+            onStockCheckClick = navigateOrFallback(AdminDestination.Products, onProductsClick),
             onReceivablesClick = navigateOrFallback(AdminDestination.Receivables, onReceivablesClick),
             onCustomersClick = navigateOrFallback(AdminDestination.Customers, onCustomersClick),
             onReceivablePaymentsClick = navigateOrFallback(AdminDestination.ReceivablePayments, onReceivablePaymentsClick),
@@ -138,7 +139,8 @@ fun AdminDashboardShell(
 }
 
 internal fun AdminDestination.toCashierDestination(): CashierDestination = when (this) {
-    AdminDestination.NewTransaction -> CashierDestination.Pos
+    AdminDestination.NewTransaction,
+    AdminDestination.Products -> CashierDestination.Pos
     AdminDestination.CashierCashSession,
     AdminDestination.CashReconciliation,
     AdminDestination.CashSessionHistory,
@@ -155,6 +157,7 @@ internal fun AdminDestination.toCashierDestination(): CashierDestination = when 
     AdminDestination.Profile -> CashierDestination.Profile
     AdminDestination.Settings,
     AdminDestination.DeviceSettings -> CashierDestination.Settings
+    AdminDestination.MoreHub -> CashierDestination.Menu
     else -> CashierDestination.Dashboard
 }
 
@@ -172,7 +175,8 @@ internal fun AdminDestination.isCashierPrimaryDestination(): Boolean = when (thi
     AdminDestination.NewTransaction,
     AdminDestination.CashierCashSession,
     AdminDestination.CashierTransactionHistory,
-    AdminDestination.Receivables -> true
+    AdminDestination.Receivables,
+    AdminDestination.MoreHub -> true
     else -> false
 }
 

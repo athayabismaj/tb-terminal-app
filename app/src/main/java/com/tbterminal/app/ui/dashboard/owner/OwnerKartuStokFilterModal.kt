@@ -166,7 +166,7 @@ internal fun OwnerKartuStokFilterModal(
             onDismiss = onDismiss,
             sheetTestTag = "stock-card-filter-modal",
             closeTestTag = "stock-card-filter-close",
-            maxPhoneHeightFraction = 3f / 4f,
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
             footer = {
                 FilterFooter(
                     isTablet = isTablet,

@@ -16,7 +16,6 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.print.pdf.PrintedPdfDocument
-import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,6 +40,8 @@ import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.AssignmentReturn
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.Icons
@@ -73,6 +74,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,6 +107,9 @@ import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.displayContactLine
 import com.tbterminal.app.ui.common.displayReceiptSubtitle
 import com.tbterminal.app.ui.common.displayReceiptTitle
+import com.tbterminal.app.ui.components.TopFloatingCapsule
+import com.tbterminal.app.ui.components.notifications.AppNotifier
+import com.tbterminal.app.ui.components.notifications.LocalAppNotifier
 import com.tbterminal.app.ui.dashboard.owner.OwnerDetailStrukRoute
 import com.tbterminal.app.ui.dashboard.owner.formatOwnerReceiptDateTime
 import java.io.FileOutputStream
@@ -193,11 +198,15 @@ internal fun getStatusBadgeStyle(status: String, remainingAmount: BigDecimal): S
     }
 }
 
-internal fun copyReceiptNumberToClipboard(context: Context, receiptNumber: String) {
+internal fun copyReceiptNumberToClipboard(
+    context: Context,
+    receiptNumber: String,
+    notifier: AppNotifier? = null,
+) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     val clip = ClipData.newPlainText("Nomor Struk", receiptNumber)
     clipboard?.setPrimaryClip(clip)
-    Toast.makeText(context, "Nomor struk disalin: $receiptNumber", Toast.LENGTH_SHORT).show()
+    notifier?.success("Nomor struk disalin: $receiptNumber", key = "copy_receipt")
 }
 
 internal fun shareReceiptText(context: Context, transaction: CashTransactionDetail, storeName: String = "") {
@@ -657,8 +666,9 @@ internal fun ReceiptSummaryCard(
                             }
                         }
 
+                        val appNotifier = LocalAppNotifier.current
                         Surface(
-                            onClick = { copyReceiptNumberToClipboard(context, transaction.receiptNumber()) },
+                            onClick = { copyReceiptNumberToClipboard(context, transaction.receiptNumber(), notifier = appNotifier) },
                             shape = RoundedCornerShape(8.dp),
                             color = Color.White,
                             border = BorderStroke(1.dp, Color(0xFFBFC9C2).copy(alpha = 0.35f)),
@@ -1731,9 +1741,11 @@ fun CetakStrukPreviewDialog(
     refundResult: TransactionRefundResult? = null
 ) {
     val context = LocalContext.current
+    val appNotifier = LocalAppNotifier.current
+    var printNotice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     ReceiptAdaptiveModalContainer(
         onDismiss = onDismiss,
-        containerColor = Color(0xFFF8FAFC),
+        containerColor = com.tbterminal.app.ui.theme.SurfaceWhite,
         tabletMaxWidth = 460.dp,
         modalTestTag = "cetak-struk-preview-modal"
     ) { isTablet ->
@@ -1741,14 +1753,21 @@ fun CetakStrukPreviewDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = 20.dp,
+                    start = if (isTablet) 24.dp else 20.dp,
                     top = if (isTablet) 20.dp else 8.dp,
-                    end = 20.dp,
-                    bottom = 20.dp
+                    end = if (isTablet) 24.dp else 20.dp,
+                    bottom = 24.dp
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            TopFloatingCapsule(
+                message = printNotice?.takeIf { !it.second }?.first,
+                error = printNotice?.takeIf { it.second }?.first,
+                onDismiss = { printNotice = null },
+                preferLocalRender = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             // Header Modal
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1757,24 +1776,24 @@ fun CetakStrukPreviewDialog(
             ) {
                 Text(
                     text = "Pratinjau Struk Kasir",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextSlate800
+                    style = com.tbterminal.app.ui.dashboard.owner.ownerTextStyle(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = com.tbterminal.app.ui.theme.Ink
+                    )
                 )
-                Surface(
+                androidx.compose.material3.IconButton(
                     onClick = onDismiss,
-                    shape = CircleShape,
-                    color = SurfaceSlate100,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics { contentDescription = "Tutup" }
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Tutup",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    com.tbterminal.app.ui.dashboard.owner.OwnerVectorIcon(
+                        imageVector = com.tbterminal.app.ui.dashboard.owner.OwnerIcons.CloseX,
+                        tint = com.tbterminal.app.ui.theme.Muted,
+                        size = 24.dp
+                    )
                 }
             }
 
@@ -1799,33 +1818,49 @@ fun CetakStrukPreviewDialog(
                 val storeIdentity = LocalStoreIdentity.current
                 // Tombol 1: Cetak ke Printer Thermal
                 Button(
-                    onClick = { printTransactionReceipt(context, transaction, storeConfig = storeIdentity) },
+                    onClick = {
+                        printTransactionReceipt(
+                            context = context,
+                            transaction = transaction,
+                            storeConfig = storeIdentity,
+                            notifier = appNotifier,
+                            onFeedback = { text, isError -> printNotice = text to isError },
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = com.tbterminal.app.ui.theme.Brand,
+                        contentColor = com.tbterminal.app.ui.theme.OnBrand
+                    ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
-                    Icon(Icons.Outlined.Print, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Outlined.Print,
+                        contentDescription = null,
+                        tint = com.tbterminal.app.ui.theme.OnBrand,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (transaction.status.equals("voided", true)) "Cetak Struk Void" else "Cetak ke Printer Thermal",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
+                        style = com.tbterminal.app.ui.dashboard.owner.ownerTextStyle(
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = com.tbterminal.app.ui.theme.OnBrand
+                        )
                     )
                 }
 
                 // Tutup
-                TextButton(
+                com.tbterminal.app.ui.components.AppModalSecondaryButton(
+                    text = "Tutup",
                     onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                ) {
-                    Text("Tutup", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -1836,6 +1871,8 @@ internal fun printTransactionReceipt(
     transaction: CashTransactionDetail,
     coroutineScope: CoroutineScope? = null,
     storeConfig: CachedStoreConfig = CachedStoreConfig(),
+    notifier: AppNotifier? = null,
+    onFeedback: ((String, Boolean) -> Unit)? = null,
 ) {
     val app = context.applicationContext as? com.tbterminal.app.TbTerminalApplication
     val printerManager = app?.appContainer?.thermalPrinterManager
@@ -1850,13 +1887,23 @@ internal fun printTransactionReceipt(
         val result = printerManager.printReceipt(context, transaction)
         when (result) {
             is com.tbterminal.app.data.printer.PrinterResult.Success -> {
-                Toast.makeText(context, "Struk berhasil dicetak ke printer.", Toast.LENGTH_SHORT).show()
+                if (onFeedback != null) {
+                    onFeedback("Struk berhasil dicetak ke printer.", false)
+                } else {
+                    notifier?.success("Struk berhasil dicetak ke printer.", key = "print_receipt")
+                }
             }
             is com.tbterminal.app.data.printer.PrinterResult.Error -> {
                 if (result.message == "USE_SYSTEM_PRINT") {
                     printTransactionReceiptPdf(context, transaction, storeConfig)
+                } else if (onFeedback != null) {
+                    onFeedback(result.message, true)
                 } else {
-                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                    notifier?.error(
+                        title = result.message,
+                        key = "print_receipt_error",
+                        bypassServerDownSuppression = true,
+                    )
                 }
             }
         }

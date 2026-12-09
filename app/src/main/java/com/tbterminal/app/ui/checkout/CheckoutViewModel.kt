@@ -125,7 +125,11 @@ class CheckoutViewModel(
     private val terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
-        CheckoutUiState(canOpenCashSession = AppAccessPolicy.canOpenCashSession(actorRole))
+        CheckoutUiState(
+            canOpenCashSession = AppAccessPolicy.canOpenCashSession(actorRole),
+            isCashSessionLoading = true,
+            isProductLoading = true,
+        )
     )
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
 
@@ -372,7 +376,7 @@ class CheckoutViewModel(
         syncTerminalStateBestEffort()
         if (!hasCompletedInitialCashSessionLoad) return
         if (cashSessionLoadJob?.isActive == true) return
-        loadCashSession()
+        loadCashSessionInternal(showLoading = false)
     }
 
     private fun syncTerminalStateBestEffort() {
@@ -385,11 +389,22 @@ class CheckoutViewModel(
     }
 
     fun loadCashSession() {
+        loadCashSessionInternal(showLoading = true)
+    }
+
+    private fun loadCashSessionInternal(showLoading: Boolean) {
         cashSessionLoadJob?.cancel()
         cashSessionLoadJob = viewModelScope.launch {
             try {
-                _uiState.update { state ->
-                    state.copy(isCashSessionLoading = true, cashSessionError = null)
+                clearSessionIfClosedLocally()
+                if (showLoading) {
+                    _uiState.update { state ->
+                        state.copy(isCashSessionLoading = true, cashSessionError = null)
+                    }
+                } else {
+                    _uiState.update { state ->
+                        state.copy(cashSessionError = null)
+                    }
                 }
 
                 if (shouldUseLocalCheckout()) {
@@ -460,6 +475,33 @@ class CheckoutViewModel(
                 }
             } finally {
                 hasCompletedInitialCashSessionLoad = true
+            }
+        }
+    }
+
+    private suspend fun clearSessionIfClosedLocally() {
+        val currentActive = _uiState.value.activeCashSession ?: return
+        val localDataSource = cashSessionLocalDataSource ?: return
+        val serverId = currentActive.serverId.trim()
+        val isLocalOnly = serverId.isBlank() || serverId.startsWith("LOCAL-", ignoreCase = true)
+        val isClosed = if (!isLocalOnly) {
+            val cached = runSuspendCatching {
+                localDataSource.getCachedCashSessionByServerId(serverId)
+            }.getOrNull()
+            cached != null && !cached.status.equals("OPEN", ignoreCase = true)
+        } else {
+            val openLocal = runSuspendCatching {
+                localDataSource.getLatestOpenSession(resolveCashierUserId())
+            }.getOrNull()
+            openLocal == null
+        }
+        if (isClosed) {
+            _uiState.update { state ->
+                state.copy(
+                    activeCashSession = null,
+                    hasActiveCashSession = false,
+                    cashSessionError = null
+                )
             }
         }
     }

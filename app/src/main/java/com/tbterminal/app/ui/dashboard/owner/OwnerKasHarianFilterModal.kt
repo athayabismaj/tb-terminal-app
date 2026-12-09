@@ -200,7 +200,7 @@ internal fun OwnerKasHarianFilterModal(
             onDismiss = onDismiss,
             sheetTestTag = "cash-session-filter-modal",
             closeTestTag = "cash-session-filter-close",
-            maxPhoneHeightFraction = if (availableCashiers.size > 1) 4f / 5f else 3f / 4f,
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
             footer = {
                 FilterFooter(
                     isTablet = isTablet,

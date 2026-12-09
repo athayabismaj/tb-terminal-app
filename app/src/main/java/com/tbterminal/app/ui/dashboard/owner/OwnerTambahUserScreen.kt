@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.tbterminal.app.data.model.UserRole
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.data.validation.CredentialValidator
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
@@ -91,9 +92,7 @@ internal enum class TambahUserServerTarget {
 internal fun classifyUserSaveError(message: String?): TambahUserServerTarget {
     if (message.isNullOrBlank()) return TambahUserServerTarget.NONE
     val lower = message.lowercase()
-    val isNetwork = listOf("koneksi", "jaringan", "terhubung", "timeout", "network", "offline")
-        .any { it in lower }
-    if (isNetwork) return TambahUserServerTarget.NETWORK_TOAST
+    if (UserFacingErrorMapper.isNetworkOrServerMessage(message)) return TambahUserServerTarget.NETWORK_TOAST
     if ("username" in lower) return TambahUserServerTarget.USERNAME
     if ("email" in lower) return TambahUserServerTarget.EMAIL
     if ("password" in lower || "kata sandi" in lower) return TambahUserServerTarget.PASSWORD
@@ -353,6 +352,7 @@ internal fun OwnerTambahUserRoute(
                 title = if (showNetworkToast) "Tidak dapat terhubung" else "Gagal menyimpan pengguna",
                 message = uiState.errorMessage.orEmpty(),
                 actionLabel = if (showNetworkToast) "Coba lagi" else null,
+                isRetrying = uiState.isSubmitting,
                 onAction = { submitForm() },
                 visible = true,
                 onDismiss = { dismissedToast = true },
@@ -567,6 +567,7 @@ internal fun OwnerEditUserRoute(
                 title = if (showNetworkToast) "Tidak dapat terhubung" else "Gagal menyimpan perubahan",
                 message = uiState.errorMessage.orEmpty(),
                 actionLabel = if (showNetworkToast) "Coba lagi" else null,
+                isRetrying = uiState.isSubmitting,
                 onAction = { submitForm() },
                 visible = true,
                 onDismiss = { dismissedToast = true },

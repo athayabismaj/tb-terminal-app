@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,11 +64,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.tbterminal.app.data.model.CashTransactionDetail
 import com.tbterminal.app.data.model.ManagerApprovalGrant
 import com.tbterminal.app.data.model.RefundDisposition
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.data.repository.ManagerApprovalRepository
-import com.tbterminal.app.ui.auth.AlertType
-import com.tbterminal.app.ui.auth.AppAlert
 import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.cashier.transactions.CashierPayDebtDialog
@@ -79,6 +80,8 @@ import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
+import com.tbterminal.app.ui.dashboard.cashier.CashierExpandedBreakpoint
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.salestransactions.CetakStrukPreviewDialog
 import com.tbterminal.app.ui.salestransactions.DeliveryOrderScreen
 import com.tbterminal.app.ui.salestransactions.WhatsAppReceiptDialog
@@ -177,7 +180,8 @@ internal fun OwnerDetailStrukRoute(
     onDashboardClick: () -> Unit = {},
     onProductsClick: () -> Unit = {},
     onReceivablesClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {},
+    onReorderClick: ((CashTransactionDetail) -> Unit)? = null,
 ) {
     val destinationNavigator = LocalAdminDestinationNavigator.current
 
@@ -211,7 +215,8 @@ internal fun OwnerDetailStrukRoute(
         onShowVoid = onShowVoid,
         onShowRefund = onShowRefund,
         onClearFeedback = onClearFeedback,
-        onNavSelect = ::handleNavSelect
+        onNavSelect = ::handleNavSelect,
+        onReorderClick = onReorderClick,
     )
 
     TransactionActionDialogs(
@@ -245,7 +250,8 @@ internal fun OwnerDetailStrukHost(
     onShowVoid: () -> Unit,
     onShowRefund: () -> Unit,
     onClearFeedback: () -> Unit,
-    onNavSelect: (DashboardNavDestination) -> Unit
+    onNavSelect: (DashboardNavDestination) -> Unit,
+    onReorderClick: ((CashTransactionDetail) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val storeIdentity = LocalStoreIdentity.current
@@ -263,13 +269,35 @@ internal fun OwnerDetailStrukHost(
     val selectedTx = uiState.selectedTransaction
 
     if (showDeliveryOrderPage && selectedTx != null) {
-        DeliveryOrderScreen(
-            transaction = selectedTx,
-            role = role,
-            showOwnerNavRail = true,
-            onNavSelect = onNavSelect,
-            onBack = { showDeliveryOrderPage = false }
-        )
+        val cashierChrome = LocalCashierScreenChrome.current
+        if (cashierChrome != null) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val showSidebar = maxWidth >= CashierExpandedBreakpoint
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (showSidebar) {
+                        cashierChrome.tabletSidebar()
+                    }
+                    DeliveryOrderScreen(
+                        transaction = selectedTx,
+                        role = role,
+                        showOwnerNavRail = false,
+                        onNavSelect = onNavSelect,
+                        onBack = { showDeliveryOrderPage = false },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        } else {
+            DeliveryOrderScreen(
+                transaction = selectedTx,
+                role = role,
+                showOwnerNavRail = true,
+                onNavSelect = onNavSelect,
+                onBack = { showDeliveryOrderPage = false }
+            )
+        }
         return
     }
 
@@ -294,28 +322,37 @@ internal fun OwnerDetailStrukHost(
             onShowPayDebt = onShowPayDebt,
             onShowVoid = onShowVoid,
             onShowRefund = onShowRefund,
-            onNavSelect = onNavSelect
+            onNavSelect = onNavSelect,
+            onReorderClick = onReorderClick?.let { reorder ->
+                { selectedTx?.let(reorder) }
+            }
         )
 
+        val activeReceiptError = if (uiState.selectedTransaction != null) uiState.errorMessage else null
+        val activeReceiptSuccess = copiedReceiptValue?.let { "Nomor struk disalin ($it)" }
+            ?: uiState.receiptMessage
+        val isReceiptRetryable = UserFacingErrorMapper.isNetworkOrServerMessage(activeReceiptError)
         TopFloatingCapsule(
-            message = uiState.receiptMessage,
-            error = if (uiState.selectedTransaction != null) uiState.errorMessage else null,
-            onDismiss = onClearFeedback,
+            message = activeReceiptSuccess,
+            error = if (copiedReceiptValue == null) activeReceiptError else null,
+            actionLabel = if (copiedReceiptValue == null && isReceiptRetryable) "Coba lagi" else null,
+            onAction = if (copiedReceiptValue == null && isReceiptRetryable) onRetry else null,
+            onDismiss = {
+                copiedReceiptValue = null
+                onClearFeedback()
+            },
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
                 .zIndex(99f)
-        )
-
-        AppAlert(
-            type = AlertType.Success,
-            title = "Nomor struk disalin",
-            message = copiedReceiptValue.orEmpty(),
-            visible = copiedReceiptValue != null,
-            onDismiss = { copiedReceiptValue = null },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 24.dp)
-                .testTag("detail-receipt-copy-toast")
+                .let { baseModifier ->
+                    if (copiedReceiptValue != null) {
+                        baseModifier.testTag("detail-receipt-copy-toast")
+                    } else {
+                        baseModifier
+                    }
+                }
         )
     }
 
@@ -368,7 +405,8 @@ internal fun OwnerDetailStrukScreen(
     onShowVoid: () -> Unit,
     onShowRefund: () -> Unit,
     onNavSelect: (DashboardNavDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReorderClick: (() -> Unit)? = null,
 ) {
     val breakdown = remember(uiState.selectedTransaction) {
         uiState.selectedTransaction?.let(::resolveOwnerReceiptBreakdown)
@@ -430,7 +468,8 @@ internal fun OwnerDetailStrukScreen(
                         onDeliveryOrderClick = onDeliveryOrderClick,
                         onShareClick = onShareClick,
                         onShowVoid = onShowVoid,
-                        onShowRefund = onShowRefund
+                        onShowRefund = onShowRefund,
+                        onReorderClick = onReorderClick
                     )
                 }
 
@@ -457,7 +496,8 @@ internal fun OwnerDetailStrukScreen(
             onDeliveryOrderClick = onDeliveryOrderClick,
             onShareClick = onShareClick,
             onShowVoid = onShowVoid,
-            onShowRefund = onShowRefund
+            onShowRefund = onShowRefund,
+            onReorderClick = onReorderClick
         )
     }
 }
@@ -475,7 +515,8 @@ private fun DetailStrukSheetContent(
     onDeliveryOrderClick: () -> Unit,
     onShareClick: () -> Unit,
     onShowVoid: () -> Unit,
-    onShowRefund: () -> Unit
+    onShowRefund: () -> Unit,
+    onReorderClick: (() -> Unit)? = null,
 ) {
     when {
         uiState.isReceiptLoading && uiState.selectedTransaction == null -> DetailStrukSkeleton()
@@ -499,6 +540,37 @@ private fun DetailStrukSheetContent(
                 onDeliveryOrderClick = onDeliveryOrderClick,
                 onShareClick = onShareClick
             )
+
+            if (onReorderClick != null && !actionState.isVoided) {
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onReorderClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("receipt-action-reorder"),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, OwnerBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = SurfaceWhite),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    OwnerVectorIcon(
+                        imageVector = OwnerIcons.Cart,
+                        tint = Brand,
+                        size = 18.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Beli lagi / ulangi pesanan",
+                        style = ownerTextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink
+                        )
+                    )
+                }
+            }
 
             val showOfflineActionWarning = actionState.isServerActionsDisabled &&
                 !actionState.serverActionsDisabledMessage.isNullOrBlank() &&

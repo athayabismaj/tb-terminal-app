@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,11 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,6 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.model.ManagerApprovalContext
@@ -52,6 +48,16 @@ import com.tbterminal.app.data.model.ManagerApprovalGrant
 import com.tbterminal.app.data.repository.ManagerApprovalRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.validation.CredentialValidator
+import com.tbterminal.app.ui.components.AppAlertDialog
+import com.tbterminal.app.ui.components.AppModalPrimaryButton
+import com.tbterminal.app.ui.components.AppModalSecondaryButton
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import kotlinx.coroutines.launch
 
 data class OwnerPinSetupBridge(
@@ -114,8 +120,8 @@ internal fun ManagerApprovalDialogContent(
     }
     var showCreatePinDialog by remember { mutableStateOf(false) }
     var pinCreatedMessage by remember { mutableStateOf<String?>(null) }
-    val usernameFocus = androidx.compose.runtime.remember { FocusRequester() }
-    val pinFocus = androidx.compose.runtime.remember { FocusRequester() }
+    val usernameFocus = remember { FocusRequester() }
+    val pinFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val submitting = state.phase == ManagerApprovalUiPhase.SUBMITTING
 
@@ -147,25 +153,21 @@ internal fun ManagerApprovalDialogContent(
         onDismiss()
     }
 
-    val dialogTitle: @Composable () -> Unit = {
-        Text(
-            text = "Persetujuan Owner Diperlukan",
-            fontWeight = FontWeight.Bold,
-        )
-    }
     val dialogBody: @Composable () -> Unit = {
         if (autoFocusUsername) {
             LaunchedEffect(Unit) {
                 runCatching { usernameFocus.requestFocus() }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Tindakan", style = MaterialTheme.typography.labelMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Tindakan",
+                    style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = Muted)
+                )
                 Text(
                     text = context.action.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = ownerTextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 )
             }
             val currentError = state.errorMessage
@@ -186,12 +188,17 @@ internal fun ManagerApprovalDialogContent(
                 singleLine = true,
                 isError = isUsernameError,
                 supportingText = if (isUsernameError) {
-                    { Text(currentError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    {
+                        Text(
+                            text = currentError.orEmpty(),
+                            style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = FieldErrorColor)
+                        )
+                    }
                 } else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(onNext = { pinFocus.requestFocus() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(usernameFocus).testTag("approval-username-input"),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
             )
             OutlinedTextField(
                 value = state.approverPin,
@@ -203,7 +210,12 @@ internal fun ManagerApprovalDialogContent(
                 visualTransformation = PasswordVisualTransformation(),
                 isError = isPinError,
                 supportingText = if (isPinError) {
-                    { Text(currentError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    {
+                        Text(
+                            text = currentError.orEmpty(),
+                            style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = FieldErrorColor)
+                        )
+                    }
                 } else null,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.NumberPassword,
@@ -214,19 +226,16 @@ internal fun ManagerApprovalDialogContent(
                     viewModel.submit()
                 }),
                 modifier = Modifier.fillMaxWidth().focusRequester(pinFocus).testTag("approval-pin-input"),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
             )
             Text(
                 text = "PIN hanya digunakan untuk verifikasi dan tidak disimpan pada perangkat.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
+                style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Muted)
             )
             if (pinCreatedMessage != null) {
                 Text(
                     text = pinCreatedMessage.orEmpty(),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
+                    style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = Brand)
                 )
             }
             if (canOfferPinSetup && createPinAction != null) {
@@ -235,62 +244,41 @@ internal fun ManagerApprovalDialogContent(
                     enabled = !submitting,
                     modifier = Modifier.testTag("approval-create-pin-button"),
                 ) {
-                    Text("Belum punya PIN? Buat PIN")
-                }
-            }
-        }
-    }
-    val confirmBtn: @Composable () -> Unit = {
-        Button(
-            onClick = {
-                focusManager.clearFocus()
-                viewModel.submit()
-            },
-            enabled = !submitting,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.testTag("approval-submit-button"),
-        ) {
-            if (submitting) {
-                Row(horizontalArrangement = Arrangement.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                    Text(
+                        text = "Belum punya PIN? Buat PIN",
+                        style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Brand)
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Memverifikasi")
                 }
-            } else {
-                Text("Setujui")
             }
-        }
-    }
-    val dismissBtn: @Composable () -> Unit = {
-        TextButton(onClick = ::dismissSafely, enabled = !submitting) {
-            Text("Batal")
         }
     }
 
     if (wrapInAlertDialog) {
-        AlertDialog(
-            modifier = modifier,
-            onDismissRequest = ::dismissSafely,
-            shape = RoundedCornerShape(24.dp),
-            icon = {
-                Icon(
-                    imageVector = Icons.Outlined.AdminPanelSettings,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+        AppAlertDialog(
+            title = "Persetujuan owner diperlukan",
+            onDismiss = ::dismissSafely,
+            confirmText = if (submitting) "Memverifikasi" else "Setujui",
+            onConfirm = {
+                focusManager.clearFocus()
+                viewModel.submit()
             },
-            title = dialogTitle,
-            text = dialogBody,
-            confirmButton = confirmBtn,
-            dismissButton = dismissBtn,
-        )
+            dismissText = "Batal",
+            onDismissClick = ::dismissSafely,
+            icon = Icons.Outlined.AdminPanelSettings,
+            iconTint = Brand,
+            iconBackgroundColor = BrandTint,
+            confirmEnabled = !submitting,
+            isLoading = submitting,
+            dismissOnClickOutside = !submitting,
+            modifier = modifier,
+            confirmTestTag = "approval-submit-button"
+        ) {
+            dialogBody()
+        }
     } else {
         Surface(
             modifier = modifier,
+            color = SurfaceWhite,
             shape = RoundedCornerShape(24.dp),
         ) {
             Column(
@@ -300,15 +288,43 @@ internal fun ManagerApprovalDialogContent(
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                dialogTitle()
+                Text(
+                    text = "Persetujuan owner diperlukan",
+                    style = ownerTextStyle(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    )
+                )
                 dialogBody()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    dismissBtn()
-                    Spacer(Modifier.width(8.dp))
-                    confirmBtn()
+                    AppModalSecondaryButton(
+                        text = "Batal",
+                        onClick = ::dismissSafely,
+                        enabled = !submitting,
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AppModalPrimaryButton(
+                        text = "Setujui",
+                        onClick = {
+                            focusManager.clearFocus()
+                            viewModel.submit()
+                        },
+                        enabled = !submitting,
+                        isLoading = submitting,
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f),
+                        testTag = "approval-submit-button"
+                    )
                 }
             }
         }
@@ -352,15 +368,43 @@ private fun OnDemandOwnerPinCreateDialog(
         onDispose { clearSensitive() }
     }
 
-    val createTitle: @Composable () -> Unit = {
-        Text("Buat PIN Owner", fontWeight = FontWeight.Bold)
+    val handleSubmit: () -> Unit = {
+        if (currentPassword.isBlank()) {
+            errorMessage = "Kata sandi saat ini wajib diisi."
+        } else if (!CredentialValidator.isValidPin(newPin)) {
+            errorMessage = "PIN baru harus terdiri dari ${CredentialValidator.PIN_MIN_LENGTH} sampai ${CredentialValidator.PIN_MAX_LENGTH} digit angka."
+        } else if (newPin != confirmPin) {
+            errorMessage = "Konfirmasi PIN tidak cocok."
+        } else {
+            val passwordSnap = currentPassword
+            val pinSnap = newPin
+            clearSensitive()
+            isSaving = true
+            errorMessage = null
+            scope.launch {
+                when (val res = onSubmit(passwordSnap, pinSnap)) {
+                    is RepositoryResult.Success -> {
+                        isSaving = false
+                        onPinCreated()
+                    }
+                    is RepositoryResult.Error -> {
+                        isSaving = false
+                        errorMessage = res.message
+                    }
+                    is RepositoryResult.Exception -> {
+                        isSaving = false
+                        errorMessage = "Gagal menyimpan PIN. Periksa koneksi."
+                    }
+                }
+            }
+        }
     }
+
     val createBody: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = "Buat 4–6 digit PIN owner untuk persetujuan dan kunci layar.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
             )
             OutlinedTextField(
                 value = currentPassword,
@@ -376,6 +420,7 @@ private fun OnDemandOwnerPinCreateDialog(
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Next,
                 ),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().testTag("approval-create-pin-password"),
             )
             OutlinedTextField(
@@ -392,6 +437,7 @@ private fun OnDemandOwnerPinCreateDialog(
                     keyboardType = KeyboardType.NumberPassword,
                     imeAction = ImeAction.Next,
                 ),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().testTag("approval-create-pin-new"),
             )
             OutlinedTextField(
@@ -408,90 +454,46 @@ private fun OnDemandOwnerPinCreateDialog(
                     keyboardType = KeyboardType.NumberPassword,
                     imeAction = ImeAction.Done,
                 ),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().testTag("approval-create-pin-confirm"),
             )
             if (errorMessage != null) {
                 Text(
                     text = errorMessage.orEmpty(),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = FieldErrorColor)
                 )
             }
         }
     }
-    val createConfirmBtn: @Composable () -> Unit = {
-        Button(
-            enabled = !isSaving,
-            onClick = {
-                if (currentPassword.isBlank()) {
-                    errorMessage = "Kata sandi saat ini wajib diisi."
-                    return@Button
-                }
-                if (!CredentialValidator.isValidPin(newPin)) {
-                    errorMessage = "PIN baru harus terdiri dari ${CredentialValidator.PIN_MIN_LENGTH} sampai ${CredentialValidator.PIN_MAX_LENGTH} digit angka."
-                    return@Button
-                }
-                if (newPin != confirmPin) {
-                    errorMessage = "Konfirmasi PIN tidak cocok."
-                    return@Button
-                }
-                val passwordSnap = currentPassword
-                val pinSnap = newPin
-                clearSensitive()
-                isSaving = true
-                errorMessage = null
-                scope.launch {
-                    when (val res = onSubmit(passwordSnap, pinSnap)) {
-                        is RepositoryResult.Success -> {
-                            isSaving = false
-                            onPinCreated()
-                        }
-                        is RepositoryResult.Error -> {
-                            isSaving = false
-                            errorMessage = res.message
-                        }
-                        is RepositoryResult.Exception -> {
-                            isSaving = false
-                            errorMessage = "Gagal menyimpan PIN. Periksa koneksi."
-                        }
-                    }
-                }
-            },
-            modifier = Modifier.testTag("approval-create-pin-submit"),
-        ) {
-            Text(if (isSaving) "Menyimpan..." else "Simpan PIN")
-        }
-    }
-    val createDismissBtn: @Composable () -> Unit = {
-        TextButton(
-            enabled = !isSaving,
-            onClick = {
-                clearSensitive()
-                onDismiss()
-            },
-        ) {
-            Text("Batal")
-        }
-    }
 
     if (wrapInAlertDialog) {
-        AlertDialog(
-            modifier = Modifier.testTag("approval-create-pin-dialog"),
-            onDismissRequest = {
+        AppAlertDialog(
+            title = "Buat PIN owner",
+            onDismiss = {
                 if (!isSaving) {
                     clearSensitive()
                     onDismiss()
                 }
             },
-            shape = RoundedCornerShape(24.dp),
-            title = createTitle,
-            text = createBody,
-            confirmButton = createConfirmBtn,
-            dismissButton = createDismissBtn,
-        )
+            confirmText = "Simpan PIN",
+            onConfirm = handleSubmit,
+            dismissText = "Batal",
+            onDismissClick = {
+                clearSensitive()
+                onDismiss()
+            },
+            confirmEnabled = !isSaving,
+            isLoading = isSaving,
+            dismissOnClickOutside = !isSaving,
+            dialogTestTag = "approval-create-pin-dialog",
+            confirmTestTag = "approval-create-pin-submit"
+        ) {
+            createBody()
+        }
     } else {
         Surface(
             modifier = Modifier.testTag("approval-create-pin-dialog"),
+            color = SurfaceWhite,
             shape = RoundedCornerShape(24.dp),
         ) {
             Column(
@@ -501,17 +503,46 @@ private fun OnDemandOwnerPinCreateDialog(
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                createTitle()
+                Text(
+                    text = "Buat PIN owner",
+                    style = ownerTextStyle(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    )
+                )
                 createBody()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    createDismissBtn()
-                    Spacer(Modifier.width(8.dp))
-                    createConfirmBtn()
+                    AppModalSecondaryButton(
+                        text = "Batal",
+                        onClick = {
+                            clearSensitive()
+                            onDismiss()
+                        },
+                        enabled = !isSaving,
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AppModalPrimaryButton(
+                        text = "Simpan PIN",
+                        onClick = handleSubmit,
+                        enabled = !isSaving,
+                        isLoading = isSaving,
+                        height = 48.dp,
+                        cornerRadius = 14.dp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f),
+                        testTag = "approval-create-pin-submit"
+                    )
                 }
             }
         }
     }
 }
+

@@ -1,50 +1,23 @@
 package com.tbterminal.app.ui.users
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.tbterminal.app.ui.customers.CustomerFilterOptionCard
-import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
-import com.tbterminal.app.ui.theme.Brand
-import com.tbterminal.app.ui.theme.Ink
-import com.tbterminal.app.ui.theme.Muted
-import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.dashboard.owner.FilterFooter
+import com.tbterminal.app.ui.dashboard.owner.FilterSection
+import com.tbterminal.app.ui.dashboard.owner.FilterSheetContainer
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_TABLET_BREAKPOINT
+import com.tbterminal.app.ui.dashboard.owner.SalesFilterChipOption
 
 enum class UserStatusFilter(val label: String, val chipLabel: String) {
     All("Semua status", "Semua"),
@@ -57,7 +30,6 @@ enum class UserRoleFilter(val label: String) {
     Kasir("Kasir"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UserFilterSheet(
     roleFilter: UserRoleFilter,
@@ -67,174 +39,26 @@ internal fun UserFilterSheet(
     sortOrder: UserSortOrder? = null,
     onSortApply: ((UserSortOrder) -> Unit)? = null,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var tempRoleFilter by remember(roleFilter) { mutableStateOf(roleFilter) }
     var tempStatusFilter by remember(statusFilter) { mutableStateOf(statusFilter) }
     var tempSortOrder by remember(sortOrder) { mutableStateOf(sortOrder ?: UserSortOrder.NAME_ASC) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 40.dp, height = 4.dp)
-                        .background(Color(0xFFCBD5E1), RoundedCornerShape(2.dp)),
-                )
-            }
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp)
-                .testTag("user-filter-sheet"),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "Filter Pengguna",
-                        style = ownerTextStyle(
-                            fontSize = 18.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Ink,
-                        ),
-                    )
-                    Text(
-                        text = if (sortOrder != null && onSortApply != null) {
-                            "Atur peran, status, dan urutan pengguna"
-                        } else {
-                            "Atur peran dan status akun pengguna"
-                        },
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Muted,
-                        ),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Tutup filter",
-                        tint = Color(0xFF64748B),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isTablet = maxWidth >= OWNER_FILTER_TABLET_BREAKPOINT
+        val availableHeight = maxHeight
 
-            Text(
-                text = "Peran pengguna",
-                style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink,
-                ),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("user-filter"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                UserRoleFilter.entries.forEach { filter ->
-                    CustomerFilterOptionCard(
-                        label = filter.label,
-                        isSelected = filter == tempRoleFilter,
-                        onClick = { tempRoleFilter = filter },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("user-role-filter-${filter.name}"),
-                    )
-                }
-            }
-
-            Text(
-                text = "Status akun",
-                style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink,
-                ),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                UserStatusFilter.entries.forEach { statusOption ->
-                    CustomerFilterOptionCard(
-                        label = statusOption.chipLabel,
-                        isSelected = tempStatusFilter == statusOption,
-                        onClick = { tempStatusFilter = statusOption },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("user-status-option-${statusOption.name}"),
-                    )
-                }
-            }
-
-            if (sortOrder != null && onSortApply != null) {
-                Text(
-                    text = "Urutan",
-                    style = ownerTextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Ink,
-                    ),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    UserSortOrder.entries.forEach { order ->
-                        CustomerFilterOptionCard(
-                            label = order.label,
-                            isSelected = tempSortOrder == order,
-                            onClick = { tempSortOrder = order },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("user-sort-option-${order.name}"),
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Button(
-                    onClick = {
+        FilterSheetContainer(
+            title = "Filter pengguna",
+            isTablet = isTablet,
+            availableHeight = availableHeight,
+            onDismiss = onDismiss,
+            sheetTestTag = "user-filter-sheet",
+            closeTestTag = "user-filter-close",
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+            footer = {
+                FilterFooter(
+                    isTablet = isTablet,
+                    onReset = {
                         tempRoleFilter = UserRoleFilter.All
                         tempStatusFilter = UserStatusFilter.All
                         tempSortOrder = UserSortOrder.NAME_ASC
@@ -242,54 +66,65 @@ internal fun UserFilterSheet(
                         onSortApply?.invoke(UserSortOrder.NAME_ASC)
                         onDismiss()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("user-filter-reset"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Brand,
-                    ),
-                    border = BorderStroke(1.dp, Brand),
-                ) {
-                    Text(
-                        text = "Reset",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand,
-                        ),
-                    )
-                }
-                Button(
-                    onClick = {
+                    onApply = {
                         onApplyFilter(tempRoleFilter, tempStatusFilter)
                         onSortApply?.invoke(tempSortOrder)
                         onDismiss()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("user-filter-done"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Brand,
-                        contentColor = Color.White,
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
-                ) {
-                    Text(
-                        text = "Terapkan",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand,
-                        ),
+                    resetTestTag = "user-filter-reset",
+                    applyTestTag = "user-filter-done"
+                )
+            }
+        ) {
+            val sectionSpacing = if (isTablet) 24.dp else 28.dp
+
+            FilterSection(
+                label = "Peran pengguna",
+                columns = 2,
+                modifier = Modifier.testTag("user-filter"),
+                options = UserRoleFilter.entries.map { filter ->
+                    SalesFilterChipOption(
+                        id = filter.name,
+                        label = filter.label,
+                        selected = filter == tempRoleFilter,
+                        testTag = "user-role-filter-${filter.name}",
+                        onClick = { tempRoleFilter = filter }
                     )
                 }
+            )
+
+            Spacer(modifier = Modifier.height(sectionSpacing))
+
+            FilterSection(
+                label = "Status akun",
+                columns = 3,
+                options = UserStatusFilter.entries.map { statusOption ->
+                    SalesFilterChipOption(
+                        id = statusOption.name,
+                        label = statusOption.chipLabel,
+                        selected = tempStatusFilter == statusOption,
+                        testTag = "user-status-option-${statusOption.name}",
+                        onClick = { tempStatusFilter = statusOption }
+                    )
+                }
+            )
+
+            if (sortOrder != null && onSortApply != null) {
+                Spacer(modifier = Modifier.height(sectionSpacing))
+
+                FilterSection(
+                    label = "Urutkan",
+                    columns = 3,
+                    options = UserSortOrder.entries.map { order ->
+                        SalesFilterChipOption(
+                            id = order.name,
+                            label = order.label,
+                            selected = tempSortOrder == order,
+                            testTag = "user-sort-option-${order.name}",
+                            onClick = { tempSortOrder = order }
+                        )
+                    }
+                )
             }
         }
     }

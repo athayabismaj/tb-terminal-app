@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,30 +23,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Cancel
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.PauseCircleOutline
 import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.ShoppingCart
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,26 +43,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.ui.checkout.HeldCart
+import com.tbterminal.app.ui.components.AppModalPrimaryButton
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerAmberBg
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private val BrandGreen = Color(0xFF10533C)
-private val BrandGreenLight = Color(0xFFE8F5E9)
-private val BrandAmber = Color(0xFFD97706)
-private val BrandAmberLight = Color(0xFFFEF3C7)
-private val SlateText = Color(0xFF0F172A)
-private val SlateMuted = Color(0xFF64748B)
-private val SlateBorder = Color(0xFFE2E8F0)
-private val ErrorRed = Color(0xFFEF4444)
 
 private fun formatRupiah(amount: java.math.BigDecimal): String {
     val formatter = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("id-ID"))
@@ -87,70 +82,41 @@ private fun formatTime(timestamp: Long): String {
 }
 
 /**
- * Bottom Sheet Tunda / Parkir Pesanan dengan gaya visual konsisten QuickAddCustomerSheet.
+ * Bottom Sheet Tunda / Parkir Pesanan bergaya Owner konsisten.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HoldCartDialog(
     itemCount: Int,
     defaultNote: String,
     onDismiss: () -> Unit,
-    onConfirm: (note: String) -> Unit,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    onConfirm: (note: String) -> Unit
 ) {
     var noteInput by remember(defaultNote) { mutableStateOf(defaultNote) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        scrimColor = Color(0xFF0F172A).copy(alpha = 0.5f)
+    AppSheetModal(
+        title = "Tunda / parkir pesanan",
+        subtitle = "Simpan keranjang sementara ($itemCount barang dalam antrean)",
+        onDismiss = onDismiss,
+        maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Simpan & parkir",
+                onPrimaryClick = {
+                    val trimmed = noteInput.trim().ifBlank { "Pesanan Parkir" }
+                    onConfirm(trimmed)
+                },
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss
+            )
+        }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Header Bar (Tanpa ikon di samping judul sesuai pedoman minimalis)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Tunda / Parkir Pesanan",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SlateText
-                    )
-                    Text(
-                        text = "Simpan keranjang sementara ($itemCount barang dalam antrean)",
-                        fontSize = 12.sp,
-                        color = SlateMuted
-                    )
-                }
-
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Outlined.Close,
-                        contentDescription = "Tutup",
-                        tint = SlateMuted
-                    )
-                }
-            }
-
-            HorizontalDivider(color = SlateBorder, thickness = 1.dp)
-
-            // Info Card
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, SlateBorder),
+                color = ChipBg,
+                border = BorderStroke(1.dp, OwnerBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -162,57 +128,48 @@ fun HoldCartDialog(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(BrandAmberLight),
+                            .background(OwnerAmberBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Outlined.BookmarkAdd,
                             contentDescription = null,
-                            tint = BrandAmber,
+                            tint = OwnerAmberInk,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Pesanan Disimpan Sementara",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = SlateText
+                            text = "Pesanan disimpan sementara",
+                            style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                         )
                         Text(
                             text = "Keranjang saat ini akan disimpan agar kasir dapat melayani pelanggan lain. Panggil kembali lewat tombol Parkir.",
-                            fontSize = 11.5.sp,
-                            color = SlateMuted
+                            style = ownerTextStyle(fontSize = 12.sp, lineHeight = 17.sp, color = Muted)
                         )
                     }
                 }
             }
 
-            // Error banner if any
             if (!validationError.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFFFEF2F2))
+                        .background(FieldErrorColor.copy(alpha = 0.08f))
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = validationError!!,
-                        color = ErrorRed,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        style = ownerTextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = FieldErrorColor)
                     )
                 }
             }
 
-            // Field Label / Catatan Pesanan
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Label / Catatan Pesanan *",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SlateText
+                    text = "Label / catatan pesanan *",
+                    style = ownerTextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 )
 
                 OutlinedTextField(
@@ -222,7 +179,7 @@ fun HoldCartDialog(
                         validationError = null
                     },
                     placeholder = {
-                        Text("Contoh: Bpk. Bambang (Semen)", color = SlateMuted, fontSize = 13.sp)
+                        Text("Contoh: Bpk. Bambang (Semen)", style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Muted))
                     },
                     trailingIcon = {
                         if (noteInput.isNotBlank()) {
@@ -230,7 +187,7 @@ fun HoldCartDialog(
                                 Icon(
                                     Icons.Outlined.Cancel,
                                     contentDescription = "Hapus input",
-                                    tint = SlateMuted,
+                                    tint = Muted,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -239,10 +196,10 @@ fun HoldCartDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandGreen,
-                        unfocusedBorderColor = SlateBorder,
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color(0xFFF8FAFC)
+                        focusedBorderColor = Brand,
+                        unfocusedBorderColor = OwnerBorder,
+                        focusedContainerColor = SurfaceWhite,
+                        unfocusedContainerColor = ChipBg
                     ),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -253,7 +210,6 @@ fun HoldCartDialog(
                 )
             }
 
-            // Quick Shortcut Preset Chips
             val presets = listOf("Pesanan Pelanggan", "Tunggu Pembayaran", "Ambil Barang", "Proyek Baru")
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -266,69 +222,29 @@ fun HoldCartDialog(
                             noteInput = preset
                             validationError = null
                         },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isSelected) BrandGreenLight else Color(0xFFF8FAFC),
-                        border = BorderStroke(1.dp, if (isSelected) BrandGreen else SlateBorder),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) BrandTint else SurfaceWhite,
+                        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) Brand else OwnerBorder),
                         modifier = Modifier.weight(1f)
                     ) {
                         Box(
-                            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = preset,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) BrandGreen else SlateText,
+                                style = ownerTextStyle(
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelected) Brand else Ink
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Action Buttons
-            Button(
-                onClick = {
-                    val trimmed = noteInput.trim().ifBlank { "Pesanan Parkir" }
-                    onConfirm(trimmed)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreen)
-            ) {
-                Icon(
-                    Icons.Outlined.BookmarkAdd,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    "SIMPAN & PARKIR PESANAN",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp
-                )
-            }
-
-            TextButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-            ) {
-                Text(
-                    text = "Batal",
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF64748B)
-                )
             }
         }
     }
@@ -337,108 +253,67 @@ fun HoldCartDialog(
 /**
  * Bottom sheet daftar pesanan terparkir untuk dipulihkan (resume) atau dihapus.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HeldCartsSheet(
     heldCarts: List<HeldCart>,
     onDismiss: () -> Unit,
     onResumeCart: (heldCartId: String) -> Unit,
-    onDeleteCart: (heldCartId: String) -> Unit,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    onDeleteCart: (heldCartId: String) -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        scrimColor = Color(0xFF0F172A).copy(alpha = 0.5f)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Header (Tanpa ikon di samping judul sesuai konsistensi pop-up kasir)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Pesanan Terparkir",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SlateText
-                    )
-                    Text(
-                        text = "${heldCarts.size} transaksi tertunda",
-                        fontSize = 12.sp,
-                        color = SlateMuted
-                    )
-                }
-
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Tutup", tint = SlateMuted)
-                }
-            }
-
-            HorizontalDivider(color = SlateBorder, thickness = 1.dp)
-
-            if (heldCarts.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 36.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            Icons.Outlined.ShoppingCart,
-                            contentDescription = null,
-                            tint = SlateMuted.copy(alpha = 0.5f),
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Text(
-                            "Tidak ada pesanan yang sedang diparkir.",
-                            color = SlateMuted,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 8.dp)
-                ) {
-                    items(heldCarts, key = { it.id }) { held ->
-                        HeldCartCard(
-                            heldCart = held,
-                            onResume = { onResumeCart(held.id) },
-                            onDelete = { onDeleteCart(held.id) }
-                        )
-                    }
-                }
-            }
-
-            TextButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp),
+    AppSheetModal(
+        title = "Pesanan terparkir",
+        subtitle = "${heldCarts.size} transaksi tertunda",
+        onDismiss = onDismiss,
+        maxPhoneHeightFraction = 0.78f,
+        scrollable = false,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Tutup",
+                onPrimaryClick = onDismiss
+            )
+        }
+    ) { isTablet ->
+        val horizontalPadding = if (isTablet) 24.dp else 20.dp
+        if (heldCarts.isEmpty()) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(38.dp)
+                    .padding(vertical = 36.dp, horizontal = horizontalPadding),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "Tutup",
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF64748B)
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.ShoppingCart,
+                        contentDescription = null,
+                        tint = Muted.copy(alpha = 0.5f),
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Text(
+                        text = "Tidak ada pesanan yang sedang diparkir.",
+                        style = ownerTextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = Muted)
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .padding(horizontal = horizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
+            ) {
+                items(heldCarts, key = { it.id }) { held ->
+                    HeldCartCard(
+                        heldCart = held,
+                        onResume = { onResumeCart(held.id) },
+                        onDelete = { onDeleteCart(held.id) }
+                    )
+                }
             }
         }
     }
@@ -455,8 +330,8 @@ private fun HeldCartCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-        border = BorderStroke(1.dp, SlateBorder)
+        colors = CardDefaults.cardColors(containerColor = OwnerPageBg),
+        border = BorderStroke(1.dp, OwnerBorder)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -467,37 +342,32 @@ private fun HeldCartCard(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Text(
                         text = heldCart.note,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = SlateText,
+                        style = ownerTextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFE2E8F0)
+                        color = ChipBg
                     ) {
                         Text(
                             text = formatTime(heldCart.createdAt),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = SlateMuted,
+                            style = ownerTextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = Muted, tabularNumbers = true),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
                     Icon(
                         Icons.Outlined.DeleteOutline,
                         contentDescription = "Hapus",
-                        tint = Color(0xFFDC2626),
+                        tint = FieldErrorColor,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            // Ringkasan item
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -505,14 +375,11 @@ private fun HeldCartCard(
             ) {
                 Text(
                     text = "$totalQty barang (${heldCart.items.size} SKU)",
-                    fontSize = 13.sp,
-                    color = SlateMuted
+                    style = ownerTextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
                 )
                 Text(
                     text = formatRupiah(heldCart.finalTotal),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = BrandGreen
+                    style = ownerTextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = Brand, tabularNumbers = true)
                 )
             }
 
@@ -523,34 +390,36 @@ private fun HeldCartCard(
                 ) {
                     if (heldCart.customer != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.PersonOutline, null, tint = SlateMuted, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Outlined.PersonOutline, null, tint = Muted, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(heldCart.customer.name, fontSize = 11.sp, color = SlateMuted)
+                            Text(
+                                text = heldCart.customer.name,
+                                style = ownerTextStyle(fontSize = 11.5.sp, lineHeight = 16.sp, color = Muted)
+                            )
                         }
                     }
                     if (heldCart.isDeliveryEnabled) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.LocalShipping, null, tint = BrandGreen, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Outlined.LocalShipping, null, tint = Brand, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Kirim", fontSize = 11.sp, color = BrandGreen, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Kirim",
+                                style = ownerTextStyle(fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = Brand)
+                            )
                         }
                     }
                 }
             }
 
-            // Tombol Pulihkan
-            Button(
+            AppModalPrimaryButton(
+                text = "Muat ke keranjang",
                 onClick = onResume,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreen)
-            ) {
-                Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Muat ke Keranjang", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
+                height = 46.dp,
+                cornerRadius = 12.dp,
+                fontSize = 14.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
+

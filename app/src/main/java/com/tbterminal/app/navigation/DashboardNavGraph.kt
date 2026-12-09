@@ -3,9 +3,14 @@ package com.tbterminal.app.navigation
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -20,7 +25,7 @@ import com.tbterminal.app.ui.cashexpenses.AdminCashExpenseHistoryScreen
 import com.tbterminal.app.ui.cashhistory.AdminCashSessionHistoryScreen
 import com.tbterminal.app.ui.cashier.sync.CashierSyncRoute
 import com.tbterminal.app.ui.dashboard.BackofficeSection
-import com.tbterminal.app.ui.dashboard.cashier.CashierDashboardScreen
+import com.tbterminal.app.ui.dashboard.cashier.CashierMenuScreen
 import com.tbterminal.app.ui.dashboard.owner.OwnerDashboardScreen
 import com.tbterminal.app.ui.dashboard.owner.OwnerDetailNotaPembelianRoute
 import com.tbterminal.app.ui.dashboard.owner.OwnerKeuanganRoute
@@ -129,57 +134,14 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     }
 
                     "kasir" -> {
-                        CashierDashboardScreen(
-                            name = sessionUser.name,
-                            role = sessionUser.role,
-                            cashReconciliationRepository = appContainer.cashReconciliationRepository,
-                            cashSessionLocalDataSource = appContainer.cashSessionLocalDataSource,
-                            localCashSessionService = appContainer.localCashSessionService,
-                            localCashExpenseService = appContainer.localCashExpenseService,
-                            offlineStatusRepository = appContainer.offlineStatusRepository,
-                            offlineSyncScheduler = appContainer.offlineSyncScheduler,
-                            terminalReceiptSequenceManager = appContainer.terminalReceiptSequenceManager,
-                            cashierUserId = sessionUser.userId ?: sessionUser.name,
-                            cashierNameFallback = sessionUser.name,
-                            onDashboardClick = {},
-                            onPosClick = {
-                                navController.navigate(AppRoute.CashierPos.route) {
-                                    popUpTo(AppRoute.Dashboard.route) { inclusive = false }
-                                    launchSingleTop = true
-                                }
-                            },
-                            onCashSessionClick = {
-                                navController.navigate(AppRoute.CashierCashSession.route) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onTransactionHistoryClick = {
-                                navController.navigate(AppRoute.CashierTransactionHistory.route) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onStockCheckClick = {
-                                navController.navigate(AppRoute.CashierStockCheck.route) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onReceivablesClick = {
-                                navController.navigate(AppRoute.Receivables.route) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onProfileClick = {
-                        navController.navigate(AppRoute.CashierProfile.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onSettingsClick = {
-                                navController.navigate(AppRoute.CashierSettings.route) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onLogout = logout
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(OwnerHeroGreen)
                         )
+                        LaunchedEffect(Unit) {
+                            navController.navigateToCashierPosRoot()
+                        }
                     }
 
                     else -> {
@@ -416,14 +378,10 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                         }
                     },
                     onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            popUpTo(AppRoute.Dashboard.route) { inclusive = true }
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onPosClick = {
-                        navController.navigate(AppRoute.CashierPos.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onCashSessionClick = {
                         navController.navigate(AppRoute.CashierCashSession.route) {
@@ -435,18 +393,8 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                             popUpTo(AppRoute.Dashboard.route)
                         }
                     },
-                    onStockCheckClick = {
-                        navController.navigate(AppRoute.CashierStockCheck.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                        }
-                    },
                     onProfileClick = {
                         navController.navigate(AppRoute.CashierProfile.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onEditProfile = {
-                        navController.navigate(AppRoute.CashierEditProfile.route) {
                             launchSingleTop = true
                         }
                     },
@@ -500,15 +448,10 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                         }
                     },
                     onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            popUpTo(AppRoute.Dashboard.route) { inclusive = true }
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onPosClick = {
-                        navController.navigate(AppRoute.CashierPos.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                            launchSingleTop = true
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onCashSessionClick = {
                         navController.navigate(AppRoute.CashierCashSession.route) {
@@ -543,40 +486,63 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
             }
         }
 
-        composable(AppRoute.CashierEditProfile.route) {
+        composable(
+            route = AppRoute.CashierMenu.route,
+            enterTransition = { fadeIn(animationSpec = tween(durationMillis = 150)) },
+            exitTransition = { fadeOut(animationSpec = tween(durationMillis = 120)) },
+            popEnterTransition = { fadeIn(animationSpec = tween(durationMillis = 150)) },
+        ) {
             val sessionUser = sessionManager.readSessionUser()
+
             if (sessionUser == null) {
-                LaunchedEffect(Unit) { logout(sessionManager, navController) }
-            } else {
-                fun navigate(route: String) {
-                    navController.navigate(route) { launchSingleTop = true }
+                LaunchedEffect(Unit) {
+                    sessionManager.logout()
+                    navController.navigate(AppRoute.Login.route) {
+                        popUpTo(0)
+                        launchSingleTop = true
+                    }
                 }
-                CashierProfileScreen(
-                    userName = sessionUser.name,
+            } else if (!AppRouteAccessPolicy.isAllowed(AppRoute.CashierMenu.route, sessionUser.role)) {
+                LaunchedEffect(sessionUser.role) {
+                    navController.navigate(AppRoute.Dashboard.route) {
+                        popUpTo(AppRoute.CashierMenu.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            } else {
+                fun navigateRootTab(route: String) {
+                    navController.navigate(route) {
+                        popUpTo(AppRoute.CashierPos.route) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+                CashierMenuScreen(
+                    name = sessionUser.name,
                     role = sessionUser.role,
                     authRepository = appContainer.authRepository,
-                    onBack = {
-                        if (!navController.popBackStack()) {
-                            navController.navigate(AppRoute.Dashboard.route) {
-                                popUpTo(AppRoute.Dashboard.route) { inclusive = true }
-                            }
-                        }
+                    onPosClick = { navController.navigateToCashierPosRoot() },
+                    onTransactionHistoryClick = { navigateRootTab(AppRoute.CashierTransactionHistory.route) },
+                    onReceivablesClick = { navigateRootTab(AppRoute.Receivables.route) },
+                    onCashSessionClick = { navigateRootTab(AppRoute.CashierCashSession.route) },
+                    onCustomersClick = {
+                        navController.navigate(AppRoute.Customers.route) { launchSingleTop = true }
                     },
-                    onDashboardClick = { navigate(AppRoute.Dashboard.route) },
-                    onPosClick = { navigate(AppRoute.CashierPos.route) },
-                    onCashSessionClick = { navigate(AppRoute.CashierCashSession.route) },
-                    onTransactionHistoryClick = { navigate(AppRoute.CashierTransactionHistory.route) },
-                    onStockCheckClick = { navigate(AppRoute.CashierStockCheck.route) },
-                    onProfileClick = { navigate(AppRoute.CashierProfile.route) },
-                    onSettingsClick = { navigate(AppRoute.CashierSettings.route) },
-                    editMode = true,
-                    onProfileSaved = {
-                        navController.navigate(AppRoute.CashierProfile.route) {
-                            popUpTo(AppRoute.CashierProfile.route) { inclusive = true }
+                    onSyncDataClick = {
+                        navController.navigate(AppRoute.CashierSync.route) { launchSingleTop = true }
+                    },
+                    onProfileClick = {
+                        navController.navigate(AppRoute.CashierProfile.route) { launchSingleTop = true }
+                    },
+                    onSettingsClick = {
+                        navController.navigate(AppRoute.CashierSettings.route) { launchSingleTop = true }
+                    },
+                    onLogout = {
+                        sessionManager.logout()
+                        navController.navigate(AppRoute.Login.route) {
+                            popUpTo(0)
                             launchSingleTop = true
                         }
                     },
-                    onLogout = { logout(sessionManager, navController) },
                 )
             }
         }
@@ -614,14 +580,10 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                         }
                     },
                     onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            popUpTo(AppRoute.Dashboard.route) { inclusive = true }
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onPosClick = {
-                        navController.navigate(AppRoute.CashierPos.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onCashSessionClick = {
                         navController.navigate(AppRoute.CashierCashSession.route) {
@@ -630,11 +592,6 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     },
                     onTransactionHistoryClick = {
                         navController.navigate(AppRoute.CashierTransactionHistory.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                        }
-                    },
-                    onStockCheckClick = {
-                        navController.navigate(AppRoute.CashierStockCheck.route) {
                             popUpTo(AppRoute.Dashboard.route)
                         }
                     },

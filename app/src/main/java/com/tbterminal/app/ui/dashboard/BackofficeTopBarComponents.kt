@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,11 +37,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.data.sync.BackendStatus
+import com.tbterminal.app.data.sync.OfflineConnectionStatus
 import com.tbterminal.app.data.sync.OfflineStatus
-import com.tbterminal.app.ui.theme.TbAmber
-import com.tbterminal.app.ui.theme.TbAmberLight
+import com.tbterminal.app.ui.components.notifications.StatusBannerHost
 import com.tbterminal.app.ui.theme.TbBackground
-import com.tbterminal.app.ui.theme.TbError
 import com.tbterminal.app.ui.theme.TbGreenDark
 import com.tbterminal.app.ui.theme.TbGreenLight
 import com.tbterminal.app.ui.theme.TbSurfaceMuted
@@ -122,111 +124,67 @@ fun CompactBackofficeTopBar(
 }
 
 /**
- * Banner status sinkronisasi global di shell.
- * Hanya tampil di tab utama (root) saat ada kondisi abnormal (offline, antrean, gagal sinkron).
- * Maksimal tinggi 32dp, dapat diketuk untuk membuka detail status/sheet akun.
+ * Legacy compatibility alias delegating to the unified [StatusBannerHost].
  */
 @Composable
 fun BackofficeGlobalStatusBanner(
     offlineStatus: OfflineStatus,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLoginScreen: Boolean = false,
 ) {
-    val isOnline = offlineStatus.isInternetOnline && offlineStatus.backendStatus == BackendStatus.CONNECTED
-    val hasPending = offlineStatus.pendingSyncCount > 0
-    val hasFailed = offlineStatus.failedSyncCount > 0
-    val hasOtherUsersPending = offlineStatus.otherUsersPendingSyncCount > 0
-    val hasIssue = !isOnline || hasPending || hasFailed || hasOtherUsersPending
-
-    if (!hasIssue) return
-
-    val otherUsersNote = if (hasOtherUsersPending) {
-        " · ${offlineStatus.otherUsersPendingSyncCount} data kasir lain menunggu login akun terkait"
-    } else {
-        ""
-    }
-    val (bgColor, contentColor, icon, message) = when {
-        !offlineStatus.isInternetOnline -> {
-            BannerState(
-                bgColor = TbAmberLight,
-                contentColor = TbAmber,
-                icon = Icons.Outlined.CloudOff,
-                message = "Mode Offline — Periksa koneksi internet$otherUsersNote"
-            )
-        }
-        offlineStatus.backendStatus != BackendStatus.CONNECTED -> {
-            BannerState(
-                bgColor = TbAmberLight,
-                contentColor = TbAmber,
-                icon = Icons.Outlined.CloudOff,
-                message = "Server Terputus — Data tersimpan aman di lokal$otherUsersNote"
-            )
-        }
-        hasFailed -> {
-            BannerState(
-                bgColor = TbError.copy(alpha = 0.12f),
-                contentColor = TbError,
-                icon = Icons.Outlined.SyncProblem,
-                message = "${offlineStatus.failedSyncCount} transaksi gagal sinkron — Ketuk untuk periksa$otherUsersNote"
-            )
-        }
-        hasPending -> {
-            BannerState(
-                bgColor = TbGreenLight,
-                contentColor = TbGreenDark,
-                icon = Icons.Outlined.Sync,
-                message = "${offlineStatus.pendingSyncCount} data dalam antrean sinkronisasi$otherUsersNote"
-            )
-        }
-        else -> {
-            BannerState(
-                bgColor = TbAmberLight,
-                contentColor = TbAmber,
-                icon = Icons.Outlined.Sync,
-                message = "${offlineStatus.otherUsersPendingSyncCount} data kasir lain menunggu login akun terkait"
-            )
-        }
-    }
-
-    Surface(
-        onClick = onClick,
-        color = bgColor,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 32.dp)
-            .testTag("backoffice-global-status-banner")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = message,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    StatusBannerHost(
+        offlineStatus = offlineStatus,
+        isLoginScreen = isLoginScreen,
+        onBannerClick = onClick,
+        applyStatusBarsPadding = false,
+        modifier = modifier,
+    )
 }
 
-private data class BannerState(
-    val bgColor: androidx.compose.ui.graphics.Color,
-    val contentColor: androidx.compose.ui.graphics.Color,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val message: String
+internal data class RoleStatusBadgeSpec(
+    val text: String,
+    val dotColor: Color,
+    val textColor: Color,
 )
+
+internal fun resolveRoleStatusBadge(
+    offlineStatus: OfflineStatus,
+    onlineLabel: String,
+): RoleStatusBadgeSpec {
+    return when {
+        !offlineStatus.isInternetOnline -> RoleStatusBadgeSpec(
+            text = "Offline · Mode lokal",
+            dotColor = Color(0xFFD97706),
+            textColor = Color(0xFF9A6A00),
+        )
+        offlineStatus.backendStatus == BackendStatus.UNREACHABLE -> RoleStatusBadgeSpec(
+            text = "Server Terputus",
+            dotColor = Color(0xFFB3123F),
+            textColor = Color(0xFFB3123F),
+        )
+        offlineStatus.failedSyncCount > 0 || offlineStatus.connectionStatus == OfflineConnectionStatus.SYNC_FAILED ->
+            RoleStatusBadgeSpec(
+                text = if (offlineStatus.failedSyncCount > 0) {
+                    "Sync Gagal (${offlineStatus.failedSyncCount})"
+                } else {
+                    "Sync Gagal"
+                },
+                dotColor = Color(0xFFB3123F),
+                textColor = Color(0xFFB3123F),
+            )
+        offlineStatus.totalSyncBadgeCount > 0 -> RoleStatusBadgeSpec(
+            text = "Antrean Sync (${offlineStatus.totalSyncBadgeCount})",
+            dotColor = Color(0xFFD97706),
+            textColor = Color(0xFF9A6A00),
+        )
+        else -> RoleStatusBadgeSpec(
+            text = onlineLabel,
+            dotColor = Color(0xFF10B981),
+            textColor = Color(0xFF047857),
+        )
+    }
+}
 
 /**
  * Avatar ringkas untuk baris atas Dashboard (Admin & Owner).

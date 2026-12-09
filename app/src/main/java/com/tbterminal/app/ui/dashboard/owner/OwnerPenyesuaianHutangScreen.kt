@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -127,7 +129,8 @@ internal fun OwnerPenyesuaianHutangRoute(
                 onDismiss = onDismissError,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
                     .zIndex(99f)
                     .testTag("adjustment-supplier-debt-error-toast")
             )

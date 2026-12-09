@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,7 +37,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +63,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.ui.common.AppBranding
+import com.tbterminal.app.ui.components.AppAlertDialog
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
 
 /**
  * Design tokens halaman login aplikasi kasir & inventaris.
@@ -521,60 +523,38 @@ fun ForgotPasswordDialog(
     onDismiss: () -> Unit,
     onContactAdmin: (() -> Unit)? = null
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
+    AppAlertDialog(
+        title = "Lupa kata sandi?",
+        onDismiss = onDismiss,
+        confirmText = if (onContactAdmin != null) "Hubungi owner toko" else "Tutup",
+        onConfirm = {
+            if (onContactAdmin != null) {
+                onContactAdmin()
+            }
+            onDismiss()
+        },
+        dismissText = if (onContactAdmin != null) "Tutup" else null,
+        onDismissClick = if (onContactAdmin != null) onDismiss else null
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Lupa Kata Sandi?",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = LoginThemeTokens.Slate900
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Untuk menjaga keamanan transaksi toko, pengaturan ulang kata sandi kasir dilakukan langsung oleh Owner toko.",
+                text = "Untuk menjaga keamanan transaksi toko, pengaturan ulang kata sandi kasir dilakukan langsung oleh Owner toko.",
+                style = ownerTextStyle(
                     fontSize = 14.sp,
-                    color = LoginThemeTokens.Slate600,
-                    lineHeight = 20.sp
+                    lineHeight = 20.sp,
+                    color = Ink
                 )
-                Text(
-                    text = "Silakan hubungi owner toko untuk mendapatkan kredensial baru.",
+            )
+            Text(
+                text = "Silakan hubungi owner toko untuk mendapatkan kredensial baru.",
+                style = ownerTextStyle(
                     fontSize = 13.sp,
-                    color = LoginThemeTokens.Slate500,
-                    lineHeight = 18.sp
+                    lineHeight = 18.sp,
+                    color = Muted
                 )
-            }
-        },
-        confirmButton = {
-            if (onContactAdmin != null) {
-                Button(
-                    onClick = {
-                        onContactAdmin()
-                        onDismiss()
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = LoginThemeTokens.BrandGreen)
-                ) {
-                    Text("Hubungi Owner Toko", color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
-            } else {
-                TextButton(onClick = onDismiss) {
-                    Text("Tutup", color = LoginThemeTokens.BrandGreen, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        },
-        dismissButton = {
-            if (onContactAdmin != null) {
-                TextButton(onClick = onDismiss) {
-                    Text("Tutup", color = LoginThemeTokens.Slate600)
-                }
-            }
-        },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(20.dp)
-    )
+            )
+        }
+    }
 }
 
 /**

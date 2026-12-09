@@ -311,6 +311,7 @@ internal fun OwnerPenawaranFilterModal(
             onDismiss = onDismiss,
             sheetTestTag = "quotation-filter-sheet",
             closeTestTag = "quotation-filter-close",
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
             footer = {
                 FilterFooter(
                     isTablet = isTablet,

@@ -39,6 +39,10 @@ internal fun NavGraphBuilder.checkoutGraph(navController: NavHostController, ses
                     backStackEntry = backStackEntry,
                     appContainer = appContainer
                 )
+                ConsumePosReorderEffects(
+                    appContainer = appContainer,
+                    checkoutViewModel = checkoutViewModel
+                )
 
                 CashierPosRoute(
                     name = sessionUser.name,
@@ -48,15 +52,15 @@ internal fun NavGraphBuilder.checkoutGraph(navController: NavHostController, ses
                     customerRepository = appContainer.customerRepository,
                     cashReconciliationRepository = appContainer.cashReconciliationRepository,
                     managerApprovalRepository = appContainer.managerApprovalRepository,
-                    onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                            launchSingleTop = true
-                        }
-                    },
+                    onDashboardClick = {},
                     onPosClick = {},
                     onNavigateToCart = {
                         navController.navigate(AppRoute.CashierCart.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onNavigateToPayment = {
+                        navController.navigate(AppRoute.CashierPayment.route) {
                             launchSingleTop = true
                         }
                     },
@@ -67,11 +71,6 @@ internal fun NavGraphBuilder.checkoutGraph(navController: NavHostController, ses
                     },
                     onTransactionHistoryClick = {
                         navController.navigate(AppRoute.CashierTransactionHistory.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onStockCheckClick = {
-                        navController.navigate(AppRoute.CashierStockCheck.route) {
                             launchSingleTop = true
                         }
                     },
@@ -121,24 +120,10 @@ internal fun NavGraphBuilder.checkoutGraph(navController: NavHostController, ses
                     backStackEntry = backStackEntry,
                     appContainer = appContainer
                 )
-                LaunchedEffect(Unit) {
-                    appContainer.posReorderBridge.pendingReorder.collect { tx ->
-                        if (tx != null) {
-                            appContainer.posReorderBridge.consume()?.let { consumed ->
-                                checkoutViewModel.reorderFromTransaction(consumed)
-                            }
-                        }
-                    }
-                }
-                LaunchedEffect(Unit) {
-                    appContainer.posReorderBridge.pendingQuotation.collect { quote ->
-                        if (quote != null) {
-                            appContainer.posReorderBridge.consumeQuotation()?.let { consumed ->
-                                checkoutViewModel.reorderFromQuotation(consumed)
-                            }
-                        }
-                    }
-                }
+                ConsumePosReorderEffects(
+                    appContainer = appContainer,
+                    checkoutViewModel = checkoutViewModel
+                )
 
                 CashierCartRoute(
                     name = sessionUser.name,
@@ -163,10 +148,7 @@ internal fun NavGraphBuilder.checkoutGraph(navController: NavHostController, ses
                         }
                     },
                     onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                            launchSingleTop = true
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onPosClick = {
                         navController.popBackStack()
@@ -178,11 +160,6 @@ internal fun NavGraphBuilder.checkoutGraph(navController: NavHostController, ses
                     },
                     onTransactionHistoryClick = {
                         navController.navigate(AppRoute.CashierTransactionHistory.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onStockCheckClick = {
-                        navController.navigate(AppRoute.CashierStockCheck.route) {
                             launchSingleTop = true
                         }
                     },
@@ -246,10 +223,7 @@ internal fun NavGraphBuilder.checkoutGraph(navController: NavHostController, ses
                         navController.popBackStack()
                     },
                     onDashboardClick = {
-                        navController.navigate(AppRoute.Dashboard.route) {
-                            popUpTo(AppRoute.Dashboard.route)
-                            launchSingleTop = true
-                        }
+                        navController.navigateToCashierPosRoot()
                     },
                     onPosClick = {
                         navController.popBackStack(AppRoute.CashierPos.route, inclusive = false)
@@ -261,11 +235,6 @@ internal fun NavGraphBuilder.checkoutGraph(navController: NavHostController, ses
                     },
                     onTransactionHistoryClick = {
                         navController.navigate(AppRoute.CashierTransactionHistory.route) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onStockCheckClick = {
-                        navController.navigate(AppRoute.CashierStockCheck.route) {
                             launchSingleTop = true
                         }
                     },
@@ -292,6 +261,31 @@ internal fun NavGraphBuilder.checkoutGraph(navController: NavHostController, ses
             }
         }
 
+}
+
+@Composable
+private fun ConsumePosReorderEffects(
+    appContainer: AppContainer,
+    checkoutViewModel: CheckoutViewModel
+) {
+    LaunchedEffect(Unit) {
+        appContainer.posReorderBridge.pendingReorder.collect { tx ->
+            if (tx != null) {
+                appContainer.posReorderBridge.consume()?.let { consumed ->
+                    checkoutViewModel.reorderFromTransaction(consumed)
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        appContainer.posReorderBridge.pendingQuotation.collect { quote ->
+            if (quote != null) {
+                appContainer.posReorderBridge.consumeQuotation()?.let { consumed ->
+                    checkoutViewModel.reorderFromQuotation(consumed)
+                }
+            }
+        }
+    }
 }
 
 @Composable

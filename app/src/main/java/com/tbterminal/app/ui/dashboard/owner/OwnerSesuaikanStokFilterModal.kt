@@ -132,7 +132,7 @@ internal fun OwnerSesuaikanStokFilterModal(
             onDismiss = onDismiss,
             sheetTestTag = "stock-adjustment-filter-modal",
             closeTestTag = "stock-adjustment-filter-close",
-            maxPhoneHeightFraction = 3f / 4f,
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
             footer = {
                 FilterFooter(
                     isTablet = isTablet,

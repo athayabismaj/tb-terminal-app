@@ -1,6 +1,5 @@
 package com.tbterminal.app.ui.products.components
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -54,6 +53,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.components.TopFloatingCapsule
+import com.tbterminal.app.ui.components.notifications.LocalAppNotifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,10 +150,12 @@ fun BatchPriceTagDialog(
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
+    val appNotifier = LocalAppNotifier.current
     val coroutineScope = rememberCoroutineScope()
     var filterQuery by remember { mutableStateOf("") }
     var queue by remember { mutableStateOf<Map<String, BatchPriceTagEntry>>(emptyMap()) }
     var isPrinting by remember { mutableStateOf(false) }
+    var printError by remember { mutableStateOf<String?>(null) }
 
     val filteredProducts = remember(products, filterQuery) {
         val q = filterQuery.trim()
@@ -186,6 +189,13 @@ fun BatchPriceTagDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                TopFloatingCapsule(
+                    message = null,
+                    error = printError,
+                    onDismiss = { printError = null },
+                    preferLocalRender = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -411,15 +421,14 @@ fun BatchPriceTagDialog(
                                     )
                                 ) {
                                     is PrinterResult.Success -> {
-                                        Toast.makeText(
-                                            context,
-                                            "$totalLabels label barcode berhasil dikirim ke printer thermal.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        appNotifier?.success(
+                                            title = "$totalLabels label barcode dikirim ke printer thermal.",
+                                            key = "print_batch_labels",
+                                        )
                                         onDismissRequest()
                                     }
                                     is PrinterResult.Error -> {
-                                        Toast.makeText(context, "Gagal mencetak: ${result.message}", Toast.LENGTH_LONG).show()
+                                        printError = "Gagal mencetak: ${result.message}"
                                     }
                                 }
                                 isPrinting = false

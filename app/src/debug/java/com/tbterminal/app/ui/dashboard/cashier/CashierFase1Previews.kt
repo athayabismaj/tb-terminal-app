@@ -109,9 +109,9 @@ fun PreviewCashierKasHeaderOfflineSync() {
     }
 }
 
-@Preview(name = "Fase 1 - Bottom Navigation 4 Tab", showBackground = true, widthDp = 390)
+@Preview(name = "Fase 1 - Bottom Navigation 5 Tab", showBackground = true, widthDp = 390)
 @Composable
-fun PreviewCashierBottomNavigation4Tabs() {
+fun PreviewCashierBottomNavigation5Tabs() {
     TbterminalappTheme {
         CashierBottomNavigation(
             activeDestination = CashierDestination.Pos,
@@ -119,7 +119,9 @@ fun PreviewCashierBottomNavigation4Tabs() {
             onPosClick = {},
             onCashSessionClick = {},
             onTransactionHistoryClick = {},
-            onReceivablesClick = {}
+            onReceivablesClick = {},
+            onMenuClick = {},
+            syncBadgeCount = 2,
         )
     }
 }

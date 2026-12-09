@@ -2,7 +2,6 @@ package com.tbterminal.app.ui.salestransactions
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.model.CashTransactionDetail
 import com.tbterminal.app.data.model.CashTransactionItem
@@ -68,6 +69,7 @@ import com.tbterminal.app.data.printer.PrinterResult
 import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.common.LocalStoreIdentity
+import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.owner.DashboardNavDestination
 import com.tbterminal.app.ui.dashboard.owner.OwnerIcons
 import com.tbterminal.app.ui.dashboard.owner.OwnerTabletNavRail
@@ -131,6 +133,7 @@ fun DeliveryOrderScreen(
     }
     var isPrintingThermal by remember { mutableStateOf(false) }
     var showWhatsAppModal by remember { mutableStateOf(false) }
+    var screenFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
     val deliveryData = remember(draft) { draft.toDeliveryOrderData() }
     val isVoided = transaction.status.equals("voided", ignoreCase = true) ||
@@ -155,7 +158,7 @@ fun DeliveryOrderScreen(
             val app = context.applicationContext as? TbTerminalApplication
             val printerManager = app?.appContainer?.thermalPrinterManager
             if (printerManager == null) {
-                Toast.makeText(context, "Layanan printer belum siap", Toast.LENGTH_SHORT).show()
+                screenFeedback = "Layanan printer belum siap." to true
                 isPrintingThermal = false
                 return@launch
             }
@@ -172,10 +175,10 @@ fun DeliveryOrderScreen(
             isPrintingThermal = false
             when (result) {
                 is PrinterResult.Success -> {
-                    Toast.makeText(context, "Surat Jalan berhasil dicetak ke printer!", Toast.LENGTH_SHORT).show()
+                    screenFeedback = "Surat Jalan berhasil dicetak ke printer." to false
                 }
                 is PrinterResult.Error -> {
-                    Toast.makeText(context, "Gagal mencetak: ${result.message}", Toast.LENGTH_LONG).show()
+                    screenFeedback = "Gagal mencetak: ${result.message}" to true
                 }
             }
         }
@@ -224,6 +227,17 @@ fun DeliveryOrderScreen(
                 onWhatsAppClick = { showWhatsAppModal = true }
             )
         }
+
+        TopFloatingCapsule(
+            message = screenFeedback?.takeIf { !it.second }?.first,
+            error = screenFeedback?.takeIf { it.second }?.first,
+            onDismiss = { screenFeedback = null },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
+                .zIndex(99f),
+        )
     }
 
     if (modeSelectorExpanded) {
@@ -267,7 +281,7 @@ fun DeliveryOrderScreen(
                     }
                     context.startActivity(intent)
                 } catch (_: Exception) {
-                    Toast.makeText(context, "Aplikasi WhatsApp tidak ditemukan", Toast.LENGTH_SHORT).show()
+                    screenFeedback = "Aplikasi WhatsApp tidak ditemukan di perangkat." to true
                 }
             }
         )

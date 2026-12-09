@@ -2,12 +2,32 @@ package com.tbterminal.app.ui.dashboard.cashier
 
 import android.app.Application
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.tbterminal.app.ui.dashboard.admin.AdminDestination
+import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
+import com.tbterminal.app.data.model.CreateOpeningReceivableCommand
+import com.tbterminal.app.data.model.CreateReceivableAdjustmentCommand
+import com.tbterminal.app.data.model.CreateReceivablePaymentCommand
+import com.tbterminal.app.data.model.Customer
+import com.tbterminal.app.data.model.CustomerCommand
+import com.tbterminal.app.data.model.CustomerPage
+import com.tbterminal.app.data.model.CustomerReceivableSummaryPage
 import com.tbterminal.app.data.model.QuotationStatus
+import com.tbterminal.app.data.model.Receivable
+import com.tbterminal.app.data.model.ReceivablePage
+import com.tbterminal.app.data.model.ReceivablePaymentHistory
+import com.tbterminal.app.data.model.ReceivablePaymentHistoryPage
+import com.tbterminal.app.data.model.ReceivablePaymentReceipt
+import com.tbterminal.app.data.model.ReverseReceivablePaymentCommand
+import com.tbterminal.app.data.repository.CustomerRepository
+import com.tbterminal.app.data.repository.ReceivableRepository
+import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.ui.receivables.AdminReceivableScreen
 import com.tbterminal.app.ui.customers.CustomerDetailUiState
 import com.tbterminal.app.ui.customers.CustomerFormUiState
 import com.tbterminal.app.ui.customers.CustomerListUiState
@@ -86,15 +106,19 @@ class CashierUnifiedOwnerScreensTest {
         var backClicks = 0
         var customersClicks = 0
         var paymentsClicks = 0
+        val visitedAdminDest = mutableListOf<AdminDestination>()
 
         composeRule.setContent {
-            CashierHostWrapper(
-                activeDestination = CashierDestination.Receivables,
-                showPhoneBottomBar = true,
-                onBack = { backClicks++ },
-                onCustomersClick = { customersClicks++ },
-                onReceivablePaymentsClick = { paymentsClicks++ },
+            CompositionLocalProvider(
+                LocalAdminDestinationNavigator provides { dest -> visitedAdminDest.add(dest) }
             ) {
+                CashierHostWrapper(
+                    activeDestination = CashierDestination.Receivables,
+                    showPhoneBottomBar = true,
+                    onBack = { backClicks++ },
+                    onCustomersClick = { customersClicks++ },
+                    onReceivablePaymentsClick = { paymentsClicks++ },
+                ) {
                 OwnerPiutangPelangganRoute(
                     uiState = ReceivableUiState(
                         receivables = sample,
@@ -122,32 +146,99 @@ class CashierUnifiedOwnerScreensTest {
                     onBack = { backClicks++ },
                     onDashboardClick = {},
                     onDismissMessage = {},
+                    canAddOpeningBalance = false,
+                    autoFocusSearch = false,
+                )
+                }
+            }
+        }
+
+        // Bottom bar kasir tampil tanpa sidebar owner dan tanpa tombol back topbar (halaman utama kasir)
+        composeRule.onNodeWithTag("nav-HOME").assertDoesNotExist()
+        composeRule.onNodeWithTag("receivable-back-btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("cashier-bottom-nav").assertIsDisplayed()
+        composeRule.onNodeWithText("POS").assertIsDisplayed()
+        composeRule.onNodeWithText("Kas").assertIsDisplayed()
+        composeRule.onNodeWithTag("cashier-bottom-nav-menu").assertIsDisplayed()
+
+        // Tombol pintasan top-of-list dihapus (dipindahkan ke FAB)
+        composeRule.onNodeWithTag("cashier-receivables-shortcut-customers").assertDoesNotExist()
+        composeRule.onNodeWithTag("cashier-receivables-shortcut-payments").assertDoesNotExist()
+
+        // Buka FAB Speed Dial: Pelanggan & Riwayat pembayaran tersedia, Saldo awal & Penyesuaian tersembunyi
+        composeRule.onNodeWithTag("receivable-speed-dial-fab").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("receivable-speed-dial-opening-balance").assertDoesNotExist()
+        composeRule.onNodeWithTag("receivable-speed-dial-adjustment").assertDoesNotExist()
+        composeRule.onNodeWithTag("receivable-speed-dial-customers").assertIsDisplayed().performClick()
+
+        composeRule.onNodeWithTag("receivable-speed-dial-fab").performClick()
+        composeRule.onNodeWithTag("receivable-speed-dial-payments").assertIsDisplayed().performClick()
+
+        assertEquals(1, customersClicks)
+        assertEquals(1, paymentsClicks)
+        assertEquals(0, backClicks)
+
+        composeRule.onNodeWithTag("cashier-bottom-nav-menu").performClick()
+        assertEquals(listOf(AdminDestination.MoreHub), visitedAdminDest)
+        composeRule.onNodeWithText("Cek Stok").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun phoneEmptyPiutangStillHidesBackButtonAndExposesCashierFabShortcuts() {
+        var customersClicks = 0
+        var paymentsClicks = 0
+
+        composeRule.setContent {
+            CashierHostWrapper(
+                activeDestination = CashierDestination.Receivables,
+                showPhoneBottomBar = true,
+                onCustomersClick = { customersClicks++ },
+                onReceivablePaymentsClick = { paymentsClicks++ },
+            ) {
+                OwnerPiutangPelangganRoute(
+                    uiState = ReceivableUiState(
+                        receivables = emptyList(),
+                        total = 0L,
+                        page = 1,
+                        totalPages = 1,
+                        isLoading = false,
+                    ),
+                    canAdjust = false,
+                    isSearchExpanded = false,
+                    showFilterPopup = false,
+                    onOpenSearch = {},
+                    onCloseSearch = {},
+                    onSearchChanged = {},
+                    onOpenFilter = {},
+                    onDismissFilter = {},
+                    onApplyFilter = { _, _, _ -> },
+                    onRefresh = {},
+                    onLoadNextPage = {},
+                    onRetryLoadMore = {},
+                    onAddOpeningBalance = {},
+                    onAddAdjustment = {},
+                    onQuickBillClick = {},
+                    onCustomerDetailClick = {},
+                    onBack = {},
+                    onDashboardClick = {},
+                    onDismissMessage = {},
+                    canAddOpeningBalance = false,
                     autoFocusSearch = false,
                 )
             }
         }
 
-        // Bottom bar kasir tampil tanpa sidebar owner
-        composeRule.onNodeWithTag("nav-HOME").assertDoesNotExist()
-        composeRule.onNodeWithText("POS").assertIsDisplayed()
-        composeRule.onNodeWithText("Kas").assertIsDisplayed()
-
-        // Pintasan Pelanggan & Riwayat pembayaran tampil dan bisa diklik
-        composeRule.onNodeWithTag("cashier-receivables-shortcut-customers").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("cashier-receivables-shortcut-payments").assertIsDisplayed().performClick()
-
-        // Aksi owner (penyesuaian) tidak muncul saat canAdjust = false
+        composeRule.onNodeWithTag("receivable-back-btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("receivable-empty-action").assertDoesNotExist()
+        composeRule.onNodeWithTag("receivable-speed-dial-fab").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("receivable-speed-dial-opening-balance").assertDoesNotExist()
+        composeRule.onNodeWithTag("receivable-speed-dial-customers").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("receivable-speed-dial-fab").performClick()
-        composeRule.onNodeWithTag("receivable-speed-dial-adjustment").assertDoesNotExist()
-        // Tutup speed dial kembali sebelum menekan tombol kembali
-        composeRule.onNodeWithTag("receivable-speed-dial-fab").performClick()
-
-        // Back selalu berfungsi
-        composeRule.onNodeWithTag("receivable-back-btn").performClick()
+        composeRule.onNodeWithTag("receivable-speed-dial-payments").assertIsDisplayed().performClick()
 
         assertEquals(1, customersClicks)
         assertEquals(1, paymentsClicks)
-        assertEquals(1, backClicks)
     }
 
     @Test
@@ -194,8 +285,10 @@ class CashierUnifiedOwnerScreensTest {
             }
         }
 
-        // Sidebar kasir menggantikan OwnerTabletNavRail
-        composeRule.onNodeWithText("Terminal Kasir").assertIsDisplayed()
+        // Rail 4 menu kasir menggantikan OwnerTabletNavRail
+        composeRule.onNodeWithTag("cashier-tablet-nav-rail").assertIsDisplayed()
+        composeRule.onNodeWithText("POS").assertIsDisplayed()
+        composeRule.onNodeWithText("Kas").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-HOME").assertDoesNotExist()
         composeRule.onNodeWithTag("nav-FINANCE").assertDoesNotExist()
 
@@ -203,12 +296,10 @@ class CashierUnifiedOwnerScreensTest {
         composeRule.onNodeWithTag("cashier-receivables-shortcut-customers").assertDoesNotExist()
         composeRule.onNodeWithTag("cashier-receivables-shortcut-payments").assertDoesNotExist()
 
-        // Aksi adjustment disembunyikan untuk kasir
+        // Aksi adjustment disembunyikan untuk kasir, tombol back dihilangkan (halaman utama kasir)
         composeRule.onNodeWithTag("receivable-btn-adjustment").assertDoesNotExist()
-
-        // Back tetap berfungsi
-        composeRule.onNodeWithTag("receivable-back-btn").performClick()
-        assertEquals(1, backClicks)
+        composeRule.onNodeWithTag("receivable-back-btn").assertDoesNotExist()
+        assertEquals(0, backClicks)
     }
 
     @Test
@@ -250,8 +341,10 @@ class CashierUnifiedOwnerScreensTest {
         }
 
         composeRule.onNodeWithTag("nav-FINANCE").assertIsDisplayed()
+        composeRule.onNodeWithTag("receivable-back-btn").assertIsDisplayed()
         composeRule.onNodeWithTag("receivable-btn-adjustment").assertIsDisplayed()
         composeRule.onNodeWithTag("cashier-receivables-shortcut-customers").assertDoesNotExist()
+        composeRule.onNodeWithTag("receivable-speed-dial-customers").assertDoesNotExist()
     }
 
     @Test
@@ -402,7 +495,7 @@ class CashierUnifiedOwnerScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Terminal Kasir").assertIsDisplayed()
+        composeRule.onNodeWithTag("cashier-tablet-nav-rail").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-HOME").assertDoesNotExist()
         composeRule.onNodeWithTag("pelanggan-back-btn").performClick()
         assertEquals(1, backClicks)
@@ -437,7 +530,7 @@ class CashierUnifiedOwnerScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Terminal Kasir").assertIsDisplayed()
+        composeRule.onNodeWithTag("cashier-tablet-nav-rail").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-FINANCE").assertDoesNotExist()
         composeRule.onNodeWithTag("receivable-detail-back-btn").performClick()
         assertEquals(1, detailBackClicks)
@@ -471,7 +564,7 @@ class CashierUnifiedOwnerScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Terminal Kasir").assertIsDisplayed()
+        composeRule.onNodeWithTag("cashier-tablet-nav-rail").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-FINANCE").assertDoesNotExist()
         composeRule.onNodeWithTag("opening-receivable-back-btn").performClick()
         assertEquals(1, openingBackClicks)
@@ -574,11 +667,118 @@ class CashierUnifiedOwnerScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Terminal Kasir").assertIsDisplayed()
+        composeRule.onNodeWithTag("cashier-tablet-nav-rail").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-TRANSACTIONS").assertDoesNotExist()
         composeRule.onNodeWithTag("quotation-detail-convert").assertIsDisplayed().performClick()
         assertEquals(1, convertedCount)
         composeRule.onNodeWithTag("quotations-back-btn").performClick()
         assertEquals(1, backClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-mdpi")
+    fun cashierReceivablesScreenSwitchesBetweenTagihanAndRiwayatBayarSubTabs() {
+        val sampleReceivables = sampleReferenceOwnerReceivables()
+        val samplePayments = sampleReferenceOwnerPembayaranPiutangState().payments
+        val fakeReceivableRepo = object : ReceivableRepository {
+            override suspend fun getReceivables(
+                page: Int,
+                limit: Int,
+                customerId: String?,
+                status: String?,
+                dueFilter: String?,
+                dueFrom: String?,
+                dueTo: String?,
+            ): RepositoryResult<ReceivablePage> = RepositoryResult.Success(
+                ReceivablePage(sampleReceivables, sampleReceivables.size.toLong(), page, limit, 1)
+            )
+
+            override suspend fun createOpeningBalance(command: CreateOpeningReceivableCommand): RepositoryResult<Receivable> =
+                error("unused")
+
+            override suspend fun createAdjustment(command: CreateReceivableAdjustmentCommand): RepositoryResult<Receivable> =
+                error("unused")
+
+            override suspend fun getCustomerSummaries(
+                page: Int,
+                limit: Int,
+                dueFilter: String?,
+            ): RepositoryResult<CustomerReceivableSummaryPage> = RepositoryResult.Success(
+                CustomerReceivableSummaryPage(emptyList(), 0L, page, limit, 1)
+            )
+
+            override suspend fun getReceivableById(id: String): RepositoryResult<Receivable> = error("unused")
+
+            override suspend fun createReceivablePayment(command: CreateReceivablePaymentCommand): RepositoryResult<ReceivablePaymentReceipt> =
+                error("unused")
+
+            override suspend fun getReceivablePayments(
+                page: Int,
+                limit: Int,
+                receivableId: String?,
+                customerId: String?,
+                method: String?,
+                userId: String?,
+                customerSearch: String?,
+                receiverSearch: String?,
+                status: String?,
+                dateFrom: String?,
+                dateTo: String?,
+            ): RepositoryResult<ReceivablePaymentHistoryPage> = RepositoryResult.Success(
+                ReceivablePaymentHistoryPage(samplePayments, samplePayments.size.toLong(), page, limit, 1)
+            )
+
+            override suspend fun getReceivablePaymentReceipt(paymentId: String): RepositoryResult<ReceivablePaymentHistory> =
+                error("unused")
+
+            override suspend fun reverseReceivablePayment(command: ReverseReceivablePaymentCommand): RepositoryResult<ReceivablePaymentReceipt> =
+                error("unused")
+        }
+        val fakeCustomerRepo = object : CustomerRepository {
+            override suspend fun getCustomers(page: Int, limit: Int, search: String?, status: String?): RepositoryResult<CustomerPage> =
+                RepositoryResult.Success(CustomerPage(emptyList(), 0L, page, limit, 1))
+            override suspend fun getCustomerById(id: String): RepositoryResult<Customer> = error("unused")
+            override suspend fun createCustomer(command: CustomerCommand): RepositoryResult<Customer> = error("unused")
+            override suspend fun updateCustomer(id: String, command: CustomerCommand): RepositoryResult<Customer> = error("unused")
+            override suspend fun deactivateCustomer(id: String): RepositoryResult<Unit> = error("unused")
+            override suspend fun activateCustomer(id: String): RepositoryResult<Customer> = error("unused")
+        }
+
+        composeRule.setContent {
+            TbterminalappTheme {
+                AdminReceivableScreen(
+                    name = "Kasir Andi",
+                    role = "KASIR",
+                    receivableRepository = fakeReceivableRepo,
+                    customerRepository = fakeCustomerRepo,
+                    onDashboardClick = {},
+                    onProductsClick = {},
+                    onAddProductClick = {},
+                    onProductCategoriesClick = {},
+                    onProductUnitsClick = {},
+                    onStockOpnameClick = {},
+                    onStockOpnameFormClick = {},
+                    onIncomingGoodsClick = {},
+                    onIncomingGoodsFormClick = {},
+                    onSupplierDebtsClick = {},
+                    onReceivablesClick = {},
+                    onLogout = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("cashier-receivable-tab-bills").assertIsDisplayed()
+        composeRule.onNodeWithTag("cashier-receivable-tab-payments").assertIsDisplayed()
+        composeRule.onNodeWithTag("owner-piutang-pelanggan-screen").assertIsDisplayed()
+
+        // Pindah ke sub-tab Riwayat Bayar tetap berada di tab Piutang tanpa tombol back topbar
+        composeRule.onNodeWithTag("cashier-receivable-tab-payments").performClick()
+        composeRule.onNodeWithTag("owner-pembayaran-piutang-screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("payment-history-back-btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("cashier-bottom-nav").assertIsDisplayed()
+
+        // Kembali ke sub-tab Tagihan
+        composeRule.onNodeWithTag("cashier-receivable-tab-bills").performClick()
+        composeRule.onNodeWithTag("owner-piutang-pelanggan-screen").assertIsDisplayed()
     }
 }

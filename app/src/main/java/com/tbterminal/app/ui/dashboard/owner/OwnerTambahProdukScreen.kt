@@ -79,6 +79,7 @@ import androidx.core.content.FileProvider
 import com.tbterminal.app.data.media.ImageSize
 import com.tbterminal.app.data.model.ProductCategory
 import com.tbterminal.app.data.model.ProductUnit
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.ui.auth.RingsPattern
 import com.tbterminal.app.ui.common.sanitizeIdrDecimalInput
 import com.tbterminal.app.ui.components.SkeletonBox
@@ -125,7 +126,7 @@ internal fun classifyProductFormError(message: String?): TambahProdukErrorTarget
     if (message.isNullOrBlank()) return TambahProdukErrorTarget.NONE
     val lower = message.lowercase()
     return when {
-        "koneksi" in lower || "jaringan" in lower || "offline" in lower || "timeout" in lower ->
+        UserFacingErrorMapper.isNetworkOrServerMessage(message) ->
             TambahProdukErrorTarget.TOP_BANNER
         "nama produk" in lower -> TambahProdukErrorTarget.NAME
         "sku" in lower -> TambahProdukErrorTarget.SKU
@@ -279,13 +280,26 @@ internal fun OwnerTambahProdukRoute(
             onNavSelect = ::handleNavSelect
         )
 
-        if (errorTarget == TambahProdukErrorTarget.TOP_BANNER && activeErrorMsg != null) {
+        var dismissedTopError by remember(activeErrorMsg) { mutableStateOf(false) }
+        if (errorTarget == TambahProdukErrorTarget.TOP_BANNER && activeErrorMsg != null && !dismissedTopError) {
+            val isNetwork = UserFacingErrorMapper.isNetworkOrServerMessage(activeErrorMsg)
             TopFloatingCapsule(
                 message = null,
                 error = activeErrorMsg,
+                actionLabel = if (isNetwork) "Coba lagi" else null,
+                onAction = if (isNetwork) {
+                    {
+                        validationAttempted = true
+                        onSave()
+                    }
+                } else {
+                    null
+                },
+                onDismiss = { dismissedTopError = true },
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
                     .zIndex(99f)
                     .testTag("product-form-error-toast")
             )

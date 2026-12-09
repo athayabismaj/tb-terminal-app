@@ -5,53 +5,41 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tbterminal.app.data.model.SupplierPayable
 import com.tbterminal.app.data.repository.PurchasingRepository
 import com.tbterminal.app.ui.components.AppDatePickerDialog
+import com.tbterminal.app.ui.components.AppSheetModal
 import com.tbterminal.app.ui.dashboard.owner.OwnerPenyesuaianHutangRoute
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-
-private val Brand50 = Color(0xFFF0F7F5)
-private val Brand100 = Color(0xFFE1EFEA)
-private val Brand200 = Color(0xFFC4DFD6)
-private val Brand600 = Color(0xFF256B57)
-private val Brand700 = Color(0xFF1D5344)
-private val Slate50 = Color(0xFFF8FAFC)
-private val Slate100 = Color(0xFFF1F5F9)
-private val Slate200 = Color(0xFFE2E8F0)
-private val Slate300 = Color(0xFFCBD5E1)
-private val Slate400 = Color(0xFF94A3B8)
-private val Slate500 = Color(0xFF64748B)
-private val Slate600 = Color(0xFF475569)
-private val Slate700 = Color(0xFF334155)
-private val Slate800 = Color(0xFF1E293B)
-private val Slate900 = Color(0xFF0F172A)
 
 private fun formatRupiah(amount: BigDecimal): String {
     val formatter = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("id-ID"))
@@ -220,169 +208,121 @@ private fun ActiveDebtSelectionDialog(
     onSelectDebt: (SupplierPayable) -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+    AppSheetModal(
+        title = "Pilih faktur hutang aktif",
+        subtitle = "Daftar tagihan berjalan supplier $supplierName",
+        onDismiss = onDismiss,
+        scrollable = false,
+        maxPhoneHeightFraction = 0.75f
+    ) { isTablet ->
+        val horizontalPad = if (isTablet) 24.dp else 20.dp
+        HorizontalDivider(color = OwnerDivider)
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPad, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Card(
-                modifier = Modifier
-                    .widthIn(max = 500.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
-                    .fillMaxHeight(0.75f),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Slate200),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(20.dp)
+            items(debts, key = { it.id }) { debt ->
+                val debtRef = debt.purchaseId.takeIf(String::isNotBlank)
+                    ?: "FAKTUR-${debt.id.takeLast(6).uppercase()}"
+                val isSelected = selectedReference == debtRef
+
+                Surface(
+                    onClick = {
+                        onSelectDebt(debt)
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = SurfaceWhite,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) Brand else OwnerBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Header
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Pilih Faktur Hutang Aktif",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate900
-                            )
-                            Text(
-                                text = "Daftar tagihan berjalan supplier $supplierName",
-                                fontSize = 12.sp,
-                                color = Slate500
-                            )
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Slate100)
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = "Tutup", tint = Slate500, modifier = Modifier.size(16.dp))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(color = Slate100)
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    LazyColumn(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        items(debts, key = { it.id }) { debt ->
-                            val debtRef = debt.purchaseId.takeIf(String::isNotBlank)
-                                ?: "FAKTUR-${debt.id.takeLast(6).uppercase()}"
-                            val isSelected = selectedReference == debtRef
-
-                            Surface(
-                                onClick = {
-                                    onSelectDebt(debt)
-                                    onDismiss()
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.White,
-                                border = if (isSelected) {
-                                    BorderStroke(1.5.dp, Brand600)
-                                } else {
-                                    BorderStroke(1.dp, Slate200)
-                                },
-                                modifier = Modifier.fillMaxWidth()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .background(if (isSelected) BrandTint else ChipBg, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
                             ) {
+                                Icon(
+                                    imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.AutoMirrored.Outlined.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = if (isSelected) Brand else Muted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .background(if (isSelected) Brand50 else Slate100, RoundedCornerShape(10.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.AutoMirrored.Outlined.ReceiptLong,
-                                                contentDescription = null,
-                                                tint = if (isSelected) Brand600 else Slate500,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = debtRef,
-                                                    fontSize = 13.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isSelected) Brand700 else Slate900
-                                                )
-                                                if (isSelected) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = Brand50,
-                                                        border = BorderStroke(0.5.dp, Brand200)
-                                                    ) {
-                                                        Text(
-                                                            text = "Dipilih",
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Brand600,
-                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            Text(
-                                                text = "Tgl: ${formatIndoDate(debt.createdAt)} • Jth Tempo: ${formatIndoDate(debt.dueDate)}",
-                                                fontSize = 11.5.sp,
-                                                color = Slate500
-                                            )
-                                        }
-                                    }
-
-                                    Column(
-                                        horizontalAlignment = Alignment.End,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = formatRupiah(debt.remainingAmount),
-                                            fontSize = 13.5.sp,
+                                    Text(
+                                        text = debtRef,
+                                        style = ownerTextStyle(
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) Brand600 else Slate900
+                                            color = if (isSelected) Brand else Ink
                                         )
-                                        Text(
-                                            text = "Sisa Hutang",
-                                            fontSize = 10.5.sp,
-                                            color = Slate400
-                                        )
+                                    )
+                                    if (isSelected) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = BrandTint,
+                                            border = BorderStroke(0.5.dp, Brand.copy(alpha = 0.35f))
+                                        ) {
+                                            Text(
+                                                text = "Dipilih",
+                                                style = ownerTextStyle(10.sp, 14.sp, FontWeight.SemiBold, Brand),
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
                                     }
                                 }
+
+                                Text(
+                                    text = "Tgl: ${formatIndoDate(debt.createdAt)} • Jth Tempo: ${formatIndoDate(debt.dueDate)}",
+                                    style = ownerTextStyle(12.sp, 16.sp, FontWeight.Normal, Muted)
+                                )
                             }
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = formatRupiah(debt.remainingAmount),
+                                style = ownerTextStyle(
+                                    fontSize = 14.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) Brand else Ink,
+                                    tabularNumbers = true
+                                )
+                            )
+                            Text(
+                                text = "Sisa Hutang",
+                                style = ownerTextStyle(11.sp, 14.sp, FontWeight.Normal, Muted)
+                            )
                         }
                     }
                 }

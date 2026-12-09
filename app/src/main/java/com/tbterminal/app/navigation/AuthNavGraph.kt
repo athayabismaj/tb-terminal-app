@@ -31,7 +31,7 @@ internal fun NavGraphBuilder.authGraph(
                     val nextRoute = if (pendingForgotPinReset) {
                         AppRoute.ResetPin.route
                     } else {
-                        AppRoute.Dashboard.route
+                        resolveLandingRouteForRole(sessionManager.readSessionUser()?.role)
                     }
                     navController.navigate(nextRoute) {
                         popUpTo(AppRoute.Login.route) { inclusive = true }
@@ -75,8 +75,9 @@ internal fun NavGraphBuilder.authGraph(
                     viewModel = authViewModel,
                     userName = sessionUser.name,
                     onUnlockSuccess = {
-                        navController.navigate(AppRoute.Dashboard.route) {
+                        navController.navigate(resolveLandingRouteForRole(sessionUser.role)) {
                             popUpTo(AppRoute.Pin.route) { inclusive = true }
+                            launchSingleTop = true
                         }
                     },
                     onBackToLogin = {
@@ -115,8 +116,9 @@ internal fun NavGraphBuilder.authGraph(
                 ResetPinScreen(
                     viewModel = authViewModel,
                     onResetSuccess = {
-                        navController.navigate(AppRoute.Dashboard.route) {
+                        navController.navigate(resolveLandingRouteForRole(sessionUser.role)) {
                             popUpTo(AppRoute.ResetPin.route) { inclusive = true }
+                            launchSingleTop = true
                         }
                     },
                     onCancelToLogin = {

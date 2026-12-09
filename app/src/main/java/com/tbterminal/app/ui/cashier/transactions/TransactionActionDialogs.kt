@@ -14,33 +14,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.KeyboardType
 import com.tbterminal.app.ui.common.parseWholeRupiahOrExactRemainingInput
 import com.tbterminal.app.ui.common.toWholeRupiahInputText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -56,8 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,7 +54,22 @@ import com.tbterminal.app.data.model.RefundDisposition
 import com.tbterminal.app.data.model.receiptNumber
 import com.tbterminal.app.data.model.remainingAmount
 import com.tbterminal.app.data.repository.ManagerApprovalRepository
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
 import com.tbterminal.app.ui.managerapproval.ManagerApprovalDialog
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerAmberBg
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.SurfaceWhite
 
 @Composable
 internal fun TransactionActionDialogs(
@@ -121,7 +123,6 @@ internal fun TransactionActionDialogs(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VoidTransactionBottomSheet(
     targetReceiptNumber: String,
@@ -133,82 +134,31 @@ private fun VoidTransactionBottomSheet(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = { if (!submitting) onDismiss() },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 14.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFE2E8F0))
+    val canConfirm = !submitting && reason.trim().length >= 5
+    AppSheetModal(
+        title = "Void transaksi?",
+        subtitle = "ID: $targetReceiptNumber",
+        onDismiss = { if (!submitting) onDismiss() },
+        dismissOnClickOutside = !submitting,
+        maxPhoneHeightFraction = 0.85f,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = if (ambiguous) "Periksa status" else "Konfirmasi",
+                onPrimaryClick = onConfirm,
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss,
+                primaryEnabled = canConfirm,
+                secondaryEnabled = !submitting,
+                isLoading = submitting,
+                isDestructive = true
             )
-        },
+        }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Header Section: Warning Badge, Title & ID
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFFFFF1F2))
-                        .border(1.dp, Color(0xFFFFE4E6), RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = null,
-                        tint = Color(0xFFE11D48),
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = "Void Transaksi?",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A),
-                        letterSpacing = (-0.2).sp,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "ID:",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF94A3B8),
-                        )
-                        Text(
-                            text = targetReceiptNumber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF475569),
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-                }
-            }
-
             // Informative Helper Alert Box
             TransactionNoticeAlert(
                 title = "Ketentuan Pembatalan (Void)",
@@ -223,16 +173,12 @@ private fun VoidTransactionBottomSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Alasan Pembatalan",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF334155),
+                        text = "Alasan pembatalan",
+                        style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink),
                     )
                     Text(
                         text = " *",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFF43F5E),
+                        style = ownerTextStyle(14.sp, 20.sp, FontWeight.Bold, FieldErrorColor),
                     )
                 }
 
@@ -255,12 +201,12 @@ private fun VoidTransactionBottomSheet(
                                 }
                             },
                             shape = RoundedCornerShape(999.dp),
-                            color = if (isSelected) Color(0xFFE2EFEA) else Color(0xFFF1F5F9),
+                            color = if (isSelected) BrandTint else ChipBg,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) Color(0xFFC2DFD6) else Color.Transparent
+                                if (isSelected) Brand.copy(alpha = 0.45f) else OwnerBorder
                             ),
-                            modifier = Modifier.height(30.dp),
+                            modifier = Modifier.height(32.dp),
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -268,9 +214,12 @@ private fun VoidTransactionBottomSheet(
                             ) {
                                 Text(
                                     text = preset,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (isSelected) Color(0xFF164236) else Color(0xFF475569),
+                                    style = ownerTextStyle(
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (isSelected) Brand else Ink
+                                    ),
                                 )
                             }
                         }
@@ -285,30 +234,25 @@ private fun VoidTransactionBottomSheet(
                     placeholder = {
                         Text(
                             text = "Tuliskan alasan detail void transaksi...",
-                            fontSize = 12.sp,
-                            color = Color(0xFF94A3B8),
+                            style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted),
                         )
                     },
                     minLines = 3,
                     maxLines = 4,
                     enabled = !submitting && !ambiguous,
                     shape = RoundedCornerShape(12.dp),
-                    textStyle = TextStyle(
-                        fontSize = 12.sp,
-                        color = Color(0xFF1E293B),
-                        lineHeight = 18.sp,
-                    ),
+                    textStyle = ownerTextStyle(14.sp, 20.sp, FontWeight.Normal, Ink),
                     isError = isReasonError,
                     supportingText = error?.let {
-                        { Text(text = it, color = Color(0xFFE11D48), fontSize = 11.sp) }
+                        { Text(text = it, style = ownerTextStyle(12.sp, 16.sp, FontWeight.Normal, FieldErrorColor)) }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = if (isReasonError) Color(0xFFE11D48) else Color(0xFF256B57),
-                        unfocusedBorderColor = if (isReasonError) Color(0xFFE11D48) else Color(0xFFE2E8F0),
-                        focusedContainerColor = if (isReasonError) Color(0xFFFFF1F2) else Color.White,
-                        unfocusedContainerColor = if (isReasonError) Color(0xFFFFF1F2) else Color.White,
-                        errorBorderColor = Color(0xFFE11D48),
-                        errorContainerColor = Color(0xFFFFF1F2),
+                        focusedBorderColor = if (isReasonError) FieldErrorColor else Brand,
+                        unfocusedBorderColor = if (isReasonError) FieldErrorColor else OwnerBorder,
+                        focusedContainerColor = if (isReasonError) FieldErrorColor.copy(alpha = 0.06f) else SurfaceWhite,
+                        unfocusedContainerColor = if (isReasonError) FieldErrorColor.copy(alpha = 0.06f) else SurfaceWhite,
+                        errorBorderColor = FieldErrorColor,
+                        errorContainerColor = FieldErrorColor.copy(alpha = 0.06f),
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -316,84 +260,14 @@ private fun VoidTransactionBottomSheet(
                 if (ambiguous) {
                     Text(
                         text = "Alasan dikunci agar retry memakai request dan idempotency key yang sama.",
-                        color = Color(0xFFE11D48),
-                        fontSize = 11.sp,
+                        style = ownerTextStyle(12.sp, 16.sp, FontWeight.Normal, FieldErrorColor),
                     )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Dialog Actions (Ergonomic Buttons)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(
-                    onClick = onDismiss,
-                    enabled = !submitting,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFF1F5F9),
-                        contentColor = Color(0xFF334155),
-                        disabledContainerColor = Color(0xFFF8FAFC),
-                        disabledContentColor = Color(0xFF94A3B8),
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                ) {
-                    Text(
-                        text = "Batal",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-
-                val canConfirm = !submitting && reason.trim().length >= 5
-                Button(
-                    onClick = onConfirm,
-                    enabled = canConfirm,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFE11D48),
-                        contentColor = Color.White,
-                        disabledContainerColor = Color(0xFFFDA4AF),
-                        disabledContentColor = Color.White,
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                ) {
-                    if (submitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Memproses",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    } else {
-                        Text(
-                            text = if (ambiguous) "Periksa status" else "Konfirmasi",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RefundTransactionBottomSheet(
     targetReceiptNumber: String,
@@ -407,101 +281,30 @@ private fun RefundTransactionBottomSheet(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = { if (!submitting) onDismiss() },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 14.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFE2E8F0))
+    val canConfirm = !submitting && reason.trim().length >= 5
+    AppSheetModal(
+        title = "Full refund?",
+        subtitle = "ID: $targetReceiptNumber",
+        onDismiss = { if (!submitting) onDismiss() },
+        dismissOnClickOutside = !submitting,
+        maxPhoneHeightFraction = 0.85f,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = if (ambiguous) "Periksa status" else "Konfirmasi",
+                onPrimaryClick = onConfirm,
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss,
+                primaryEnabled = canConfirm,
+                secondaryEnabled = !submitting,
+                isLoading = submitting
             )
-        },
+        }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Header Section: Icon Badge, Title & ID, and Close Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFFF0F7F4))
-                            .border(1.dp, Color(0xFFDCEEE7), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Undo,
-                            contentDescription = null,
-                            tint = Color(0xFF256B57),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "Full Refund?",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A),
-                            letterSpacing = (-0.2).sp,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "ID:",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFF94A3B8),
-                            )
-                            Text(
-                                text = targetReceiptNumber,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF475569),
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                        .clickable(enabled = !submitting, onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Tutup dialog",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-
             // Informative Notice Box
             TransactionNoticeAlert(
                 title = "Ketentuan Pengembalian Dana",
@@ -516,23 +319,19 @@ private fun RefundTransactionBottomSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Kondisi Barang",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF334155),
+                        text = "Kondisi barang",
+                        style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink),
                     )
                     Text(
                         text = " *",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFF43F5E),
+                        style = ownerTextStyle(14.sp, 20.sp, FontWeight.Bold, FieldErrorColor),
                     )
                 }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    color = Color.White,
+                    border = BorderStroke(1.dp, OwnerBorder),
+                    color = SurfaceWhite,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -545,30 +344,30 @@ private fun RefundTransactionBottomSheet(
                             if (index > 0) {
                                 HorizontalDivider(
                                     thickness = 1.dp,
-                                    color = Color(0xFFF1F5F9),
+                                    color = OwnerDivider,
                                 )
                             }
                             val isSelected = disposition == itemDisposition
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(if (isSelected) Color(0xFFF0F7F4).copy(alpha = 0.5f) else Color.White)
+                                    .background(if (isSelected) BrandTint.copy(alpha = 0.5f) else SurfaceWhite)
                                     .clickable(
                                         enabled = !submitting && !ambiguous,
                                         onClick = { onDispositionChanged(itemDisposition) },
                                     )
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(16.dp)
+                                        .size(18.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White)
+                                        .background(SurfaceWhite)
                                         .border(
                                             width = 2.dp,
-                                            color = if (isSelected) Color(0xFF256B57) else Color(0xFFCBD5E1),
+                                            color = if (isSelected) Brand else OwnerBorder,
                                             shape = CircleShape,
                                         ),
                                     contentAlignment = Alignment.Center,
@@ -576,17 +375,20 @@ private fun RefundTransactionBottomSheet(
                                     if (isSelected) {
                                         Box(
                                             modifier = Modifier
-                                                .size(8.dp)
+                                                .size(9.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF256B57))
+                                                .background(Brand)
                                         )
                                     }
                                 }
                                 Text(
                                     text = label,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isSelected) Color(0xFF1E293B) else Color(0xFF334155),
+                                    style = ownerTextStyle(
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = Ink
+                                    ),
                                 )
                             }
                         }
@@ -601,20 +403,15 @@ private fun RefundTransactionBottomSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Alasan Refund",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF334155),
+                        text = "Alasan refund",
+                        style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink),
                     )
                     Text(
                         text = " *",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFF43F5E),
+                        style = ownerTextStyle(14.sp, 20.sp, FontWeight.Bold, FieldErrorColor),
                     )
                 }
 
-                // Quick Preset Chips matching HTML mockup
                 val presets = listOf(
                     "Salah beli",
                     "Barang cacat",
@@ -633,12 +430,12 @@ private fun RefundTransactionBottomSheet(
                                 }
                             },
                             shape = RoundedCornerShape(999.dp),
-                            color = if (isSelected) Color(0xFFE2EFEA) else Color(0xFFF1F5F9),
+                            color = if (isSelected) BrandTint else ChipBg,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) Color(0xFFC2DFD6) else Color.Transparent
+                                if (isSelected) Brand.copy(alpha = 0.45f) else OwnerBorder
                             ),
-                            modifier = Modifier.height(30.dp),
+                            modifier = Modifier.height(32.dp),
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -646,9 +443,12 @@ private fun RefundTransactionBottomSheet(
                             ) {
                                 Text(
                                     text = preset,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (isSelected) Color(0xFF164236) else Color(0xFF475569),
+                                    style = ownerTextStyle(
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (isSelected) Brand else Ink
+                                    ),
                                 )
                             }
                         }
@@ -663,30 +463,25 @@ private fun RefundTransactionBottomSheet(
                     placeholder = {
                         Text(
                             text = "Tuliskan alasan detail refund...",
-                            fontSize = 12.sp,
-                            color = Color(0xFF94A3B8),
+                            style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted),
                         )
                     },
                     minLines = 3,
                     maxLines = 4,
                     enabled = !submitting && !ambiguous,
                     shape = RoundedCornerShape(12.dp),
-                    textStyle = TextStyle(
-                        fontSize = 12.sp,
-                        color = Color(0xFF1E293B),
-                        lineHeight = 18.sp,
-                    ),
+                    textStyle = ownerTextStyle(14.sp, 20.sp, FontWeight.Normal, Ink),
                     isError = isReasonError,
                     supportingText = error?.let {
-                        { Text(text = it, color = Color(0xFFE11D48), fontSize = 11.sp) }
+                        { Text(text = it, style = ownerTextStyle(12.sp, 16.sp, FontWeight.Normal, FieldErrorColor)) }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = if (isReasonError) Color(0xFFE11D48) else Color(0xFF256B57),
-                        unfocusedBorderColor = if (isReasonError) Color(0xFFE11D48) else Color(0xFFE2E8F0),
-                        focusedContainerColor = if (isReasonError) Color(0xFFFFF1F2) else Color.White,
-                        unfocusedContainerColor = if (isReasonError) Color(0xFFFFF1F2) else Color.White,
-                        errorBorderColor = Color(0xFFE11D48),
-                        errorContainerColor = Color(0xFFFFF1F2),
+                        focusedBorderColor = if (isReasonError) FieldErrorColor else Brand,
+                        unfocusedBorderColor = if (isReasonError) FieldErrorColor else OwnerBorder,
+                        focusedContainerColor = if (isReasonError) FieldErrorColor.copy(alpha = 0.06f) else SurfaceWhite,
+                        unfocusedContainerColor = if (isReasonError) FieldErrorColor.copy(alpha = 0.06f) else SurfaceWhite,
+                        errorBorderColor = FieldErrorColor,
+                        errorContainerColor = FieldErrorColor.copy(alpha = 0.06f),
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -694,84 +489,14 @@ private fun RefundTransactionBottomSheet(
                 if (ambiguous) {
                     Text(
                         text = "Alasan dikunci agar retry memakai request dan idempotency key yang sama.",
-                        color = Color(0xFFE11D48),
-                        fontSize = 11.sp,
+                        style = ownerTextStyle(12.sp, 16.sp, FontWeight.Normal, FieldErrorColor),
                     )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Action Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(
-                    onClick = onDismiss,
-                    enabled = !submitting,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFF1F5F9),
-                        contentColor = Color(0xFF334155),
-                        disabledContainerColor = Color(0xFFF8FAFC),
-                        disabledContentColor = Color(0xFF94A3B8),
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                ) {
-                    Text(
-                        text = "Batal",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-
-                val canConfirm = !submitting && reason.trim().length >= 5
-                Button(
-                    onClick = onConfirm,
-                    enabled = canConfirm,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF256B57),
-                        contentColor = Color.White,
-                        disabledContainerColor = Color(0xFFA7D5C7),
-                        disabledContentColor = Color.White,
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                ) {
-                    if (submitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Memproses",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    } else {
-                        Text(
-                            text = if (ambiguous) "Periksa status" else "Konfirmasi",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CashierPayDebtDialog(
     state: CashierTransactionHistoryUiState,
@@ -783,360 +508,236 @@ internal fun CashierPayDebtDialog(
     val submitting = state.isSubmittingDebt
     val remaining = state.selectedTransaction?.remainingAmount() ?: BigDecimal.ZERO
     val remainingFormatted = "Rp " + DecimalFormat("#,###", DecimalFormatSymbols(Locale.forLanguageTag("id-ID"))).format(remaining)
+    val amountValid = (parseWholeRupiahOrExactRemainingInput(state.payDebtAmountInput, remaining) ?: BigDecimal.ZERO) > BigDecimal.ZERO
 
-    ModalBottomSheet(
-        onDismissRequest = { if (!submitting) onDismiss() },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 4.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFCBD5E1))
+    AppSheetModal(
+        title = "Terima pelunasan",
+        subtitle = "Masukkan nominal pelunasan sisa tagihan",
+        onDismiss = { if (!submitting) onDismiss() },
+        dismissOnClickOutside = !submitting,
+        maxPhoneHeightFraction = 0.85f,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Simpan",
+                onPrimaryClick = onConfirm,
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss,
+                primaryEnabled = !submitting && amountValid,
+                secondaryEnabled = !submitting,
+                isLoading = submitting
             )
-        },
+        }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Modal Header
+            // Sisa Tagihan Minimalist Row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                    .background(ChipBg, RoundedCornerShape(12.dp))
+                    .border(BorderStroke(1.dp, OwnerBorder), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text(
-                        text = "Terima Pelunasan",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E293B),
-                        letterSpacing = (-0.2).sp,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Masukkan nominal pelunasan sisa tagihan",
-                        fontSize = 12.sp,
-                        color = Color(0xFF64748B),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color.Transparent)
-                        .clickable(enabled = !submitting) { onDismiss() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Tutup",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                Text(
+                    text = "Sisa tagihan",
+                    style = ownerTextStyle(13.sp, 18.sp, FontWeight.Medium, Muted),
+                )
+                Text(
+                    text = remainingFormatted,
+                    style = ownerTextStyle(15.sp, 20.sp, FontWeight.Bold, Ink, tabularNumbers = true),
+                )
             }
 
-            HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-            // Modal Body Content
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                // Sisa Tagihan Minimalist Row
+            // Input Field: Nominal bayar
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Nominal bayar",
+                    style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink),
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFF8FAFC), RoundedCornerShape(12.dp))
-                        .border(BorderStroke(1.dp, Color(0xFFF1F5F9)), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .height(50.dp)
+                        .background(SurfaceWhite, RoundedCornerShape(12.dp))
+                        .border(BorderStroke(1.dp, OwnerBorder), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Sisa tagihan",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF64748B),
+                        text = "Rp",
+                        style = ownerTextStyle(16.sp, 20.sp, FontWeight.SemiBold, Muted),
                     )
-                    Text(
-                        text = remainingFormatted,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A),
-                    )
-                }
-
-                // Input Field: Nominal bayar
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Nominal bayar",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF334155),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .background(Color.White, RoundedCornerShape(12.dp))
-                            .border(BorderStroke(1.dp, Color(0xFFE2E8F0)), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
-                        Text(
-                            text = "Rp",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF64748B),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            if (state.payDebtAmountInput.isEmpty()) {
-                                Text(
-                                    text = "0",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFCBD5E1),
-                                )
-                            }
-                            BasicTextField(
-                                value = state.payDebtAmountInput,
-                                onValueChange = onAmountChanged,
-                                enabled = !submitting,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number
-                                ),
-                                textStyle = TextStyle(fontFamily = com.tbterminal.app.ui.theme.KawanSans, 
-                                    color = Color(0xFF0F172A),
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
+                        if (state.payDebtAmountInput.isEmpty()) {
+                            Text(
+                                text = "0",
+                                style = ownerTextStyle(18.sp, 22.sp, FontWeight.Bold, Muted.copy(alpha = 0.5f)),
                             )
                         }
-                        if (state.payDebtAmountInput.isNotEmpty() && !submitting) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onAmountChanged("") },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Bersihkan",
-                                    tint = Color(0xFF94A3B8),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
+                        BasicTextField(
+                            value = state.payDebtAmountInput,
+                            onValueChange = onAmountChanged,
+                            enabled = !submitting,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number
+                            ),
+                            textStyle = ownerTextStyle(18.sp, 22.sp, FontWeight.Bold, Ink, tabularNumbers = true),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                }
-
-                // Quick Amount Shortcuts (Chips)
-                val remainingLong = remaining.toLong()
-                val chips = remember(remaining) {
-                    buildList {
-                        add("Bayar penuh" to remaining.toWholeRupiahInputText())
-                        if (remainingLong >= 20000L) {
-                            val half = (remainingLong / 2L / 1000L) * 1000L
-                            if (half > 0 && half != remainingLong) {
-                                val formatted = "Rp " + DecimalFormat("#,###", DecimalFormatSymbols(Locale.forLanguageTag("id-ID"))).format(half)
-                                add(formatted to half.toString())
-                            }
-                        }
-                        if (remainingLong >= 50000L) {
-                            val smaller = (remainingLong / 5L / 1000L) * 1000L
-                            if (smaller > 0 && smaller != remainingLong) {
-                                val formatted = "Rp " + DecimalFormat("#,###", DecimalFormatSymbols(Locale.forLanguageTag("id-ID"))).format(smaller)
-                                add(formatted to smaller.toString())
-                            }
-                        } else if (remainingLong > 10000L) {
-                            add("Rp 10.000" to "10000")
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    chips.forEach { (label, value) ->
-                        val isSelected = state.payDebtAmountInput == value
+                    if (state.payDebtAmountInput.isNotEmpty() && !submitting) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) Color(0xFFF0F7F4) else Color(0xFFF8FAFC))
-                                .border(
-                                    BorderStroke(1.dp, if (isSelected) Color(0xFFC7E0D6) else Color(0xFFE2E8F0)),
-                                    RoundedCornerShape(8.dp),
-                                )
-                                .clickable(enabled = !submitting) { onAmountChanged(value) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .clickable { onAmountChanged("") },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = label,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isSelected) Color(0xFF1E5646) else Color(0xFF475569),
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Bersihkan",
+                                tint = Muted,
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
                 }
+            }
 
-                // Metode Penerimaan Segmented Selector
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Metode Penerimaan",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF334155),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFFF8FAFC), RoundedCornerShape(12.dp))
-                            .border(BorderStroke(1.dp, Color(0xFFF1F5F9)), RoundedCornerShape(12.dp))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val methods = listOf(
-                            Triple("TUNAI", "Tunai", Icons.Outlined.Payments),
-                            Triple("TRANSFER", "Transfer", Icons.Outlined.AccountBalance),
-                            Triple("QRIS", "QRIS", Icons.Outlined.QrCodeScanner),
-                        )
-                        methods.forEach { (key, label, icon) ->
-                            val isSelected = state.payDebtMethodInput.equals(key, ignoreCase = true)
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(38.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) Color(0xFF256B57) else Color.Transparent)
-                                    .clickable(enabled = !submitting) { onMethodChanged(key) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        tint = if (isSelected) Color.White else Color(0xFF94A3B8),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = label,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (isSelected) Color.White else Color(0xFF475569),
-                                    )
-                                }
-                            }
+            // Quick Amount Shortcuts (Chips)
+            val remainingLong = remaining.toLong()
+            val chips = remember(remaining) {
+                buildList {
+                    add("Bayar penuh" to remaining.toWholeRupiahInputText())
+                    if (remainingLong >= 20000L) {
+                        val half = (remainingLong / 2L / 1000L) * 1000L
+                        if (half > 0 && half != remainingLong) {
+                            val formatted = "Rp " + DecimalFormat("#,###", DecimalFormatSymbols(Locale.forLanguageTag("id-ID"))).format(half)
+                            add(formatted to half.toString())
                         }
                     }
+                    if (remainingLong >= 50000L) {
+                        val smaller = (remainingLong / 5L / 1000L) * 1000L
+                        if (smaller > 0 && smaller != remainingLong) {
+                            val formatted = "Rp " + DecimalFormat("#,###", DecimalFormatSymbols(Locale.forLanguageTag("id-ID"))).format(smaller)
+                            add(formatted to smaller.toString())
+                        }
+                    } else if (remainingLong > 10000L) {
+                        add("Rp 10.000" to "10000")
+                    }
                 }
+            }
 
-                state.payDebtError?.takeIf(String::isNotBlank)?.let { errorMsg ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFFFFF1F2),
-                        border = BorderStroke(1.dp, Color(0xFFFECDD3)),
-                        modifier = Modifier.fillMaxWidth(),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                chips.forEach { (label, value) ->
+                    val isSelected = state.payDebtAmountInput == value
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) BrandTint else ChipBg)
+                            .border(
+                                BorderStroke(1.dp, if (isSelected) Brand.copy(alpha = 0.45f) else OwnerBorder),
+                                RoundedCornerShape(10.dp),
+                            )
+                            .clickable(enabled = !submitting) { onAmountChanged(value) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = errorMsg,
-                            fontSize = 12.sp,
-                            color = Color(0xFFBE123C),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            text = label,
+                            style = ownerTextStyle(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) Brand else Ink
+                            ),
                         )
                     }
                 }
             }
 
-            HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-            // Action Buttons (Footer)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    enabled = !submitting,
+            // Metode Penerimaan Segmented Selector
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Metode penerimaan",
+                    style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink),
+                )
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF475569),
-                    ),
+                        .fillMaxWidth()
+                        .background(ChipBg, RoundedCornerShape(12.dp))
+                        .border(BorderStroke(1.dp, OwnerBorder), RoundedCornerShape(12.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val methods = listOf(
+                        Triple("TUNAI", "Tunai", Icons.Outlined.Payments),
+                        Triple("TRANSFER", "Transfer", Icons.Outlined.AccountBalance),
+                        Triple("QRIS", "QRIS", Icons.Outlined.QrCodeScanner),
+                    )
+                    methods.forEach { (key, label, icon) ->
+                        val isSelected = state.payDebtMethodInput.equals(key, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) Brand else Color.Transparent)
+                                .clickable(enabled = !submitting) { onMethodChanged(key) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (isSelected) OnBrand else Muted,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = label,
+                                    style = ownerTextStyle(
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (isSelected) OnBrand else Ink
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            state.payDebtError?.takeIf(String::isNotBlank)?.let { errorMsg ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = FieldErrorColor.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, FieldErrorColor.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Batal",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = errorMsg,
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.Medium, FieldErrorColor),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     )
-                }
-
-                val amountValid = (parseWholeRupiahOrExactRemainingInput(state.payDebtAmountInput, remaining) ?: BigDecimal.ZERO) > BigDecimal.ZERO
-                Button(
-                    onClick = onConfirm,
-                    enabled = !submitting && amountValid,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF256B57),
-                        contentColor = Color.White,
-                        disabledContainerColor = Color(0xFFA7D5C7),
-                        disabledContentColor = Color.White,
-                    ),
-                ) {
-                    if (submitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Menyimpan",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    } else {
-                        Text(
-                            text = "Simpan",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
                 }
             }
         }
@@ -1152,8 +753,8 @@ private fun TransactionNoticeAlert(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFFFFBEB),
-        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+        color = OwnerAmberBg,
+        border = BorderStroke(1.dp, OwnerAmberInk.copy(alpha = 0.25f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -1166,7 +767,7 @@ private fun TransactionNoticeAlert(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color(0xFFD97706),
+                tint = OwnerAmberInk,
                 modifier = Modifier
                     .size(18.dp)
                     .padding(top = 1.dp),
@@ -1177,16 +778,11 @@ private fun TransactionNoticeAlert(
             ) {
                 Text(
                     text = title,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF92400E),
-                    letterSpacing = (-0.1).sp,
+                    style = ownerTextStyle(13.sp, 18.sp, FontWeight.SemiBold, OwnerAmberInk),
                 )
                 Text(
                     text = message,
-                    fontSize = 11.5.sp,
-                    color = Color(0xFF78350F),
-                    lineHeight = 16.5.sp,
+                    style = ownerTextStyle(12.sp, 18.sp, FontWeight.Normal, Ink),
                 )
             }
         }

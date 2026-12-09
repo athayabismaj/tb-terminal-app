@@ -8,11 +8,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Description
 
@@ -31,14 +41,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.repository.ReceivableRepository
 import com.tbterminal.app.data.repository.CustomerRepository
+import com.tbterminal.app.navigation.AppAccessPolicy
+import com.tbterminal.app.navigation.AppCapability
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
 import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
+import com.tbterminal.app.ui.dashboard.owner.OwnerPembayaranPiutangRoute
 import com.tbterminal.app.ui.dashboard.owner.OwnerPiutangPelangganRoute
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.receivablepayments.ReceivablePaymentHistoryViewModel
 import com.tbterminal.app.ui.receivablepayments.ReceivablePaymentReceiptDialog
 import com.tbterminal.app.ui.components.RefreshableContent
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.SurfaceWhite
+
+private enum class CashierReceivableTab { BILLS, PAYMENTS }
 
 @Composable
 fun AdminReceivableScreen(
@@ -105,6 +127,7 @@ fun AdminReceivableScreen(
         uiState.dueFilter != ReceivableDueFilter.All
 
     val isCashier = !isOwnerPersona(role)
+    var activeCashierTab by rememberSaveable { mutableStateOf(CashierReceivableTab.BILLS) }
     val renderReceivables: @Composable () -> Unit = {
         OwnerPiutangPelangganRoute(
             uiState = uiState,
@@ -131,7 +154,18 @@ fun AdminReceivableScreen(
             onCustomerDetailClick = onCustomerDetailClick,
             onBack = if (isCashier) onBack else null,
             onDashboardClick = onDashboardClick,
-            onDismissMessage = viewModel::clearMessage
+            onDismissMessage = viewModel::clearMessage,
+            canAddOpeningBalance = !isCashier,
+            topContent = if (isCashier) {
+                {
+                    CashierReceivableTabBar(
+                        activeTab = activeCashierTab,
+                        onSelectTab = { activeCashierTab = it },
+                    )
+                }
+            } else {
+                null
+            },
         )
     }
 
@@ -146,11 +180,60 @@ fun AdminReceivableScreen(
             onBack = onBack,
             onLogout = onLogout,
             onDashboardClick = onDashboardClick,
-            onReceivablesClick = {},
+            onReceivablesClick = { activeCashierTab = CashierReceivableTab.BILLS },
             onCustomersClick = onCustomersClick,
-            onReceivablePaymentsClick = onReceivablePaymentsClick,
+            onReceivablePaymentsClick = { activeCashierTab = CashierReceivableTab.PAYMENTS },
         ) {
-            renderReceivables()
+            if (activeCashierTab == CashierReceivableTab.BILLS) {
+                renderReceivables()
+            } else {
+                val paymentHistoryViewModel: ReceivablePaymentHistoryViewModel = viewModel(
+                    factory = ReceivablePaymentHistoryViewModel.factory(receivableRepository)
+                )
+                val paymentState by paymentHistoryViewModel.uiState.collectAsStateWithLifecycle()
+                var paymentSearchExpanded by rememberSaveable { mutableStateOf(false) }
+                var showPaymentFilterPopup by remember { mutableStateOf(false) }
+                OwnerPembayaranPiutangRoute(
+                    uiState = paymentState,
+                    canReverse = AppAccessPolicy.can(role, AppCapability.REVERSE_RECEIVABLE_PAYMENTS),
+                    isSearchExpanded = paymentSearchExpanded,
+                    showFilterPopup = showPaymentFilterPopup,
+                    onOpenSearch = { paymentSearchExpanded = true },
+                    onCloseSearch = {
+                        paymentSearchExpanded = false
+                        if (paymentState.searchQuery.isNotEmpty()) {
+                            paymentHistoryViewModel.onSearchChanged("")
+                        }
+                    },
+                    onSearchChanged = paymentHistoryViewModel::onSearchChanged,
+                    onOpenFilter = { showPaymentFilterPopup = true },
+                    onDismissFilter = { showPaymentFilterPopup = false },
+                    onApplyFilter = { method, status, preset, dateFrom, dateTo ->
+                        paymentHistoryViewModel.applyOwnerFilter(method, status, preset, dateFrom, dateTo)
+                    },
+                    onRefresh = paymentHistoryViewModel::refresh,
+                    onLoadNextPage = paymentHistoryViewModel::loadNextPage,
+                    onRetryLoadMore = paymentHistoryViewModel::retryLoadMore,
+                    onShowDetail = paymentHistoryViewModel::showDetail,
+                    onDismissDetail = paymentHistoryViewModel::dismissDetail,
+                    onOpenReversal = paymentHistoryViewModel::openReversal,
+                    onReversalReasonChanged = paymentHistoryViewModel::onReversalReasonChanged,
+                    onDismissReversal = paymentHistoryViewModel::dismissReversal,
+                    onSubmitReversal = paymentHistoryViewModel::submitReversal,
+                    onDismissReversalReceipt = paymentHistoryViewModel::dismissReversalReceipt,
+                    onBack = { activeCashierTab = CashierReceivableTab.BILLS },
+                    onDashboardClick = onDashboardClick,
+                    onFinanceClick = { activeCashierTab = CashierReceivableTab.BILLS },
+                    onDismissFeedback = paymentHistoryViewModel::clearFeedback,
+                    topContent = {
+                        CashierReceivableTabBar(
+                            activeTab = activeCashierTab,
+                            onSelectTab = { activeCashierTab = it },
+                        )
+                    },
+                    showBackButton = false,
+                )
+            }
         }
     }
 
@@ -212,6 +295,73 @@ fun AdminReceivableScreen(
         QuickBillBottomSheet(
             uiState = uiState,
             onDismiss = { showQuickBillSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun CashierReceivableTabBar(
+    activeTab: CashierReceivableTab,
+    onSelectTab: (CashierReceivableTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(OwnerPageBg)
+            .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CashierReceivableTabPill(
+            label = "Tagihan",
+            selected = activeTab == CashierReceivableTab.BILLS,
+            onClick = { onSelectTab(CashierReceivableTab.BILLS) },
+            testTag = "cashier-receivable-tab-bills",
+            modifier = Modifier.weight(1f),
+        )
+        CashierReceivableTabPill(
+            label = "Riwayat Bayar",
+            selected = activeTab == CashierReceivableTab.PAYMENTS,
+            onClick = { onSelectTab(CashierReceivableTab.PAYMENTS) },
+            testTag = "cashier-receivable-tab-payments",
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun CashierReceivableTabPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) SurfaceWhite else androidx.compose.ui.graphics.Color.Transparent)
+            .then(
+                if (selected) Modifier.border(1.dp, OwnerBorder, RoundedCornerShape(9.dp))
+                else Modifier
+            )
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Text(
+            text = label,
+            style = ownerTextStyle(
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) OwnerGreenInk else OwnerTextMuted,
+            ),
+            maxLines = 1,
         )
     }
 }

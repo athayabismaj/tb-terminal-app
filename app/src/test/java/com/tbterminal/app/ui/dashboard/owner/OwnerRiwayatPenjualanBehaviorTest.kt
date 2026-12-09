@@ -235,6 +235,7 @@ class OwnerRiwayatPenjualanBehaviorTest {
         }
 
         composeRule.onNodeWithText("Belum ada transaksi penjualan").assertIsDisplayed()
+        composeRule.onNodeWithText("Transaksi penjualan yang tercatat akan muncul di sini.").assertIsDisplayed()
         composeRule.onNodeWithText("Transaksi tidak ditemukan").assertDoesNotExist()
         composeRule.onNodeWithText("Reset filter").assertDoesNotExist()
     }

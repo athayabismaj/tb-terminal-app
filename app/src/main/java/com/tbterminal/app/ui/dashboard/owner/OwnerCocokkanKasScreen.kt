@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,6 +77,8 @@ import com.tbterminal.app.ui.cash.ShiftSettlementDialog
 import com.tbterminal.app.ui.cashdetail.CashReconciliationDetailUiState
 import com.tbterminal.app.ui.common.parseWholeRupiahInput
 import com.tbterminal.app.ui.common.sanitizeWholeRupiahInput
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
@@ -213,7 +216,8 @@ internal fun OwnerCocokkanKasRoute(
                 onDismiss = onDismissMessage,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
                     .zIndex(99f)
                     .testTag("cash-detail-toast")
             )
@@ -1233,189 +1237,73 @@ internal fun OwnerForceCloseSessionModal(
     val systemCash = session.systemCash ?: session.openingCash
     val displayError = localError ?: errorMessage
 
-    Dialog(
-        onDismissRequest = { if (!isClosing) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(FilterModalScrimColor)
-                .padding(horizontal = 20.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(SurfaceWhite)
-                    .padding(24.dp)
-                    .testTag("cash-detail-close-dialog")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Tutup sesi kasir",
-                        style = ownerTextStyle(
-                            fontSize = 18.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Ink
-                        )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clickable(
-                                enabled = !isClosing,
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Button,
-                                onClick = onDismiss
-                            )
-                            .semantics { contentDescription = "Tutup" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        OwnerVectorIcon(
-                            imageVector = OwnerIcons.CloseX,
-                            tint = Muted,
-                            size = 20.dp
-                        )
+    AppSheetModal(
+        title = "Tutup sesi kasir",
+        subtitle = "Menutup sesi shift $cashierName. Kas sistem tercatat ${formatRupiahWhole(systemCash)}.",
+        onDismiss = { if (!isClosing) onDismiss() },
+        dismissOnClickOutside = !isClosing,
+        maxPhoneHeightFraction = 0.85f,
+        sheetTestTag = "cash-detail-close-dialog",
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Konfirmasi tutup",
+                onPrimaryClick = {
+                    val raw = cashInput.trim()
+                    if (raw.isBlank()) {
+                        localError = "Masukkan jumlah uang kas fisik."
+                        return@AppSheetFooter
                     }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "Menutup sesi shift $cashierName. Kas sistem tercatat ${formatRupiahWhole(systemCash)}.",
-                    style = ownerTextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = Muted,
-                        tabularNumbers = true
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                FormField(
-                    label = "Jumlah kas fisik",
-                    value = cashInput,
-                    onValueChange = { raw ->
-                        cashInput = sanitizeWholeRupiahInput(raw)
-                        localError = null
-                    },
-                    placeholder = "0",
-                    prefixText = "Rp",
-                    tabularNumbers = true,
-                    enabled = !isClosing,
-                    visualTransformation = ThousandSeparatorVisualTransformation,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    errorText = displayError,
-                    testTag = "cash-detail-close-amount-input"
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                FormField(
-                    label = "Catatan penutupan",
-                    optional = true,
-                    value = notesInput,
-                    onValueChange = { notesInput = it },
-                    placeholder = "Contoh: ditutup oleh owner karena shift selesai",
-                    singleLine = false,
-                    fieldHeight = 80.dp,
-                    multilineTopPadding = 14.dp,
-                    enabled = !isClosing,
-                    testTag = "cash-detail-close-notes-input"
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, OwnerBorder, RoundedCornerShape(12.dp))
-                            .clickable(
-                                enabled = !isClosing,
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Button,
-                                onClick = onDismiss
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Batal",
-                            style = ownerTextStyle(
-                                fontSize = 14.sp,
-                                lineHeight = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Ink
-                            )
-                        )
+                    val amount = parseWholeRupiahInput(raw)
+                    if (amount == null || amount < BigDecimal.ZERO) {
+                        localError = "Nominal kas fisik tidak valid."
+                        return@AppSheetFooter
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1.4f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(OwnerAmberInk)
-                            .clickable(
-                                enabled = !isClosing,
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Button,
-                                onClick = {
-                                    val raw = cashInput.trim()
-                                    if (raw.isBlank()) {
-                                        localError = "Masukkan jumlah uang kas fisik."
-                                        return@clickable
-                                    }
-                                    val amount = parseWholeRupiahInput(raw)
-                                    if (amount == null || amount < BigDecimal.ZERO) {
-                                        localError = "Nominal kas fisik tidak valid."
-                                        return@clickable
-                                    }
-                                    onConfirm(amount, notesInput.trim().ifBlank { null })
-                                }
-                            )
-                            .testTag("cash-detail-close-confirm-btn"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isClosing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = OnBrand,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = "Konfirmasi tutup",
-                                style = ownerTextStyle(
-                                    fontSize = 14.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = OnBrand
-                                )
-                            )
-                        }
-                    }
-                }
-            }
+                    onConfirm(amount, notesInput.trim().ifBlank { null })
+                },
+                secondaryText = "Batal",
+                onSecondaryClick = onDismiss,
+                primaryEnabled = !isClosing,
+                secondaryEnabled = !isClosing,
+                isLoading = isClosing,
+                primaryContainerColor = OwnerAmberInk,
+                secondaryWeight = 1f,
+                primaryWeight = 1.4f,
+                primaryTestTag = "cash-detail-close-confirm-btn"
+            )
         }
+    ) {
+        FormField(
+            label = "Jumlah kas fisik",
+            value = cashInput,
+            onValueChange = { raw ->
+                cashInput = sanitizeWholeRupiahInput(raw)
+                localError = null
+            },
+            placeholder = "0",
+            prefixText = "Rp",
+            tabularNumbers = true,
+            enabled = !isClosing,
+            visualTransformation = ThousandSeparatorVisualTransformation,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            errorText = displayError,
+            testTag = "cash-detail-close-amount-input"
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        FormField(
+            label = "Catatan penutupan",
+            optional = true,
+            value = notesInput,
+            onValueChange = { notesInput = it },
+            placeholder = "Contoh: ditutup oleh owner karena shift selesai",
+            singleLine = false,
+            fieldHeight = 80.dp,
+            multilineTopPadding = 14.dp,
+            enabled = !isClosing,
+            testTag = "cash-detail-close-notes-input"
+        )
     }
 }
 

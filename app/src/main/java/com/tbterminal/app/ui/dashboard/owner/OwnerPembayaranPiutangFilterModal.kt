@@ -277,6 +277,7 @@ internal fun OwnerPembayaranPiutangFilterModal(
             onDismiss = onDismiss,
             sheetTestTag = "payment-history-filter-modal",
             closeTestTag = "payment-history-filter-close",
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
             footer = {
                 FilterFooter(
                     isTablet = isTablet,

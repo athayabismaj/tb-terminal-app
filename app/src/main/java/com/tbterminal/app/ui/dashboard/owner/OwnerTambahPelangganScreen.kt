@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
 import com.tbterminal.app.ui.customers.CUSTOMER_FIELD_ADDRESS
@@ -98,9 +99,7 @@ internal enum class TambahPelangganServerTarget {
 internal fun classifyCustomerSaveError(message: String?): TambahPelangganServerTarget {
     if (message.isNullOrBlank()) return TambahPelangganServerTarget.NONE
     val lower = message.lowercase()
-    val isNetwork = listOf("koneksi", "jaringan", "terhubung", "timeout", "network", "offline")
-        .any { it in lower }
-    if (isNetwork) return TambahPelangganServerTarget.NETWORK_TOAST
+    if (UserFacingErrorMapper.isNetworkOrServerMessage(message)) return TambahPelangganServerTarget.NETWORK_TOAST
     val isPhone = listOf("hp", "telepon", "nomor", "phone").any { it in lower }
     if (isPhone) return TambahPelangganServerTarget.PHONE
     val isName = listOf("nama", "name", "duplikat", "sudah ada", "terdaftar").any { it in lower }
@@ -394,6 +393,7 @@ internal fun OwnerTambahPelangganRoute(
                 title = if (showNetworkToast) "Tidak dapat terhubung" else "Gagal menyimpan pelanggan",
                 message = uiState.errorMessage.orEmpty(),
                 actionLabel = if (showNetworkToast) "Coba lagi" else null,
+                isRetrying = uiState.isSaving,
                 onAction = { submitForm() },
                 visible = true,
                 onDismiss = { dismissedToast = true },

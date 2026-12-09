@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.ui.cashhistory.CashSessionHistoryUiState
 import com.tbterminal.app.ui.theme.TbterminalappTheme
@@ -265,6 +267,7 @@ class OwnerKasHarianBehaviorTest {
         composeRule.onNodeWithTag("cash-session-filter-modal").assertIsDisplayed()
         composeRule.onNodeWithTag("cash-session-filter-period-all").performClick()
         composeRule.onNodeWithTag("cash-session-filter-status-closed").performClick()
+        composeRule.onNodeWithTag("filter-sheet-scroll").performTouchInput { swipeUp() }
         composeRule.onNodeWithTag("cash-session-filter-sort-largest_diff").performClick()
         composeRule.onNodeWithTag("cash-session-filter-apply").performClick()
 

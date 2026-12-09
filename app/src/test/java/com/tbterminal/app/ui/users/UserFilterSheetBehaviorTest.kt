@@ -6,12 +6,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +81,8 @@ class UserFilterSheetBehaviorTest {
         }
 
         composeRule.onNodeWithTag("user-filter-sheet").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("user-filter-sheet").getBoundsInRoot()
+        assertTrue((sheetBounds.bottom - sheetBounds.top) <= 564.dp)
         composeRule.onNodeWithTag("user-role-filter-Owner").assertDoesNotExist()
         composeRule.onNodeWithTag("user-role-filter-Admin").assertDoesNotExist()
         composeRule.onNodeWithTag("user-role-filter-All").assertIsDisplayed().assertTextEquals("Semua")

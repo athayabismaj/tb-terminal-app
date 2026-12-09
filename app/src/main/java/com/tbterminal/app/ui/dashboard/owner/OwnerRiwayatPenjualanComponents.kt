@@ -443,7 +443,9 @@ internal fun EmptyResult(
                 color = OwnerTextPrimary
             ),
             textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier
+                .widthIn(max = descriptionMaxWidth)
+                .semantics { heading() }
         )
 
         if (!description.isNullOrBlank()) {
@@ -500,6 +502,9 @@ internal fun OwnerHistoryResponsiveLayout(
     autoFocusSearch: Boolean = true,
     offlineDataLabel: String? = null,
     isFiltered: Boolean = false,
+    topActionContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
+    trailingTopBarAction: OwnerTopBarIconAction? = null,
 ) {
     OwnerSecondaryEmptyScaffold(
         title = title,
@@ -510,6 +515,7 @@ internal fun OwnerHistoryResponsiveLayout(
                 searchQuery = searchQuery,
                 isFiltered = isFiltered,
                 showCollapsedAddCta = false,
+                showBackButton = showBackButton,
                 onBack = onBack,
                 onOpenSearch = onOpenSearch,
                 onCloseSearch = onCloseSearch,
@@ -524,7 +530,8 @@ internal fun OwnerHistoryResponsiveLayout(
                 searchContentDescription = searchContentDescription,
                 filterTestTag = filterTestTag,
                 filterContentDescription = filterContentDescription,
-                onOpenFilter = onOpenFilter
+                onOpenFilter = onOpenFilter,
+                trailingAction = trailingTopBarAction,
             )
         },
         summaryContent = heroSummary,
@@ -533,21 +540,39 @@ internal fun OwnerHistoryResponsiveLayout(
         activeNavDestination = DashboardNavDestination.TRANSAKSI,
         modifier = modifier,
         panelContent = { isTablet ->
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OwnerSecondarySectionHeaderRow(
-                    sectionTitle = panelTitle,
-                    sortLabel = sortLabel,
-                    sortTestTag = sortLabelTestTag,
-                    isTablet = isTablet
-                )
+            val sheetMinContentHeight = LocalOwnerSheetMinContentHeight.current
+            val density = LocalDensity.current
+            var headerSectionHeightPx by remember { mutableIntStateOf(0) }
+            val remainingMinHeight = sheetMinContentHeight?.let { totalHeight ->
+                (totalHeight - with(density) { headerSectionHeightPx.toDp() })
+                    .coerceAtLeast(if (isTablet) 440.dp else 220.dp)
+            } ?: if (isTablet) 440.dp else 240.dp
 
-                if (!offlineDataLabel.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OfflineDataTimestampLabel(
-                        label = offlineDataLabel,
-                        color = OwnerTextMuted,
-                        modifier = Modifier.testTag("sales-history-offline-label"),
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { headerSectionHeightPx = it.height }
+                ) {
+                    if (topActionContent != null) {
+                        topActionContent()
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+                    OwnerSecondarySectionHeaderRow(
+                        sectionTitle = panelTitle,
+                        sortLabel = sortLabel,
+                        sortTestTag = sortLabelTestTag,
+                        isTablet = isTablet
                     )
+
+                    if (!offlineDataLabel.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OfflineDataTimestampLabel(
+                            label = offlineDataLabel,
+                            color = OwnerTextMuted,
+                            modifier = Modifier.testTag("sales-history-offline-label"),
+                        )
+                    }
                 }
 
                 when {
@@ -559,8 +584,8 @@ internal fun OwnerHistoryResponsiveLayout(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = if (isTablet) 420.dp else 0.dp)
-                                .padding(top = if (isTablet) 0.dp else 24.dp),
+                                .heightIn(min = remainingMinHeight)
+                                .padding(vertical = 24.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             errorContent(errorMessage)
@@ -570,11 +595,8 @@ internal fun OwnerHistoryResponsiveLayout(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = if (isTablet) 440.dp else 0.dp)
-                                .padding(
-                                    top = if (isTablet) 0.dp else 72.dp,
-                                    bottom = 48.dp
-                                ),
+                                .heightIn(min = remainingMinHeight)
+                                .padding(vertical = 24.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             EmptyResult(

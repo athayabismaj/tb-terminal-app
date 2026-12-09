@@ -1,32 +1,20 @@
 package com.tbterminal.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
@@ -35,28 +23,31 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import com.tbterminal.app.ui.components.notifications.InlineAlert
+import com.tbterminal.app.ui.components.notifications.LocalAppNotifier
+import com.tbterminal.app.ui.components.notifications.NotificationTone
+import com.tbterminal.app.ui.components.notifications.ToastCard
+import com.tbterminal.app.ui.components.notifications.ToastItem
+import com.tbterminal.app.ui.components.notifications.sanitizeNotificationCopy
 
 data class AppConfirmationSpec(
     val title: String,
@@ -138,15 +129,33 @@ fun AppConfirmDialog(
 }
 
 @Composable
-fun AppErrorState(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
-    Column(
-        modifier = modifier.fillMaxWidth().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(Icons.Outlined.Warning, contentDescription = "Terjadi masalah", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(32.dp))
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (onRetry != null) OutlinedButton(onClick = onRetry) { Text("Coba Lagi") }
+fun AppErrorState(
+    message: String,
+    modifier: Modifier = Modifier,
+    isRetrying: Boolean = false,
+    onRetry: (() -> Unit)? = null,
+) {
+    if (onRetry != null) {
+        InlineAlert(
+            title = "Gagal memuat data",
+            description = message,
+            tone = NotificationTone.ERROR,
+            actionLabel = "Coba lagi",
+            isRetrying = isRetrying,
+            onRetry = onRetry,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        )
+    } else {
+        Column(
+            modifier = modifier.fillMaxWidth().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Outlined.Warning, contentDescription = "Terjadi masalah", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(32.dp))
+            Text(sanitizeNotificationCopy(message), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -189,6 +198,50 @@ fun AppStatusChip(status: String, modifier: Modifier = Modifier) {
     }
 }
 
+enum class TopFeedbackTone {
+    SUCCESS,
+    ERROR,
+    WARNING,
+    INFO,
+}
+
+private fun resolveTopFeedbackTone(
+    text: String?,
+    isError: Boolean,
+    explicitTone: TopFeedbackTone?,
+): TopFeedbackTone {
+    if (explicitTone != null) return explicitTone
+    val lower = text.orEmpty().lowercase()
+    val isPassiveLocalFallback = listOf(
+        "sesi kas aktif dari data lokal",
+        "mode kas lokal aktif",
+    ).any { it in lower }
+    if (isPassiveLocalFallback) return TopFeedbackTone.WARNING
+    if (isError) return TopFeedbackTone.ERROR
+    val isOfflineOrWarningNotice = listOf(
+        "offline",
+        "tidak ada koneksi",
+        "data tersimpan di perangkat",
+        "kas lokal",
+        "data lokal",
+        "disimpan lokal",
+        "server terputus",
+        "server tidak tersambung",
+        "belum tersinkron",
+    ).any { it in lower }
+    return if (isOfflineOrWarningNotice) TopFeedbackTone.WARNING else TopFeedbackTone.SUCCESS
+}
+
+private fun TopFeedbackTone.toNotificationTone(): NotificationTone = when (this) {
+    TopFeedbackTone.SUCCESS -> NotificationTone.SUCCESS
+    TopFeedbackTone.ERROR -> NotificationTone.ERROR
+    TopFeedbackTone.WARNING -> NotificationTone.WARNING
+    TopFeedbackTone.INFO -> NotificationTone.INFO
+}
+
+/**
+ * Legacy compatibility wrapper delegating to root [LocalAppNotifier] / [ToastCard].
+ */
 @Composable
 fun TopFloatingCapsule(
     message: String?,
@@ -197,93 +250,155 @@ fun TopFloatingCapsule(
     onDismiss: () -> Unit = {},
     durationMillis: Long = 3500L,
     modifier: Modifier = Modifier,
+    tone: TopFeedbackTone? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    isRetrying: Boolean = false,
+    preferLocalRender: Boolean = false,
 ) {
-    val activeText = error ?: message
-    val effectiveIsError = isError || (error != null)
-
-    var isVisible by remember(activeText) { mutableStateOf(activeText != null) }
-
-    LaunchedEffect(activeText) {
-        if (activeText != null) {
-            isVisible = true
-            delay(durationMillis)
-            isVisible = false
-            onDismiss()
-        }
+    val activeText = error?.takeIf { it.isNotBlank() } ?: message?.takeIf { it.isNotBlank() }
+    val effectiveIsError = isError || !error.isNullOrBlank()
+    val effectiveTone = remember(activeText, effectiveIsError, tone) {
+        resolveTopFeedbackTone(
+            text = activeText,
+            isError = effectiveIsError,
+            explicitTone = tone,
+        )
     }
+
+    val rootNotifier = LocalAppNotifier.current
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnAction by rememberUpdatedState(onAction)
+
+    if (rootNotifier != null && !preferLocalRender) {
+        var activePersistentKey by remember { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(activeText, effectiveTone, actionLabel, durationMillis) {
+            activePersistentKey?.let { prevKey ->
+                rootNotifier.dismissByKey(prevKey, invokeCallback = false)
+                activePersistentKey = null
+            }
+
+            val text = activeText ?: return@LaunchedEffect
+            val cleanText = sanitizeNotificationCopy(text)
+            val key = "capsule:${effectiveTone.name}:$cleanText"
+            val hasAction = !actionLabel.isNullOrBlank() && currentOnAction != null
+            val retryLambda: (suspend () -> Boolean)? = if (hasAction) {
+                {
+                    currentOnAction?.invoke()
+                    currentOnDismiss()
+                    true
+                }
+            } else {
+                null
+            }
+
+            when (effectiveTone) {
+                TopFeedbackTone.SUCCESS -> rootNotifier.success(
+                    title = cleanText,
+                    key = key,
+                    durationMillis = durationMillis,
+                    onDismiss = { currentOnDismiss() },
+                )
+                TopFeedbackTone.INFO -> rootNotifier.info(
+                    title = cleanText,
+                    key = key,
+                    durationMillis = durationMillis,
+                    onDismiss = { currentOnDismiss() },
+                )
+                TopFeedbackTone.WARNING -> {
+                    val timeout = durationMillis.coerceAtLeast(4000L)
+                    val postedId = rootNotifier.warning(
+                        title = cleanText,
+                        key = key,
+                        actionLabel = actionLabel,
+                        onAction = retryLambda,
+                        durationMillis = timeout,
+                        onDismiss = { currentOnDismiss() },
+                    )
+                    if (postedId == null) {
+                        currentOnDismiss()
+                    } else if (hasAction) {
+                        activePersistentKey = key
+                    }
+                }
+                TopFeedbackTone.ERROR -> {
+                    val postedId = rootNotifier.error(
+                        title = cleanText,
+                        key = key,
+                        actionLabel = actionLabel,
+                        onAction = retryLambda,
+                        onDismiss = { currentOnDismiss() },
+                    )
+                    if (postedId == null) {
+                        currentOnDismiss()
+                    } else {
+                        activePersistentKey = key
+                    }
+                }
+            }
+        }
+
+        DisposableEffect(rootNotifier) {
+            onDispose {
+                activePersistentKey?.let { key ->
+                    rootNotifier.dismissByKey(key, invokeCallback = false)
+                }
+            }
+        }
+        return
+    }
+
+    // Isolated previews, modal windows, or component unit tests without root ToastHost.
+    var isVisible by remember(activeText, effectiveTone) { mutableStateOf(activeText != null) }
 
     AnimatedVisibility(
         visible = isVisible && activeText != null,
-        enter = slideInVertically(
-            initialOffsetY = { -it },
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-        ) + fadeIn(animationSpec = tween(200)),
-        exit = slideOutVertically(
-            targetOffsetY = { -it },
-            animationSpec = tween(200),
-        ) + fadeOut(animationSpec = tween(150)),
+        enter = fadeIn(animationSpec = tween(180)) +
+            slideInVertically(animationSpec = tween(200)) { -it / 2 },
+        exit = fadeOut(animationSpec = tween(150)) +
+            slideOutVertically(animationSpec = tween(160)) { -it / 2 },
         modifier = modifier,
     ) {
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = Color.White,
-            border = BorderStroke(
-                1.dp,
-                if (effectiveIsError) Color(0xFFFECACA) else Color(0xFFC2DFD4),
-            ),
-            shadowElevation = 8.dp,
-            modifier = Modifier
-                .clickable {
-                    isVisible = false
-                    onDismiss()
-                }
-                .wrapContentSize(),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(if (effectiveIsError) Color(0xFFFEE2E2) else Color(0xFFE1EFEA)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (effectiveIsError) Icons.Outlined.ErrorOutline else Icons.Outlined.Check,
-                        contentDescription = if (effectiveIsError) "Gagal" else "Berhasil",
-                        tint = if (effectiveIsError) Color(0xFFDC2626) else Color(0xFF256B57),
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-
-                Text(
-                    text = activeText.orEmpty(),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (effectiveIsError) Color(0xFF991B1B) else Color(0xFF0F172A),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = "Tutup",
-                    tint = Color(0xFF94A3B8),
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clickable {
-                            isVisible = false
-                            onDismiss()
-                        },
-                )
-            }
+        val cleanText = sanitizeNotificationCopy(activeText.orEmpty())
+        val hasAction = !actionLabel.isNullOrBlank() && onAction != null
+        val toastItem = remember(cleanText, effectiveTone, actionLabel, durationMillis, isRetrying) {
+            ToastItem(
+                id = cleanText,
+                key = cleanText,
+                tone = effectiveTone.toNotificationTone(),
+                title = cleanText,
+                actionLabel = actionLabel,
+                onAction = if (hasAction) {
+                    {
+                        isVisible = false
+                        onDismiss()
+                        onAction.invoke()
+                        true
+                    }
+                } else {
+                    null
+                },
+                onDismiss = onDismiss,
+                durationMillis = if (effectiveTone == TopFeedbackTone.WARNING) {
+                    durationMillis.coerceAtLeast(4000L)
+                } else {
+                    durationMillis
+                },
+                showCloseButton = effectiveTone == TopFeedbackTone.ERROR,
+                persistent = effectiveTone == TopFeedbackTone.ERROR || (effectiveTone == TopFeedbackTone.WARNING && hasAction),
+            )
         }
+
+        ToastCard(
+            item = toastItem,
+            onDismiss = {
+                isVisible = false
+                onDismiss()
+            },
+            cardTestTag = "top-floating-capsule",
+            actionTestTag = "top-floating-capsule-action",
+            closeTestTag = "top-floating-capsule-dismiss",
+        )
     }
 }

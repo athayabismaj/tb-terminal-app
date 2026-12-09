@@ -13,12 +13,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.CashTransaction
+import com.tbterminal.app.ui.cash.CashMovementItem
 import com.tbterminal.app.ui.cash.CashReconciliationUiState
-import com.tbterminal.app.ui.cashier.session.components.ShiftPaymentBreakdownBottomSheet
-import com.tbterminal.app.ui.cashier.session.components.ShiftRecentTransactionsSection
-import com.tbterminal.app.ui.cashier.session.components.ShiftReprintChooserDialog
-import com.tbterminal.app.ui.cashier.session.components.ShiftSingleLineSummaryCard
-import com.tbterminal.app.ui.cashier.session.components.ShiftUtilityRow
+import com.tbterminal.app.ui.cashier.session.components.KasShiftActionPanel
+import com.tbterminal.app.ui.cashier.session.components.KasShiftHeroCard
+import com.tbterminal.app.ui.cashier.session.components.ShiftCashMovementsSection
+import com.tbterminal.app.ui.cashier.session.components.ShiftTransactionHistoryLinkCard
+import com.tbterminal.app.ui.theme.OwnerPageBg
 import com.tbterminal.app.ui.theme.TbterminalappTheme
 import java.math.BigDecimal
 
@@ -93,9 +94,29 @@ private val sampleTransactions = listOf(
     )
 )
 
+private val sampleCashMovements = listOf(
+    CashMovementItem(
+        id = "MOV-01",
+        title = "Pecahan Kembalian",
+        categoryLabel = "Tambah Modal Kembalian",
+        isCashIn = true,
+        amount = BigDecimal("100000"),
+        createdAt = "2026-11-17T08:15:00Z"
+    ),
+    CashMovementItem(
+        id = "MOV-02",
+        title = "Isi Pertalite Truk",
+        categoryLabel = "Bensin Armada",
+        isCashIn = false,
+        amount = BigDecimal("50000"),
+        createdAt = "2026-11-17T09:40:00Z"
+    )
+)
+
 private val sampleActiveUiState = CashReconciliationUiState(
     activeSession = sampleActiveSession,
     transactions = sampleTransactions,
+    cashMovements = sampleCashMovements,
     total = 4,
     totalCashIn = BigDecimal("100000"),
     totalCashOut = BigDecimal("50000"),
@@ -146,77 +167,67 @@ fun PreviewCashierSessionActive() {
     }
 }
 
-@Preview(name = "Fase 4 - Shift Single-Line Summary Card", showBackground = true, widthDp = 390)
+@Preview(name = "Kas - Shift Hero Card", showBackground = true, widthDp = 390)
 @Composable
-fun PreviewShiftSingleLineSummaryCard() {
+fun PreviewKasShiftHeroCard() {
     TbterminalappTheme {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFFF8FAF9))
+                .background(OwnerPageBg)
                 .padding(16.dp)
         ) {
-            ShiftSingleLineSummaryCard(
+            KasShiftHeroCard(
                 omzet = BigDecimal("1403000"),
                 transactionCount = 4,
                 expectedCash = BigDecimal("1650000"),
                 isPrivacyHidden = false,
                 onTogglePrivacy = {},
+                showDetailAction = true,
                 onClickDetail = {}
             )
         }
     }
 }
 
-@Preview(name = "Fase 4 - Shift Utility Row (48dp Touch Targets)", showBackground = true, widthDp = 390)
+@Preview(name = "Kas - Shift Action Panel", showBackground = true, widthDp = 390)
 @Composable
-fun PreviewShiftUtilityRow() {
+fun PreviewKasShiftActionPanel() {
     TbterminalappTheme {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFFF8FAF9))
+                .background(OwnerPageBg)
                 .padding(16.dp)
         ) {
-            ShiftUtilityRow(
+            KasShiftActionPanel(
                 onKasMasukKeluarClick = {},
-                onCetakUlangClick = {},
+                onPrintShiftSlipClick = {},
                 onTutupShiftClick = {}
             )
         }
     }
 }
 
-@Preview(name = "Fase 4 - Shift Recent Transactions", showBackground = true, widthDp = 390)
+@Preview(name = "Kas - Aktivitas Kas & Riwayat", showBackground = true, widthDp = 390)
 @Composable
-fun PreviewShiftRecentTransactions() {
+fun PreviewShiftCashMovements() {
     TbterminalappTheme {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFFF8FAF9))
+                .background(OwnerPageBg)
                 .padding(16.dp)
         ) {
-            ShiftRecentTransactionsSection(
-                transactions = sampleTransactions,
-                totalTransactions = 4,
-                onTransactionHistoryClick = {},
-                onReprintTransaction = {}
-            )
+            androidx.compose.foundation.layout.Column(
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+            ) {
+                ShiftCashMovementsSection(movements = sampleCashMovements)
+                ShiftTransactionHistoryLinkCard(
+                    transactionCount = 4,
+                    onClick = {}
+                )
+            }
         }
-    }
-}
-
-@Preview(name = "Fase 4 - Shift Reprint Chooser Dialog", showBackground = true, widthDp = 390)
-@Composable
-fun PreviewShiftReprintDialog() {
-    TbterminalappTheme {
-        ShiftReprintChooserDialog(
-            hasActiveShift = true,
-            latestTransaction = sampleTransactions.first(),
-            onPrintShiftSlip = {},
-            onOpenTransactionHistory = {},
-            onDismiss = {}
-        )
     }
 }

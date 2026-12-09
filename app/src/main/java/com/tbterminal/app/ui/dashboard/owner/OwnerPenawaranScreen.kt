@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -274,7 +275,8 @@ internal fun OwnerPenawaranRoute(
                 onDismiss = onDismissMessage,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
                     .zIndex(99f)
             )
         }
@@ -1066,7 +1068,7 @@ private fun OwnerPenawaranDetailFooter(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(52.dp)
                         .clip(buttonShape)
                         .background(if (isMutating) Muted else Brand)
                         .clickable(
@@ -1082,7 +1084,7 @@ private fun OwnerPenawaranDetailFooter(
                     Text(
                         text = "Proses transaksi kasir (POS)",
                         style = ownerTextStyle(
-                            fontSize = 15.sp,
+                            fontSize = 16.sp,
                             lineHeight = 20.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = OnBrand
@@ -1100,7 +1102,7 @@ private fun OwnerPenawaranDetailFooter(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .height(52.dp)
                         .clip(buttonShape)
                         .background(SurfaceWhite)
                         .border(width = 1.dp, color = OwnerBorder, shape = buttonShape)
@@ -1116,7 +1118,7 @@ private fun OwnerPenawaranDetailFooter(
                     Text(
                         text = "WhatsApp",
                         style = ownerTextStyle(
-                            fontSize = 15.sp,
+                            fontSize = 16.sp,
                             lineHeight = 20.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Ink
@@ -1128,7 +1130,7 @@ private fun OwnerPenawaranDetailFooter(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .height(52.dp)
                         .clip(buttonShape)
                         .background(Brand)
                         .clickable(
@@ -1149,7 +1151,7 @@ private fun OwnerPenawaranDetailFooter(
                     Text(
                         text = "Cetak PDF",
                         style = ownerTextStyle(
-                            fontSize = 15.sp,
+                            fontSize = 16.sp,
                             lineHeight = 20.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = OnBrand

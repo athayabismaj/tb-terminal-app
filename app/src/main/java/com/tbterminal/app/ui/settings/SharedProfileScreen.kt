@@ -45,22 +45,8 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Pin
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.*
+import com.tbterminal.app.ui.components.AppAlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -197,25 +183,27 @@ fun SharedProfileScreen(
                 onDismiss = onClearMessage,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
                     .zIndex(99f),
             )
         }
     }
 
     if (confirmLogout && onLogout != null) {
-        AlertDialog(
-            onDismissRequest = { confirmLogout = false },
-            title = { Text("Keluar dari akun?") },
-            text = { Text("Anda perlu masuk kembali untuk menggunakan aplikasi.") },
-            confirmButton = {
-                TextButton(
-                    onClick = { confirmLogout = false; onLogout() },
-                    enabled = !uiState.isSaving,
-                    modifier = Modifier.testTag("account-confirm-logout"),
-                ) { Text("Keluar") }
+        AppAlertDialog(
+            title = "Keluar dari akun?",
+            message = "Anda perlu masuk kembali untuk menggunakan aplikasi.",
+            onDismiss = { confirmLogout = false },
+            confirmText = "Keluar",
+            onConfirm = {
+                confirmLogout = false
+                onLogout()
             },
-            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Batal") } },
+            dismissText = "Batal",
+            isDestructive = true,
+            confirmEnabled = !uiState.isSaving,
+            confirmTestTag = "account-confirm-logout"
         )
     }
 

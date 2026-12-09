@@ -3,7 +3,6 @@ package com.tbterminal.app.ui.receivables
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
@@ -38,18 +35,31 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
+import com.tbterminal.app.ui.components.AppSheetFooterContainer
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.displayStoreName
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.BrandTint
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -174,7 +184,6 @@ internal fun QuickBillCustomerBottomSheet(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickBillBottomSheetContent(
     customersWithDebt: List<QuickBillCustomerItem>,
@@ -183,7 +192,6 @@ private fun QuickBillBottomSheetContent(
 ) {
     val context = LocalContext.current
     val storeName = LocalStoreIdentity.current.displayStoreName()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var selectedCustomerId by remember(initialCustomerId, customersWithDebt) {
         mutableStateOf(initialCustomerId ?: customersWithDebt.firstOrNull()?.id)
@@ -218,496 +226,426 @@ private fun QuickBillBottomSheetContent(
         mutableStateOf(initialText)
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(44.dp)
-                        .height(5.dp)
-                        .background(Color(0xFFCBD5E1), CircleShape)
-                )
-            }
-        },
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Tagih via WhatsApp",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Kirim rincian tagihan langsung ke nomor pelanggan",
-                        fontSize = 12.sp,
-                        color = Color(0xFF64748B)
-                    )
-                }
+    var sheetFeedback by remember { mutableStateOf<String?>(null) }
 
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                        .clickable { onDismiss() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Tutup",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            HorizontalDivider(color = Color(0xFFF1F5F9))
-
-            if (customersWithDebt.isEmpty()) {
-                Surface(
-                    color = Color(0xFFF8FAFC),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+    AppSheetModal(
+        title = "Tagih via WhatsApp",
+        subtitle = "Kirim rincian tagihan langsung ke nomor pelanggan",
+        onDismiss = onDismiss,
+        maxPhoneHeightFraction = 0.85f,
+        scrollable = false,
+        footer = if (customersWithDebt.isNotEmpty() && selectedCustomer != null) {
+            { isTablet ->
+                AppSheetFooterContainer(isTablet = isTablet) {
+                    Button(
+                        onClick = {
+                            shareReminderViaWhatsApp(
+                                context = context,
+                                message = editedMessageText,
+                                phoneNumber = selectedCustomer.phone
+                            )
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Brand,
+                            contentColor = OnBrand
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .background(Color(0xFFDCFCE7), CircleShape),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                Icons.Outlined.Check,
+                                painter = painterResource(id = R.drawable.ic_whatsapp),
                                 contentDescription = null,
-                                tint = Color(0xFF15803D),
-                                modifier = Modifier.size(24.dp)
+                                tint = OnBrand,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Kirim ke WhatsApp",
+                                style = ownerTextStyle(16.sp, 20.sp, FontWeight.SemiBold, OnBrand)
                             )
                         }
-                        Text(
-                            text = "Semua Piutang Lunas",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A)
-                        )
-                        Text(
-                            text = "Tidak ada tagihan piutang aktif yang perlu ditagih saat ini.",
-                            fontSize = 12.sp,
-                            color = Color(0xFF64748B),
-                            lineHeight = 16.sp
-                        )
                     }
                 }
-            } else if (selectedCustomer != null) {
-                // Scrollable Content
+            }
+        } else {
+            null
+        }
+    ) { isTablet ->
+        val horizontalPad = if (isTablet) 24.dp else 20.dp
+
+        TopFloatingCapsule(
+            message = sheetFeedback,
+            onDismiss = { sheetFeedback = null },
+            preferLocalRender = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPad, vertical = 4.dp)
+                .zIndex(99f),
+        )
+
+        HorizontalDivider(color = OwnerDivider)
+
+        if (customersWithDebt.isEmpty()) {
+            Surface(
+                color = ChipBg,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, OwnerBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPad, vertical = 20.dp)
+            ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Selection chip if > 1 customer
-                    if (customersWithDebt.size > 1) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            customersWithDebt.forEach { item ->
-                                val isSelected = item.id == selectedCustomerId
-                                Surface(
-                                    onClick = { selectedCustomerId = item.id },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) Color(0xFF10533C) else Color(0xFFF8FAFC),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isSelected) Color(0xFF10533C) else Color(0xFFE2E8F0)
-                                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(BrandTint, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = Brand,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Text(
+                        text = "Semua Piutang Lunas",
+                        style = ownerTextStyle(16.sp, 22.sp, FontWeight.Bold, Ink)
+                    )
+                    Text(
+                        text = "Tidak ada tagihan piutang aktif yang perlu ditagih saat ini.",
+                        style = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Muted)
+                    )
+                }
+            }
+        } else if (selectedCustomer != null) {
+            // Scrollable Content
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = horizontalPad, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Selection chip if > 1 customer
+                if (customersWithDebt.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        customersWithDebt.forEach { item ->
+                            val isSelected = item.id == selectedCustomerId
+                            Surface(
+                                onClick = { selectedCustomerId = item.id },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) Brand else ChipBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) Brand else OwnerBorder
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = item.name,
+                                    Text(
+                                        text = item.name,
+                                        style = ownerTextStyle(
+                                            fontSize = 13.sp,
+                                            lineHeight = 18.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (isSelected) OnBrand else Ink
+                                        )
+                                    )
+                                    Text(
+                                        text = item.totalRemaining.currencyText(),
+                                        style = ownerTextStyle(
                                             fontSize = 12.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) Color.White else Color(0xFF1E293B)
+                                            lineHeight = 16.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            color = if (isSelected) BrandTint else Muted
                                         )
-                                        Text(
-                                            text = item.totalRemaining.currencyText(),
-                                            fontSize = 11.sp,
-                                            color = if (isSelected) Color(0xFFD1FAE5) else Color(0xFF64748B)
-                                        )
-                                    }
+                                    )
                                 }
                             }
                         }
                     }
+                }
 
-                    // Section Customer Card
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "PILIH PELANGGAN",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF64748B),
-                            letterSpacing = 0.8.sp
-                        )
+                // Section Customer Card
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Pelanggan terpilih",
+                        style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink)
+                    )
 
-                        Surface(
-                            color = Color.White,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            shadowElevation = 0.5.dp,
-                            modifier = Modifier.fillMaxWidth()
+                    Surface(
+                        color = SurfaceWhite,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, OwnerBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp)
+                            // Top Row: Avatar + Name + Phone and Total Piutang
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Top Row: Avatar + Name + Phone and Total Piutang
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier.weight(1f)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .background(BrandTint, CircleShape)
+                                            .border(
+                                                BorderStroke(1.dp, Brand.copy(alpha = 0.25f)),
+                                                CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .background(Color(0xFF10533C).copy(alpha = 0.10f), CircleShape)
-                                                .border(
-                                                    BorderStroke(1.dp, Color(0xFF10533C).copy(alpha = 0.20f)),
-                                                    CircleShape
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = getInitials(selectedCustomer.name),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF10533C)
-                                            )
-                                        }
-
-                                        Column {
-                                            Text(
-                                                text = selectedCustomer.name,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF0F172A),
-                                                maxLines = 1
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = selectedCustomer.phone ?: "No. WhatsApp belum diisi",
-                                                fontSize = 12.sp,
-                                                color = Color(0xFF64748B)
-                                            )
-                                        }
+                                        Text(
+                                            text = getInitials(selectedCustomer.name),
+                                            style = ownerTextStyle(13.sp, 16.sp, FontWeight.Bold, Brand)
+                                        )
                                     }
 
-                                    Column(horizontalAlignment = Alignment.End) {
+                                    Column {
                                         Text(
-                                            text = "Total Piutang",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = Color(0xFF64748B)
+                                            text = selectedCustomer.name,
+                                            style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink),
+                                            maxLines = 1
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
-                                            text = selectedCustomer.totalRemaining.currencyText(),
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF10533C)
+                                            text = selectedCustomer.phone ?: "No. WhatsApp belum diisi",
+                                            style = ownerTextStyle(12.sp, 16.sp, FontWeight.Normal, Muted)
                                         )
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(10.dp))
-                                HorizontalDivider(color = Color(0xFFF1F5F9))
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "Total Piutang",
+                                        style = ownerTextStyle(11.sp, 15.sp, FontWeight.Medium, Muted)
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = selectedCustomer.totalRemaining.currencyText(),
+                                        style = ownerTextStyle(16.sp, 20.sp, FontWeight.Bold, Brand, tabularNumbers = true)
+                                    )
+                                }
+                            }
 
-                                // Bottom Row: Unpaid Invoices count + Due Date
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = OwnerDivider)
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Bottom Row: Unpaid Invoices count + Due Date
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
-                                            contentDescription = null,
-                                            tint = Color(0xFF94A3B8),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = "${selectedCustomer.unpaidInvoices.size} Nota Belum Lunas",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = Color(0xFF334155)
-                                        )
-                                    }
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = "Jatuh Tempo:",
-                                            fontSize = 11.sp,
-                                            color = Color(0xFF94A3B8)
-                                        )
-                                        val formattedDue = formatDateIndo(selectedCustomer.nearestDue)
-                                        val isOverdue = selectedCustomer.overdueCount > 0
-                                        Text(
-                                            text = formattedDue,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (isOverdue) Color(0xFFE11D48) else Color(0xFF334155)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Section Format Pesan
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "FORMAT PESAN",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF64748B),
-                            letterSpacing = 0.8.sp
-                        )
-
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            HorizontalDivider(
-                                color = Color(0xFFE2E8F0),
-                                thickness = 1.dp,
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                            )
-
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                QuickBillFormatMode.entries.forEach { mode ->
-                                    val isSelected = formatMode == mode
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable {
-                                                if (formatMode != mode) {
-                                                    formatMode = mode
-                                                    editedMessageText = buildWhatsAppReminderText(
-                                                        customerName = selectedCustomer.name,
-                                                        totalRemainingText = selectedCustomer.totalRemaining.currencyText(),
-                                                        unpaidInvoices = selectedCustomer.unpaidInvoices,
-                                                        overdueCount = selectedCustomer.overdueCount,
-                                                        nearestDueDate = selectedCustomer.nearestDue,
-                                                        mode = mode,
-                                                        storeName = storeName
-                                                    )
-                                                }
-                                            },
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            text = mode.label,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (isSelected) Color(0xFF10533C) else Color(0xFF64748B),
-                                            modifier = Modifier.padding(bottom = 10.dp)
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(2.dp)
-                                                .background(if (isSelected) Color(0xFF10533C) else Color.Transparent)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Section Pratinjau Pesan
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Pratinjau Pesan",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF334155)
-                            )
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                // Tombol Reset
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            editedMessageText = buildWhatsAppReminderText(
-                                                customerName = selectedCustomer.name,
-                                                totalRemainingText = selectedCustomer.totalRemaining.currencyText(),
-                                                unpaidInvoices = selectedCustomer.unpaidInvoices,
-                                                overdueCount = selectedCustomer.overdueCount,
-                                                nearestDueDate = selectedCustomer.nearestDue,
-                                                mode = formatMode,
-                                                storeName = storeName
-                                            )
-                                            Toast.makeText(context, "Format pesan dipulihkan", Toast.LENGTH_SHORT).show()
-                                        },
-                                    contentAlignment = Alignment.Center
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Refresh,
-                                        contentDescription = "Pulihkan format awal",
-                                        tint = Color(0xFF64748B),
-                                        modifier = Modifier.size(16.dp)
+                                        imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
+                                        contentDescription = null,
+                                        tint = Muted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "${selectedCustomer.unpaidInvoices.size} Nota Belum Lunas",
+                                        style = ownerTextStyle(12.sp, 16.sp, FontWeight.Medium, Ink)
                                     )
                                 }
 
-                                // Tombol Copy
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            copyTextToClipboard(context, "Pesan Tagihan", editedMessageText)
-                                            Toast.makeText(context, "Teks pesan berhasil disalin!", Toast.LENGTH_SHORT).show()
-                                        },
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ContentCopy,
-                                        contentDescription = "Salin teks",
-                                        tint = Color(0xFF64748B),
-                                        modifier = Modifier.size(16.dp)
+                                    Text(
+                                        text = "Jatuh Tempo:",
+                                        style = ownerTextStyle(11.sp, 15.sp, FontWeight.Normal, Muted)
+                                    )
+                                    val formattedDue = formatDateIndo(selectedCustomer.nearestDue)
+                                    val isOverdue = selectedCustomer.overdueCount > 0
+                                    Text(
+                                        text = formattedDue,
+                                        style = ownerTextStyle(
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (isOverdue) FieldErrorColor else Ink
+                                        )
                                     )
                                 }
                             }
-                        }
-
-                        // Message Text Box
-                        Surface(
-                            color = Color.White,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            BasicTextField(
-                                value = editedMessageText,
-                                onValueChange = { editedMessageText = it },
-                                textStyle = TextStyle(
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF1E293B),
-                                    lineHeight = 18.sp,
-                                    fontFamily = KawanSans
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp)
-                                    .heightIn(min = 160.dp, max = 280.dp),
-                                cursorBrush = SolidColor(Color(0xFF10533C))
-                            )
                         }
                     }
                 }
 
-                // Sticky Bottom CTA (Footer)
-                Surface(
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                // Section Format Pesan
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Format pesan",
+                        style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink)
+                    )
+
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(
+                            color = OwnerDivider,
+                            thickness = 1.dp,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            QuickBillFormatMode.entries.forEach { mode ->
+                                val isSelected = formatMode == mode
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            if (formatMode != mode) {
+                                                formatMode = mode
+                                                editedMessageText = buildWhatsAppReminderText(
+                                                    customerName = selectedCustomer.name,
+                                                    totalRemainingText = selectedCustomer.totalRemaining.currencyText(),
+                                                    unpaidInvoices = selectedCustomer.unpaidInvoices,
+                                                    overdueCount = selectedCustomer.overdueCount,
+                                                    nearestDueDate = selectedCustomer.nearestDue,
+                                                    mode = mode,
+                                                    storeName = storeName
+                                                )
+                                            }
+                                        },
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = ownerTextStyle(
+                                            fontSize = 13.sp,
+                                            lineHeight = 18.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (isSelected) Brand else Muted
+                                        ),
+                                        modifier = Modifier.padding(bottom = 10.dp)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(2.dp)
+                                            .background(if (isSelected) Brand else Color.Transparent)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Section Pratinjau Pesan
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
-                            onClick = {
-                                shareReminderViaWhatsApp(
-                                    context = context,
-                                    message = editedMessageText,
-                                    phoneNumber = selectedCustomer.phone
-                                )
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF10533C),
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(vertical = 12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                        Text(
+                            text = "Pratinjau pesan",
+                            style = ownerTextStyle(14.sp, 20.sp, FontWeight.SemiBold, Ink)
+                        )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            // Tombol Reset
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        editedMessageText = buildWhatsAppReminderText(
+                                            customerName = selectedCustomer.name,
+                                            totalRemainingText = selectedCustomer.totalRemaining.currencyText(),
+                                            unpaidInvoices = selectedCustomer.unpaidInvoices,
+                                            overdueCount = selectedCustomer.overdueCount,
+                                            nearestDueDate = selectedCustomer.nearestDue,
+                                            mode = formatMode,
+                                            storeName = storeName
+                                        )
+                                        sheetFeedback = "Format pesan dipulihkan"
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.ic_whatsapp),
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = "Pulihkan format awal",
+                                    tint = Muted,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Kirim ke WhatsApp",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
+                            }
+
+                            // Tombol Copy
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        copyTextToClipboard(context, "Pesan Tagihan", editedMessageText)
+                                        sheetFeedback = "Teks pesan disalin"
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = "Salin teks",
+                                    tint = Muted,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
+                    }
+
+                    // Message Text Box
+                    Surface(
+                        color = SurfaceWhite,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, OwnerBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        BasicTextField(
+                            value = editedMessageText,
+                            onValueChange = { editedMessageText = it },
+                            textStyle = ownerTextStyle(13.sp, 18.sp, FontWeight.Normal, Ink),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                                .heightIn(min = 160.dp, max = 280.dp),
+                            cursorBrush = SolidColor(Brand)
+                        )
                     }
                 }
             }

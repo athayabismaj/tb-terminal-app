@@ -328,6 +328,7 @@ internal fun KeuanganScreenContent(
             title = "Gagal memuat keuangan",
             message = state.error.orEmpty(),
             actionLabel = "Coba lagi",
+            isRetrying = state.loading,
             onAction = onRetryError,
             onDismiss = onDismissError,
             visible = !state.error.isNullOrBlank(),

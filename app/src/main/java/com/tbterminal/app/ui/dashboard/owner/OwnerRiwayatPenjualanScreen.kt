@@ -3,6 +3,9 @@ package com.tbterminal.app.ui.dashboard.owner
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -20,10 +23,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tbterminal.app.data.model.CashTransaction
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.ui.components.RefreshableContent
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
+import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.offline.LocalPendingTransactionUi
 import com.tbterminal.app.ui.offline.LocalPendingTransactionsCard
 import com.tbterminal.app.ui.salestransactions.AdminTransactionHistoryUiState
@@ -55,10 +60,9 @@ internal fun ownerSalesEmptySpec(
         description = "Tidak ada transaksi yang cocok dengan filter atau kata kunci saat ini."
     )
 } else {
-    // TODO: Desain final keadaan belum ada transaksi penjualan sama sekali (tanpa filter) belum dibuat; sementara gunakan layout yang sama tanpa menambah komponen baru.
     OwnerSalesEmptySpec(
         title = "Belum ada transaksi penjualan",
-        description = null
+        description = "Transaksi penjualan yang tercatat akan muncul di sini."
     )
 }
 
@@ -134,8 +138,21 @@ internal fun OwnerRiwayatPenjualanRoute(
     onProductsClick: () -> Unit,
     onReceivablesClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onDismissError: () -> Unit
+    onDismissError: () -> Unit,
+    autoFocusSearch: Boolean = true,
+    topActionContent: (@Composable () -> Unit)? = null,
+    onQuotationsClick: (() -> Unit)? = null,
 ) {
+    val cashierChrome = LocalCashierScreenChrome.current
+    val showBackButton = cashierChrome == null
+    val trailingTopBarAction = onQuotationsClick?.let { openQuotations ->
+        OwnerTopBarIconAction(
+            icon = OwnerIcons.DocumentReport,
+            contentDescription = "Daftar Penawaran (RAB)",
+            testTag = "cashier-history-quotations",
+            onClick = openQuotations,
+        )
+    }
     val destinationNavigator = LocalAdminDestinationNavigator.current
     val navigateBack: () -> Unit = onBack ?: {
         destinationNavigator?.invoke(AdminDestination.TransactionsHub) ?: onDashboardClick()
@@ -302,7 +319,12 @@ internal fun OwnerRiwayatPenjualanRoute(
                     onOpenFilter = onOpenFilter,
                     onNavSelect = ::handleNavSelect,
                     onRetry = onRefresh,
-                    offlineDataLabel = uiState.offlineDataLabel
+                    offlineDataLabel = uiState.offlineDataLabel,
+                    autoFocusSearch = autoFocusSearch,
+                    isFiltered = hasActiveFilterOrSearch,
+                    topActionContent = topActionContent,
+                    showBackButton = showBackButton,
+                    trailingTopBarAction = trailingTopBarAction,
                 )
             } else {
                 OwnerRiwayatPenjualanDataScreen(
@@ -335,18 +357,28 @@ internal fun OwnerRiwayatPenjualanRoute(
                         pendingLoadMorePage = retryPage
                         onRetryLoadMore(retryPage)
                     },
-                    onNavSelect = ::handleNavSelect
+                    onNavSelect = ::handleNavSelect,
+                    autoFocusSearch = autoFocusSearch,
+                    isFiltered = hasActiveFilterOrSearch,
+                    topActionContent = topActionContent,
+                    showBackButton = showBackButton,
+                    trailingTopBarAction = trailingTopBarAction,
                 )
             }
         }
 
         if (accumulatedTransactions.isNotEmpty() && !isLoadMoreError) {
+            val isSalesRetryable = UserFacingErrorMapper.isNetworkOrServerMessage(uiState.error)
             TopFloatingCapsule(
                 message = null,
                 error = uiState.error,
+                actionLabel = if (isSalesRetryable) "Coba lagi" else null,
+                onAction = if (isSalesRetryable) onRefresh else null,
                 onDismiss = onDismissError,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
                     .zIndex(99f)
             )
         }
@@ -386,6 +418,10 @@ internal fun OwnerRiwayatPenjualanScreen(
     onRetry: () -> Unit = {},
     dataContent: @Composable (isTablet: Boolean) -> Unit = {},
     offlineDataLabel: String? = null,
+    isFiltered: Boolean = false,
+    topActionContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
+    trailingTopBarAction: OwnerTopBarIconAction? = null,
 ) {
     OwnerHistoryResponsiveLayout(
         title = "Riwayat Penjualan",
@@ -421,6 +457,10 @@ internal fun OwnerRiwayatPenjualanScreen(
         modifier = modifier,
         autoFocusSearch = autoFocusSearch,
         offlineDataLabel = offlineDataLabel,
+        isFiltered = isFiltered,
+        topActionContent = topActionContent,
+        showBackButton = showBackButton,
+        trailingTopBarAction = trailingTopBarAction,
     )
 }
 
@@ -451,7 +491,11 @@ internal fun OwnerRiwayatPenjualanDataScreen(
     onSyncClick: (Long) -> Unit = {},
     onSyncAllClick: () -> Unit = {},
     autoFocusSearch: Boolean = true,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    isFiltered: Boolean = false,
+    topActionContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
+    trailingTopBarAction: OwnerTopBarIconAction? = null,
 ) {
     val showPendingCard = localPendingTransactions.isNotEmpty() ||
         !localSyncMessage.isNullOrBlank() ||
@@ -505,6 +549,10 @@ internal fun OwnerRiwayatPenjualanDataScreen(
         autoFocusSearch = autoFocusSearch,
         listState = listState,
         offlineDataLabel = offlineDataLabel,
+        isFiltered = isFiltered,
+        topActionContent = topActionContent,
+        showBackButton = showBackButton,
+        trailingTopBarAction = trailingTopBarAction,
         topNoticeContent = if (showPendingCard) {
             {
                 LocalPendingTransactionsCard(

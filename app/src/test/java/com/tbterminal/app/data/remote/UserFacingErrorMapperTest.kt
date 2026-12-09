@@ -1,6 +1,8 @@
 package com.tbterminal.app.data.remote
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UserFacingErrorMapperTest {
@@ -18,6 +20,18 @@ class UserFacingErrorMapperTest {
     @Test
     fun mapsTransportAndTimeoutSeparately() {
         assertEquals(
+            "Tidak ada koneksi internet. Periksa Wi-Fi atau data seluler.",
+            UserFacingErrorMapper.message(code = "NETWORK_UNAVAILABLE"),
+        )
+        assertEquals(
+            "Server tidak merespons. Pastikan server aktif atau coba lagi nanti.",
+            UserFacingErrorMapper.message(code = "CONNECTION_FAILED"),
+        )
+        assertEquals(
+            "Server tidak merespons. Pastikan server aktif atau coba lagi nanti.",
+            UserFacingErrorMapper.message(code = "CONNECT_TIMEOUT"),
+        )
+        assertEquals(
             "Koneksi bermasalah. Periksa jaringan dan status server.",
             UserFacingErrorMapper.message(code = "CONNECTION_INTERRUPTED"),
         )
@@ -25,6 +39,15 @@ class UserFacingErrorMapperTest {
             "Request terlalu lama. Periksa koneksi lalu coba lagi.",
             UserFacingErrorMapper.message(code = "NETWORK_TIMEOUT"),
         )
+    }
+
+    @Test
+    fun detectsNetworkAndServerMessagesAccurately() {
+        assertTrue(UserFacingErrorMapper.isNetworkOrServerMessage("Server sedang mengalami gangguan. Silakan coba beberapa saat lagi."))
+        assertTrue(UserFacingErrorMapper.isNetworkOrServerMessage("Request terlalu lama. Periksa koneksi lalu coba lagi."))
+        assertTrue(UserFacingErrorMapper.isNetworkOrServerMessage("Tidak ada koneksi internet."))
+        assertFalse(UserFacingErrorMapper.isNetworkOrServerMessage("Nama produk wajib diisi."))
+        assertFalse(UserFacingErrorMapper.isNetworkOrServerMessage(null))
     }
 
     @Test

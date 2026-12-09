@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.ui.auth.AlertType
 import com.tbterminal.app.ui.auth.AppAlert
 import com.tbterminal.app.ui.auth.RingsPattern
@@ -100,9 +101,7 @@ internal fun classifySupplierSaveError(message: String?): TambahSupplierServerTa
     val lower = message.lowercase()
     val isSuccess = listOf("berhasil", "disimpan").all { it in lower }
     if (isSuccess) return TambahSupplierServerTarget.NONE
-    val isNetwork = listOf("koneksi", "jaringan", "terhubung", "timeout", "network", "offline")
-        .any { it in lower }
-    if (isNetwork) return TambahSupplierServerTarget.NETWORK_TOAST
+    if (UserFacingErrorMapper.isNetworkOrServerMessage(message)) return TambahSupplierServerTarget.NETWORK_TOAST
     val isPhone = listOf("hp", "telepon", "nomor", "phone").any { it in lower }
     if (isPhone) return TambahSupplierServerTarget.PHONE
     val isTerm = listOf("termin", "payment").any { it in lower }
@@ -286,6 +285,7 @@ internal fun OwnerTambahSupplierRoute(
                 title = if (showNetworkToast) "Tidak dapat terhubung" else "Gagal menyimpan supplier",
                 message = uiState.message.orEmpty(),
                 actionLabel = if (showNetworkToast) "Coba lagi" else null,
+                isRetrying = uiState.isSaving,
                 onAction = { submitForm() },
                 visible = true,
                 onDismiss = {

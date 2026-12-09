@@ -38,10 +38,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.tbterminal.app.ui.dashboard.owner.FilterModalScrimColor
+import com.tbterminal.app.ui.dashboard.owner.FilterSheetHandleColor
+import com.tbterminal.app.ui.theme.SurfaceWhite
 
 private val RECEIPT_MODAL_TABLET_BREAKPOINT = 840.dp
-private val ReceiptModalScrimColor = Color(0x6614201B)
-private val ReceiptSheetHandleColor = Color(0xFFD6DCD8)
+private val ReceiptModalScrimColor = FilterModalScrimColor
+private val ReceiptSheetHandleColor = FilterSheetHandleColor
 
 /**
  * Kontainer modal adaptif untuk seluruh aksi detail struk:
@@ -51,7 +54,7 @@ private val ReceiptSheetHandleColor = Color(0xFFD6DCD8)
 @Composable
 internal fun ReceiptAdaptiveModalContainer(
     onDismiss: () -> Unit,
-    containerColor: Color = Color.White,
+    containerColor: Color = SurfaceWhite,
     tabletMaxWidth: Dp = 480.dp,
     fillMaxHeightOnExpanded: Boolean = false,
     modalTestTag: String? = null,
@@ -151,7 +154,7 @@ internal fun ReceiptAdaptiveModalContainer(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(40.dp)
+                                .width(36.dp)
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(ReceiptSheetHandleColor)

@@ -1,5 +1,6 @@
 package com.tbterminal.app.navigation
 
+import androidx.navigation.NavHostController
 import com.tbterminal.app.data.session.SessionManager
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -86,7 +87,6 @@ sealed interface AppRoute {
     }
 
     data object CashierProfile : AppRoute { override val route = "cashier_profile" }
-    data object CashierEditProfile : AppRoute { override val route = "cashier_profile/edit" }
     data object CashierSettings : AppRoute { override val route = "cashier_settings" }
     
     data object AdminProfile : AppRoute { override val route = "admin/profile" }
@@ -123,12 +123,12 @@ sealed interface AppRoute {
         override val route = "cashier/payment"
     }
 
-    data object CashierStockCheck : AppRoute {
-        override val route = "cashier/stock-check"
-    }
-
     data object CashierSync : AppRoute {
         override val route = "cashier/sync"
+    }
+
+    data object CashierMenu : AppRoute {
+        override val route = "cashier/menu"
     }
 
     data object CashierTransactionHistory : AppRoute {
@@ -391,6 +391,25 @@ sealed interface AppRoute {
 }
 
 
+internal fun resolveLandingRouteForRole(role: String?): String =
+    if (AppAccessPolicy.can(role, AppCapability.BACKOFFICE)) {
+        AppRoute.Dashboard.route
+    } else {
+        AppRoute.CashierPos.route
+    }
+
+internal fun NavHostController.navigateToCashierPosRoot() {
+    if (!popBackStack(AppRoute.CashierPos.route, inclusive = false)) {
+        val graphId = runCatching { graph.id }.getOrNull()
+        navigate(AppRoute.CashierPos.route) {
+            if (graphId != null) {
+                popUpTo(graphId) { inclusive = true }
+            }
+            launchSingleTop = true
+        }
+    }
+}
+
 internal fun SessionManager.resolveStartDestination(): String {
     if (!hasAccessToken()) {
         return AppRoute.Login.route
@@ -405,6 +424,6 @@ internal fun SessionManager.resolveStartDestination(): String {
     return if (requiresPinUnlock()) {
         AppRoute.Pin.route
     } else {
-        AppRoute.Dashboard.route
+        resolveLandingRouteForRole(sessionUser.role)
     }
 }

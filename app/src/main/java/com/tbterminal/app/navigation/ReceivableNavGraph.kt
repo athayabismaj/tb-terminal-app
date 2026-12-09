@@ -249,6 +249,13 @@ internal fun NavGraphBuilder.receivableGraph(navController: NavHostController, s
                         launchSingleTop = true
                     }
                 }
+            } else if (!AppRouteAccessPolicy.isAllowed(AppRoute.OpeningReceivableForm.route, sessionUser.role)) {
+                LaunchedEffect(sessionUser.role) {
+                    navController.navigate(AppRoute.Receivables.route) {
+                        popUpTo(AppRoute.OpeningReceivableForm.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             } else {
                 val viewModel: ReceivableViewModel = viewModel(
                     factory = ReceivableViewModel.factory(
@@ -311,6 +318,13 @@ internal fun NavGraphBuilder.receivableGraph(navController: NavHostController, s
                     sessionManager.logout()
                     navController.navigate(AppRoute.Login.route) {
                         popUpTo(0)
+                        launchSingleTop = true
+                    }
+                }
+            } else if (!AppRouteAccessPolicy.isAllowed(AppRoute.AdjustmentReceivableForm.route, sessionUser.role)) {
+                LaunchedEffect(sessionUser.role) {
+                    navController.navigate(AppRoute.Receivables.route) {
+                        popUpTo(AppRoute.AdjustmentReceivableForm.route) { inclusive = true }
                         launchSingleTop = true
                     }
                 }

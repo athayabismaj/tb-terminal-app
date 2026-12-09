@@ -65,16 +65,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -120,9 +115,15 @@ import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
 import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
 import com.tbterminal.app.ui.dashboard.isOwnerPersona
 import com.tbterminal.app.ui.dashboard.owner.CustomerSortOrder
+import com.tbterminal.app.ui.dashboard.owner.FilterFooter
+import com.tbterminal.app.ui.dashboard.owner.FilterSection
+import com.tbterminal.app.ui.dashboard.owner.FilterSheetContainer
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_TABLET_BREAKPOINT
 import com.tbterminal.app.ui.dashboard.owner.OwnerDetailPelangganRoute
 import com.tbterminal.app.ui.dashboard.owner.OwnerPelangganRoute
 import com.tbterminal.app.ui.dashboard.owner.OwnerTambahPelangganRoute
+import com.tbterminal.app.ui.dashboard.owner.SalesFilterChipOption
 import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.Ink
@@ -133,7 +134,6 @@ import com.tbterminal.app.ui.components.AppConfirmationSpec
 import com.tbterminal.app.ui.components.AppConfirmDialog
 import com.tbterminal.app.ui.components.AppEmptyState
 import com.tbterminal.app.ui.components.AppErrorState
-import com.tbterminal.app.ui.components.AppSnackbar
 import com.tbterminal.app.ui.components.SkeletonBox
 import com.tbterminal.app.ui.components.TbMobileControlSheet
 import com.tbterminal.app.ui.components.TbMobileFilterButton
@@ -401,7 +401,6 @@ fun AdminCustomerDetailScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CustomerFilterBottomSheet(
     uiState: CustomerListUiState,
@@ -410,194 +409,26 @@ internal fun CustomerFilterBottomSheet(
     sortOrder: CustomerSortOrder? = null,
     onSortApply: ((CustomerSortOrder) -> Unit)? = null,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedCategory by remember(uiState.categoryFilter) { mutableStateOf(uiState.categoryFilter) }
     var selectedStatus by remember(uiState.statusFilter) { mutableStateOf(uiState.statusFilter) }
     var selectedSort by remember(sortOrder) { mutableStateOf(sortOrder ?: CustomerSortOrder.NAME_ASC) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 40.dp, height = 4.dp)
-                        .background(Color(0xFFCBD5E1), RoundedCornerShape(2.dp))
-                )
-            }
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Filter Pelanggan",
-                        style = ownerTextStyle(
-                            fontSize = 18.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Ink
-                        )
-                    )
-                    Text(
-                        text = "Atur tipe dan status pelanggan",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Muted
-                        )
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Tutup filter",
-                        tint = Color(0xFF64748B),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isTablet = maxWidth >= OWNER_FILTER_TABLET_BREAKPOINT
+        val availableHeight = maxHeight
 
-            // Section 1: TIPE PELANGGAN
-            Text(
-                text = "Tipe pelanggan",
-                style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink
-                )
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CustomerFilterOptionCard(
-                    label = "Semua Tipe",
-                    isSelected = selectedCategory == CustomerCategoryFilter.ALL,
-                    onClick = { selectedCategory = CustomerCategoryFilter.ALL },
-                    modifier = Modifier.weight(1f)
-                )
-                CustomerFilterOptionCard(
-                    label = "Umum",
-                    isSelected = selectedCategory == CustomerCategoryFilter.GENERAL,
-                    onClick = { selectedCategory = CustomerCategoryFilter.GENERAL },
-                    modifier = Modifier.weight(1f)
-                )
-                CustomerFilterOptionCard(
-                    label = "Kontraktor",
-                    isSelected = selectedCategory == CustomerCategoryFilter.CONTRACTOR,
-                    onClick = { selectedCategory = CustomerCategoryFilter.CONTRACTOR },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // Section 2: STATUS PELANGGAN
-            Text(
-                text = "Status pelanggan",
-                style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink
-                )
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CustomerFilterOptionCard(
-                    label = CustomerStatusFilter.ALL.chipLabel,
-                    isSelected = selectedStatus == CustomerStatusFilter.ALL,
-                    onClick = { selectedStatus = CustomerStatusFilter.ALL },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("customer-filter-status-all")
-                )
-                CustomerFilterOptionCard(
-                    label = CustomerStatusFilter.ACTIVE.chipLabel,
-                    isSelected = selectedStatus == CustomerStatusFilter.ACTIVE,
-                    onClick = { selectedStatus = CustomerStatusFilter.ACTIVE },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("customer-filter-status-active")
-                )
-                CustomerFilterOptionCard(
-                    label = CustomerStatusFilter.INACTIVE.chipLabel,
-                    isSelected = selectedStatus == CustomerStatusFilter.INACTIVE,
-                    onClick = { selectedStatus = CustomerStatusFilter.INACTIVE },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("customer-filter-status-inactive")
-                )
-            }
-
-            if (sortOrder != null && onSortApply != null) {
-                Text(
-                    text = "Urutan",
-                    style = ownerTextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Ink
-                    )
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CustomerSortOrder.entries.forEach { order ->
-                        CustomerFilterOptionCard(
-                            label = order.label,
-                            isSelected = selectedSort == order,
-                            onClick = { selectedSort = order },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Footer Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Button(
-                    onClick = {
+        FilterSheetContainer(
+            title = "Filter pelanggan",
+            isTablet = isTablet,
+            availableHeight = availableHeight,
+            onDismiss = onDismiss,
+            sheetTestTag = "customer-filter-sheet",
+            closeTestTag = "customer-filter-close",
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+            footer = {
+                FilterFooter(
+                    isTablet = isTablet,
+                    onReset = {
                         selectedCategory = CustomerCategoryFilter.ALL
                         selectedStatus = CustomerStatusFilter.ALL
                         selectedSort = CustomerSortOrder.NAME_ASC
@@ -605,104 +436,91 @@ internal fun CustomerFilterBottomSheet(
                         onSortApply?.invoke(CustomerSortOrder.NAME_ASC)
                         onDismiss()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("customer-filter-reset"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF256B57)
-                    ),
-                    border = BorderStroke(1.dp, Color(0xFF256B57))
-                ) {
-                    Text(
-                        text = "Reset",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand
-                        )
-                    )
-                }
-
-                Button(
-                    onClick = {
+                    onApply = {
                         onApply(selectedCategory, selectedStatus)
                         onSortApply?.invoke(selectedSort)
                         onDismiss()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("customer-filter-apply"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF256B57),
-                        contentColor = Color.White
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
-                ) {
-                    Text(
-                        text = "Terapkan",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        )
-                    )
-                }
+                    resetTestTag = "customer-filter-reset",
+                    applyTestTag = "customer-filter-apply"
+                )
             }
-        }
-    }
-}
-
-@Composable
-internal fun CustomerFilterOptionCard(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .height(44.dp)
-            .semantics { selected = isSelected },
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) Color(0xFFEAF3EF) else Color.White,
-        border = BorderStroke(
-            1.dp,
-            if (isSelected) Color(0xFF256B57) else Color(0xFFE2E8F0)
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = label,
-                style = ownerTextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) Brand else Ink
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            val sectionSpacing = if (isTablet) 24.dp else 28.dp
+
+            FilterSection(
+                label = "Tipe pelanggan",
+                columns = 3,
+                options = listOf(
+                    SalesFilterChipOption(
+                        id = CustomerCategoryFilter.ALL.name,
+                        label = "Semua",
+                        selected = selectedCategory == CustomerCategoryFilter.ALL,
+                        testTag = "customer-filter-category-all",
+                        onClick = { selectedCategory = CustomerCategoryFilter.ALL }
+                    ),
+                    SalesFilterChipOption(
+                        id = CustomerCategoryFilter.GENERAL.name,
+                        label = "Umum",
+                        selected = selectedCategory == CustomerCategoryFilter.GENERAL,
+                        testTag = "customer-filter-category-general",
+                        onClick = { selectedCategory = CustomerCategoryFilter.GENERAL }
+                    ),
+                    SalesFilterChipOption(
+                        id = CustomerCategoryFilter.CONTRACTOR.name,
+                        label = "Kontraktor",
+                        selected = selectedCategory == CustomerCategoryFilter.CONTRACTOR,
+                        testTag = "customer-filter-category-contractor",
+                        onClick = { selectedCategory = CustomerCategoryFilter.CONTRACTOR }
+                    )
+                )
             )
-            if (isSelected) {
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = null,
-                    tint = Color(0xFF256B57),
-                    modifier = Modifier.size(14.dp)
+
+            Spacer(modifier = Modifier.height(sectionSpacing))
+
+            FilterSection(
+                label = "Status pelanggan",
+                columns = 3,
+                options = listOf(
+                    SalesFilterChipOption(
+                        id = CustomerStatusFilter.ALL.name,
+                        label = CustomerStatusFilter.ALL.chipLabel,
+                        selected = selectedStatus == CustomerStatusFilter.ALL,
+                        testTag = "customer-filter-status-all",
+                        onClick = { selectedStatus = CustomerStatusFilter.ALL }
+                    ),
+                    SalesFilterChipOption(
+                        id = CustomerStatusFilter.ACTIVE.name,
+                        label = CustomerStatusFilter.ACTIVE.chipLabel,
+                        selected = selectedStatus == CustomerStatusFilter.ACTIVE,
+                        testTag = "customer-filter-status-active",
+                        onClick = { selectedStatus = CustomerStatusFilter.ACTIVE }
+                    ),
+                    SalesFilterChipOption(
+                        id = CustomerStatusFilter.INACTIVE.name,
+                        label = CustomerStatusFilter.INACTIVE.chipLabel,
+                        selected = selectedStatus == CustomerStatusFilter.INACTIVE,
+                        testTag = "customer-filter-status-inactive",
+                        onClick = { selectedStatus = CustomerStatusFilter.INACTIVE }
+                    )
+                )
+            )
+
+            if (sortOrder != null && onSortApply != null) {
+                Spacer(modifier = Modifier.height(sectionSpacing))
+
+                FilterSection(
+                    label = "Urutkan",
+                    columns = 3,
+                    options = CustomerSortOrder.entries.map { order ->
+                        SalesFilterChipOption(
+                            id = order.name,
+                            label = order.label,
+                            selected = selectedSort == order,
+                            testTag = "customer-filter-sort-${order.name.lowercase(Locale.ROOT)}",
+                            onClick = { selectedSort = order }
+                        )
+                    }
                 )
             }
         }

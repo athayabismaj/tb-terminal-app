@@ -5,9 +5,20 @@ import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.sync.OfflineSessionAgeAlert
 import java.math.BigDecimal
 
+data class CashMovementItem(
+    val id: String,
+    val title: String,
+    val categoryLabel: String? = null,
+    val isCashIn: Boolean,
+    val amount: BigDecimal,
+    val createdAt: String,
+    val isPendingSync: Boolean = false,
+)
+
 data class CashReconciliationUiState(
     val activeSession: CashSession? = null,
     val transactions: List<CashTransaction> = emptyList(),
+    val cashMovements: List<CashMovementItem> = emptyList(),
     val openingCashInput: String = "",
     val closingCashInput: String = "",
     val closingNotesInput: String = "",

@@ -73,16 +73,16 @@ val OwnerOnGreenStatLabel = Color(0xC7FFFFFF)  // putih 78%
 
 // Warna STATE Alert & Error kolom
 val FieldErrorColor = Color(0xFFB3123F)
-val AlertSurface = Color(0xFF1B2A24)
-val AlertBorder = Color(0x12FFFFFF)         // putih 7%
-val AlertShadowSpot = Color(0x3814201B)     // rgba(20, 32, 27, 0.22)
-val AlertTitleColor = Color(0xFFF4F7F5)
-val AlertMessageColor = Color(0xFFBCC9C2)
-val AlertActionColor = Color(0xFFA9DCC4)
-val AlertErrorIcon = Color(0xFFF2A596)
-val AlertErrorCircle = Color(0x29F0A090)    // rgba(240, 160, 144, 0.16)
-val AlertSuccessColor = Color(0xFFA9DCC4)
-val AlertSuccessCircle = Color(0x29A9DCC4)  // #A9DCC4 pada 16%
-val AlertWarningColor = Color(0xFFF0C987)
-val AlertWarningCircle = Color(0x29F0C987)  // #F0C987 pada 16%
+val AlertSurface = Color(0xFF151A17)
+val AlertBorder = Color(0xFF232B26)
+val AlertShadowSpot = Color(0x73000000)
+val AlertTitleColor = Color(0xFFF2F5F3)
+val AlertMessageColor = Color(0xFF9AA6A0)
+val AlertActionColor = Color(0xFF4ADE80)
+val AlertErrorIcon = Color(0xFFF87171)
+val AlertErrorCircle = Color(0x29F87171)
+val AlertSuccessColor = Color(0xFF4ADE80)
+val AlertSuccessCircle = Color(0x294ADE80)
+val AlertWarningColor = Color(0xFFFBBF24)
+val AlertWarningCircle = Color(0x29FBBF24)
 

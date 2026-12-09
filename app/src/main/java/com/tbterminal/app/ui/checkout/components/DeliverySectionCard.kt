@@ -42,11 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.math.BigDecimal
 
-private val BrandGreen = Color(0xFF006948)
-private val SlateText = Color(0xFF0F172A)
-private val SlateMuted = Color(0xFF64748B)
-private val SlateBorder = Color(0xFFE2E8F0)
-private val ContainerBg = Color(0xFFF8FAFC)
+private val BrandGreen = com.tbterminal.app.ui.theme.Brand
+private val SlateText = com.tbterminal.app.ui.theme.OwnerTextPrimary
+private val SlateMuted = com.tbterminal.app.ui.theme.OwnerTextMuted
+private val SlateBorder = com.tbterminal.app.ui.theme.OwnerCardBorder
+private val ContainerBg = com.tbterminal.app.ui.theme.SurfaceWhite
 
 /**
  * Komponen Pengiriman / Ekspedisi Toko Bangunan pada Ringkasan Keranjang.
@@ -65,9 +65,9 @@ fun DeliverySectionCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = if (isDeliveryEnabled) Color(0xFFF0FDF4) else ContainerBg),
-        border = BorderStroke(1.dp, if (isDeliveryEnabled) BrandGreen.copy(alpha = 0.3f) else SlateBorder)
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = if (isDeliveryEnabled) com.tbterminal.app.ui.theme.BrandTint else ContainerBg),
+        border = BorderStroke(1.dp, if (isDeliveryEnabled) Color(0xFF93C5AC) else SlateBorder)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Header Switch

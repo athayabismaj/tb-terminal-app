@@ -447,6 +447,8 @@ class OwnerPelangganBehaviorTest {
 
         // Open filter popup -> Semua / Aktif / Nonaktif live inside popup
         composeRule.onNodeWithTag("customer-open-filters").performClick()
+        val sheetBounds = composeRule.onNodeWithTag("customer-filter-sheet").getBoundsInRoot()
+        assertTrue((sheetBounds.bottom - sheetBounds.top) <= 711.dp)
         composeRule.onNodeWithTag("customer-filter-status-all").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithTag("customer-filter-status-active").assertIsDisplayed()
         composeRule.onNodeWithTag("customer-filter-status-inactive").assertIsDisplayed()

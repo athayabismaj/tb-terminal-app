@@ -261,6 +261,8 @@ class OwnerLaporanBisnisBehaviorTest {
         composeRule.onNodeWithTag("reports-open-filter").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("reports-control-sheet").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("reports-control-sheet").getBoundsInRoot()
+        assertTrue((sheetBounds.bottom - sheetBounds.top) <= 564.dp)
         composeRule.onNodeWithTag("reports-preset-BULAN_INI").assertIsDisplayed()
         composeRule.onNodeWithTag("reports-preset-TIGA_PULUH_HARI").performClick()
         val today = LocalDate.now()

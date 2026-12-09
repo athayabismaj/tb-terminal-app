@@ -276,10 +276,6 @@ fun BackofficeAdaptiveShell(
                     Column(
                         modifier = baseModifier.statusBarsPadding()
                     ) {
-                        BackofficeGlobalStatusBanner(
-                            offlineStatus = offlineStatus,
-                            onClick = { showAccountSheet = true }
-                        )
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -301,13 +297,19 @@ fun BackofficeAdaptiveShell(
                     onSectionSelected = onSectionSelected,
                     onToggle = sidebarState::toggle,
                 )
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .then(if (showPageHeader) Modifier else Modifier.statusBarsPadding())
+                ) {
                     if (showPageHeader) {
                         BackofficeTopBar(
                             userName = userName,
                             role = role,
                             pageTitle = effectiveTitle,
                             pageSubtitle = effectiveSubtitle,
+                            offlineStatus = offlineStatus,
                             onBack = effectiveBack,
                             showProfileMenu = effectiveShowProfileMenu,
                             onSystemInfoClick = { showSystemInfoSheet = true },
@@ -319,10 +321,7 @@ fun BackofficeAdaptiveShell(
                             actions = topBarActions
                         )
                     }
-                    content(
-                        Modifier.weight(1f).fillMaxWidth()
-                            .then(if (showPageHeader) Modifier else Modifier.statusBarsPadding())
-                    )
+                    content(Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }
@@ -380,6 +379,7 @@ private fun BackofficeTopBar(
     role: String,
     pageTitle: String,
     pageSubtitle: String,
+    offlineStatus: OfflineStatus = OfflineStatus(),
     onBack: (() -> Unit)?,
     showProfileMenu: Boolean = true,
     onSystemInfoClick: () -> Unit,
@@ -473,11 +473,16 @@ private fun BackofficeTopBar(
 
     val storeName = LocalStoreIdentity.current.displayStoreName()
     val roleSubtitle = if (storeName.isNotBlank()) "PEMILIK · ${storeName.uppercase()}" else "PEMILIK TOKO"
+    val statusBadge = remember(offlineStatus) {
+        resolveRoleStatusBadge(offlineStatus = offlineStatus, onlineLabel = "Online · Akses Penuh")
+    }
     BrandedRoleTopBar(
         displayName = displayName,
         defaultInitial = "P",
         roleSubtitle = roleSubtitle,
-        statusBadgeText = "Online · Akses Penuh",
+        statusBadgeText = statusBadge.text,
+        statusBadgeDotColor = statusBadge.dotColor,
+        statusBadgeTextColor = statusBadge.textColor,
         title = pageTitle,
         subtitle = pageSubtitle,
         onBackClick = onBack,

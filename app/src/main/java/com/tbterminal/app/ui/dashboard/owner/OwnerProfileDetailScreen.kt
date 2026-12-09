@@ -309,6 +309,7 @@ fun OwnerProfileDetailRoute(
                 },
                 message = if (uiState.error != null && !uiState.isNetworkError) feedbackMessage else "",
                 actionLabel = if (uiState.isNetworkError && lastRetryAction != null) "Coba lagi" else null,
+                isRetrying = uiState.isSaving,
                 onAction = { lastRetryAction?.invoke() },
                 visible = true,
                 onDismiss = profileViewModel::clearMessage,
@@ -632,27 +633,22 @@ internal fun ProfileLogoutConfirmDialog(
     onConfirm: () -> Unit,
     warningMessage: String? = null
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(SurfaceWhite)
-                .padding(24.dp)
-                .testTag("profile-logout-dialog")
-        ) {
-            Text(
-                text = "Keluar dari akun?",
-                style = ownerTextStyle(
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
-            )
-
+    com.tbterminal.app.ui.components.AppAlertDialog(
+        title = "Keluar dari akun?",
+        onDismiss = onDismiss,
+        confirmText = "Keluar",
+        onConfirm = onConfirm,
+        dismissText = "Batal",
+        isDestructive = true,
+        confirmEnabled = !isBusy,
+        isLoading = isBusy,
+        dismissOnClickOutside = !isBusy,
+        dialogTestTag = "profile-logout-dialog",
+        dismissTestTag = "profile-logout-cancel",
+        confirmTestTag = "account-confirm-logout"
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!warningMessage.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -679,8 +675,6 @@ internal fun ProfileLogoutConfirmDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
             Text(
                 text = "Kamu perlu masuk lagi dengan nama pengguna dan kata sandi.",
                 style = ownerTextStyle(
@@ -690,63 +684,6 @@ internal fun ProfileLogoutConfirmDialog(
                     color = Muted
                 )
             )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(
-                            enabled = !isBusy,
-                            role = Role.Button,
-                            onClick = onDismiss
-                        )
-                        .padding(horizontal = 16.dp)
-                        .testTag("profile-logout-cancel"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Batal",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand
-                        )
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ProfileDangerColor)
-                        .clickable(
-                            enabled = !isBusy,
-                            role = Role.Button,
-                            onClick = onConfirm
-                        )
-                        .padding(horizontal = 20.dp)
-                        .testTag("account-confirm-logout"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Keluar",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        )
-                    )
-                }
-            }
         }
     }
 }

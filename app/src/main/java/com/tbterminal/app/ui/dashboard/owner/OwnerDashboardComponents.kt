@@ -430,8 +430,8 @@ internal fun OwnerDeltaChip(
     }
 }
 
-private val SelectorScrimColor = Ink.copy(alpha = 0.40f)
-private val SelectorHandleColor = Color(0xFFD5DAD7)
+private val SelectorScrimColor = FilterModalScrimColor
+private val SelectorHandleColor = FilterSheetHandleColor
 
 /**
  * Kapsul dropdown seragam di header hijau: tinggi visual 36dp (area sentuh 48dp),
@@ -619,7 +619,7 @@ internal fun <T> OwnerSelectorFrame(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .width(40.dp)
+                        .width(36.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(SelectorHandleColor)
@@ -631,8 +631,8 @@ internal fun <T> OwnerSelectorFrame(
             Text(
                 text = title,
                 style = ownerTextStyle(
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Ink
                 ),

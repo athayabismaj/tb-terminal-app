@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +18,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,7 +50,6 @@ import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.LocalBackofficePageNavigation
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.dashboard.admin.LocalAdminDestinationNavigator
-import com.tbterminal.app.ui.dashboard.cashier.CashierExpandedBreakpoint
 import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.receivables.ReceivableDueFilter
 import com.tbterminal.app.ui.receivables.ReceivableSortOrder
@@ -282,7 +282,9 @@ internal fun OwnerPiutangPelangganRoute(
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
-    autoFocusSearch: Boolean = true
+    autoFocusSearch: Boolean = true,
+    canAddOpeningBalance: Boolean = true,
+    topContent: (@Composable () -> Unit)? = null,
 ) {
     val cashierChrome = LocalCashierScreenChrome.current
     val destinationNavigator = LocalAdminDestinationNavigator.current
@@ -362,18 +364,23 @@ internal fun OwnerPiutangPelangganRoute(
         else -> null
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val showCashierShortcuts = cashierChrome != null && maxWidth < CashierExpandedBreakpoint
-        val cashierShortcutsContent: (@Composable () -> Unit)? = if (showCashierShortcuts) {
-            {
-                CashierReceivablesQuickShortcutsRow(
-                    onCustomersClick = cashierChrome!!.onCustomersClick,
-                    onReceivablePaymentsClick = cashierChrome.onReceivablePaymentsClick
-                )
-            }
-        } else {
-            null
-        }
+    val isCashierTopLevel = cashierChrome != null
+    val showBackButton = !isCashierTopLevel
+    val cashierEmptyFabActions = if (cashierChrome != null) {
+        buildPiutangPhoneFloatingActions(
+            canAdjust = canAdjust,
+            canAddOpeningBalance = canAddOpeningBalance,
+            onAddOpeningBalance = onAddOpeningBalance,
+            onAddAdjustment = onAddAdjustment,
+            onQuickBillClick = onQuickBillClick,
+            onCustomersClick = cashierChrome.onCustomersClick,
+            onReceivablePaymentsClick = cashierChrome.onReceivablePaymentsClick
+        )
+    } else {
+        emptyList()
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
         RefreshableContent(
             isRefreshing = uiState.isLoading && uiState.receivables.isNotEmpty(),
             onRefresh = onRefresh
@@ -393,7 +400,9 @@ internal fun OwnerPiutangPelangganRoute(
                         onNavSelect = handleNavSelect,
                         centerPanelContent = false,
                         autoFocusSearch = autoFocusSearch,
-                        topContent = cashierShortcutsContent,
+                        topContent = topContent,
+                        showBackButton = showBackButton,
+                        phoneFloatingActions = cashierEmptyFabActions,
                         panelContent = { isTablet ->
                             OwnerHistoryLoadingSkeleton(
                                 compact = !isTablet,
@@ -417,7 +426,9 @@ internal fun OwnerPiutangPelangganRoute(
                         onNavSelect = handleNavSelect,
                         centerPanelContent = true,
                         autoFocusSearch = autoFocusSearch,
-                        topContent = cashierShortcutsContent,
+                        topContent = topContent,
+                        showBackButton = showBackButton,
+                        phoneFloatingActions = cashierEmptyFabActions,
                         panelContent = {
                             CatalogErrorPanel(
                                 message = uiState.errorMessage,
@@ -448,7 +459,9 @@ internal fun OwnerPiutangPelangganRoute(
                         onNavSelect = handleNavSelect,
                         centerPanelContent = true,
                         autoFocusSearch = autoFocusSearch,
-                        topContent = cashierShortcutsContent,
+                        topContent = topContent,
+                        showBackButton = showBackButton,
+                        phoneFloatingActions = cashierEmptyFabActions,
                         panelContent = { isTablet ->
                             EmptyState(
                                 icon = emptySpec.icon,
@@ -456,7 +469,7 @@ internal fun OwnerPiutangPelangganRoute(
                                 iconTint = OwnerTextMuted,
                                 title = emptySpec.title,
                                 description = emptySpec.description,
-                                showAddButton = emptySpec.actionLabel.isNotEmpty(),
+                                showAddButton = emptySpec.actionLabel.isNotEmpty() && (isFiltered || canAddOpeningBalance),
                                 onAddCustomerClick = {
                                     if (isFiltered) {
                                         onApplyFilter(
@@ -503,7 +516,11 @@ internal fun OwnerPiutangPelangganRoute(
                         today = today,
                         autoFocusSearch = autoFocusSearch,
                         listState = listState,
-                        topNoticeContent = cashierShortcutsContent
+                        topNoticeContent = topContent,
+                        showBackButton = showBackButton,
+                        canAddOpeningBalance = canAddOpeningBalance,
+                        onCustomersClick = cashierChrome?.onCustomersClick,
+                        onReceivablePaymentsClick = cashierChrome?.onReceivablePaymentsClick,
                     )
                 }
             }
@@ -516,7 +533,8 @@ internal fun OwnerPiutangPelangganRoute(
                 onDismiss = onDismissMessage,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
                     .zIndex(99f)
             )
         }
@@ -551,7 +569,9 @@ internal fun OwnerPiutangPelangganEmptyScreen(
     modifier: Modifier = Modifier,
     autoFocusSearch: Boolean = true,
     initialPhoneHeaderCollapsed: Boolean = false,
-    topContent: (@Composable () -> Unit)? = null
+    topContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
+    phoneFloatingActions: List<OwnerSpeedDialAction> = emptyList(),
 ) {
     OwnerCatalogEmptyScreen(
         title = "Piutang pelanggan",
@@ -560,6 +580,7 @@ internal fun OwnerPiutangPelangganEmptyScreen(
                 isSearchExpanded = isSearchExpanded,
                 searchQuery = searchQuery,
                 isFiltered = isFiltered,
+                showBackButton = showBackButton,
                 onBack = onBack,
                 onOpenSearch = onOpenSearch,
                 onCloseSearch = onCloseSearch,
@@ -596,7 +617,11 @@ internal fun OwnerPiutangPelangganEmptyScreen(
         },
         modifier = modifier.testTag("owner-piutang-pelanggan-screen"),
         activeNavDestination = DashboardNavDestination.KEUANGAN,
-        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed
+        initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed,
+        phoneFloatingActions = phoneFloatingActions,
+        showPhoneFloatingActions = !isSearchExpanded && phoneFloatingActions.isNotEmpty(),
+        phoneFloatingSpeedDialTestTag = "receivable-speed-dial-fab",
+        phoneFloatingSpeedDialContentDescription = "Menu aksi piutang",
     )
 }
 
@@ -629,20 +654,26 @@ internal fun OwnerPiutangPelangganDataScreen(
     autoFocusSearch: Boolean = true,
     listState: LazyListState = rememberLazyListState(),
     initialPhoneHeaderCollapsed: Boolean = false,
-    topNoticeContent: (@Composable () -> Unit)? = null
+    topNoticeContent: (@Composable () -> Unit)? = null,
+    showBackButton: Boolean = true,
+    canAddOpeningBalance: Boolean = true,
+    onCustomersClick: (() -> Unit)? = null,
+    onReceivablePaymentsClick: (() -> Unit)? = null,
 ) {
     val actionRow: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OwnerFinanceActionPill(
-                label = "Saldo awal",
-                icon = OwnerIcons.Plus,
-                onClick = onAddOpeningBalance,
-                testTag = "receivable-btn-opening-balance",
-                modifier = Modifier.weight(1f)
-            )
+            if (canAddOpeningBalance) {
+                OwnerFinanceActionPill(
+                    label = "Saldo awal",
+                    icon = OwnerIcons.Plus,
+                    onClick = onAddOpeningBalance,
+                    testTag = "receivable-btn-opening-balance",
+                    modifier = Modifier.weight(1f)
+                )
+            }
             if (canAdjust) {
                 OwnerFinanceActionPill(
                     label = "Penyesuaian",
@@ -675,6 +706,7 @@ internal fun OwnerPiutangPelangganDataScreen(
                 isSearchExpanded = isSearchExpanded,
                 searchQuery = searchQuery,
                 isFiltered = isFiltered,
+                showBackButton = showBackButton,
                 onBack = onBack,
                 onOpenSearch = onOpenSearch,
                 onCloseSearch = onCloseSearch,
@@ -719,39 +751,79 @@ internal fun OwnerPiutangPelangganDataScreen(
         listState = listState,
         initialPhoneHeaderCollapsed = initialPhoneHeaderCollapsed,
         dividerStartPadding = 60.dp,
-        phoneFloatingActions = buildList {
-            add(
-                OwnerSpeedDialAction(
-                    label = "Saldo awal",
-                    icon = OwnerIcons.Plus,
-                    onClick = onAddOpeningBalance,
-                    testTag = "receivable-speed-dial-opening-balance"
-                )
-            )
-            if (canAdjust) {
-                add(
-                    OwnerSpeedDialAction(
-                        label = "Penyesuaian",
-                        icon = OwnerIcons.SlidersAdjust,
-                        onClick = onAddAdjustment,
-                        testTag = "receivable-speed-dial-adjustment"
-                    )
-                )
-            }
-            add(
-                OwnerSpeedDialAction(
-                    label = "Tagih cepat",
-                    icon = OwnerIcons.Receipt,
-                    onClick = onQuickBillClick,
-                    testTag = "receivable-speed-dial-quick-bill",
-                    isPrimary = true
-                )
-            )
-        },
+        phoneFloatingActions = buildPiutangPhoneFloatingActions(
+            canAdjust = canAdjust,
+            canAddOpeningBalance = canAddOpeningBalance,
+            onAddOpeningBalance = onAddOpeningBalance,
+            onAddAdjustment = onAddAdjustment,
+            onQuickBillClick = onQuickBillClick,
+            onCustomersClick = onCustomersClick,
+            onReceivablePaymentsClick = onReceivablePaymentsClick
+        ),
         showPhoneFloatingActions = !isSearchExpanded,
         phoneFloatingSpeedDialTestTag = "receivable-speed-dial-fab",
         phoneFloatingSpeedDialContentDescription = "Menu aksi piutang",
         modifier = modifier.testTag("owner-piutang-pelanggan-screen")
+    )
+}
+
+private fun buildPiutangPhoneFloatingActions(
+    canAdjust: Boolean,
+    canAddOpeningBalance: Boolean = true,
+    onAddOpeningBalance: () -> Unit,
+    onAddAdjustment: () -> Unit,
+    onQuickBillClick: () -> Unit,
+    onCustomersClick: (() -> Unit)? = null,
+    onReceivablePaymentsClick: (() -> Unit)? = null,
+): List<OwnerSpeedDialAction> = buildList {
+    if (onCustomersClick != null) {
+        add(
+            OwnerSpeedDialAction(
+                label = "Pelanggan",
+                icon = OwnerIcons.Customers,
+                onClick = onCustomersClick,
+                testTag = "receivable-speed-dial-customers"
+            )
+        )
+    }
+    if (onReceivablePaymentsClick != null) {
+        add(
+            OwnerSpeedDialAction(
+                label = "Riwayat pembayaran",
+                icon = OwnerIcons.CreditCard,
+                onClick = onReceivablePaymentsClick,
+                testTag = "receivable-speed-dial-payments"
+            )
+        )
+    }
+    if (canAddOpeningBalance) {
+        add(
+            OwnerSpeedDialAction(
+                label = "Saldo awal",
+                icon = OwnerIcons.Plus,
+                onClick = onAddOpeningBalance,
+                testTag = "receivable-speed-dial-opening-balance"
+            )
+        )
+    }
+    if (canAdjust) {
+        add(
+            OwnerSpeedDialAction(
+                label = "Penyesuaian",
+                icon = OwnerIcons.SlidersAdjust,
+                onClick = onAddAdjustment,
+                testTag = "receivable-speed-dial-adjustment"
+            )
+        )
+    }
+    add(
+        OwnerSpeedDialAction(
+            label = "Tagih cepat",
+            icon = OwnerIcons.Receipt,
+            onClick = onQuickBillClick,
+            testTag = "receivable-speed-dial-quick-bill",
+            isPrimary = true
+        )
     )
 }
 
@@ -760,6 +832,7 @@ private fun OwnerPiutangPelangganTopBar(
     isSearchExpanded: Boolean,
     searchQuery: String,
     isFiltered: Boolean,
+    showBackButton: Boolean,
     onBack: () -> Unit,
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
@@ -773,6 +846,7 @@ private fun OwnerPiutangPelangganTopBar(
         searchQuery = searchQuery,
         isFiltered = isFiltered,
         showCollapsedAddCta = false,
+        showBackButton = showBackButton,
         onBack = onBack,
         onOpenSearch = onOpenSearch,
         onCloseSearch = onCloseSearch,
@@ -789,35 +863,6 @@ private fun OwnerPiutangPelangganTopBar(
         filterContentDescription = "Filter piutang pelanggan",
         onOpenFilter = onOpenFilter
     )
-}
-
-@Composable
-internal fun CashierReceivablesQuickShortcutsRow(
-    onCustomersClick: () -> Unit,
-    onReceivablePaymentsClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        OwnerFinanceActionPill(
-            label = "Pelanggan",
-            icon = OwnerIcons.Customers,
-            onClick = onCustomersClick,
-            testTag = "cashier-receivables-shortcut-customers",
-            minHeight = 48.dp,
-            modifier = Modifier.weight(1f)
-        )
-        OwnerFinanceActionPill(
-            label = "Riwayat pembayaran",
-            icon = OwnerIcons.CreditCard,
-            onClick = onReceivablePaymentsClick,
-            testTag = "cashier-receivables-shortcut-payments",
-            minHeight = 48.dp,
-            modifier = Modifier.weight(1f)
-        )
-    }
 }
 
 @Composable

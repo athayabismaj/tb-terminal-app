@@ -31,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +54,7 @@ import com.tbterminal.app.ui.dashboard.offline.OfflineDashboardViewModel
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.BrandTint
 import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
 import com.tbterminal.app.ui.theme.OwnerPageBg
 import com.tbterminal.app.ui.theme.OwnerTabletSheetBg
 import com.tbterminal.app.ui.theme.OwnerTextPrimary
@@ -343,6 +345,7 @@ internal fun DashboardScreenContent(
             title = "Gagal memuat data",
             message = state.error.orEmpty(),
             actionLabel = "Coba lagi",
+            isRetrying = state.isLoading,
             onAction = onRetryError,
             onDismiss = onDismissError,
             visible = !state.error.isNullOrBlank(),
@@ -659,7 +662,9 @@ private fun OwnerCustomDateRangeDialog(
         initialSelectedStartDateMillis = initialRange?.first,
         initialSelectedEndDateMillis = initialRange?.second
     )
-    val canConfirm = pickerState.selectedStartDateMillis != null && pickerState.selectedEndDateMillis != null
+    val startMillis = pickerState.selectedStartDateMillis
+    val endMillis = pickerState.selectedEndDateMillis
+    val canConfirm = startMillis != null && endMillis != null
 
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -668,28 +673,71 @@ private fun OwnerCustomDateRangeDialog(
             TextButton(
                 enabled = canConfirm,
                 onClick = {
-                    val start = pickerState.selectedStartDateMillis
-                    val end = pickerState.selectedEndDateMillis
-                    if (start != null && end != null) {
-                        onConfirm(start, end)
+                    if (startMillis != null && endMillis != null) {
+                        onConfirm(startMillis, endMillis)
                     }
                 }
             ) {
                 Text(
                     text = "Terapkan",
-                    color = if (canConfirm) Brand else Ink.copy(alpha = 0.38f),
-                    fontWeight = FontWeight.SemiBold
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (canConfirm) Brand else Ink.copy(alpha = 0.38f)
+                    )
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "Batal", color = Ink)
+                Text(
+                    text = "Batal",
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    )
+                )
             }
         }
     ) {
         DateRangePicker(
             state = pickerState,
+            title = {
+                Text(
+                    text = "Pilih rentang tanggal",
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Muted
+                    ),
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
+                )
+            },
+            headline = {
+                val preview = if (startMillis != null && endMillis != null) {
+                    formatCustomRangeChipLabel(startMillis to endMillis)
+                } else {
+                    "Pilih tanggal mulai"
+                }
+                Text(
+                    text = preview,
+                    style = ownerTextStyle(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink,
+                        tabularNumbers = true
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+                )
+            },
+            showModeToggle = false,
             colors = DatePickerDefaults.colors(
                 containerColor = SurfaceWhite,
                 selectedDayContainerColor = Brand,

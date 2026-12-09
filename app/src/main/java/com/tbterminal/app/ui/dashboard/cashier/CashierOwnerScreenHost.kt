@@ -2,39 +2,23 @@ package com.tbterminal.app.ui.dashboard.cashier
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.auth.PinUnlockService
 import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.navigation.LocalCashierSyncNavigator
-import com.tbterminal.app.ui.auth.LocalPinUnlockService
-import com.tbterminal.app.ui.auth.LocalQuickPinLockClockConfig
-import com.tbterminal.app.ui.auth.QuickPinLockController
-import com.tbterminal.app.ui.auth.QuickPinLockUiState
-import com.tbterminal.app.ui.auth.QuickPinLockViewModel
-import com.tbterminal.app.ui.checkout.components.QuickPinLockOverlay
 import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.LocalTerminalIdentity
 import com.tbterminal.app.ui.common.displayStoreName
@@ -77,12 +61,14 @@ internal fun CashierOwnerScreenHost(
     onPosClick: (() -> Unit)? = null,
     onCashSessionClick: (() -> Unit)? = null,
     onTransactionHistoryClick: (() -> Unit)? = null,
+    onStockCheckClick: (() -> Unit)? = null,
     onReceivablesClick: (() -> Unit)? = null,
     onCustomersClick: (() -> Unit)? = null,
     onReceivablePaymentsClick: (() -> Unit)? = null,
     onProfileClick: (() -> Unit)? = null,
     onSettingsClick: (() -> Unit)? = null,
     onSyncDataClick: (() -> Unit)? = null,
+    onMenuClick: (() -> Unit)? = null,
     onLockScreen: (() -> Unit)? = null,
     pinUnlockService: PinUnlockService? = null,
     content: @Composable () -> Unit,
@@ -92,13 +78,8 @@ internal fun CashierOwnerScreenHost(
     val appContainer = app?.appContainer
     val offlineStatusFlow = remember(appContainer) { appContainer?.offlineStatusRepository?.status }
     val offlineStatus by (offlineStatusFlow?.collectAsState(initial = OfflineStatus()) ?: remember { mutableStateOf(OfflineStatus()) })
-    var devicePreferences by remember { mutableStateOf(DevicePreferences()) }
-    LaunchedEffect(appContainer) {
-        devicePreferences = withContext(Dispatchers.IO) {
-            appContainer?.localAppSettingsDataSource?.getDevicePreferences() ?: DevicePreferences()
-        }
-    }
     var hasActiveShift by remember { mutableStateOf(false) }
+    var devicePreferences by remember { mutableStateOf(DevicePreferences()) }
     LaunchedEffect(activeDestination, appContainer) {
         val session = withContext(Dispatchers.IO) {
             val cashierId = appContainer?.sessionManager?.resolveOwnerUserId()
@@ -109,6 +90,11 @@ internal fun CashierOwnerScreenHost(
             }
         }
         hasActiveShift = (session != null)
+        if (appContainer != null) {
+            devicePreferences = withContext(Dispatchers.IO) {
+                appContainer.localAppSettingsDataSource.getDevicePreferences()
+            }
+        }
     }
 
     var showAccountBottomSheet by rememberSaveable { mutableStateOf(false) }
@@ -149,11 +135,15 @@ internal fun CashierOwnerScreenHost(
         Unit
     }
     val openSettings: () -> Unit = onSettingsClick ?: {
-        adminNavigator?.invoke(AdminDestination.Settings)
+        adminNavigator?.invoke(AdminDestination.DeviceSettings)
         Unit
     }
     val openSyncData: () -> Unit = onSyncDataClick ?: {
         cashierSyncNavigator?.invoke()
+        Unit
+    }
+    val openMenu: () -> Unit = onMenuClick ?: {
+        adminNavigator?.invoke(AdminDestination.MoreHub)
         Unit
     }
     val syncBadgeCount = offlineStatus.totalSyncBadgeCount
@@ -163,68 +153,12 @@ internal fun CashierOwnerScreenHost(
     val resolvedStoreName = storeIdentity.displayStoreName()
     val resolvedTerminalCode = terminalIdentity.displayTerminalCode()
 
-    val effectivePinUnlockService = pinUnlockService ?: LocalPinUnlockService.current ?: appContainer?.pinUnlockService
-    val clockConfig = LocalQuickPinLockClockConfig.current
-    val viewModelStoreOwner = LocalViewModelStoreOwner.current
-    val lockViewModel = if (onLockScreen == null && viewModelStoreOwner != null) {
-        viewModel<QuickPinLockViewModel>(
-            viewModelStoreOwner = viewModelStoreOwner,
-            key = "cashier_owner_host_quick_pin_lock_${activeDestination.name}",
-            factory = QuickPinLockViewModel.factory(
-                pinUnlockService = effectivePinUnlockService,
-                clockMillis = clockConfig.clockMillis,
-                elapsedRealtimeMillis = clockConfig.elapsedRealtimeMillis,
-                lockoutTickIntervalMillis = clockConfig.lockoutTickIntervalMillis,
-            ),
-        )
-    } else {
-        null
-    }
-    val fallbackScope = rememberCoroutineScope()
-    val fallbackController = if (onLockScreen == null && lockViewModel == null) {
-        remember(effectivePinUnlockService, clockConfig) {
-            QuickPinLockController(
-                scope = fallbackScope,
-                pinUnlockService = effectivePinUnlockService,
-                clockMillis = clockConfig.clockMillis,
-                elapsedRealtimeMillis = clockConfig.elapsedRealtimeMillis,
-                lockoutTickIntervalMillis = clockConfig.lockoutTickIntervalMillis,
-            )
-        }
-    } else {
-        null
-    }
-    if (fallbackController != null) {
-        DisposableEffect(fallbackController) {
-            onDispose { fallbackController.clear() }
-        }
-    }
-    val quickPinLockState by (
-        lockViewModel?.uiState ?: fallbackController?.uiState
-        )?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(QuickPinLockUiState()) }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    if (onLockScreen == null && quickPinLockState.isScreenLocked) {
-        DisposableEffect(lifecycleOwner, lockViewModel, fallbackController) {
-            val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    lockViewModel?.refreshLockout() ?: fallbackController?.refreshLockout()
-                }
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(observer)
-            }
-        }
-    }
-
-    val handleLock: () -> Unit = {
-        if (onLockScreen != null) {
-            onLockScreen()
-        } else {
-            lockViewModel?.lockScreen() ?: fallbackController?.lockScreen()
-        }
-    }
+    val lockHost = rememberCashierQuickPinLockHostState(
+        keySuffix = "owner_host_${activeDestination.name}",
+        onLockScreen = onLockScreen,
+        pinUnlockService = pinUnlockService,
+    )
+    val handleLock = lockHost.onLock
 
     val chrome = CashierScreenChrome(
         activeDestination = activeDestination,
@@ -233,26 +167,15 @@ internal fun CashierOwnerScreenHost(
         onCustomersClick = openCustomers,
         onReceivablePaymentsClick = openReceivablePayments,
         tabletSidebar = {
-            CashierShellSidebar(
-                userName = userName,
-                role = role,
-                storeName = resolvedStoreName,
+            CashierPosTabletNavRail(
                 activeDestination = activeDestination,
-                onDashboardClick = openDashboard,
                 onPosClick = openPos,
-                onCashSessionClick = openCashSession,
                 onTransactionHistoryClick = openTransactionHistory,
-                onCustomersClick = openCustomers,
                 onReceivablesClick = openReceivables,
-                onReceivablePaymentsClick = openReceivablePayments,
-                onProfileClick = openProfile,
-                onSettingsClick = openSettings,
-                onSyncDataClick = openSyncData,
-                syncBadgeCount = syncBadgeCount,
-                onLogout = onLogout,
-                onLockClick = handleLock,
+                onCashSessionClick = openCashSession,
+                onMenuClick = openMenu,
                 onTerminalInfoClick = { showTerminalModal = true },
-                modifier = Modifier.width(248.dp)
+                syncBadgeCount = syncBadgeCount,
             )
         },
         phoneBottomBar = {
@@ -262,14 +185,18 @@ internal fun CashierOwnerScreenHost(
                 onPosClick = openPos,
                 onCashSessionClick = openCashSession,
                 onTransactionHistoryClick = openTransactionHistory,
-                onReceivablesClick = openReceivables
+                onReceivablesClick = openReceivables,
+                onMenuClick = openMenu,
+                syncBadgeCount = syncBadgeCount,
             )
         }
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalCashierScreenChrome provides chrome) {
-            content()
+        Box(modifier = Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalCashierScreenChrome provides chrome) {
+                content()
+            }
         }
 
         if (showAccountBottomSheet) {
@@ -279,16 +206,18 @@ internal fun CashierOwnerScreenHost(
                 terminalId = resolvedTerminalCode,
                 storeName = resolvedStoreName,
                 offlineStatus = offlineStatus,
-                devicePreferences = devicePreferences,
                 hasActiveShift = hasActiveShift,
                 onDismiss = { showAccountBottomSheet = false },
                 onLockScreen = handleLock,
                 onSwitchCashier = handleLock,
                 onChangePin = openProfile,
-                onSettingsClick = openSettings,
                 onSyncDataClick = openSyncData,
                 syncBadgeCount = syncBadgeCount,
-                onLogout = onLogout
+                onLogout = onLogout,
+                devicePreferences = devicePreferences,
+                onProfileClick = openProfile,
+                onCashSessionClick = openCashSession,
+                onSettingsClick = openSettings,
             )
         }
 
@@ -303,20 +232,10 @@ internal fun CashierOwnerScreenHost(
             )
         }
 
-        if (onLockScreen == null && quickPinLockState.isScreenLocked) {
-            QuickPinLockOverlay(
-                cashierName = userName,
-                pinInput = quickPinLockState.pinInput,
-                errorMessage = quickPinLockState.errorMessage,
-                onPinChange = { pin ->
-                    lockViewModel?.updatePinInput(pin) ?: fallbackController?.updatePinInput(pin)
-                },
-                onUnlock = {
-                    lockViewModel?.unlockScreen() ?: fallbackController?.unlockScreen()
-                },
-                isLoading = quickPinLockState.isUnlocking,
-                isLockedOut = quickPinLockState.isLockedOut,
-            )
-        }
+        CashierQuickPinLockHostOverlay(
+            userName = userName,
+            enabled = onLockScreen == null,
+            lockHost = lockHost,
+        )
     }
 }

@@ -12,33 +12,36 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.common.toRupiahText
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.ChipBg
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Ink
+import com.tbterminal.app.ui.theme.Muted
+import com.tbterminal.app.ui.theme.OwnerBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 import kotlinx.coroutines.delay
 
 private val QrisRed = Color(0xFFED1C24)
-private val QrisNavy = Color(0xFF0F172A)
-private val BrandGreen = Color(0xFF10B981)
 
 /**
  * Dialog pembayaran QRIS interaktif yang menghadap ke pelanggan / kasir
@@ -87,225 +90,173 @@ fun QrisPaymentDialog(
         label = "PulseAlpha"
     )
 
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = false
-        )
+    val qrisSubtitle = if (storeName.isNotBlank()) {
+        "$storeName · NMID: ID1020038829101"
+    } else {
+        "NMID: ID1020038829101"
+    }
+
+    AppSheetModal(
+        title = "Pembayaran QRIS",
+        subtitle = qrisSubtitle,
+        onDismiss = onDismissRequest,
+        dismissOnClickOutside = false,
+        maxPhoneHeightFraction = 0.85f,
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = "Konfirmasi pembayaran",
+                onPrimaryClick = onConfirmPayment,
+                secondaryText = "Batal",
+                onSecondaryClick = onDismissRequest,
+                secondaryWeight = 1f,
+                primaryWeight = 2f
+            )
+        }
     ) {
-        Surface(
-            modifier = Modifier
-                .widthIn(max = 440.dp)
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = Color.White,
-            shadowElevation = 12.dp
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            // Identitas Brand QRIS Standar Nasional
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                // Header Brand QRIS
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Text(
+                    text = "QRIS",
+                    color = QrisRed,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 20.sp,
+                    letterSpacing = 1.sp
+                )
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    color = ChipBg,
+                    shape = RoundedCornerShape(8.dp)
                 ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "QRIS",
-                                color = QrisRed,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 24.sp,
-                                letterSpacing = 1.sp
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Surface(
-                                color = Color(0xFFF1F5F9),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = "STANDAR NASIONAL",
-                                    color = QrisNavy,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        if (storeName.isNotBlank()) {
-                            Text(
-                                text = storeName,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = QrisNavy
-                            )
-                        }
-                        Text(
-                            text = "NMID: ID1020038829101",
+                    Text(
+                        text = "STANDAR NASIONAL",
+                        style = ownerTextStyle(
                             fontSize = 10.sp,
-                            color = Color(0xFF64748B)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onDismissRequest,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(Color(0xFFF1F5F9), CircleShape)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Tutup",
-                            tint = Color(0xFF475569),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink
+                        ),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
                 }
+            }
 
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 14.dp),
-                    color = Color(0xFFE2E8F0)
-                )
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = OwnerDivider
+            )
 
-                // Total Tagihan Pembayaran
-                Text(
-                    text = "Total Pembayaran",
-                    fontSize = 12.sp,
-                    color = Color(0xFF64748B),
-                    fontWeight = FontWeight.Medium
+            // Total Tagihan Pembayaran
+            Text(
+                text = "Total pembayaran",
+                style = ownerTextStyle(
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Muted
                 )
-                Text(
-                    text = amount.toRupiahText(),
+            )
+            Text(
+                text = amount.toRupiahText(),
+                style = ownerTextStyle(
                     fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF0F172A),
-                    modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
+                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink
+                ),
+                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
+            )
+
+            // Kotak QR Code
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, OwnerBorder),
+                color = SurfaceWhite,
+                modifier = Modifier.padding(bottom = 14.dp)
+            ) {
+                Box(
+                    modifier = Modifier.padding(14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = qrBitmap.asImageBitmap(),
+                        contentDescription = "QRIS Code",
+                        modifier = Modifier.size(220.dp)
+                    )
+                }
+            }
+
+            // Timer & Status Menunggu
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(bottom = 6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .alpha(pulseAlpha)
+                        .background(Brand, CircleShape)
                 )
-
-                // Kotak QR Code
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.5.dp, Color(0xFFE2E8F0)),
-                    color = Color.White,
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.padding(14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = "QRIS Code",
-                            modifier = Modifier.size(240.dp)
-                        )
-                    }
-                }
-
-                // Timer & Status Menunggu
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .alpha(pulseAlpha)
-                            .background(BrandGreen, CircleShape)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Menunggu scan dari pembeli...",
-                        fontSize = 13.sp,
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Menunggu scan dari pembeli...",
+                    style = ownerTextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF334155)
+                        color = Ink
                     )
-                }
+                )
+            }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Timer,
-                        contentDescription = null,
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(14.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = 14.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Timer,
+                    contentDescription = null,
+                    tint = if (remainingSeconds < 60) FieldErrorColor else Muted,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "Berlaku hingga $formattedTimer",
+                    style = ownerTextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = if (remainingSeconds < 60) FontWeight.Bold else FontWeight.Normal,
+                        color = if (remainingSeconds < 60) FieldErrorColor else Muted
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "Berlaku hingga $formattedTimer",
-                        fontSize = 11.sp,
-                        color = if (remainingSeconds < 60) QrisRed else Color(0xFF64748B),
-                        fontWeight = if (remainingSeconds < 60) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
+                )
+            }
 
-                // Panduan Singkat E-Wallet & Mobile Banking
-                Surface(
-                    color = Color(0xFFF8FAFC),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
-                ) {
-                    Text(
-                        text = "Buka BCA, Mandiri, BRI, BNI, GoPay, OVO, DANA, atau ShopeePay untuk memindai.",
-                        fontSize = 11.sp,
-                        color = Color(0xFF64748B),
-                        textAlign = TextAlign.Center,
-                        lineHeight = 15.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
-                }
-
-                // Action Buttons
-                Button(
-                    onClick = onConfirmPayment,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreen),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CheckCircle,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Konfirmasi Pembayaran Diterima",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = onDismissRequest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFCBD5E1))
-                ) {
-                    Text(
-                        text = "Batal / Ganti Metode",
-                        color = Color(0xFF64748B),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
-                    )
-                }
+            // Panduan Singkat E-Wallet & Mobile Banking
+            Surface(
+                color = ChipBg,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, OwnerBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Buka BCA, Mandiri, BRI, BNI, GoPay, OVO, DANA, atau ShopeePay untuk memindai.",
+                    style = ownerTextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Muted
+                    ),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                )
             }
         }
     }

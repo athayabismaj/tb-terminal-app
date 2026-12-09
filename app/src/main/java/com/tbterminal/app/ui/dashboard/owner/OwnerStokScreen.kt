@@ -256,6 +256,7 @@ internal fun StokScreenContent(
             title = "Gagal memuat stok",
             message = state.error.orEmpty(),
             actionLabel = "Coba lagi",
+            isRetrying = state.loading,
             onAction = onRetryError,
             onDismiss = onDismissError,
             visible = !state.error.isNullOrBlank(),

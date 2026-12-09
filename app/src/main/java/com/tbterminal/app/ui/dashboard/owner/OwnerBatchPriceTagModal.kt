@@ -1,6 +1,5 @@
 package com.tbterminal.app.ui.dashboard.owner
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,8 +19,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -57,10 +58,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import com.tbterminal.app.data.model.ProductStock
 import com.tbterminal.app.data.printer.PriceTagPrintHelper
 import com.tbterminal.app.data.printer.PrinterResult
 import com.tbterminal.app.data.printer.ThermalPrinterManager
+import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.products.components.BatchPriceTagEntry
 import com.tbterminal.app.ui.products.components.selectAllProductsForPrintQueue
 import com.tbterminal.app.ui.products.components.toPriceTagItems
@@ -126,6 +129,7 @@ internal fun OwnerBatchPriceTagModal(
     var activeTab by remember { mutableStateOf(BatchQueueTab.ALL) }
     var labelMode by remember { mutableStateOf(BatchLabelContentMode.PRICE_TAG) }
     var isPrinting by remember { mutableStateOf(false) }
+    var printError by remember { mutableStateOf<String?>(null) }
 
     val activeProducts = remember(products) { products.filter { it.isActive } }
     var queue by remember(initialSelectedIds, activeProducts) {
@@ -185,15 +189,11 @@ internal fun OwnerBatchPriceTagModal(
             }
             when (result) {
                 is PrinterResult.Success -> {
-                    Toast.makeText(
-                        context,
-                        "$selectedCount label dikirim ke printer thermal.",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    printError = null
                     onDismissRequest()
                 }
                 is PrinterResult.Error -> {
-                    Toast.makeText(context, "Gagal mencetak: ${result.message}", Toast.LENGTH_LONG).show()
+                    printError = "Gagal mencetak: ${result.message}"
                 }
             }
             isPrinting = false
@@ -417,6 +417,18 @@ internal fun OwnerBatchPriceTagModal(
                             .testTag("batch-label-modal")
                     )
                 }
+
+                TopFloatingCapsule(
+                    message = null,
+                    error = printError,
+                    onDismiss = { printError = null },
+                    preferLocalRender = true,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .zIndex(99f)
+                )
             }
         }
     }

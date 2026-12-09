@@ -613,6 +613,21 @@ internal object OwnerIcons {
         )
     }
 
+    val PrinterOff: ImageVector by lazy {
+        strokeIcon(
+            name = "OwnerPrinterOff",
+            paths = listOf(
+                "M3 3l18 18",
+                "M7.5 3H18v6",
+                "M6 9H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1",
+                "M12 9H19a2 2 0 0 1 2 2v4",
+                "M6 14h5.2",
+                "M16.8 14H18",
+                "M6 14v7h11.5"
+            )
+        )
+    }
+
     val Camera: ImageVector by lazy {
         strokeIcon(
             name = "OwnerCamera",

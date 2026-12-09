@@ -124,9 +124,12 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.tbterminal.app.ui.auth.DotsPattern
 import com.tbterminal.app.ui.auth.RingsPattern
+import com.tbterminal.app.ui.components.notifications.LocalOfflineStatus
+import com.tbterminal.app.ui.components.notifications.resolveHeaderStatusDotColor
 import com.tbterminal.app.ui.dashboard.cashier.CashierExpandedBreakpoint
 import com.tbterminal.app.ui.dashboard.cashier.LocalCashierScreenChrome
 import com.tbterminal.app.ui.theme.FieldBorder
+import com.tbterminal.app.ui.theme.NotificationTheme
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerHeaderGlass
 import com.tbterminal.app.ui.theme.OwnerHeaderGlassBorder
@@ -439,12 +442,19 @@ internal fun GreenHeaderAvatar(
                     )
                 }
 
+                val syncDotColor = resolveHeaderStatusDotColor(
+                    offlineStatus = LocalOfflineStatus.current,
+                    synced = synced,
+                    onlineColor = OwnerOnlineDot,
+                    warningColor = NotificationTheme.colors.warning,
+                    errorColor = NotificationTheme.colors.error,
+                )
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .size(12.dp)
                         .clip(CircleShape)
-                        .background(if (synced) OwnerOnlineDot else FieldBorder)
+                        .background(syncDotColor)
                         .border(width = 2.dp, color = OwnerHeroGreen, shape = CircleShape)
                         .testTag("owner-sync-dot")
                 )

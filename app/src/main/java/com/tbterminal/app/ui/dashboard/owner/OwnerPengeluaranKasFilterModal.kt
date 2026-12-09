@@ -189,7 +189,7 @@ internal fun OwnerPengeluaranKasFilterModal(
             onDismiss = onDismiss,
             sheetTestTag = "expense-filter-modal",
             closeTestTag = "expense-filter-close",
-            maxPhoneHeightFraction = if (availableCashiers.size > 1) 4f / 5f else 3f / 4f,
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
             footer = {
                 FilterFooter(
                     isTablet = isTablet,

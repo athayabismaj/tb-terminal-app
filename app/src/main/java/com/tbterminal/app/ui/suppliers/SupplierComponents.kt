@@ -6,10 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -61,7 +63,12 @@ import com.tbterminal.app.data.model.Supplier
 import com.tbterminal.app.ui.components.AppConfirmDialog
 import com.tbterminal.app.ui.components.AppConfirmationSpec
 import com.tbterminal.app.ui.components.SkeletonBox
-import com.tbterminal.app.ui.customers.CustomerFilterOptionCard
+import com.tbterminal.app.ui.dashboard.owner.FilterFooter
+import com.tbterminal.app.ui.dashboard.owner.FilterSection
+import com.tbterminal.app.ui.dashboard.owner.FilterSheetContainer
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_TABLET_BREAKPOINT
+import com.tbterminal.app.ui.dashboard.owner.SalesFilterChipOption
 import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.Ink
@@ -275,7 +282,6 @@ fun SupplierHeaderAddButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SupplierFilterSheet(
     statusFilter: SupplierStatusFilter,
@@ -284,205 +290,73 @@ internal fun SupplierFilterSheet(
     sortOrder: SupplierSortOrder? = null,
     onSortApply: ((SupplierSortOrder) -> Unit)? = null,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var tempStatus by remember(statusFilter) { mutableStateOf(statusFilter) }
     var tempSort by remember(sortOrder) { mutableStateOf(sortOrder ?: SupplierSortOrder.NAME_ASC) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 40.dp, height = 4.dp)
-                        .background(Color(0xFFCBD5E1), RoundedCornerShape(2.dp))
-                )
-            }
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Filter Supplier",
-                        style = ownerTextStyle(
-                            fontSize = 18.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Ink
-                        )
-                    )
-                    Text(
-                        text = if (sortOrder != null && onSortApply != null) {
-                            "Atur status dan urutan supplier"
-                        } else {
-                            "Atur status supplier yang ditampilkan"
-                        },
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Muted
-                        )
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Tutup filter",
-                        tint = Color(0xFF64748B),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isTablet = maxWidth >= OWNER_FILTER_TABLET_BREAKPOINT
+        val availableHeight = maxHeight
 
-            // Section 1: STATUS SUPPLIER
-            Text(
-                text = "Status supplier",
-                style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink
-                )
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SupplierStatusFilter.entries.forEach { filter ->
-                    CustomerFilterOptionCard(
-                        label = filter.chipLabel,
-                        isSelected = tempStatus == filter,
-                        onClick = { tempStatus = filter },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("supplier-status-option-${filter.name}")
-                    )
-                }
-            }
-
-            if (sortOrder != null && onSortApply != null) {
-                Text(
-                    text = "Urutan",
-                    style = ownerTextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Ink
-                    )
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SupplierSortOrder.entries.forEach { order ->
-                        CustomerFilterOptionCard(
-                            label = order.label,
-                            isSelected = tempSort == order,
-                            onClick = { tempSort = order },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("supplier-sort-option-${order.name}")
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Footer Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Button(
-                    onClick = {
+        FilterSheetContainer(
+            title = "Filter supplier",
+            isTablet = isTablet,
+            availableHeight = availableHeight,
+            onDismiss = onDismiss,
+            sheetTestTag = "supplier-filter-sheet",
+            closeTestTag = "supplier-filter-close",
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+            footer = {
+                FilterFooter(
+                    isTablet = isTablet,
+                    onReset = {
                         tempStatus = SupplierStatusFilter.ALL
                         tempSort = SupplierSortOrder.NAME_ASC
                         onApplyFilter(SupplierStatusFilter.ALL)
                         onSortApply?.invoke(SupplierSortOrder.NAME_ASC)
                         onDismiss()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("supplier-filter-reset"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Brand
-                    ),
-                    border = BorderStroke(1.dp, Brand)
-                ) {
-                    Text(
-                        text = "Reset",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand
-                        )
-                    )
-                }
-
-                Button(
-                    onClick = {
+                    onApply = {
                         onApplyFilter(tempStatus)
                         onSortApply?.invoke(tempSort)
                         onDismiss()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("supplier-filter-done"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Brand,
-                        contentColor = Color.White
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
-                ) {
-                    Text(
-                        text = "Terapkan",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        )
+                    resetTestTag = "supplier-filter-reset",
+                    applyTestTag = "supplier-filter-done"
+                )
+            }
+        ) {
+            val sectionSpacing = if (isTablet) 24.dp else 28.dp
+
+            FilterSection(
+                label = "Status supplier",
+                columns = 3,
+                options = SupplierStatusFilter.entries.map { filter ->
+                    SalesFilterChipOption(
+                        id = filter.name,
+                        label = filter.chipLabel,
+                        selected = tempStatus == filter,
+                        testTag = "supplier-status-option-${filter.name}",
+                        onClick = { tempStatus = filter }
                     )
                 }
+            )
+
+            if (sortOrder != null && onSortApply != null) {
+                Spacer(modifier = Modifier.height(sectionSpacing))
+
+                FilterSection(
+                    label = "Urutkan",
+                    columns = 3,
+                    options = SupplierSortOrder.entries.map { order ->
+                        SalesFilterChipOption(
+                            id = order.name,
+                            label = order.label,
+                            selected = tempSort == order,
+                            testTag = "supplier-sort-option-${order.name}",
+                            onClick = { tempSort = order }
+                        )
+                    }
+                )
             }
         }
     }

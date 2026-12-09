@@ -102,6 +102,9 @@ class CashReconciliationViewModel(
                             it.copy(
                                 activeSession = null,
                                 transactions = emptyList(),
+                                cashMovements = emptyList(),
+                                totalCashIn = BigDecimal.ZERO,
+                                totalCashOut = BigDecimal.ZERO,
                                 isLoading = false,
                                 isSubmitting = false,
                                 isUsingLocalActiveSession = false,
@@ -138,6 +141,9 @@ class CashReconciliationViewModel(
                                     total = 0,
                                     totalPages = 1,
                                     transactions = emptyList(),
+                                    cashMovements = emptyList(),
+                                    totalCashIn = BigDecimal.ZERO,
+                                    totalCashOut = BigDecimal.ZERO,
                                     isLoading = false,
                                 )
                             }
@@ -160,6 +166,9 @@ class CashReconciliationViewModel(
                                             total = 0,
                                             totalPages = 1,
                                             transactions = emptyList(),
+                                            cashMovements = emptyList(),
+                                            totalCashIn = BigDecimal.ZERO,
+                                            totalCashOut = BigDecimal.ZERO,
                                             isLoading = false,
                                         )
                                     }
@@ -176,7 +185,8 @@ class CashReconciliationViewModel(
                                         page = page,
                                         total = 0,
                                         totalPages = 1,
-                                        transactions = emptyList()
+                                        transactions = emptyList(),
+                                        cashMovements = emptyList()
                                     )
                                 }
                                 loadTransactionsForSession(session.id, page)
@@ -434,9 +444,14 @@ class CashReconciliationViewModel(
             _uiState.update {
                 it.copy(
                     activeSession = existingOpenSession.toCashSession(totalExpenses = totalExpenses, totalCashIn = totalCashIn),
-                    transactions = localExpenses.map { expense -> expense.toCashTransaction(existingOpenSession) },
+                    transactions = emptyList(),
+                    cashMovements = localExpenses
+                        .sortedByDescending { expense -> expense.occurredAt }
+                        .map { expense -> expense.toCashMovementItem() },
                     totalCashIn = totalCashIn,
                     totalCashOut = totalExpenses,
+                    total = 0L,
+                    totalPages = 1,
                     openingCashInput = "",
                     isSubmitting = false,
                     isUsingLocalActiveSession = true,
@@ -707,32 +722,21 @@ class CashReconciliationViewModel(
         val state = _uiState.value
         val txResult = repository.getTransactions(page = page, limit = state.limit, sessionId = sessionId)
         val exResult = repository.getExpenses(sessionId)
+        val movements = if (exResult is RepositoryResult.Success) {
+            exResult.data.map { it.toCashMovementItem() }.sortedByDescending { it.createdAt }
+        } else {
+            emptyList()
+        }
+        val computedCashIn = movements.filter { it.isCashIn }.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.amount) }
+        val computedCashOut = movements.filter { !it.isCashIn }.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.amount) }
 
         if (txResult is RepositoryResult.Success) {
-            val transactionsList = txResult.data.data.toMutableList()
-            
-            if (exResult is RepositoryResult.Success) {
-                val mappedExpenses = exResult.data.map { ex ->
-                    com.tbterminal.app.data.model.CashTransaction(
-                        id = ex.id,
-                        receiptId = ex.description,
-                        sessionId = sessionId,
-                        customerId = null,
-                        customerName = null,
-                        type = "EXPENSE",
-                        status = "LUNAS",
-                        total = ex.amount,
-                        paidAmount = ex.amount,
-                        createdAt = ex.createdAt
-                    )
-                }
-                transactionsList.addAll(mappedExpenses)
-                transactionsList.sortByDescending { it.createdAt }
-            }
-
             _uiState.update {
                 it.copy(
-                    transactions = transactionsList,
+                    transactions = txResult.data.data,
+                    cashMovements = movements,
+                    totalCashIn = computedCashIn,
+                    totalCashOut = if (exResult is RepositoryResult.Success) computedCashOut else it.totalCashOut,
                     page = txResult.data.page,
                     limit = txResult.data.limit,
                     total = txResult.data.total,
@@ -740,10 +744,21 @@ class CashReconciliationViewModel(
                     isLoading = false
                 )
             }
-        } else if (txResult is RepositoryResult.Error) {
-            setLoadError(txResult.message)
         } else {
-            setLoadError("Server kas tidak tersambung. Transaksi sesi online belum dapat dimuat.")
+            if (exResult is RepositoryResult.Success) {
+                _uiState.update {
+                    it.copy(
+                        cashMovements = movements,
+                        totalCashIn = computedCashIn,
+                        totalCashOut = computedCashOut,
+                    )
+                }
+            }
+            if (txResult is RepositoryResult.Error) {
+                setLoadError(txResult.message)
+            } else {
+                setLoadError("Server kas tidak tersambung. Transaksi sesi online belum dapat dimuat.")
+            }
         }
     }
 
@@ -831,11 +846,14 @@ class CashReconciliationViewModel(
         _uiState.update {
             it.copy(
                 activeSession = localSession.toCashSession(totalExpenses = totalExpenses, totalCashIn = totalCashIn),
-                transactions = localExpenses.map { expense -> expense.toCashTransaction(localSession) },
+                transactions = emptyList(),
+                cashMovements = localExpenses
+                    .sortedByDescending { expense -> expense.occurredAt }
+                    .map { expense -> expense.toCashMovementItem() },
                 totalCashIn = totalCashIn,
                 totalCashOut = totalExpenses,
                 page = page,
-                total = localExpenses.size.toLong(),
+                total = 0L,
                 totalPages = 1,
                 isLoading = false,
                 isSubmitting = false,
@@ -1028,21 +1046,97 @@ private fun List<LocalCashExpenseEntity>.totalCashIn(): BigDecimal {
         .fold(BigDecimal.ZERO) { acc, expense -> acc.add(expense.amount.toBigDecimal()) }
 }
 
-private fun LocalCashExpenseEntity.toCashTransaction(session: LocalCashSessionEntity): CashTransaction {
-    val isCashIn = category.orEmpty().startsWith("CASH_IN", ignoreCase = true) || category.orEmpty().startsWith("KAS_MASUK", ignoreCase = true)
-    return CashTransaction(
-        id = serverId ?: (if (isCashIn) "LOCAL-CASHIN-$localId" else "LOCAL-EXPENSE-$localId"),
-        receiptId = description ?: (if (isCashIn) "Kas Masuk" else "Pengeluaran kas"),
-        sessionId = session.serverId ?: "LOCAL-${session.localId}",
-        customerId = null,
-        customerName = null,
-        type = if (isCashIn) "CASH_IN" else "EXPENSE",
-        status = syncStatus.name,
-        total = amount.toBigDecimal(),
-        paidAmount = amount.toBigDecimal(),
-        remainingAmount = BigDecimal.ZERO,
-        createdAt = occurredAt.toOffsetDateTimeString()
+private fun LocalCashExpenseEntity.toCashMovementItem(): CashMovementItem {
+    val parsed = parseCashMovementDisplay(
+        rawDescription = description,
+        rawCategory = category,
     )
+    return CashMovementItem(
+        id = serverId ?: (if (parsed.isCashIn) "LOCAL-CASHIN-$localId" else "LOCAL-EXPENSE-$localId"),
+        title = parsed.title,
+        categoryLabel = parsed.categoryLabel,
+        isCashIn = parsed.isCashIn,
+        amount = amount.toBigDecimal(),
+        createdAt = occurredAt.toOffsetDateTimeString(),
+        isPendingSync = syncStatus != SyncStatus.SYNCED,
+    )
+}
+
+private fun com.tbterminal.app.data.model.CashExpense.toCashMovementItem(): CashMovementItem {
+    val parsed = parseCashMovementDisplay(
+        rawDescription = description,
+        rawCategory = null,
+    )
+    return CashMovementItem(
+        id = id,
+        title = parsed.title,
+        categoryLabel = parsed.categoryLabel,
+        isCashIn = parsed.isCashIn,
+        amount = amount,
+        createdAt = createdAt,
+        isPendingSync = false,
+    )
+}
+
+internal data class ParsedCashMovementDisplay(
+    val isCashIn: Boolean,
+    val title: String,
+    val categoryLabel: String?,
+)
+
+private val CASH_MOVEMENT_PREFIX_REGEX = Regex("^(KAS\\s*MASUK|KAS_MASUK|CASH_IN|CASH_OUT)\\s*:\\s*", RegexOption.IGNORE_CASE)
+
+private fun isCashInText(text: String?): Boolean {
+    val normalized = text.orEmpty().trim()
+    return normalized.startsWith("CASH_IN", ignoreCase = true) ||
+        normalized.startsWith("KAS_MASUK", ignoreCase = true) ||
+        normalized.startsWith("KAS MASUK", ignoreCase = true)
+}
+
+internal fun parseCashMovementDisplay(
+    rawDescription: String?,
+    rawCategory: String?,
+): ParsedCashMovementDisplay {
+    val isCashIn = isCashInText(rawCategory) || isCashInText(rawDescription)
+    val strippedDescription = rawDescription.orEmpty()
+        .trim()
+        .replace(CASH_MOVEMENT_PREFIX_REGEX, "")
+        .trim()
+    val strippedCategory = rawCategory.orEmpty()
+        .trim()
+        .replace(CASH_MOVEMENT_PREFIX_REGEX, "")
+        .trim()
+        .takeIf { it.isNotBlank() }
+
+    val (resolvedTitle, resolvedCategory) = if (strippedCategory != null) {
+        val title = strippedDescription.ifBlank { strippedCategory }
+        val category = strippedCategory.takeUnless { it.equals(title, ignoreCase = true) }
+        title to category
+    } else {
+        extractTrailingCategory(strippedDescription)
+    }
+
+    val fallbackTitle = if (isCashIn) "Kas Masuk" else "Kas Keluar"
+    return ParsedCashMovementDisplay(
+        isCashIn = isCashIn,
+        title = resolvedTitle.ifBlank { fallbackTitle },
+        categoryLabel = resolvedCategory,
+    )
+}
+
+private fun extractTrailingCategory(description: String): Pair<String, String?> {
+    if (description.endsWith(")")) {
+        val openIndex = description.lastIndexOf(" (")
+        if (openIndex > 0) {
+            val base = description.substring(0, openIndex).trim()
+            val innerCategory = description.substring(openIndex + 2, description.length - 1).trim()
+            if (base.isNotBlank() && innerCategory.isNotBlank()) {
+                val category = innerCategory.takeUnless { it.equals(base, ignoreCase = true) }
+                return base to category
+            }
+        }
+    }
+    return description to null
 }
 
 private fun Long.toOffsetDateTimeString(): String {

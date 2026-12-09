@@ -7,7 +7,6 @@ internal enum class AppCapability {
     POS,
     PRODUCTS,
     STOCK,
-    STOCK_VIEW,
     SUPPLIERS,
     PURCHASES,
     PAYABLES,
@@ -85,9 +84,7 @@ internal object AppAccessPolicy {
         AppCapability.RECEIVABLES,
         AppCapability.RECEIVABLE_PAYMENTS,
         AppCapability.OWN_TRANSACTIONS,
-        AppCapability.CASH_SESSIONS,
         AppCapability.CASHIER_SHIFT,
-        AppCapability.STOCK_VIEW,
         AppCapability.DEVICE_SETTINGS,
         AppCapability.CASHIER_SYNC,
         AppCapability.ACCOUNT,
@@ -140,7 +137,6 @@ internal object AppRouteAccessPolicy {
             value == AppRoute.CashierPos.route || value == AppRoute.CashierCart.route || value == AppRoute.CashierPayment.route -> AppCapability.POS
             value == AppRoute.CashierCashSession.route -> AppCapability.CASHIER_SHIFT
             value == AppRoute.CashierSync.route -> AppCapability.CASHIER_SYNC
-            value == AppRoute.CashierStockCheck.route -> AppCapability.STOCK_VIEW
             value == AppRoute.CashierTransactionHistory.route ||
                 value.matchesRoute(AppRoute.CashierReceiptDetail.route) -> AppCapability.OWN_TRANSACTIONS
 
@@ -167,10 +163,10 @@ internal object AppRouteAccessPolicy {
                 AppCapability.CUSTOMERS
             value == AppRoute.AddCustomer.route || value.matchesRoute(AppRoute.EditCustomer.route) ->
                 AppCapability.MANAGE_CUSTOMERS
-            value == AppRoute.Receivables.route || value.matchesRoute(AppRoute.ReceivableCustomerDetail.route) ||
-                value.matchesRoute(AppRoute.OpeningReceivableForm.route) ->
+            value == AppRoute.Receivables.route || value.matchesRoute(AppRoute.ReceivableCustomerDetail.route) ->
                 AppCapability.RECEIVABLES
-            value.matchesRoute(AppRoute.AdjustmentReceivableForm.route) ->
+            value.matchesRoute(AppRoute.OpeningReceivableForm.route) ||
+                value.matchesRoute(AppRoute.AdjustmentReceivableForm.route) ->
                 AppCapability.ADJUST_RECEIVABLES
             value == AppRoute.ReceivablePayments.route -> AppCapability.RECEIVABLE_PAYMENTS
 
@@ -191,10 +187,13 @@ internal object AppRouteAccessPolicy {
                 value.matchesRoute(AppRoute.EditUser.route) -> AppCapability.USER_MANAGEMENT
             value == AppRoute.AdminStoreSettings.route ||
                 value == AppRoute.AdminReceiptSettings.route -> AppCapability.STORE_SETTINGS
-            value == AppRoute.AdminSettings.route || value == AppRoute.AdminDeviceSettings.route -> AppCapability.DEVICE_SETTINGS
+            value == AppRoute.AdminSettings.route ||
+                value == AppRoute.AdminDeviceSettings.route ||
+                value == AppRoute.AdminProfile.route ||
+                value == AppRoute.AdminEditProfile.route -> AppCapability.BACKOFFICE
             value == AppRoute.CashierSettings.route -> AppCapability.DEVICE_SETTINGS
-            value == AppRoute.AdminProfile.route || value == AppRoute.AdminEditProfile.route ||
-                value == AppRoute.CashierProfile.route || value == AppRoute.CashierEditProfile.route -> AppCapability.ACCOUNT
+            value == AppRoute.CashierProfile.route ||
+                value == AppRoute.CashierMenu.route -> AppCapability.ACCOUNT
             else -> null
         }
     }

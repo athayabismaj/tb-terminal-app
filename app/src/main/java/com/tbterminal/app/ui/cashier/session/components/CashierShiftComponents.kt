@@ -2,147 +2,597 @@ package com.tbterminal.app.ui.cashier.session.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockClock
-import androidx.compose.material.icons.outlined.Paid
 import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.QrCode2
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.SwapVert
-import androidx.compose.material.icons.outlined.TrendingDown
-import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.tbterminal.app.data.model.CashSession
-import com.tbterminal.app.data.model.CashTransaction
+import com.tbterminal.app.ui.auth.DotsPattern
+import com.tbterminal.app.ui.auth.RingsPattern
+import com.tbterminal.app.ui.cash.CashMovementItem
 import com.tbterminal.app.ui.cash.CashReconciliationUiState
+import com.tbterminal.app.ui.checkout.components.PosMetrics
+import com.tbterminal.app.ui.checkout.components.PosTypography
+import com.tbterminal.app.ui.common.toRupiahText
+import com.tbterminal.app.ui.components.AppModalSecondaryButton
+import com.tbterminal.app.ui.components.AppSheetFooterContainer
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.components.notifications.LocalOfflineStatus
+import com.tbterminal.app.ui.components.notifications.LocalStatusDetailNavigator
+import com.tbterminal.app.ui.components.notifications.OfflineMicroIndicator
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.OwnerIcons
+import com.tbterminal.app.ui.dashboard.owner.OwnerVectorIcon
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.dashboard.owner.rememberGreenHeaderStatusBarTopDp
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.OnBrand
+import com.tbterminal.app.ui.theme.OwnerAmberInk
+import com.tbterminal.app.ui.theme.OwnerCardBorder
+import com.tbterminal.app.ui.theme.OwnerDivider
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerHeaderGlass
+import com.tbterminal.app.ui.theme.OwnerHeaderGlassBorder
+import com.tbterminal.app.ui.theme.OwnerHeroGreen
+import com.tbterminal.app.ui.theme.OwnerLine
+import com.tbterminal.app.ui.theme.OwnerOnGreenMuted
+import com.tbterminal.app.ui.theme.OwnerOnGreenStatLabel
+import com.tbterminal.app.ui.theme.OwnerOnlineDot
+import com.tbterminal.app.ui.theme.OwnerPageBg
+import com.tbterminal.app.ui.theme.OwnerPositiveGreen
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
-import java.text.NumberFormat
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// ═════════════════════════════════════════════════════════════════════════════
-// INDUSTRIAL POS TOKENS (TB Terminal Design System)
-// ═════════════════════════════════════════════════════════════════════════════
-private val BrandGreen = Color(0xFF10533C)
-private val BrandGreenLight = Color(0xFFF0FDF4)
-private val BrandGreenBorder = Color(0xFFBBF7D0)
-private val EmeraldText = Color(0xFF047857)
+private data class ShiftBreakdownMetrics(
+    val tunaiCount: Int,
+    val qrisCount: Int,
+    val transferCount: Int,
+    val tempoCount: Int,
+    val tunaiTotal: BigDecimal,
+    val qrisTotal: BigDecimal,
+    val transferTotal: BigDecimal,
+    val tempoTotal: BigDecimal,
+    val totalOmzet: BigDecimal,
+)
 
-private val Slate900 = Color(0xFF0F172A)
-private val Slate800 = Color(0xFF1E293B)
-private val Slate700 = Color(0xFF334155)
-private val Slate600 = Color(0xFF475569)
-private val Slate500 = Color(0xFF64748B)
-private val Slate400 = Color(0xFF94A3B8)
-private val Slate200 = Color(0xFFE2E8F0)
-private val Slate100 = Color(0xFFF1F5F9)
-private val Slate50 = Color(0xFFF8FAFC)
+private fun computeShiftBreakdownMetrics(uiState: CashReconciliationUiState): ShiftBreakdownMetrics {
+    val salesTx = uiState.transactions.filterNot {
+        it.type.equals("EXPENSE", ignoreCase = true) || it.type.equals("CASH_IN", ignoreCase = true)
+    }
+    val tunaiTx = salesTx.filter { tx ->
+        tx.paymentMethods.any { it.contains("TUNAI", ignoreCase = true) }
+    }
+    val qrisTx = salesTx.filter { tx ->
+        tx.paymentMethods.any { it.contains("QRIS", ignoreCase = true) }
+    }
+    val transferTx = salesTx.filter { tx ->
+        tx.paymentMethods.any { it.contains("TRANSFER", ignoreCase = true) }
+    }
+    val tempoTx = salesTx.filter { tx ->
+        tx.paymentMethods.any {
+            it.contains("HUTANG", ignoreCase = true) || it.contains("TEMPO", ignoreCase = true)
+        }
+    }
 
-private fun formatRupiah(amount: BigDecimal?): String {
-    val safe = amount ?: BigDecimal.ZERO
-    val formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID"))
-    return "Rp ${formatter.format(safe)}"
+    val tunaiTotal = if (tunaiTx.isNotEmpty()) {
+        tunaiTx.sumOf { it.paidAmount.min(it.total) }
+    } else {
+        uiState.cashSales
+    }
+    val qrisTotal = qrisTx.sumOf { it.total }
+    val transferTotal = transferTx.sumOf { it.total }
+    val tempoTotal = tempoTx.sumOf { it.total }
+
+    return ShiftBreakdownMetrics(
+        tunaiCount = tunaiTx.size,
+        qrisCount = qrisTx.size,
+        transferCount = transferTx.size,
+        tempoCount = tempoTx.size,
+        tunaiTotal = tunaiTotal,
+        qrisTotal = qrisTotal,
+        transferTotal = transferTotal,
+        tempoTotal = tempoTotal,
+        totalOmzet = tunaiTotal.add(qrisTotal).add(transferTotal).add(tempoTotal),
+    )
 }
 
 private fun formatTimestamp(isoDate: String?): String {
     if (isoDate.isNullOrBlank()) return "-"
-    return runCatching {
+    return try {
         val dt = OffsetDateTime.parse(isoDate)
         dt.format(DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("id-ID")))
-    }.getOrElse {
-        isoDate.takeLast(8).take(5)
+    } catch (_: Throwable) {
+        isoDate.take(5)
     }
 }
 
 private fun formatFullDateTime(isoDate: String?): String {
     if (isoDate.isNullOrBlank()) return "-"
-    return runCatching {
+    return try {
         val dt = OffsetDateTime.parse(isoDate)
-        dt.format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm", Locale.forLanguageTag("id-ID")))
-    }.getOrDefault(isoDate)
+        dt.format(DateTimeFormatter.ofPattern("dd MMM yyyy · HH:mm", Locale.forLanguageTag("id-ID")))
+    } catch (_: Throwable) {
+        isoDate
+    }
 }
 
 /**
- * 1. RINGKASAN SHIFT SATU BARIS (Keputusan Desain 7)
- * Menampilkan: Omzet | Transaksi | Kas Seharusnya dalam 1 baris terpadu.
- * Dapat diketuk untuk membuka rincian per metode pembayaran.
+ * Header hero hijau bergaya SaaS Owner untuk halaman Kas & Shift di ponsel dan tablet.
  */
 @Composable
-fun ShiftSingleLineSummaryCard(
+fun KasHeroHeader(
+    hasActiveSession: Boolean,
+    openedAt: String?,
+    isOfflineLocal: Boolean,
+    onLockClick: (() -> Unit)? = null,
+    omzet: BigDecimal = BigDecimal.ZERO,
+    transactionCount: Long = 0L,
+    expectedCash: BigDecimal = BigDecimal.ZERO,
+    isPrivacyHidden: Boolean = false,
+    onTogglePrivacy: () -> Unit = {},
+    showDetailAction: Boolean = true,
+    onClickDetail: () -> Unit = {},
+    isTablet: Boolean = false,
+    isLoading: Boolean = false,
+) {
+    val statusBarTopDp = rememberGreenHeaderStatusBarTopDp(minTopDp = 24.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(OwnerHeroGreen)
+            .clipToBounds()
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clipToBounds()
+        ) {
+            DotsPattern(
+                dotRadius = 1.5.dp,
+                step = 20.dp,
+                maskAtBottomRight = true,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(width = 190.dp, height = 110.dp)
+            )
+            RingsPattern(
+                radii = listOf(56.dp, 98.dp, 140.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
+                    .offset(x = 90.dp, y = (-90).dp)
+                    .size(300.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = statusBarTopDp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(start = 18.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Kas Shift",
+                        style = PosTypography.title(OnBrand).copy(
+                            fontSize = 20.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.01).em
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!hasActiveSession) {
+                        Text(
+                            text = "Shift belum dibuka",
+                            style = PosTypography.caption(OwnerOnGreenMuted, FontWeight.Normal),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (!isLoading) {
+                        Row(
+                            modifier = Modifier.padding(top = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(OwnerOnlineDot),
+                            )
+                            Text(
+                                text = "Shift berjalan · Mulai ${formatTimestamp(openedAt)}",
+                                style = PosTypography.caption(OwnerOnGreenMuted, FontWeight.Normal),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OfflineMicroIndicator(
+                        offlineStatus = LocalOfflineStatus.current,
+                        isLocalModeFallback = isOfflineLocal,
+                        onClick = LocalStatusDetailNavigator.current,
+                        iconOnly = true,
+                    )
+
+                    if (onLockClick != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(PosMetrics.MinTouchTarget)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onLockClick)
+                                .semantics { contentDescription = "Kunci Layar (PIN)" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OwnerVectorIcon(
+                                imageVector = OwnerIcons.LockClosed,
+                                tint = OnBrand,
+                                size = 20.dp
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (hasActiveSession && !isLoading) {
+                KasHeaderBalanceCard(
+                    omzet = omzet,
+                    transactionCount = transactionCount,
+                    expectedCash = expectedCash,
+                    isPrivacyHidden = isPrivacyHidden,
+                    onTogglePrivacy = onTogglePrivacy,
+                    showDetailAction = showDetailAction,
+                    onClickDetail = onClickDetail,
+                    isTablet = isTablet,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KasHeaderBalanceCard(
+    omzet: BigDecimal,
+    transactionCount: Long,
+    expectedCash: BigDecimal,
+    isPrivacyHidden: Boolean,
+    onTogglePrivacy: () -> Unit,
+    showDetailAction: Boolean,
+    onClickDetail: () -> Unit,
+    isTablet: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = OwnerHeaderGlass,
+        border = BorderStroke(1.dp, OwnerHeaderGlassBorder),
+        shadowElevation = 0.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        if (isTablet) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1.25f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Estimasi kas di laci",
+                            style = PosTypography.caption(OwnerOnGreenMuted, FontWeight.SemiBold),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onTogglePrivacy)
+                                .semantics { contentDescription = "Sembunyikan / Tampilkan angka" }
+                                .testTag("kas-privacy-toggle"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isPrivacyHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = null,
+                                tint = OwnerOnGreenMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (isPrivacyHidden) "Rp ••••••" else expectedCash.toRupiahText(),
+                        style = ownerTextStyle(
+                            fontSize = 28.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OnBrand,
+                            tabularNumbers = true,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(54.dp)
+                        .background(OwnerHeaderGlassBorder),
+                )
+
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Omzet shift",
+                            style = PosTypography.caption(OwnerOnGreenStatLabel, FontWeight.Normal),
+                        )
+                        Text(
+                            text = if (isPrivacyHidden) "Rp ••••••" else omzet.toRupiahText(),
+                            style = PosTypography.price(OwnerPositiveGreen),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Transaksi",
+                            style = PosTypography.caption(OwnerOnGreenStatLabel, FontWeight.Normal),
+                        )
+                        Text(
+                            text = "$transactionCount transaksi",
+                            style = PosTypography.price(OnBrand),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "Estimasi kas di laci",
+                                style = PosTypography.caption(OwnerOnGreenMuted, FontWeight.SemiBold),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button, onClick = onTogglePrivacy)
+                                    .semantics { contentDescription = "Sembunyikan / Tampilkan angka" }
+                                    .testTag("kas-privacy-toggle"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (isPrivacyHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = null,
+                                    tint = OwnerOnGreenMuted,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+
+                        if (showDetailAction) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Button, onClick = onClickDetail)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .testTag("kas-open-breakdown-btn"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "Rincian",
+                                    style = PosTypography.caption(OnBrand, FontWeight.SemiBold),
+                                )
+                                Icon(
+                                    imageVector = Icons.Outlined.ChevronRight,
+                                    contentDescription = null,
+                                    tint = OnBrand,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = if (isPrivacyHidden) "Rp ••••••" else expectedCash.toRupiahText(),
+                        style = ownerTextStyle(
+                            fontSize = 28.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OnBrand,
+                            tabularNumbers = true,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                HorizontalDivider(color = OwnerHeaderGlassBorder, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Omzet shift",
+                            style = PosTypography.caption(OwnerOnGreenStatLabel, FontWeight.Normal),
+                        )
+                        Text(
+                            text = if (isPrivacyHidden) "Rp ••••••" else omzet.toRupiahText(),
+                            style = PosTypography.price(OwnerPositiveGreen),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .width(1.dp)
+                            .height(30.dp)
+                            .background(OwnerHeaderGlassBorder),
+                    )
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Transaksi",
+                            style = PosTypography.caption(OwnerOnGreenStatLabel, FontWeight.Normal),
+                        )
+                        Text(
+                            text = "$transactionCount transaksi",
+                            style = PosTypography.price(OnBrand),
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Kartu ringkasan kas shift bergaya SaaS putih bersih tanpa teks kapital penuh maupun metrik ganda.
+ */
+@Composable
+fun KasShiftHeroCard(
     omzet: BigDecimal,
     transactionCount: Long,
     expectedCash: BigDecimal,
     isPrivacyHidden: Boolean = false,
     onTogglePrivacy: () -> Unit = {},
-    onClickDetail: () -> Unit,
-    modifier: Modifier = Modifier
+    showDetailAction: Boolean = true,
+    onClickDetail: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        onClick = onClickDetail,
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Slate200),
-        shadowElevation = 0.5.dp,
+        shape = RoundedCornerShape(PosMetrics.CardRadius),
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, OwnerCardBorder),
+        shadowElevation = 0.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header bar kecil: Shift Berjalan + toggle privacy + hint ketuk
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -150,499 +600,569 @@ fun ShiftSingleLineSummaryCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Text(
+                        text = "Estimasi kas di laci",
+                        style = PosTypography.caption(OwnerTextMuted, FontWeight.SemiBold)
+                    )
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(32.dp)
                             .clip(CircleShape)
-                            .background(EmeraldText)
-                    )
-                    Text(
-                        text = "SHIFT BERJALAN",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = EmeraldText,
-                        letterSpacing = 0.6.sp
-                    )
-                    IconButton(
-                        onClick = onTogglePrivacy,
-                        modifier = Modifier.size(20.dp)
+                            .clickable(role = Role.Button, onClick = onTogglePrivacy)
+                            .semantics { contentDescription = "Sembunyikan / Tampilkan angka" }
+                            .testTag("kas-privacy-toggle"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isPrivacyHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = "Sembunyikan / Tampilkan angka",
-                            tint = Slate400,
-                            modifier = Modifier.size(14.dp)
+                            contentDescription = null,
+                            tint = OwnerTextMuted,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "Rincian metode",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = BrandGreen
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = BrandGreen,
-                        modifier = Modifier.size(14.dp)
-                    )
+                if (showDetailAction) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button, onClick = onClickDetail)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .testTag("kas-open-breakdown-btn"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Rincian",
+                            style = PosTypography.caption(OwnerGreenInk, FontWeight.SemiBold)
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = OwnerGreenInk,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
 
-            HorizontalDivider(color = Slate100, thickness = 1.dp)
-
-            // Baris Angka Tunggal: OMZET | TRANSAKSI | KAS SEHARUSNYA
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // 1. Omzet
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    Text(
-                        text = "OMZET",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate500,
-                        letterSpacing = 0.4.sp
-                    )
-                    Text(
-                        text = if (isPrivacyHidden) "••••••" else formatRupiah(omzet),
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = EmeraldText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
-
-                // Vertical Divider
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp)
-                        .width(1.dp)
-                        .height(30.dp)
-                        .background(Slate200)
-                )
-
-                // 2. Jumlah Transaksi
-                Column(
-                    modifier = Modifier.weight(0.8f),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "TRANSAKSI",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate500,
-                        letterSpacing = 0.4.sp
-                    )
-                    Text(
-                        text = "$transactionCount Trx",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate900,
-                        maxLines = 1,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
-
-                // Vertical Divider
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp)
-                        .width(1.dp)
-                        .height(30.dp)
-                        .background(Slate200)
-                )
-
-                // 3. Kas Seharusnya
-                Column(
-                    modifier = Modifier.weight(1.1f),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        text = "KAS SEHARUSNYA",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate500,
-                        letterSpacing = 0.4.sp
-                    )
-                    Text(
-                        text = if (isPrivacyHidden) "••••••" else formatRupiah(expectedCash),
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Slate900,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * 2. UTILITY ROW (Kas Masuk/Keluar, Cetak Ulang Struk, Tutup Shift)
- * 3 tombol ergonomis berdampingan dengan touch target >= 48dp.
- */
-@Composable
-fun ShiftUtilityRow(
-    onKasMasukKeluarClick: () -> Unit,
-    onCetakUlangClick: () -> Unit,
-    onTutupShiftClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // 1. Kas Masuk / Keluar
-        Surface(
-            onClick = onKasMasukKeluarClick,
-            shape = RoundedCornerShape(14.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Slate200),
-            shadowElevation = 0.5.dp,
-            modifier = Modifier
-                .weight(1f)
-                .height(52.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.SwapVert,
-                    contentDescription = null,
-                    tint = BrandGreen,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Kas In/Out",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Slate800,
-                    maxLines = 1
-                )
-            }
-        }
-
-        // 2. Cetak Ulang Struk
-        Surface(
-            onClick = onCetakUlangClick,
-            shape = RoundedCornerShape(14.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Slate200),
-            shadowElevation = 0.5.dp,
-            modifier = Modifier
-                .weight(1f)
-                .height(52.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Print,
-                    contentDescription = null,
-                    tint = BrandGreen,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Cetak Ulang",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Slate800,
-                    maxLines = 1
-                )
-            }
-        }
-
-        // 3. Tutup Shift
-        Surface(
-            onClick = onTutupShiftClick,
-            shape = RoundedCornerShape(14.dp),
-            color = BrandGreen,
-            border = BorderStroke(1.dp, BrandGreen),
-            shadowElevation = 1.dp,
-            modifier = Modifier
-                .weight(1f)
-                .height(52.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.LockClock,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Tutup Shift",
-                    fontSize = 12.sp,
+            Text(
+                text = if (isPrivacyHidden) "Rp ••••••" else expectedCash.toRupiahText(),
+                style = ownerTextStyle(
+                    fontSize = 28.sp,
+                    lineHeight = 32.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1
+                    color = OwnerTextPrimary,
+                    tabularNumbers = true
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            HorizontalDivider(color = OwnerDivider, thickness = 1.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Omzet shift",
+                        style = PosTypography.caption(OwnerTextMuted, FontWeight.Normal)
+                    )
+                    Text(
+                        text = if (isPrivacyHidden) "Rp ••••••" else omzet.toRupiahText(),
+                        style = PosTypography.price(OwnerGreenInk),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .width(1.dp)
+                        .height(32.dp)
+                        .background(OwnerDivider)
                 )
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Transaksi",
+                        style = PosTypography.caption(OwnerTextMuted, FontWeight.Normal)
+                    )
+                    Text(
+                        text = "$transactionCount transaksi",
+                        style = PosTypography.price(OwnerTextPrimary),
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * 3. BOTTOM SHEET: Rincian Metode Pembayaran & Arus Kas Laci
- * Dibuka saat ringkasan shift satu baris diketuk.
+ * Panel aksi operasional kas: Kas In/Out, Cetak Slip, dan satu tombol utama Tutup Shift.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShiftPaymentBreakdownBottomSheet(
-    uiState: CashReconciliationUiState,
-    onDismiss: () -> Unit
+fun KasShiftActionPanel(
+    onKasMasukKeluarClick: () -> Unit,
+    onPrintShiftSlipClick: () -> Unit,
+    onTutupShiftClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val session = uiState.activeSession
-
-    // Breakdown per metode
-    val tunaiTransactions = remember(uiState.transactions) {
-        uiState.transactions.filter { tx -> tx.paymentMethods.any { it.contains("TUNAI", ignoreCase = true) } }
-    }
-    val qrisTransactions = remember(uiState.transactions) {
-        uiState.transactions.filter { tx -> tx.paymentMethods.any { it.contains("QRIS", ignoreCase = true) } }
-    }
-    val transferTransactions = remember(uiState.transactions) {
-        uiState.transactions.filter { tx -> tx.paymentMethods.any { it.contains("TRANSFER", ignoreCase = true) } }
-    }
-    val tempoTransactions = remember(uiState.transactions) {
-        uiState.transactions.filter { tx -> tx.paymentMethods.any { it.contains("HUTANG", ignoreCase = true) || it.contains("TEMPO", ignoreCase = true) } }
-    }
-
-    val tunaiTotal = remember(tunaiTransactions, uiState.cashSales) {
-        if (tunaiTransactions.isNotEmpty()) tunaiTransactions.sumOf { it.paidAmount.min(it.total) } else uiState.cashSales
-    }
-    val qrisTotal = remember(qrisTransactions) { qrisTransactions.sumOf { it.total } }
-    val transferTotal = remember(transferTransactions) { transferTransactions.sumOf { it.total } }
-    val tempoTotal = remember(tempoTransactions) { tempoTransactions.sumOf { it.total } }
-
-    val totalOmzet = remember(tunaiTotal, qrisTotal, transferTotal, tempoTotal) {
-        tunaiTotal.add(qrisTotal).add(transferTotal).add(tempoTotal)
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = Color.White,
-        dragHandle = {
-            Box(
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            KasUtilityOutlinedButton(
+                label = "Kas In/Out",
+                icon = Icons.Outlined.SwapVert,
+                onClick = onKasMasukKeluarClick,
                 modifier = Modifier
-                    .padding(top = 12.dp, bottom = 4.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Slate200)
+                    .weight(1f)
+                    .testTag("kas-expense-btn")
+            )
+            KasUtilityOutlinedButton(
+                label = "Cetak Slip",
+                icon = OwnerIcons.Printer,
+                onClick = onPrintShiftSlipClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("kas-print-slip-btn")
             )
         }
+        KasCloseShiftPrimaryButton(
+            onClick = onTutupShiftClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("kas-close-shift-btn")
+        )
+    }
+}
+
+/**
+ * Kartu rincian metode pembayaran & arus kas laci inline untuk sisi kiri tampilan tablet.
+ */
+@Composable
+fun KasShiftBreakdownCard(
+    uiState: CashReconciliationUiState,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(PosMetrics.CardRadius),
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, OwnerCardBorder),
+        shadowElevation = 0.dp,
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .padding(bottom = 32.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header Sheet
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Rincian Shift & Pembayaran",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate900
-                    )
-                    Text(
-                        text = "Mulai: ${formatFullDateTime(session?.openedAt)}",
-                        fontSize = 11.5.sp,
-                        color = Slate500
-                    )
-                }
+            KasBreakdownSectionContent(
+                uiState = uiState,
+                showTotalsFooter = false
+            )
+        }
+    }
+}
 
-                IconButton(
+/**
+ * Bottom sheet rincian metode pembayaran & arus kas laci untuk layar ponsel.
+ */
+@Composable
+fun ShiftPaymentBreakdownBottomSheet(
+    uiState: CashReconciliationUiState,
+    onDismiss: () -> Unit,
+) {
+    val session = uiState.activeSession
+
+    AppSheetModal(
+        title = "Rincian Shift & Arus Kas",
+        subtitle = "Mulai ${formatFullDateTime(session?.openedAt)}",
+        onDismiss = onDismiss,
+        maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+        footer = { isTablet ->
+            AppSheetFooterContainer(isTablet = isTablet) {
+                AppModalSecondaryButton(
+                    text = "Tutup",
                     onClick = onDismiss,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Tutup",
-                        tint = Slate400,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            HorizontalDivider(color = Slate100)
-
-            // Section 1: Rincian Omzet per Metode Bayar
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "METODE PEMBAYARAN",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate500,
-                    letterSpacing = 0.5.sp
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Slate50,
-                    border = BorderStroke(1.dp, Slate200),
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        PaymentMethodRow(
-                            icon = Icons.Outlined.Payments,
-                            title = "Tunai (Cash)",
-                            count = tunaiTransactions.size,
-                            amount = tunaiTotal,
-                            accentColor = EmeraldText
-                        )
-                        HorizontalDivider(color = Slate200.copy(alpha = 0.5f))
-                        PaymentMethodRow(
-                            icon = Icons.Outlined.QrCode2,
-                            title = "QRIS",
-                            count = qrisTransactions.size,
-                            amount = qrisTotal,
-                            accentColor = Color(0xFF0284C7)
-                        )
-                        HorizontalDivider(color = Slate200.copy(alpha = 0.5f))
-                        PaymentMethodRow(
-                            icon = Icons.Outlined.AccountBalance,
-                            title = "Transfer Bank",
-                            count = transferTransactions.size,
-                            amount = transferTotal,
-                            accentColor = Color(0xFF7C3AED)
-                        )
-                        HorizontalDivider(color = Slate200.copy(alpha = 0.5f))
-                        PaymentMethodRow(
-                            icon = Icons.Outlined.ReceiptLong,
-                            title = "Tempo / Hutang",
-                            count = tempoTransactions.size,
-                            amount = tempoTotal,
-                            accentColor = Color(0xFFD97706)
-                        )
-
-                        HorizontalDivider(color = Slate200)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Total Omzet Penjualan",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate900
-                            )
-                            Text(
-                                text = formatRupiah(totalOmzet),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = EmeraldText
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Section 2: Arus Kas Fisik Laci
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "ARUS KAS LACI (CASH FLOW)",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate500,
-                    letterSpacing = 0.5.sp
                 )
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Slate50,
-                    border = BorderStroke(1.dp, Slate200),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CashFlowRow("Modal Awal Kas", formatRupiah(session?.openingCash), Slate700)
-                        CashFlowRow("Penjualan Tunai", "+ ${formatRupiah(uiState.cashSales)}", EmeraldText)
-                        val totalIn = session?.totalCashIn ?: uiState.totalCashIn
-                        if (totalIn > BigDecimal.ZERO) {
-                            CashFlowRow("Kas Masuk (+)", "+ ${formatRupiah(totalIn)}", EmeraldText)
-                        }
-                        val totalOut = session?.totalExpenses ?: uiState.totalCashOut
-                        if (totalOut > BigDecimal.ZERO) {
-                            CashFlowRow("Kas Keluar (-)", "- ${formatRupiah(totalOut)}", Color(0xFFDC2626))
-                        }
-                        HorizontalDivider(color = Slate200)
-                        CashFlowRow(
-                            label = "Estimasi Kas Seharusnya di Laci",
-                            value = formatRupiah(uiState.systemCash),
-                            color = BrandGreen,
-                            isBold = true
-                        )
-                    }
-                }
-            }
-
-            // Tombol Tutup Sheet
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = Slate100, contentColor = Slate800),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Text("Tutup", fontWeight = FontWeight.SemiBold)
             }
         }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            HorizontalDivider(color = OwnerDivider)
+
+            KasBreakdownSectionContent(
+                uiState = uiState,
+                showTotalsFooter = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun KasBreakdownSectionContent(
+    uiState: CashReconciliationUiState,
+    showTotalsFooter: Boolean = true,
+) {
+    val metrics = remember(uiState.transactions, uiState.cashSales) {
+        computeShiftBreakdownMetrics(uiState)
+    }
+    val session = uiState.activeSession
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = "Metode pembayaran",
+            style = PosTypography.bodyMedium(OwnerTextPrimary)
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PaymentMethodRow(
+                icon = Icons.Outlined.Payments,
+                title = "Tunai",
+                count = metrics.tunaiCount,
+                amount = metrics.tunaiTotal,
+                accentColor = OwnerGreenInk
+            )
+            HorizontalDivider(color = OwnerDivider)
+            PaymentMethodRow(
+                icon = Icons.Outlined.QrCode2,
+                title = "QRIS",
+                count = metrics.qrisCount,
+                amount = metrics.qrisTotal,
+                accentColor = OwnerGreenInk
+            )
+            HorizontalDivider(color = OwnerDivider)
+            PaymentMethodRow(
+                icon = Icons.Outlined.AccountBalance,
+                title = "Transfer Bank",
+                count = metrics.transferCount,
+                amount = metrics.transferTotal,
+                accentColor = OwnerTextPrimary
+            )
+            HorizontalDivider(color = OwnerDivider)
+            PaymentMethodRow(
+                icon = OwnerIcons.Receipt,
+                title = "Tempo / Hutang",
+                count = metrics.tempoCount,
+                amount = metrics.tempoTotal,
+                accentColor = OwnerAmberInk
+            )
+            if (showTotalsFooter) {
+                HorizontalDivider(color = OwnerLine)
+                CashFlowRow(
+                    label = "Total omzet penjualan",
+                    value = metrics.totalOmzet.toRupiahText(),
+                    color = OwnerGreenInk,
+                    isBold = true
+                )
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Arus kas laci",
+            style = PosTypography.bodyMedium(OwnerTextPrimary)
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CashFlowRow("Modal awal", (session?.openingCash ?: BigDecimal.ZERO).toRupiahText(), OwnerTextPrimary)
+            CashFlowRow("Penjualan tunai", "+${uiState.cashSales.toRupiahText()}", OwnerGreenInk)
+            val totalIn = session?.totalCashIn?.takeIf { it > BigDecimal.ZERO } ?: uiState.totalCashIn
+            if (totalIn > BigDecimal.ZERO) {
+                CashFlowRow("Kas masuk", "+${totalIn.toRupiahText()}", OwnerGreenInk)
+            }
+            val totalOut = session?.totalExpenses?.takeIf { it > BigDecimal.ZERO } ?: uiState.totalCashOut
+            if (totalOut > BigDecimal.ZERO) {
+                CashFlowRow("Kas keluar", "-${totalOut.toRupiahText()}", FieldErrorColor)
+            }
+            if (showTotalsFooter) {
+                HorizontalDivider(color = OwnerLine)
+                CashFlowRow(
+                    label = "Estimasi kas di laci",
+                    value = uiState.systemCash.toRupiahText(),
+                    color = OwnerGreenInk,
+                    isBold = true
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Daftar aktivitas kas masuk dan kas keluar (petty cash) milik shift berjalan.
+ */
+@Composable
+fun ShiftCashMovementsSection(
+    movements: List<CashMovementItem>,
+    initialVisibleCount: Int = 5,
+    modifier: Modifier = Modifier,
+) {
+    var showAll by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Aktivitas kas shift ini",
+                style = PosTypography.section(OwnerTextPrimary)
+            )
+            if (movements.isNotEmpty()) {
+                Text(
+                    text = "${movements.size} catatan",
+                    style = PosTypography.caption(OwnerTextMuted, FontWeight.Normal)
+                )
+            }
+        }
+
+        if (movements.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(PosMetrics.CardRadius),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, OwnerCardBorder),
+                shadowElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = SurfaceWhite,
+                        border = BorderStroke(1.dp, OwnerCardBorder),
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.SwapVert,
+                                contentDescription = null,
+                                tint = OwnerTextMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Belum ada kas masuk atau kas keluar",
+                        style = PosTypography.bodyMedium(OwnerTextPrimary),
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Catat tambah modal kembalian atau pengeluaran laci lewat tombol Kas In/Out di atas.",
+                        style = PosTypography.supporting(OwnerTextMuted),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        } else {
+            val hasOverflow = movements.size > initialVisibleCount
+            val shown = remember(movements, initialVisibleCount, showAll) {
+                if (showAll) movements else movements.take(initialVisibleCount)
+            }
+            Surface(
+                shape = RoundedCornerShape(PosMetrics.CardRadius),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, OwnerCardBorder),
+                shadowElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    shown.forEachIndexed { index, item ->
+                        CashMovementRow(item = item)
+                        if (index < shown.lastIndex) {
+                            HorizontalDivider(color = OwnerDivider, thickness = 1.dp)
+                        }
+                    }
+                    if (hasOverflow) {
+                        HorizontalDivider(color = OwnerDivider, thickness = 1.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { showAll = !showAll }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (showAll) {
+                                    "Tampilkan ringkas"
+                                } else {
+                                    "Tampilkan semua (${movements.size})"
+                                },
+                                style = PosTypography.caption(OwnerGreenInk, FontWeight.SemiBold)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Kartu tautan ringkas dari halaman Kas menuju halaman Riwayat Transaksi penuh.
+ */
+@Composable
+fun ShiftTransactionHistoryLinkCard(
+    transactionCount: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(PosMetrics.CardRadius),
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, OwnerCardBorder),
+        shadowElevation = 0.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(PosMetrics.CardRadius))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("kas-view-all-history")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(28.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                OwnerVectorIcon(
+                    imageVector = OwnerIcons.Receipt,
+                    tint = OwnerGreenInk,
+                    size = 20.dp
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Buka Riwayat Transaksi Shift",
+                    style = PosTypography.bodyMedium(OwnerTextPrimary).copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (transactionCount > 0L) {
+                        "Lihat $transactionCount nota shift ini, cari struk, cetak ulang, atau void"
+                    } else {
+                        "Cari struk, filter shift lain, cetak ulang, atau void/refund"
+                    },
+                    style = PosTypography.caption(OwnerTextMuted, FontWeight.Normal),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = OwnerGreenInk,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun KasUtilityOutlinedButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(PosMetrics.ControlRadius),
+        border = BorderStroke(1.dp, OwnerCardBorder),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = SurfaceWhite,
+            contentColor = OwnerTextPrimary
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = modifier.height(PosMetrics.MinTouchTarget)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = OwnerGreenInk,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = PosTypography.bodyMedium(OwnerTextPrimary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun KasCloseShiftPrimaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(PosMetrics.ControlRadius),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Brand,
+            contentColor = OnBrand
+        ),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        modifier = modifier.height(PosMetrics.MinTouchTarget)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.LockClock,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "Tutup Shift",
+            style = PosTypography.bodyMedium(Color.Unspecified).copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -652,7 +1172,7 @@ private fun PaymentMethodRow(
     title: String,
     count: Int,
     amount: BigDecimal,
-    accentColor: Color
+    accentColor: Color,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -661,7 +1181,7 @@ private fun PaymentMethodRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -672,22 +1192,17 @@ private fun PaymentMethodRow(
             Column {
                 Text(
                     text = title,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Slate800
+                    style = PosTypography.bodyMedium(OwnerTextPrimary)
                 )
                 Text(
                     text = "$count transaksi",
-                    fontSize = 11.sp,
-                    color = Slate500
+                    style = PosTypography.caption(OwnerTextMuted, FontWeight.Normal)
                 )
             }
         }
         Text(
-            text = formatRupiah(amount),
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (amount > BigDecimal.ZERO) Slate900 else Slate400
+            text = amount.toRupiahText(),
+            style = PosTypography.price(if (amount > BigDecimal.ZERO) OwnerTextPrimary else OwnerTextMuted)
         )
     }
 }
@@ -697,7 +1212,7 @@ private fun CashFlowRow(
     label: String,
     value: String,
     color: Color,
-    isBold: Boolean = false
+    isBold: Boolean = false,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -706,384 +1221,81 @@ private fun CashFlowRow(
     ) {
         Text(
             text = label,
-            fontSize = if (isBold) 13.sp else 12.sp,
-            fontWeight = if (isBold) FontWeight.Bold else FontWeight.Medium,
-            color = Slate700
+            style = if (isBold) PosTypography.bodyMedium(OwnerTextPrimary) else PosTypography.caption(OwnerTextMuted, FontWeight.Normal)
         )
         Text(
             text = value,
-            fontSize = if (isBold) 14.sp else 12.5.sp,
-            fontWeight = if (isBold) FontWeight.ExtraBold else FontWeight.SemiBold,
-            color = color
+            style = if (isBold) PosTypography.price(color) else PosTypography.caption(color, FontWeight.SemiBold)
         )
     }
 }
 
-/**
- * 4. SECTION AKTIVITAS TRANSAKSI SHIFT
- * Daftar transaksi rapi tanpa kartu bertumpuk tebal.
- */
 @Composable
-fun ShiftRecentTransactionsSection(
-    transactions: List<CashTransaction>,
-    totalTransactions: Long,
-    onTransactionHistoryClick: () -> Unit,
-    onReprintTransaction: (CashTransaction) -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Section Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Aktivitas Shift Ini",
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate900
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Slate100,
-                    border = BorderStroke(1.dp, Slate200)
-                ) {
-                    Text(
-                        text = "$totalTransactions",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate600,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onTransactionHistoryClick)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "Lihat Semua",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = BrandGreen
-                )
-                Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = null,
-                    tint = BrandGreen,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        }
-
-        if (transactions.isEmpty()) {
-            // Empty State
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Slate200),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(Slate100, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ReceiptLong,
-                            contentDescription = null,
-                            tint = Slate400,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Text(
-                        text = "Belum Ada Transaksi di Shift Ini",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate700
-                    )
-                    Text(
-                        text = "Transaksi yang selesai dari kasir POS akan otomatis tercatat di sini.",
-                        fontSize = 11.5.sp,
-                        color = Slate500,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        } else {
-            // List Transaksi Terbaru
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                transactions.take(5).forEach { tx ->
-                    TransactionItemRow(
-                        transaction = tx,
-                        onReprintClick = { onReprintTransaction(tx) }
-                    )
-                }
-            }
-        }
+private fun CashMovementRow(item: CashMovementItem) {
+    val metadata = remember(item.categoryLabel, item.createdAt, item.isPendingSync) {
+        listOfNotNull(
+            item.categoryLabel?.takeIf { it.isNotBlank() },
+            formatTimestamp(item.createdAt),
+            "Belum sinkron".takeIf { item.isPendingSync },
+        ).joinToString(" · ")
     }
-}
+    val amountPrefix = if (item.isCashIn) "+" else "-"
+    val amountColor = if (item.isCashIn) OwnerGreenInk else FieldErrorColor
 
-@Composable
-private fun TransactionItemRow(
-    transaction: CashTransaction,
-    onReprintClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Slate200),
-        shadowElevation = 0.5.dp,
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "#${transaction.receiptId.ifBlank { transaction.id.take(8) }}",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate900
-                    )
-                    Text(
-                        text = "• ${formatTimestamp(transaction.createdAt)}",
-                        fontSize = 11.sp,
-                        color = Slate400
-                    )
-                }
+            Text(
+                text = item.title,
+                style = PosTypography.bodyMedium(OwnerTextPrimary),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                CashMovementTypeBadge(isCashIn = item.isCashIn)
+                if (metadata.isNotBlank()) {
                     Text(
-                        text = transaction.customerName ?: "Pelanggan Umum",
-                        fontSize = 11.5.sp,
-                        color = Slate600,
+                        text = "· $metadata",
+                        style = PosTypography.caption(OwnerTextMuted, FontWeight.Normal),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    PaymentMethodBadge(methods = transaction.paymentMethods)
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = formatRupiah(transaction.total),
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate900
-                )
-                IconButton(
-                    onClick = onReprintClick,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Print,
-                        contentDescription = "Cetak struk",
-                        tint = Slate400,
-                        modifier = Modifier.size(16.dp)
-                    )
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun PaymentMethodBadge(methods: List<String>) {
-    val method = methods.firstOrNull()?.uppercase() ?: "TUNAI"
-    val (bgColor, textColor, label) = when {
-        method.contains("TUNAI") -> Triple(Color(0xFFECFDF5), Color(0xFF047857), "Tunai")
-        method.contains("QRIS") -> Triple(Color(0xFFE0F2FE), Color(0xFF0284C7), "QRIS")
-        method.contains("TRANSFER") -> Triple(Color(0xFFEDE9FE), Color(0xFF7C3AED), "Transfer")
-        method.contains("HUTANG") || method.contains("TEMPO") -> Triple(Color(0xFFFEF3C7), Color(0xFFB45309), "Tempo")
-        else -> Triple(Color(0xFFF1F5F9), Color(0xFF475569), method)
-    }
+        Spacer(modifier = Modifier.width(8.dp))
 
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(bgColor)
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-    ) {
         Text(
-            text = label,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = textColor
+            text = "$amountPrefix${item.amount.toRupiahText()}",
+            style = PosTypography.price(amountColor),
+            maxLines = 1
         )
     }
 }
 
-/**
- * 5. MODAL DIALOG: Cetak Ulang Struk & Slip Shift
- */
 @Composable
-fun ShiftReprintChooserDialog(
-    hasActiveShift: Boolean,
-    latestTransaction: CashTransaction?,
-    onPrintShiftSlip: () -> Unit,
-    onOpenTransactionHistory: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Print,
-                    contentDescription = null,
-                    tint = BrandGreen,
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    text = "Cetak Ulang Dokumen",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate900
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Pilih dokumen yang ingin Anda cetak ulang ke printer thermal:",
-                    fontSize = 12.5.sp,
-                    color = Slate600
-                )
+private fun CashMovementTypeBadge(isCashIn: Boolean) {
+    val (textColor, label) = if (isCashIn) {
+        OwnerGreenInk to "Kas Masuk"
+    } else {
+        FieldErrorColor to "Kas Keluar"
+    }
 
-                // Opsi 1: Cetak Slip Rekap Shift Berjalan
-                if (hasActiveShift) {
-                    Surface(
-                        onClick = {
-                            onDismiss()
-                            onPrintShiftSlip()
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF0FDF4),
-                        border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ReceiptLong,
-                                contentDescription = null,
-                                tint = BrandGreen,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "Cetak Slip Shift Berjalan",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = BrandGreen
-                                )
-                                Text(
-                                    text = "Rekapitulasi omzet dan arus kas shift saat ini",
-                                    fontSize = 11.sp,
-                                    color = Slate500
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Opsi 2: Buka Riwayat Struk Transaksi
-                Surface(
-                    onClick = {
-                        onDismiss()
-                        onOpenTransactionHistory()
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Slate200),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Paid,
-                            contentDescription = null,
-                            tint = Slate700,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column {
-                            Text(
-                                text = "Buka Riwayat Struk",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Slate800
-                            )
-                            Text(
-                                text = "Pilih struk transaksi spesifik untuk dicetak ulang",
-                                fontSize = 11.sp,
-                                color = Slate500
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Batal", color = Slate600, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(18.dp)
+    Text(
+        text = label,
+        style = PosTypography.caption(textColor, FontWeight.SemiBold),
     )
 }

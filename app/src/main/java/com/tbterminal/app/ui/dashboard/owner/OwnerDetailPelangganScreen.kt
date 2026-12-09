@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.tbterminal.app.TbTerminalApplication
 import com.tbterminal.app.data.model.Customer
+import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.ui.auth.AlertType
@@ -223,8 +224,7 @@ internal fun OwnerDetailPelangganRoute(
 
         val actionError = uiState.actionErrorMessage
         if (copiedPhoneValue == null && actionError != null) {
-            val isNetwork = listOf("koneksi", "jaringan", "terhubung", "timeout", "network", "offline")
-                .any { it in actionError.lowercase() }
+            val isNetwork = UserFacingErrorMapper.isNetworkOrServerMessage(actionError)
             val errorTitle = when {
                 uiState.isNotFoundError -> "Pelanggan tidak ditemukan"
                 isNetwork -> "Tidak dapat terhubung"
@@ -909,95 +909,21 @@ internal fun DeactivateCustomerConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    Dialog(onDismissRequest = { if (!isBusy) onDismiss() }) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(SurfaceWhite)
-                .padding(24.dp)
-                .testTag("detail-pelanggan-deactivate-dialog")
-        ) {
-            Text(
-                text = "Nonaktifkan pelanggan?",
-                style = ownerTextStyle(
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "$customerName tidak akan lagi tampil pada daftar aktif atau pilihan transaksi kredit.",
-                style = ownerTextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Muted
-                )
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(
-                            enabled = !isBusy,
-                            role = Role.Button,
-                            onClick = onDismiss
-                        )
-                        .padding(horizontal = 16.dp)
-                        .testTag("detail-pelanggan-deactivate-cancel"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Batal",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Brand
-                        )
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CustomerDangerColor)
-                        .clickable(
-                            enabled = !isBusy,
-                            role = Role.Button,
-                            onClick = onConfirm
-                        )
-                        .padding(horizontal = 20.dp)
-                        .testTag("detail-pelanggan-deactivate-confirm"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isBusy) "Memproses..." else "Nonaktifkan",
-                        style = ownerTextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = OnBrand
-                        )
-                    )
-                }
-            }
-        }
-    }
+    com.tbterminal.app.ui.components.AppAlertDialog(
+        title = "Nonaktifkan pelanggan?",
+        message = "$customerName tidak akan lagi tampil pada daftar aktif atau pilihan transaksi kredit.",
+        onDismiss = onDismiss,
+        confirmText = if (isBusy) "Memproses..." else "Nonaktifkan",
+        onConfirm = onConfirm,
+        dismissText = "Batal",
+        isDestructive = true,
+        confirmEnabled = !isBusy,
+        isLoading = isBusy,
+        dismissOnClickOutside = !isBusy,
+        dialogTestTag = "detail-pelanggan-deactivate-dialog",
+        dismissTestTag = "detail-pelanggan-deactivate-cancel",
+        confirmTestTag = "detail-pelanggan-deactivate-confirm"
+    )
 }
 
 internal fun sampleDetailPelangganCustomer(isActive: Boolean = true): Customer = Customer(

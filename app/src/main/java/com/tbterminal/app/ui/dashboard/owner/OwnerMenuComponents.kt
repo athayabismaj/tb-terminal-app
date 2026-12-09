@@ -39,8 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.navigation.AppAccessPolicy
 import com.tbterminal.app.navigation.AppCapability
+import com.tbterminal.app.ui.components.notifications.LocalOfflineStatus
+import com.tbterminal.app.ui.components.notifications.resolveHeaderStatusDotColor
 import com.tbterminal.app.ui.dashboard.admin.AdminDestination
 import com.tbterminal.app.ui.theme.FieldBorder
+import com.tbterminal.app.ui.theme.NotificationTheme
 import com.tbterminal.app.ui.theme.OnBrand
 import com.tbterminal.app.ui.theme.OwnerGreenInk
 import com.tbterminal.app.ui.theme.OwnerHeroGreen
@@ -295,12 +298,19 @@ internal fun OwnerMenuProfileCard(
                 )
             }
 
+            val menuSyncDotColor = resolveHeaderStatusDotColor(
+                offlineStatus = LocalOfflineStatus.current,
+                synced = state.synced,
+                onlineColor = OwnerOnlineDot,
+                warningColor = NotificationTheme.colors.warning,
+                errorColor = NotificationTheme.colors.error,
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(14.dp)
                     .clip(CircleShape)
-                    .background(if (state.synced) OwnerOnlineDot else FieldBorder)
+                    .background(menuSyncDotColor)
                     .border(width = 2.5.dp, color = OwnerHeroGreen, shape = CircleShape)
                     .testTag("owner-menu-sync-dot")
             )
@@ -400,8 +410,9 @@ private fun OwnerProfileMetadataWrapRow(
             }
         } else {
             val width = placeables.maxOfOrNull { it.width } ?: 0
+            val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else width
             val height = placeables.sumOf { it.height }
-            layout(Constraints(maxWidth = constraints.maxWidth).maxWidth.coerceAtMost(width), height) {
+            layout(maxW, height) {
                 var y = 0
                 placeables.forEach {
                     it.placeRelative(0, y)

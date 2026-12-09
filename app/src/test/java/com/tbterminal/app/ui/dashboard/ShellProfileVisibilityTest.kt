@@ -31,13 +31,14 @@ class ShellProfileVisibilityTest {
     }
 
     @Test
-    fun `cashier root destinations show profile icon only on 5 main tabs`() {
+    fun `cashier root destinations show profile icon only on main tabs`() {
         val roots = setOf(
             CashierDestination.Dashboard,
             CashierDestination.Pos,
             CashierDestination.CashSession,
             CashierDestination.TransactionHistory,
             CashierDestination.Receivables,
+            CashierDestination.Menu,
         )
         CashierDestination.entries.forEach { destination ->
             if (destination in roots) {
@@ -55,6 +56,7 @@ class ShellProfileVisibilityTest {
         assertTrue(AdminDestination.CashierCashSession.isCashierPrimaryDestination())
         assertTrue(AdminDestination.CashierTransactionHistory.isCashierPrimaryDestination())
         assertTrue(AdminDestination.Receivables.isCashierPrimaryDestination())
+        assertTrue(AdminDestination.MoreHub.isCashierPrimaryDestination())
 
         assertFalse(AdminDestination.SalesTransactions.isCashierPrimaryDestination())
         assertFalse(AdminDestination.Products.isCashierPrimaryDestination())

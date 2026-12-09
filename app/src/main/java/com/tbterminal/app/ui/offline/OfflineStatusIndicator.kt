@@ -68,7 +68,7 @@ fun OfflineStatusIndicatorHost(
     val status by statusFlow.collectAsState(initial = OfflineStatus())
 
     val isNormalConnected = status.isInternetOnline &&
-        status.backendStatus == BackendStatus.CONNECTED &&
+        status.backendStatus != BackendStatus.UNREACHABLE &&
         status.dataSourceStatus != DataSourceStatus.LOCAL_ONLY &&
         status.connectionStatus == OfflineConnectionStatus.ONLINE &&
         status.pendingSyncCount == 0 &&

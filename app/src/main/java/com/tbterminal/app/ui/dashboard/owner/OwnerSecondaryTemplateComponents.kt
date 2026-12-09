@@ -53,8 +53,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +101,15 @@ import java.math.BigDecimal
 
 internal val OWNER_SECONDARY_TABLET_BREAKPOINT = 600.dp
 
+internal val LocalOwnerSheetMinContentHeight = compositionLocalOf<Dp?> { null }
+
+internal data class OwnerTopBarIconAction(
+    val icon: ImageVector,
+    val contentDescription: String,
+    val testTag: String,
+    val onClick: () -> Unit,
+)
+
 /**
  * Top bar adaptif standar untuk halaman turunan owner:
  * - Mode normal: tombol kembali, judul (20sp Bold), pill "+ Tambah" saat header collapsed di HP,
@@ -125,6 +136,7 @@ internal fun OwnerSecondaryTopBar(
     searchPlaceholder: String,
     searchContentDescription: String,
     modifier: Modifier = Modifier,
+    showBackButton: Boolean = true,
     titleTestTag: String = "green-header-title",
     showFilterAction: Boolean = true,
     filterTestTag: String = "",
@@ -132,7 +144,8 @@ internal fun OwnerSecondaryTopBar(
     onOpenFilter: () -> Unit = {},
     collapsedAddTestTag: String = "",
     collapsedAddContentDescription: String = "",
-    onAddClick: () -> Unit = {}
+    onAddClick: () -> Unit = {},
+    trailingAction: OwnerTopBarIconAction? = null,
 ) {
     AnimatedContent(
         targetState = isSearchExpanded,
@@ -172,28 +185,30 @@ internal fun OwnerSecondaryTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier.size(width = 36.dp, height = 48.dp)
-                ) {
+                if (showBackButton) {
                     Box(
-                        modifier = Modifier
-                            .wrapContentSize(align = Alignment.CenterEnd, unbounded = true)
-                            .size(48.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Button,
-                                onClick = onBack
-                            )
-                            .semantics { contentDescription = "Kembali" }
-                            .testTag(backTestTag),
-                        contentAlignment = Alignment.Center
+                        modifier = Modifier.size(width = 36.dp, height = 48.dp)
                     ) {
-                        OwnerVectorIcon(
-                            imageVector = OwnerIcons.ChevronLeft,
-                            tint = OnBrand,
-                            size = 24.dp
-                        )
+                        Box(
+                            modifier = Modifier
+                                .wrapContentSize(align = Alignment.CenterEnd, unbounded = true)
+                                .size(48.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = onBack
+                                )
+                                .semantics { contentDescription = "Kembali" }
+                                .testTag(backTestTag),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OwnerVectorIcon(
+                                imageVector = OwnerIcons.ChevronLeft,
+                                tint = OnBrand,
+                                size = 24.dp
+                            )
+                        }
                     }
                 }
 
@@ -249,17 +264,20 @@ internal fun OwnerSecondaryTopBar(
                     }
                 }
 
-                if (showFilterAction) {
-                    Box(modifier = Modifier.size(width = 44.dp, height = 48.dp)) {
-                        searchButton(Modifier.wrapContentSize(align = Alignment.Center, unbounded = true))
-                    }
+                val searchHasTrailing = showFilterAction || trailingAction != null
+                Box(modifier = Modifier.size(width = if (searchHasTrailing) 44.dp else 36.dp, height = 48.dp)) {
+                    val searchAlign = if (searchHasTrailing) Alignment.Center else Alignment.CenterStart
+                    searchButton(Modifier.wrapContentSize(align = searchAlign, unbounded = true))
+                }
 
+                if (showFilterAction) {
                     Box(
-                        modifier = Modifier.size(width = 36.dp, height = 48.dp)
+                        modifier = Modifier.size(width = if (trailingAction != null) 44.dp else 36.dp, height = 48.dp)
                     ) {
+                        val filterAlign = if (trailingAction != null) Alignment.Center else Alignment.CenterStart
                         Box(
                             modifier = Modifier
-                                .wrapContentSize(align = Alignment.CenterStart, unbounded = true)
+                                .wrapContentSize(align = filterAlign, unbounded = true)
                                 .size(48.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -289,11 +307,30 @@ internal fun OwnerSecondaryTopBar(
                             }
                         }
                     }
-                } else {
-                    Box(
-                        modifier = Modifier.size(width = 36.dp, height = 48.dp)
-                    ) {
-                        searchButton(Modifier.wrapContentSize(align = Alignment.CenterStart, unbounded = true))
+                }
+
+                if (trailingAction != null) {
+                    Box(modifier = Modifier.size(width = 36.dp, height = 48.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .wrapContentSize(align = Alignment.CenterStart, unbounded = true)
+                                .size(48.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = trailingAction.onClick
+                                )
+                                .semantics { contentDescription = trailingAction.contentDescription }
+                                .testTag(trailingAction.testTag),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OwnerVectorIcon(
+                                imageVector = trailingAction.icon,
+                                tint = OnBrand,
+                                size = 22.dp
+                            )
+                        }
                     }
                 }
             }
@@ -1025,7 +1062,11 @@ internal fun OwnerSecondaryEmptyScaffold(
     modifier: Modifier = Modifier,
     statsContent: (@Composable (isTablet: Boolean) -> Unit)? = null,
     activeNavDestination: DashboardNavDestination = DashboardNavDestination.MENU,
-    initialPhoneHeaderCollapsed: Boolean = false
+    initialPhoneHeaderCollapsed: Boolean = false,
+    phoneFloatingActions: List<OwnerSpeedDialAction> = emptyList(),
+    showPhoneFloatingActions: Boolean = true,
+    phoneFloatingSpeedDialTestTag: String = "secondary-speed-dial-fab",
+    phoneFloatingSpeedDialContentDescription: String = "Menu aksi",
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -1050,13 +1091,15 @@ internal fun OwnerSecondaryEmptyScaffold(
                 sheetBackgroundColor = OwnerTabletSheetBg,
                 sheetTopPadding = 36.dp,
                 sheetFillViewportContent = { minContentHeight ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = minContentHeight),
-                        contentAlignment = if (centerPanelContent) Alignment.Center else Alignment.TopStart
-                    ) {
-                        panelContent(true)
+                    CompositionLocalProvider(LocalOwnerSheetMinContentHeight provides minContentHeight) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = minContentHeight),
+                            contentAlignment = if (centerPanelContent) Alignment.Center else Alignment.TopStart
+                        ) {
+                            panelContent(true)
+                        }
                     }
                 }
             )
@@ -1073,15 +1116,29 @@ internal fun OwnerSecondaryEmptyScaffold(
                 sheetBackgroundColor = OwnerPageBg,
                 summaryContent = { summaryContent(false) },
                 statsContent = statsContent?.let { { it(false) } },
+                floatingAction = if (phoneFloatingActions.isNotEmpty()) {
+                    {
+                        OwnerSecondaryFloatingActions(
+                            visible = showPhoneFloatingActions,
+                            actions = phoneFloatingActions,
+                            speedDialTestTag = phoneFloatingSpeedDialTestTag,
+                            speedDialContentDescription = phoneFloatingSpeedDialContentDescription
+                        )
+                    }
+                } else {
+                    null
+                },
                 sheetFillViewportContent = { minContentHeight ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = minContentHeight)
-                            .padding(horizontal = 21.dp),
-                        contentAlignment = if (centerPanelContent) Alignment.Center else Alignment.TopStart
-                    ) {
-                        panelContent(false)
+                    CompositionLocalProvider(LocalOwnerSheetMinContentHeight provides minContentHeight) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = minContentHeight)
+                                .padding(horizontal = 21.dp),
+                            contentAlignment = if (centerPanelContent) Alignment.Center else Alignment.TopStart
+                        ) {
+                            panelContent(false)
+                        }
                     }
                 }
             )

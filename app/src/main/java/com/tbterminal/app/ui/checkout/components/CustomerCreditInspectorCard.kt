@@ -18,6 +18,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tbterminal.app.data.model.Customer
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.OwnerCardBorder
+import com.tbterminal.app.ui.theme.OwnerGreenInk
+import com.tbterminal.app.ui.theme.OwnerTextMuted
+import com.tbterminal.app.ui.theme.OwnerTextPrimary
+import com.tbterminal.app.ui.theme.SurfaceWhite
 import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -40,29 +46,23 @@ fun CustomerCreditInspectorCard(
     val hasCreditFacility = customer.creditLimit > BigDecimal.ZERO
     val isOverLimit = hasCreditFacility && currentBillTotal > customer.creditLimit
 
-    val containerColor = when {
-        !hasCreditFacility -> Color(0xFFF8FAFC)
-        isOverLimit -> Color(0xFFFEF2F2)
-        else -> Color(0xFFF0FDF4)
-    }
-
     val borderColor = when {
-        !hasCreditFacility -> Color(0xFFCBD5E1)
-        isOverLimit -> Color(0xFFFECACA)
-        else -> Color(0xFFBBF7D0)
+        !hasCreditFacility -> OwnerCardBorder
+        isOverLimit -> Color(0xFFFCA5A5)
+        else -> Color(0xFF93C5AC)
     }
 
     val titleColor = when {
-        !hasCreditFacility -> Color(0xFF475569)
-        isOverLimit -> Color(0xFFDC2626)
-        else -> Color(0xFF166534)
+        !hasCreditFacility -> OwnerTextMuted
+        isOverLimit -> FieldErrorColor
+        else -> OwnerGreenInk
     }
 
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, borderColor)
+        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+        border = BorderStroke(if (hasCreditFacility) 1.5.dp else 1.dp, borderColor)
     ) {
         Column(
             modifier = Modifier
@@ -91,13 +91,13 @@ fun CustomerCreditInspectorCard(
                         text = customer.name,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A)
+                        color = OwnerTextPrimary
                     )
                     if (customer.isContractor) {
                         Spacer(Modifier.width(6.dp))
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = Color(0xFFE0E7FF),
+                            color = SurfaceWhite,
                             border = BorderStroke(1.dp, Color(0xFFC7D2FE))
                         ) {
                             Text(
@@ -114,7 +114,8 @@ fun CustomerCreditInspectorCard(
                 // Badge Plafon
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (hasCreditFacility) (if (isOverLimit) Color(0xFFFEE2E2) else Color(0xFFDCFCE7)) else Color(0xFFE2E8F0)
+                    color = SurfaceWhite,
+                    border = BorderStroke(1.dp, borderColor)
                 ) {
                     Text(
                         text = if (!hasCreditFacility) "Hanya Tunai" else (if (isOverLimit) "Overlimit" else "Kredit Aktif"),

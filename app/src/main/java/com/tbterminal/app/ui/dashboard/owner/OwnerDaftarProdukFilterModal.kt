@@ -136,7 +136,7 @@ internal fun OwnerDaftarProdukFilterModal(
             onDismiss = onDismiss,
             sheetTestTag = "product-filter-modal",
             closeTestTag = "product-filter-close",
-            maxPhoneHeightFraction = 2f / 3f,
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
             footer = {
                 FilterFooter(
                     isTablet = isTablet,

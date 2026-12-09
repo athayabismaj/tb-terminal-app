@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.tbterminal.app.data.repository.ReportCsvType
+import com.tbterminal.app.ui.components.AppSheetModal
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.BrandTint
 import com.tbterminal.app.ui.theme.Ink
@@ -67,7 +70,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-private val LaporanSheetHandleColor = Color(0xFFD5DCD9)
+private val LaporanSheetHandleColor = FilterSheetHandleColor
 
 @Composable
 internal fun OwnerLaporanFilterModal(
@@ -83,104 +86,84 @@ internal fun OwnerLaporanFilterModal(
     }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    LaporanAdaptiveModal(
-        title = "Periode laporan",
-        subtitle = "Aktif: ${formatLaporanRangeText(startDate, endDate)}",
-        isTablet = isTablet,
-        onDismiss = onDismiss,
-        scrimTag = "reports-filter-scrim",
-        sheetTag = "reports-control-sheet"
-    ) {
-        Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            LaporanPeriodPreset.entries.forEach { preset ->
-                val isSelected = activePreset == preset
-                val description = if (preset == LaporanPeriodPreset.KUSTOM && activePreset == LaporanPeriodPreset.KUSTOM) {
-                    formatLaporanRangeText(startDate, endDate)
-                } else {
-                    preset.description
-                }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val availableHeight = maxHeight
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) BrandTint else SurfaceWhite)
-                        .border(
-                            1.dp,
-                            if (isSelected) Brand.copy(alpha = 0.40f) else OwnerBorder,
-                            RoundedCornerShape(14.dp)
-                        )
-                        .clickable(role = Role.RadioButton) {
-                            when (preset) {
-                                LaporanPeriodPreset.HARI_INI -> {
-                                    onSelectDateRange(today, today)
-                                    onDismiss()
-                                }
-                                LaporanPeriodPreset.TUJUH_HARI -> {
-                                    onSelectDateRange(today.minusDays(6), today)
-                                    onDismiss()
-                                }
-                                LaporanPeriodPreset.TIGA_PULUH_HARI -> {
-                                    onSelectDateRange(today.minusDays(29), today)
-                                    onDismiss()
-                                }
-                                LaporanPeriodPreset.BULAN_INI -> {
-                                    onSelectDateRange(today.withDayOfMonth(1), today)
-                                    onDismiss()
-                                }
-                                LaporanPeriodPreset.KUSTOM -> {
-                                    showDatePicker = true
-                                }
-                            }
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .testTag("reports-preset-${preset.name}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = preset.label,
-                            style = ownerTextStyle(
-                                fontSize = 14.5.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isSelected) Brand else Ink
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = description,
-                            style = ownerTextStyle(
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = if (isSelected) Brand.copy(alpha = 0.85f) else Muted
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (preset == LaporanPeriodPreset.KUSTOM) {
-                        OwnerVectorIcon(
-                            imageVector = OwnerIcons.CalendarRange,
-                            tint = if (isSelected) Brand else Muted,
-                            size = 18.dp
-                        )
-                    } else if (isSelected) {
-                        OwnerVectorIcon(
-                            imageVector = OwnerIcons.CheckCircle,
-                            tint = Brand,
-                            size = 20.dp
-                        )
-                    }
+        FilterSheetContainer(
+            title = "Periode laporan",
+            isTablet = isTablet,
+            availableHeight = availableHeight,
+            onDismiss = onDismiss,
+            sheetTestTag = "reports-control-sheet",
+            closeTestTag = "reports-filter-close",
+            maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+            footer = {
+                if (!isTablet) {
+                    Spacer(modifier = Modifier.navigationBarsPadding().height(16.dp))
                 }
             }
+        ) {
+            val customLabel = if (activePreset == LaporanPeriodPreset.KUSTOM) {
+                formatLaporanRangeText(startDate, endDate)
+            } else {
+                "Pilih tanggal"
+            }
+
+            FilterSection(
+                label = "Periode",
+                columns = 2,
+                options = listOf(
+                    SalesFilterChipOption(
+                        id = LaporanPeriodPreset.HARI_INI.name,
+                        label = LaporanPeriodPreset.HARI_INI.label,
+                        selected = activePreset == LaporanPeriodPreset.HARI_INI,
+                        testTag = "reports-preset-${LaporanPeriodPreset.HARI_INI.name}",
+                        onClick = {
+                            onSelectDateRange(today, today)
+                            onDismiss()
+                        }
+                    ),
+                    SalesFilterChipOption(
+                        id = LaporanPeriodPreset.TUJUH_HARI.name,
+                        label = LaporanPeriodPreset.TUJUH_HARI.label,
+                        selected = activePreset == LaporanPeriodPreset.TUJUH_HARI,
+                        testTag = "reports-preset-${LaporanPeriodPreset.TUJUH_HARI.name}",
+                        onClick = {
+                            onSelectDateRange(today.minusDays(6), today)
+                            onDismiss()
+                        }
+                    ),
+                    SalesFilterChipOption(
+                        id = LaporanPeriodPreset.TIGA_PULUH_HARI.name,
+                        label = LaporanPeriodPreset.TIGA_PULUH_HARI.label,
+                        selected = activePreset == LaporanPeriodPreset.TIGA_PULUH_HARI,
+                        testTag = "reports-preset-${LaporanPeriodPreset.TIGA_PULUH_HARI.name}",
+                        onClick = {
+                            onSelectDateRange(today.minusDays(29), today)
+                            onDismiss()
+                        }
+                    ),
+                    SalesFilterChipOption(
+                        id = LaporanPeriodPreset.BULAN_INI.name,
+                        label = LaporanPeriodPreset.BULAN_INI.label,
+                        selected = activePreset == LaporanPeriodPreset.BULAN_INI,
+                        testTag = "reports-preset-${LaporanPeriodPreset.BULAN_INI.name}",
+                        onClick = {
+                            onSelectDateRange(today.withDayOfMonth(1), today)
+                            onDismiss()
+                        }
+                    ),
+                    SalesFilterChipOption(
+                        id = LaporanPeriodPreset.KUSTOM.name,
+                        label = customLabel,
+                        selected = activePreset == LaporanPeriodPreset.KUSTOM,
+                        span = 2,
+                        icon = OwnerIcons.CalendarRange,
+                        testTag = "reports-preset-${LaporanPeriodPreset.KUSTOM.name}",
+                        onClick = { showDatePicker = true }
+                    )
+                )
+            )
         }
     }
 
@@ -423,21 +406,21 @@ internal fun csvTypeDescription(type: ReportCsvType): String = when (type) {
     ReportCsvType.PAYMENTS -> "Riwayat pembayaran dan pelunasan masuk"
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun OwnerLaporanMetricInfoModal(
     isTablet: Boolean,
     onDismiss: () -> Unit,
 ) {
-    LaporanAdaptiveModal(
+    AppSheetModal(
         title = "Cara hitung laporan",
         subtitle = "Ringkasan definisi angka utama pada periode terpilih",
-        isTablet = isTablet,
         onDismiss = onDismiss,
-        scrimTag = "reports-metric-info-scrim",
-        sheetTag = "reports-metric-info-sheet",
+        maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+        scrimTestTag = "reports-metric-info-scrim",
+        sheetTestTag = "reports-metric-info-sheet",
     ) {
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             listOf(

@@ -177,12 +177,15 @@ class OwnerSupplierDataBehaviorTest {
             }
         }
 
-        composeRule.onNodeWithText("Filter Supplier").assertIsDisplayed()
-        composeRule.onNodeWithText("Atur status dan urutan supplier").assertIsDisplayed()
+        composeRule.onNodeWithText("Filter supplier").assertIsDisplayed()
+        composeRule.onNodeWithText("Atur status dan urutan supplier").assertDoesNotExist()
         composeRule.onNodeWithText("Status supplier").assertIsDisplayed()
-        composeRule.onNodeWithText("Urutan").assertIsDisplayed()
+        composeRule.onNodeWithText("Urutkan").assertIsDisplayed()
 
-        // Horizontal pill cards (matching CustomerFilterBottomSheet)
+        val sheetBounds = composeRule.onNodeWithTag("supplier-filter-sheet").getBoundsInRoot()
+        assertTrue((sheetBounds.bottom - sheetBounds.top) <= 588.dp)
+
+        // Horizontal pill cards (matching unified filter modal style)
         composeRule.onNodeWithTag("supplier-status-option-ALL").assertIsDisplayed()
         composeRule.onNodeWithTag("supplier-status-option-ACTIVE").assertIsDisplayed()
         composeRule.onNodeWithTag("supplier-status-option-INACTIVE").assertIsDisplayed()

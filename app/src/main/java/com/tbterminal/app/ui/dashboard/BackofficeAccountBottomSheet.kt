@@ -104,13 +104,13 @@ val LocalBackofficeAccountSheet = staticCompositionLocalOf<(() -> Unit)?> { null
 
 private val AccountPopoverTabletBreakpoint = 600.dp
 private val TabletDropdownScrimColor = Color(0x1F14201B) // #14201B ~12% agar konteks dashboard tetap terang
-private val SheetHandleColor = Color(0xFFD5DCD9)
+private val SheetHandleColor = com.tbterminal.app.ui.dashboard.owner.FilterSheetHandleColor
 private val SyncErrorBg = Color(0xFFFDF0F3)
 private val SyncErrorBorder = Color(0xFFF5C6D3)
 private val SyncAmberBorder = Color(0xFFEBD39E)
 
 @Immutable
-private data class AccountMenuItem(
+internal data class AccountMenuItem(
     val tag: String,
     val icon: ImageVector,
     val label: String,
@@ -150,63 +150,118 @@ fun BackofficeAccountBottomSheet(
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
 
     if (!showLogoutConfirmDialog) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false
-            )
-        ) {
-            val dialogView = LocalView.current
-            SideEffect {
-                (dialogView.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+        val displayName = remember(userName) {
+            val trimmed = userName.trim()
+            when {
+                trimmed.isEmpty() -> "Pemilik Toko"
+                trimmed.equals("owner", ignoreCase = true) || trimmed.equals("pemilik", ignoreCase = true) -> "Pemilik Toko"
+                else -> trimmed
             }
-
-            val screenCoords = remember { IntArray(2) }
-            var overlayScreenOrigin by remember { mutableStateOf(IntOffset.Zero) }
-
-            val localAnchor = remember(anchorBounds, overlayScreenOrigin) {
-                anchorBounds?.let { anchor ->
-                    IntRect(
-                        left = anchor.left - overlayScreenOrigin.x,
-                        top = anchor.top - overlayScreenOrigin.y,
-                        right = anchor.right - overlayScreenOrigin.x,
-                        bottom = anchor.bottom - overlayScreenOrigin.y
-                    )
-                }
-            }
-
-            BackofficeAccountPopoverOverlay(
-                userName = userName,
-                role = role,
-                offlineStatus = offlineStatus,
-                devicePreferences = devicePreferences,
-                onDismiss = onDismiss,
-                onProfileClick = onProfileClick,
-                onSettingsClick = onSettingsClick,
-                onSyncCenterClick = onSyncCenterClick,
-                onSyncDataClick = onSyncDataClick,
-                onStoreSettingsClick = onStoreSettingsClick,
-                onDeviceSettingsClick = onDeviceSettingsClick,
-                onReceiptSettingsClick = onReceiptSettingsClick,
-                onLockScreen = onLockScreen,
-                onRequestLogout = { showLogoutConfirmDialog = true },
-                anchorBounds = localAnchor,
-                animateEntrance = true,
-                modifier = modifier.onGloballyPositioned { coords ->
-                    if (!coords.isAttached) return@onGloballyPositioned
-                    dialogView.getLocationOnScreen(screenCoords)
-                    val rootBounds = coords.boundsInRoot()
-                    val nextOrigin = IntOffset(
-                        x = screenCoords[0] + rootBounds.left.roundToInt(),
-                        y = screenCoords[1] + rootBounds.top.roundToInt()
-                    )
-                    if (nextOrigin != overlayScreenOrigin) {
-                        overlayScreenOrigin = nextOrigin
-                    }
-                }
-            )
         }
+        val userInitial = remember(displayName) {
+            displayName.firstOrNull()?.uppercase() ?: "P"
+        }
+        val roleLabel = remember(role) {
+            when (role.trim().uppercase()) {
+                "ADMIN" -> "Admin"
+                else -> "Pemilik"
+            }
+        }
+        val isNetworkHealthy = offlineStatus.isInternetOnline && offlineStatus.backendStatus == BackendStatus.CONNECTED
+        val hasSyncIssues = !isNetworkHealthy || offlineStatus.totalSyncBadgeCount > 0
+        val headerSubtitle = "$roleLabel · Lihat profil"
+        val resolvedSyncClick = onSyncCenterClick ?: onSyncDataClick ?: LocalCashierSyncNavigator.current
+        val resolvedReceiptClick = onReceiptSettingsClick ?: if (role.equals("OWNER", ignoreCase = true)) {
+            onSettingsClick
+        } else {
+            null
+        }
+        val isPrinterConfigured = devicePreferences.printerBluetoothAddress.isNotBlank()
+
+        val accountUtilityItems = buildList {
+            if (onLockScreen != null) {
+                add(
+                    AccountMenuItem(
+                        tag = "account-row-lock",
+                        icon = OwnerIcons.LockClosed,
+                        label = "Kunci layar",
+                        onClick = {
+                            onDismiss()
+                            onLockScreen()
+                        }
+                    )
+                )
+            }
+        }
+        val storeSettingsItems = buildList {
+            if (onStoreSettingsClick != null) {
+                add(
+                    AccountMenuItem(
+                        tag = "account-row-store-settings",
+                        icon = OwnerIcons.Storefront,
+                        label = "Identitas toko",
+                        onClick = {
+                            onDismiss()
+                            onStoreSettingsClick()
+                        }
+                    )
+                )
+            }
+            add(
+                AccountMenuItem(
+                    tag = "account-row-device-settings",
+                    icon = if (isPrinterConfigured) OwnerIcons.Printer else OwnerIcons.PrinterOff,
+                    label = "Perangkat & printer",
+                    statusText = if (isPrinterConfigured) "Siap" else "Atur",
+                    statusDotColor = if (isPrinterConfigured) OwnerSyncDot else OwnerAmberInk,
+                    statusTextColor = if (isPrinterConfigured) Muted else OwnerAmberInk,
+                    onClick = {
+                        onDismiss()
+                        (onDeviceSettingsClick ?: onSettingsClick)()
+                    }
+                )
+            )
+            if (resolvedReceiptClick != null) {
+                add(
+                    AccountMenuItem(
+                        tag = "account-row-receipt-settings",
+                        icon = OwnerIcons.Receipt,
+                        label = "Tampilan struk",
+                        onClick = {
+                            onDismiss()
+                            resolvedReceiptClick()
+                        }
+                    )
+                )
+            }
+        }
+
+        AdaptiveAccountPopoverDialog(
+            displayName = displayName,
+            userInitial = userInitial,
+            headerSubtitle = headerSubtitle,
+            isNetworkHealthy = isNetworkHealthy,
+            hasSyncIssues = hasSyncIssues,
+            offlineStatus = offlineStatus,
+            onDismiss = onDismiss,
+            onProfileClick = {
+                onDismiss()
+                onProfileClick()
+            },
+            onSyncClick = resolvedSyncClick?.let { click ->
+                {
+                    onDismiss()
+                    click()
+                }
+            },
+            accountUtilityItems = accountUtilityItems,
+            storeSettingsItems = storeSettingsItems,
+            onRequestLogout = { showLogoutConfirmDialog = true },
+            anchorBounds = anchorBounds,
+            animateEntrance = true,
+            sheetTestTag = "backoffice-account-bottom-sheet",
+            modifier = modifier
+        )
     } else {
         val pendingCount = offlineStatus.pendingSyncCount
         val warningMessage = if (pendingCount > 0) {
@@ -311,7 +366,7 @@ internal fun BackofficeAccountPopoverOverlay(
         add(
             AccountMenuItem(
                 tag = "account-row-device-settings",
-                icon = OwnerIcons.Printer,
+                icon = if (isPrinterConfigured) OwnerIcons.Printer else OwnerIcons.PrinterOff,
                 label = "Perangkat & printer",
                 statusText = if (isPrinterConfigured) "Siap" else "Atur",
                 statusDotColor = if (isPrinterConfigured) OwnerSyncDot else OwnerAmberInk,
@@ -337,6 +392,130 @@ internal fun BackofficeAccountPopoverOverlay(
         }
     }
 
+    AdaptiveAccountPopoverOverlay(
+        displayName = displayName,
+        userInitial = userInitial,
+        headerSubtitle = headerSubtitle,
+        isNetworkHealthy = isNetworkHealthy,
+        hasSyncIssues = hasSyncIssues,
+        offlineStatus = offlineStatus,
+        onDismiss = onDismiss,
+        onProfileClick = {
+            onDismiss()
+            onProfileClick()
+        },
+        onSyncClick = resolvedSyncClick?.let { click ->
+            {
+                onDismiss()
+                click()
+            }
+        },
+        accountUtilityItems = accountUtilityItems,
+        storeSettingsItems = storeSettingsItems,
+        onRequestLogout = onRequestLogout,
+        anchorBounds = anchorBounds,
+        animateEntrance = animateEntrance,
+        sheetTestTag = "backoffice-account-bottom-sheet",
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun AdaptiveAccountPopoverDialog(
+    displayName: String,
+    userInitial: String,
+    headerSubtitle: String,
+    isNetworkHealthy: Boolean,
+    hasSyncIssues: Boolean,
+    offlineStatus: OfflineStatus,
+    onDismiss: () -> Unit,
+    onProfileClick: () -> Unit,
+    onSyncClick: (() -> Unit)?,
+    accountUtilityItems: List<AccountMenuItem>,
+    storeSettingsItems: List<AccountMenuItem>,
+    onRequestLogout: () -> Unit,
+    anchorBounds: IntRect? = null,
+    animateEntrance: Boolean = true,
+    sheetTestTag: String = "backoffice-account-bottom-sheet",
+    modifier: Modifier = Modifier
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val dialogView = LocalView.current
+        SideEffect {
+            (dialogView.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+        }
+
+        val screenCoords = remember { IntArray(2) }
+        var overlayScreenOrigin by remember { mutableStateOf(IntOffset.Zero) }
+
+        val localAnchor = remember(anchorBounds, overlayScreenOrigin) {
+            anchorBounds?.let { anchor ->
+                IntRect(
+                    left = anchor.left - overlayScreenOrigin.x,
+                    top = anchor.top - overlayScreenOrigin.y,
+                    right = anchor.right - overlayScreenOrigin.x,
+                    bottom = anchor.bottom - overlayScreenOrigin.y
+                )
+            }
+        }
+
+        AdaptiveAccountPopoverOverlay(
+            displayName = displayName,
+            userInitial = userInitial,
+            headerSubtitle = headerSubtitle,
+            isNetworkHealthy = isNetworkHealthy,
+            hasSyncIssues = hasSyncIssues,
+            offlineStatus = offlineStatus,
+            onDismiss = onDismiss,
+            onProfileClick = onProfileClick,
+            onSyncClick = onSyncClick,
+            accountUtilityItems = accountUtilityItems,
+            storeSettingsItems = storeSettingsItems,
+            onRequestLogout = onRequestLogout,
+            anchorBounds = localAnchor,
+            animateEntrance = animateEntrance,
+            sheetTestTag = sheetTestTag,
+            modifier = modifier.onGloballyPositioned { coords ->
+                if (!coords.isAttached) return@onGloballyPositioned
+                dialogView.getLocationOnScreen(screenCoords)
+                val rootBounds = coords.boundsInRoot()
+                val nextOrigin = IntOffset(
+                    x = screenCoords[0] + rootBounds.left.roundToInt(),
+                    y = screenCoords[1] + rootBounds.top.roundToInt()
+                )
+                if (nextOrigin != overlayScreenOrigin) {
+                    overlayScreenOrigin = nextOrigin
+                }
+            }
+        )
+    }
+}
+
+@Composable
+internal fun AdaptiveAccountPopoverOverlay(
+    displayName: String,
+    userInitial: String,
+    headerSubtitle: String,
+    isNetworkHealthy: Boolean,
+    hasSyncIssues: Boolean,
+    offlineStatus: OfflineStatus,
+    onDismiss: () -> Unit,
+    onProfileClick: () -> Unit,
+    onSyncClick: (() -> Unit)?,
+    accountUtilityItems: List<AccountMenuItem>,
+    storeSettingsItems: List<AccountMenuItem>,
+    onRequestLogout: () -> Unit,
+    anchorBounds: IntRect? = null,
+    animateEntrance: Boolean = false,
+    sheetTestTag: String = "backoffice-account-bottom-sheet",
+    modifier: Modifier = Modifier
+) {
     val transitionState = remember(animateEntrance) {
         MutableTransitionState(!animateEntrance).apply { targetState = true }
     }
@@ -371,19 +550,12 @@ internal fun BackofficeAccountPopoverOverlay(
                 isNetworkHealthy = isNetworkHealthy,
                 hasSyncIssues = hasSyncIssues,
                 offlineStatus = offlineStatus,
-                onProfileClick = {
-                    onDismiss()
-                    onProfileClick()
-                },
-                onSyncClick = resolvedSyncClick?.let { click ->
-                    {
-                        onDismiss()
-                        click()
-                    }
-                },
+                onProfileClick = onProfileClick,
+                onSyncClick = onSyncClick,
                 accountUtilityItems = accountUtilityItems,
                 storeSettingsItems = storeSettingsItems,
-                onRequestLogout = onRequestLogout
+                onRequestLogout = onRequestLogout,
+                sheetTestTag = sheetTestTag
             )
         } else {
             MobileAccountBottomSheetSurface(
@@ -394,19 +566,12 @@ internal fun BackofficeAccountPopoverOverlay(
                 isNetworkHealthy = isNetworkHealthy,
                 hasSyncIssues = hasSyncIssues,
                 offlineStatus = offlineStatus,
-                onProfileClick = {
-                    onDismiss()
-                    onProfileClick()
-                },
-                onSyncClick = resolvedSyncClick?.let { click ->
-                    {
-                        onDismiss()
-                        click()
-                    }
-                },
+                onProfileClick = onProfileClick,
+                onSyncClick = onSyncClick,
                 accountUtilityItems = accountUtilityItems,
                 storeSettingsItems = storeSettingsItems,
                 onRequestLogout = onRequestLogout,
+                sheetTestTag = sheetTestTag,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -427,9 +592,10 @@ private fun MobileAccountBottomSheetSurface(
     accountUtilityItems: List<AccountMenuItem>,
     storeSettingsItems: List<AccountMenuItem>,
     onRequestLogout: () -> Unit,
+    sheetTestTag: String,
     modifier: Modifier = Modifier
 ) {
-    val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     AnimatedVisibility(
         visibleState = transitionState,
         enter = slideInVertically(
@@ -446,7 +612,7 @@ private fun MobileAccountBottomSheetSurface(
                 .clip(sheetShape)
                 .background(SurfaceWhite)
                 .pointerInput(Unit) { detectTapGestures { } }
-                .testTag("backoffice-account-bottom-sheet")
+                .testTag(sheetTestTag)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 12.dp)
                 .verticalScroll(rememberScrollState())
@@ -498,7 +664,8 @@ private fun TabletFloatingAccountPopover(
     onSyncClick: (() -> Unit)?,
     accountUtilityItems: List<AccountMenuItem>,
     storeSettingsItems: List<AccountMenuItem>,
-    onRequestLogout: () -> Unit
+    onRequestLogout: () -> Unit,
+    sheetTestTag: String
 ) {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -544,7 +711,10 @@ private fun TabletFloatingAccountPopover(
                     maximumValue = (maxRight - placeable.width).coerceAtLeast(minX)
                 )
                 val desiredY = if (anchorBounds != null) {
-                    anchorBounds.bottom + anchorGapPx
+                    val belowY = anchorBounds.bottom + anchorGapPx
+                    val fitsBelow = belowY + placeable.height <= containerHeightPx - bottomMarginPx
+                    val aboveY = anchorBounds.top - anchorGapPx - placeable.height
+                    if (!fitsBelow && aboveY >= topMarginPx) aboveY else belowY
                 } else {
                     fallbackTopPx
                 }
@@ -579,7 +749,7 @@ private fun TabletFloatingAccountPopover(
                     .background(SurfaceWhite)
                     .border(1.dp, OwnerBorder, cardShape)
                     .pointerInput(Unit) { detectTapGestures { } }
-                    .testTag("backoffice-account-bottom-sheet")
+                    .testTag(sheetTestTag)
                     .padding(bottom = 4.dp)
                     .verticalScroll(rememberScrollState())
             ) {

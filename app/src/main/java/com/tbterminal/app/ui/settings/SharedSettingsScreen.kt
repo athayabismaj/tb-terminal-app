@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,7 +62,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -82,6 +82,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import com.tbterminal.app.ui.components.AppSheetFooter
+import com.tbterminal.app.ui.components.AppSheetModal
+import com.tbterminal.app.ui.dashboard.owner.OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION
+import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
+import com.tbterminal.app.ui.theme.Brand
+import com.tbterminal.app.ui.theme.FieldErrorColor
+import com.tbterminal.app.ui.theme.Muted
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -333,7 +340,8 @@ fun SharedSettingsScreen(
             onDismiss = onDismissMessage,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp, start = 20.dp, end = 20.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
                 .zIndex(99f),
         )
     }
@@ -2599,119 +2607,23 @@ private fun PinSetupForScreenLockDialog(
         }
     }
 
-    AlertDialog(
-        modifier = Modifier.testTag("settings-pin-setup-dialog"),
-        onDismissRequest = {
+    AppSheetModal(
+        title = if (modeCreate) "Buat PIN kunci layar" else "Verifikasi PIN saat ini",
+        subtitle = "Kunci layar membutuhkan PIN untuk membuka aplikasi kembali.",
+        onDismiss = {
             if (!isSubmitting) {
                 clearInputs()
                 onDismiss()
             }
         },
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = if (modeCreate) "Buat PIN Kunci Layar" else "Verifikasi PIN Saat Ini",
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Kunci layar membutuhkan PIN untuk membuka aplikasi kembali.",
-                    fontSize = 12.sp,
-                    color = Slate500,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ConnectionTypeOption(
-                        label = "Buat PIN Baru",
-                        isSelected = modeCreate,
-                        onClick = { if (!isSubmitting) modeCreate = true },
-                        modifier = Modifier.weight(1f).testTag("settings-pin-mode-create"),
-                    )
-                    ConnectionTypeOption(
-                        label = "Sudah Punya PIN",
-                        isSelected = !modeCreate,
-                        onClick = { if (!isSubmitting) modeCreate = false },
-                        modifier = Modifier.weight(1f).testTag("settings-pin-mode-verify"),
-                    )
-                }
-
-                if (modeCreate) {
-                    OutlinedTextField(
-                        value = currentPassword,
-                        onValueChange = { currentPassword = it },
-                        enabled = !isSubmitting,
-                        label = { Text("Kata sandi saat ini") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Next,
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-password"),
-                    )
-                    OutlinedTextField(
-                        value = newPin,
-                        onValueChange = { newPin = it.filter(Char::isDigit).take(MaxPinLength) },
-                        enabled = !isSubmitting,
-                        label = { Text("PIN baru (4–6 digit)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.NumberPassword,
-                            imeAction = ImeAction.Next,
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-new"),
-                    )
-                    OutlinedTextField(
-                        value = confirmPin,
-                        onValueChange = { confirmPin = it.filter(Char::isDigit).take(MaxPinLength) },
-                        enabled = !isSubmitting,
-                        label = { Text("Konfirmasi PIN baru") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.NumberPassword,
-                            imeAction = ImeAction.Done,
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-confirm"),
-                    )
-                } else {
-                    OutlinedTextField(
-                        value = existingPin,
-                        onValueChange = {
-                            existingPin = it.filter(Char::isDigit).take(CredentialValidator.PIN_MAX_LENGTH)
-                        },
-                        enabled = !isSubmitting,
-                        label = { Text("Masukkan PIN Anda (4–6 digit)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.NumberPassword,
-                            imeAction = ImeAction.Done,
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("settings-pin-verify-input"),
-                    )
-                }
-
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFFDC2626),
-                        modifier = Modifier.testTag("settings-pin-setup-error"),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isSubmitting,
-                onClick = {
+        dismissOnClickOutside = !isSubmitting,
+        maxPhoneHeightFraction = OWNER_FILTER_MAX_PHONE_HEIGHT_FRACTION,
+        sheetTestTag = "settings-pin-setup-dialog",
+        footer = { isTablet ->
+            AppSheetFooter(
+                isTablet = isTablet,
+                primaryText = if (isSubmitting) "Memproses..." else "Simpan",
+                onPrimaryClick = {
                     if (modeCreate) {
                         val pwd = currentPassword
                         val pin = newPin
@@ -2724,24 +2636,114 @@ private fun PinSetupForScreenLockDialog(
                         onVerifyExistingPin(pin)
                     }
                 },
-                modifier = Modifier.testTag("settings-pin-setup-submit"),
-            ) {
-                Text(if (isSubmitting) "Memproses..." else "Simpan")
-            }
-        },
-        dismissButton = {
-            TextButton(
-                enabled = !isSubmitting,
-                onClick = {
+                secondaryText = "Batal",
+                onSecondaryClick = {
                     clearInputs()
                     onDismiss()
                 },
-                modifier = Modifier.testTag("settings-pin-setup-cancel"),
+                primaryEnabled = !isSubmitting,
+                secondaryEnabled = !isSubmitting,
+                isLoading = isSubmitting,
+                secondaryTestTag = "settings-pin-setup-cancel",
+                primaryTestTag = "settings-pin-setup-submit"
+            )
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Batal")
+                ConnectionTypeOption(
+                    label = "Buat PIN baru",
+                    isSelected = modeCreate,
+                    onClick = { if (!isSubmitting) modeCreate = true },
+                    modifier = Modifier.weight(1f).testTag("settings-pin-mode-create"),
+                )
+                ConnectionTypeOption(
+                    label = "Sudah punya PIN",
+                    isSelected = !modeCreate,
+                    onClick = { if (!isSubmitting) modeCreate = false },
+                    modifier = Modifier.weight(1f).testTag("settings-pin-mode-verify"),
+                )
             }
-        },
-    )
+
+            if (modeCreate) {
+                OutlinedTextField(
+                    value = currentPassword,
+                    onValueChange = { currentPassword = it },
+                    enabled = !isSubmitting,
+                    label = { Text("Kata sandi saat ini") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Next,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-password"),
+                )
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { newPin = it.filter(Char::isDigit).take(MaxPinLength) },
+                    enabled = !isSubmitting,
+                    label = { Text("PIN baru (4–6 digit)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Next,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-new"),
+                )
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { confirmPin = it.filter(Char::isDigit).take(MaxPinLength) },
+                    enabled = !isSubmitting,
+                    label = { Text("Konfirmasi PIN baru") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("settings-pin-create-confirm"),
+                )
+            } else {
+                OutlinedTextField(
+                    value = existingPin,
+                    onValueChange = {
+                        existingPin = it.filter(Char::isDigit).take(CredentialValidator.PIN_MAX_LENGTH)
+                    },
+                    enabled = !isSubmitting,
+                    label = { Text("Masukkan PIN Anda (4–6 digit)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("settings-pin-verify-input"),
+                )
+            }
+
+            if (errorMessage != null) {
+                Text(
+                    text = errorMessage,
+                    style = ownerTextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = FieldErrorColor
+                    ),
+                    modifier = Modifier.testTag("settings-pin-setup-error"),
+                )
+            }
+        }
+    }
 }
 
 @Composable
