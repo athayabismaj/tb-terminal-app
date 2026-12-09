@@ -57,8 +57,8 @@ class AuthAdminRoleRejectionTest {
     }
 
     @Test
-    fun `remote repository rejects deprecated admin login without persisting session`() = runBlocking {
-        listOf("admin", "ADMIN", " admin ").forEach { role ->
+    fun `remote repository rejects unsupported role login without persisting session`() = runBlocking {
+        listOf("admin", "ADMIN", "guest").forEach { role ->
             val store = InMemoryTokenStore()
             val sessionManager = SessionManager(store)
             val repo = RemoteAuthRepository(StubLoginAuthApi(role), sessionManager)
@@ -67,8 +67,7 @@ class AuthAdminRoleRejectionTest {
 
             assertTrue(result is RepositoryResult.Error)
             val err = result as RepositoryResult.Error
-            assertEquals("ROLE_DEPRECATED", err.code)
-            assertEquals(AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE, err.message)
+            assertEquals("UNSUPPORTED_ROLE", err.code)
             assertNull(store.readAccessToken())
             assertNull(store.readRefreshToken())
             assertNull(store.readSessionUser())
@@ -92,9 +91,10 @@ class AuthAdminRoleRejectionTest {
     }
 
     @Test
-    fun `auth viewModel emits exact message when repository returns ROLE_DEPRECATED`() = runTest {
+    fun `auth viewModel emits exact message when repository returns UNSUPPORTED_ROLE`() = runTest {
+        val unsupportedMsg = "Role akun tidak didukung. Hubungi owner toko."
         val repo = FakeAuthRepository {
-            RepositoryResult.Error("ROLE_DEPRECATED", AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE)
+            RepositoryResult.Error("UNSUPPORTED_ROLE", unsupportedMsg)
         }
         val viewModel = AuthViewModel(repo)
 
@@ -103,11 +103,11 @@ class AuthAdminRoleRejectionTest {
 
         val state = viewModel.authState.value
         assertTrue(state is AuthState.Error)
-        assertEquals(AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE, (state as AuthState.Error).message)
+        assertEquals(unsupportedMsg, (state as AuthState.Error).message)
     }
 
     @Test
-    fun `auth viewModel blocks admin role even if upstream repository returned Success`() = runTest {
+    fun `auth viewModel blocks unsupported role even if upstream repository returned Success`() = runTest {
         val repo = FakeAuthRepository {
             RepositoryResult.Success(
                 AuthenticatedSession(
@@ -123,7 +123,7 @@ class AuthAdminRoleRejectionTest {
 
         val state = viewModel.authState.value
         assertTrue(state is AuthState.Error)
-        assertEquals(AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE, (state as AuthState.Error).message)
+        assertEquals("Role akun tidak didukung. Hubungi owner toko.", (state as AuthState.Error).message)
     }
 
     @Test

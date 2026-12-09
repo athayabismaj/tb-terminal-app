@@ -124,11 +124,6 @@ class RemoteAuthRepository private constructor(
                         code = response.code ?: "LOGIN_FAILED",
                         message = response.message ?: response.error ?: "Login gagal"
                     )
-                } else if (AppAccessPolicy.isDeprecatedAdminRole(login.user.role)) {
-                    RepositoryResult.Error(
-                        code = "ROLE_DEPRECATED",
-                        message = AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE
-                    )
                 } else if (!AppAccessPolicy.isSupportedRole(login.user.role)) {
                     RepositoryResult.Error(
                         code = "UNSUPPORTED_ROLE",

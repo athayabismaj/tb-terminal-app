@@ -51,8 +51,6 @@ class AppRouteAccessPolicyTest {
             assertFalse("Expected $route denied for ADMIN", AppRouteAccessPolicy.isAllowed(route, "ADMIN"))
         }
         assertTrue(AppAccessPolicy.visibleMenuFeatures("ADMIN").isEmpty())
-        assertTrue(AppAccessPolicy.isDeprecatedAdminRole("admin"))
-        assertTrue(AppAccessPolicy.isDeprecatedAdminRole(" ADMIN "))
         assertFalse(AppAccessPolicy.isSupportedRole("admin"))
         assertTrue(AppAccessPolicy.isSupportedRole("OWNER"))
         assertTrue(AppAccessPolicy.isSupportedRole("KASIR"))

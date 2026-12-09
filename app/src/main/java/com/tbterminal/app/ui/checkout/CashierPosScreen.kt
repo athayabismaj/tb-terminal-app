@@ -1,7 +1,6 @@
 package com.tbterminal.app.ui.checkout
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -257,10 +255,6 @@ fun CashierPosScreen(
             }
 
             val showNoSessionBanner = !state.isCashSessionLoading && !state.hasActiveCashSession
-            val noSessionBlurRadius by animateDpAsState(
-                targetValue = if (showNoSessionBanner) 12.dp else 0.dp,
-                label = "pos_no_session_blur"
-            )
             val guardedProductClick: (Product) -> Unit = { product ->
                 if (state.hasActiveCashSession) onProductClick(product)
             }
@@ -462,13 +456,6 @@ fun CashierPosScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(OwnerHeroGreen)
-                    .then(
-                        if (noSessionBlurRadius > 0.dp) {
-                            Modifier.blur(noSessionBlurRadius)
-                        } else {
-                            Modifier
-                        }
-                    )
             ) {
                 PosMinimalistHeader(
                     isTabletSplit = isTabletSplit,

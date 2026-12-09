@@ -29,7 +29,15 @@ class NetworkModule(
         }
     }
 
-    private val normalizedBaseUrl = baseUrl.asRetrofitBaseUrl()
+    private val normalizedBaseUrl: String = if (BuildConfig.DEBUG) {
+        baseUrl.asRetrofitBaseUrl()
+    } else {
+        BuildConfig.BASE_URL.asRetrofitBaseUrl().also { url ->
+            require(url.startsWith("https://")) {
+                "Build release wajib menggunakan BASE_URL HTTPS"
+            }
+        }
+    }
 
     @Volatile
     private var activeDevHost: String? = null
@@ -116,7 +124,7 @@ class NetworkModule(
         OkHttpClient.Builder()
             .applyStandardTimeouts()
             .retryOnConnectionFailure(false)
-            .addInterceptor(devAutoHostInterceptor)
+            .apply { if (BuildConfig.DEBUG) addInterceptor(devAutoHostInterceptor) }
             .build()
     }
 
@@ -136,7 +144,7 @@ class NetworkModule(
             .applyStandardTimeouts()
             .eventListenerFactory(preDispatchTracker.eventListenerFactory)
             .addInterceptor(preDispatchTracker.interceptor)
-            .addInterceptor(devAutoHostInterceptor)
+            .apply { if (BuildConfig.DEBUG) addInterceptor(devAutoHostInterceptor) }
             .addInterceptor(AuthInterceptor(tokenStore))
             .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
             .addInterceptor(UnauthorizedInterceptor(sessionManager))
@@ -148,7 +156,7 @@ class NetworkModule(
             .connectTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .callTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .addInterceptor(devAutoHostInterceptor)
+            .apply { if (BuildConfig.DEBUG) addInterceptor(devAutoHostInterceptor) }
             .build()
     }
 
@@ -159,7 +167,7 @@ class NetworkModule(
             .writeTimeout(PREVIEW_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .callTimeout(PREVIEW_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
-            .addInterceptor(devActiveHostOnlyInterceptor)
+            .apply { if (BuildConfig.DEBUG) addInterceptor(devActiveHostOnlyInterceptor) }
             .addInterceptor(AuthInterceptor(tokenStore))
             .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
             .addInterceptor(UnauthorizedInterceptor(sessionManager))

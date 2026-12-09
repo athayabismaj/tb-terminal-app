@@ -143,14 +143,7 @@ class AuthViewModel(
             when (val result = authRepository.login(normalizedUsername, password)) {
                 is RepositoryResult.Success -> {
                     val session = result.data
-                    if (AppAccessPolicy.isDeprecatedAdminRole(session.user.role)) {
-                        verifiedPasswordForPinReset = null
-                        _authState.value = AuthState.Error(
-                            message = AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE,
-                            isUsernameHighlighted = true,
-                            isPasswordHighlighted = true
-                        )
-                    } else if (!AppAccessPolicy.isSupportedRole(session.user.role)) {
+                    if (!AppAccessPolicy.isSupportedRole(session.user.role)) {
                         verifiedPasswordForPinReset = null
                         _authState.value = AuthState.Error(
                             message = "Role akun tidak didukung. Hubungi owner toko.",
@@ -172,8 +165,6 @@ class AuthViewModel(
                 is RepositoryResult.Error -> {
                     val rawMessage = result.message.trim()
                     val lower = rawMessage.lowercase()
-                    val isDeprecatedAdminError = result.code == "ROLE_DEPRECATED" ||
-                        rawMessage == AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE
                     val isUnsupportedRoleError = result.code == "UNSUPPORTED_ROLE"
                     val isNetwork = lower.contains("koneksi") || lower.contains("internet") ||
                         lower.contains("network") || lower.contains("timeout") ||
@@ -197,11 +188,6 @@ class AuthViewModel(
                         lower.contains("password")
 
                     val errorState = when {
-                        isDeprecatedAdminError -> AuthState.Error(
-                            message = AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE,
-                            isUsernameHighlighted = true,
-                            isPasswordHighlighted = true
-                        )
                         isUnsupportedRoleError -> AuthState.Error(
                             message = rawMessage,
                             isUsernameHighlighted = true,

@@ -62,11 +62,7 @@ internal enum class AppMenuFeature(val capability: AppCapability) {
 /** Single source of truth for role capabilities and route access. */
 internal object AppAccessPolicy {
     private const val ROLE_OWNER = "owner"
-    private const val ROLE_ADMIN = "admin"
     private const val ROLE_CASHIER = "kasir"
-
-    const val DEPRECATED_ADMIN_LOGIN_MESSAGE =
-        "Role admin sudah tidak dipakai. Hubungi owner untuk mengubah akun Anda."
 
     private val ownerCapabilities = AppCapability.entries.toSet() - setOf(
         AppCapability.POS,
@@ -90,9 +86,6 @@ internal object AppAccessPolicy {
         AppCapability.ACCOUNT,
         AppCapability.APPROVED_TRANSACTION_CORRECTION,
     )
-
-    fun isDeprecatedAdminRole(role: String?): Boolean =
-        role?.trim()?.equals(ROLE_ADMIN, ignoreCase = true) == true
 
     fun isSupportedRole(role: String?): Boolean = when (role?.trim()?.lowercase()) {
         ROLE_OWNER, ROLE_CASHIER -> true

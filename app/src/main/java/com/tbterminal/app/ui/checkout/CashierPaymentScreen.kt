@@ -1,6 +1,5 @@
 package com.tbterminal.app.ui.checkout
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.dp
 import com.tbterminal.app.data.model.CheckoutDiscount
 import com.tbterminal.app.data.model.Customer
@@ -149,13 +147,6 @@ fun CashierPaymentScreen(
 
     var showCustomerPickerDialog by remember { mutableStateOf(false) }
     var showTransactionDiscountDialog by remember { mutableStateOf(false) }
-    val isAnyPopupOpen = showCustomerPickerDialog ||
-        state.isQuickAddCustomerOpen ||
-        showTransactionDiscountDialog
-    val popupBlurRadius by animateDpAsState(
-        targetValue = if (isAnyPopupOpen) 12.dp else 0.dp,
-        label = "payment_popup_blur"
-    )
 
     OwnerLightStatusBarIcons()
 
@@ -185,7 +176,6 @@ fun CashierPaymentScreen(
                     .fillMaxSize()
                     .background(OwnerHeroGreen)
                     .padding(contentPadding)
-                    .then(if (popupBlurRadius > 0.dp) Modifier.blur(popupBlurRadius) else Modifier)
             ) {
                 PaymentHeroTopBar(
                     totalItems = totalItems,

@@ -179,7 +179,7 @@ class SharedPreferencesTokenStore(
             .remove(USER_IS_ACTIVE_KEY)
             .remove(USER_JOINED_AT_KEY)
             .remove(USER_LAST_LOGIN_KEY)
-            .apply()
+            .commit()
     }
 
     private fun writeSecret(key: String, value: String) {
@@ -398,10 +398,11 @@ class SessionManager(
     }
 
     fun logout() {
-        tokenStore.readAccessToken()?.takeIf(String::isNotBlank)?.let { token ->
-            runCatching { remoteLogout?.invoke(token) }
-        }
+        val accessToken = tokenStore.readAccessToken()?.takeIf(String::isNotBlank)
         clearSession()
+        if (accessToken != null) {
+            runCatching { remoteLogout?.invoke(accessToken) }
+        }
     }
 
     fun handleUnauthorized(reason: String? = null) {
