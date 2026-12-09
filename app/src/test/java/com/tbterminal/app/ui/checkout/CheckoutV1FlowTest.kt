@@ -6,6 +6,7 @@ import com.tbterminal.app.data.model.CheckoutPreview
 import com.tbterminal.app.data.model.CheckoutSubmitCommand
 import com.tbterminal.app.data.model.CheckoutSubmitItem
 import com.tbterminal.app.data.model.DiscountType
+import com.tbterminal.app.data.repository.v1.PriceChangeNotice
 import java.math.BigDecimal
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -96,5 +97,47 @@ class CheckoutV1FlowTest {
         val transfer = CheckoutUiState(selectedPaymentMethod = PaymentMethod.TRANSFER, amountPaidInput = "1")
             .withAuthoritativePreview(preview)
         assertEquals("187500", transfer.amountPaidInput)
+    }
+
+    @Test
+    fun authoritativePreview_usesServerTotalIncludingTaxAndRounding() {
+        // Demo: 2 x 9.500 = 19.000, PPN 11% eksklusif = 2.090, pembulatan tunai -90 → total server 21.000.
+        val preview = CheckoutPreview(
+            checkoutAttemptId = "a", discountFingerprint = "", items = emptyList(),
+            grossSubtotal = BigDecimal("19000"), itemDiscountTotal = BigDecimal.ZERO,
+            transactionDiscountAmount = BigDecimal.ZERO, totalDiscountAmount = BigDecimal.ZERO,
+            effectiveDiscountPercent = BigDecimal.ZERO, netTotal = BigDecimal("19000"),
+            cashierDiscountLimitPercent = BigDecimal.TEN, approvalRequired = false, expiresAt = "",
+            serverTotal = 21000L,
+        )
+        val cash = CheckoutUiState(selectedPaymentMethod = PaymentMethod.TUNAI, amountPaidInput = "20000")
+            .withAuthoritativePreview(preview)
+        assertEquals(0, BigDecimal("21000").compareTo(cash.finalTotal))
+        assertEquals("21000", cash.amountPaidInput)
+        val transfer = CheckoutUiState(selectedPaymentMethod = PaymentMethod.TRANSFER)
+            .withAuthoritativePreview(preview)
+        assertEquals("21000", transfer.amountPaidInput)
+    }
+
+    private fun preview(net: String, total: Long) = CheckoutPreview(
+        checkoutAttemptId = "a", discountFingerprint = "", items = emptyList(),
+        grossSubtotal = BigDecimal(net), itemDiscountTotal = BigDecimal.ZERO,
+        transactionDiscountAmount = BigDecimal.ZERO, totalDiscountAmount = BigDecimal.ZERO,
+        effectiveDiscountPercent = BigDecimal.ZERO, netTotal = BigDecimal(net),
+        cashierDiscountLimitPercent = BigDecimal.TEN, approvalRequired = false, expiresAt = "",
+        serverTotal = total,
+    )
+
+    @Test
+    fun priceChangedBetweenShownAndFinalPreview_blocksSubmitWithNotice() {
+        // Kasir melihat 2 x 9.500 (total 21.000); owner menaikkan harga ke 11.000 sebelum bayar ditekan.
+        val notice = detectPriceChangeBeforeSubmit(preview("19000", 21000L), preview("22000", 24500L))
+        assertEquals(PriceChangeNotice(expectedTotal = 21000L, actualTotal = 24500L), notice)
+    }
+
+    @Test
+    fun onlyCashRoundingChanged_orNoShownPreview_doesNotBlockSubmit() {
+        assertNull(detectPriceChangeBeforeSubmit(preview("19000", 21000L), preview("19000", 21090L)))
+        assertNull(detectPriceChangeBeforeSubmit(null, preview("19000", 21000L)))
     }
 }

@@ -2278,10 +2278,17 @@ class CheckoutViewModel(
                 }
             }
             val previewCommand = _uiState.value.buildPreviewCommand(resolvedItems, paymentMethod)
+            val shownPreview = _uiState.value.checkoutPreview
             when (val result = checkoutRepository.previewCheckout(previewCommand)) {
                 is RepositoryResult.Success -> {
                     applyAuthoritativePreview(result.data)
-                    if (result.data.nextStep() == CheckoutPreviewDecision.MANAGER_APPROVAL) {
+                    val priceChange = detectPriceChangeBeforeSubmit(shownPreview, result.data)
+                    if (priceChange != null) {
+                        invalidatePendingCheckout()
+                        _uiState.update {
+                            it.copy(isLoading = false, isPreviewLoading = false, priceChangeNotice = priceChange)
+                        }
+                    } else if (result.data.nextStep() == CheckoutPreviewDecision.MANAGER_APPROVAL) {
                         _uiState.update { it.copy(isLoading = false, isPreviewLoading = false) }
                     } else {
                         submitOnlineCheckout(
@@ -2418,7 +2425,7 @@ class CheckoutViewModel(
         viewModelScope.launch {
             submitOnlineCheckout(
                 paymentMethod = _uiState.value.selectedPaymentMethod,
-                fallbackAmount = preview.netTotal,
+                fallbackAmount = preview.payableTotal,
                 preview = preview,
                 managerApprovalId = approvalId,
             )

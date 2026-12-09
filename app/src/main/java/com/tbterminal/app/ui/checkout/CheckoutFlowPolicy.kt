@@ -5,7 +5,9 @@ import com.tbterminal.app.data.model.CheckoutPreviewCommand
 import com.tbterminal.app.data.model.CheckoutSubmitItem
 import com.tbterminal.app.data.repository.v1.CheckoutV1Errors
 import com.tbterminal.app.data.repository.v1.CheckoutV1PaymentMapper
+import com.tbterminal.app.data.repository.v1.PriceChangeNotice
 import com.tbterminal.app.ui.common.toWholeRupiahInputText
+import java.math.BigDecimal
 
 internal enum class CheckoutPreviewDecision {
     FINAL_CHECKOUT,
@@ -15,6 +17,19 @@ internal enum class CheckoutPreviewDecision {
 internal fun CheckoutPreview.nextStep(): CheckoutPreviewDecision =
     if (approvalRequired) CheckoutPreviewDecision.MANAGER_APPROVAL
     else CheckoutPreviewDecision.FINAL_CHECKOUT
+
+/**
+ * Harga barang berubah antara preview yang dilihat kasir dan preview final sebelum submit:
+ * jangan tagih diam-diam, tampilkan dialog harga berubah. Dibandingkan `netTotal` (nilai barang
+ * setelah diskon) agar pergantian metode bayar yang hanya mengubah pembulatan tunai tidak memicu dialog.
+ */
+internal fun detectPriceChangeBeforeSubmit(shown: CheckoutPreview?, fresh: CheckoutPreview): PriceChangeNotice? {
+    if (shown == null || shown.netTotal.compareTo(fresh.netTotal) == 0) return null
+    return PriceChangeNotice(
+        expectedTotal = shown.serverTotal ?: shown.netTotal.toLong(),
+        actualTotal = fresh.serverTotal ?: fresh.netTotal.toLong(),
+    )
+}
 
 internal fun CheckoutUiState.canStartCheckout(): Boolean = !isLoading && !isPreviewLoading
 
@@ -53,12 +68,19 @@ internal fun CheckoutUiState.buildPreviewCommand(
     )
 }
 
+/**
+ * Total yang harus dibayar menurut server: `total` preview v1 (sudah termasuk pajak dan pembulatan tunai
+ * sesuai `hasCashPayment`). `netTotal` hanya nilai barang setelah diskon (sebelum pajak).
+ */
+internal val CheckoutPreview.payableTotal: BigDecimal
+    get() = serverTotal?.let(BigDecimal::valueOf) ?: netTotal
+
 internal fun CheckoutUiState.withAuthoritativePreview(preview: CheckoutPreview): CheckoutUiState = copy(
     subtotal = preview.grossSubtotal,
     itemDiscountTotal = preview.itemDiscountTotal,
     transactionDiscountAmount = preview.transactionDiscountAmount,
     totalDiscount = preview.totalDiscountAmount,
-    finalTotal = preview.netTotal,
+    finalTotal = preview.payableTotal,
     checkoutPreview = preview,
     approvedManagerApprovalId = null,
     hasAmbiguousCheckout = false,
@@ -67,9 +89,9 @@ internal fun CheckoutUiState.withAuthoritativePreview(preview: CheckoutPreview):
         PaymentMethod.DP -> amountPaidInput
         // Uang tunai kasir dipertahankan bila cukup (kembalian tidak hilang saat preview ulang).
         PaymentMethod.TUNAI -> amountPaidInput
-            .takeIf { typed -> typed.toBigDecimalOrNull()?.let { it >= preview.netTotal } == true }
-            ?: preview.netTotal.toWholeRupiahInputText()
-        else -> preview.netTotal.toWholeRupiahInputText()
+            .takeIf { typed -> typed.toBigDecimalOrNull()?.let { it >= preview.payableTotal } == true }
+            ?: preview.payableTotal.toWholeRupiahInputText()
+        else -> preview.payableTotal.toWholeRupiahInputText()
     },
     isPreviewLoading = false,
     errorEvent = null,
