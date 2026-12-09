@@ -41,6 +41,7 @@ object CashierSyncErrorFormatter {
             return when (syncStatus) {
                 SyncStatus.FAILED -> "Data belum bisa dikirim ke server. Coba sinkronkan ulang."
                 SyncStatus.CONFLICT -> "Data berbeda dengan aturan di server. Perlu dicek owner."
+                SyncStatus.IN_REVIEW -> "Data menunggu tinjauan owner."
                 SyncStatus.PENDING, SyncStatus.SYNCING, SyncStatus.SYNCED -> null
             }
         }

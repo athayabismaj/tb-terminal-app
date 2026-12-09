@@ -522,4 +522,7 @@ interface CashSessionDao {
 
     @Query("DELETE FROM local_cash_sessions WHERE localId IN (:localIds)")
     suspend fun deleteByLocalIds(localIds: List<Long>): Int
+
+    @Query("SELECT COUNT(*) FROM local_cash_sessions WHERE UPPER(TRIM(status)) = 'OPEN' AND deletedAt IS NULL")
+    suspend fun countOpenSessions(): Int
 }

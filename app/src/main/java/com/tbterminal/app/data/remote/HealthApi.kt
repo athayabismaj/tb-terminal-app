@@ -1,18 +1,10 @@
 package com.tbterminal.app.data.remote
 
-import kotlinx.serialization.Serializable
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import retrofit2.Response
 import retrofit2.http.GET
 
 interface HealthApi {
-    @GET("/api/readiness")
-    suspend fun getReadiness(): Response<HealthResponseDto>
+    @GET("/api/v1/readiness")
+    suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>>
 }
-
-@Serializable
-data class HealthResponseDto(
-    val status: String? = null,
-    val service: String? = null,
-    val database: String? = null,
-    val time: String? = null
-)

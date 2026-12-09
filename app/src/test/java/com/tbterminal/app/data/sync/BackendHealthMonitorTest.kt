@@ -1,7 +1,8 @@
 package com.tbterminal.app.data.sync
 
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.Flow
@@ -17,7 +18,7 @@ import retrofit2.Response
 class BackendHealthMonitorTest {
     @Test
     fun readinessSuccessMarksBackendConnected() = runBlocking {
-        val api = FakeHealthApi(Response.success(HealthResponseDto(status = "ready", database = "up")))
+        val api = FakeHealthApi(Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))))
         val monitor = BackendHealthMonitor(api, FakeConnectivity(true), throttleMillis = 0, timeoutMillis = 1_000)
 
         assertEquals(BackendStatus.CONNECTED, monitor.refresh(force = true))
@@ -34,7 +35,7 @@ class BackendHealthMonitorTest {
 
     @Test
     fun noNetworkSkipsReadinessAndReturnsUnknown() = runBlocking {
-        val api = FakeHealthApi(Response.success(HealthResponseDto(status = "ready", database = "up")))
+        val api = FakeHealthApi(Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))))
         val monitor = BackendHealthMonitor(api, FakeConnectivity(false), throttleMillis = 0, timeoutMillis = 1_000)
 
         assertEquals(BackendStatus.UNKNOWN, monitor.refresh(force = true))
@@ -44,7 +45,7 @@ class BackendHealthMonitorTest {
     @Test
     fun markUnreachableTransitionsConnectedToUnreachableWhenOnlineAndUnknownWhenOffline() = runBlocking {
         val connectivity = FakeConnectivity(true)
-        val api = FakeHealthApi(Response.success(HealthResponseDto(status = "ready", database = "up")))
+        val api = FakeHealthApi(Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))))
         val monitor = BackendHealthMonitor(api, connectivity, throttleMillis = 30_000L, timeoutMillis = 1_000)
 
         monitor.markConnected()
@@ -85,7 +86,7 @@ class BackendHealthMonitorTest {
         assertEquals(BackendStatus.UNREACHABLE, monitor.status.value)
         assertFalse(monitor.isStale())
 
-        api.setResponse(Response.success(HealthResponseDto(status = "ready", database = "up")))
+        api.setResponse(Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))))
         assertEquals(BackendStatus.CONNECTED, monitor.refresh(force = true))
         assertEquals(BackendStatus.CONNECTED, monitor.status.value)
     }
@@ -93,7 +94,7 @@ class BackendHealthMonitorTest {
     @Test
     fun monotonicThrottle_ignoresNegativeOrBackwardJumpAndCachesWithin30Seconds() = runBlocking {
         var monotonicMillis = 50_000L
-        val api = FakeHealthApi(Response.success(HealthResponseDto(status = "ready", database = "up")))
+        val api = FakeHealthApi(Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up"))))
         val monitor = BackendHealthMonitor(
             healthApi = api,
             networkMonitor = FakeConnectivity(true),
@@ -124,15 +125,15 @@ class BackendHealthMonitorTest {
     }
 }
 
-private class FakeHealthApi(initialResponse: Response<HealthResponseDto>) : HealthApi {
+private class FakeHealthApi(initialResponse: Response<ApiEnvelope<ReadinessDataDto>>) : HealthApi {
     private val responseRef = AtomicReference(initialResponse)
     val calls = AtomicInteger(0)
 
-    fun setResponse(response: Response<HealthResponseDto>) {
+    fun setResponse(response: Response<ApiEnvelope<ReadinessDataDto>>) {
         responseRef.set(response)
     }
 
-    override suspend fun getReadiness(): Response<HealthResponseDto> {
+    override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
         calls.incrementAndGet()
         return responseRef.get()
     }

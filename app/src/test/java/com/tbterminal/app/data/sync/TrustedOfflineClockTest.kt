@@ -14,7 +14,8 @@ import com.tbterminal.app.data.local.checkout.LocalCheckoutService
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
@@ -71,15 +72,15 @@ class TrustedOfflineClockTest {
         val connectivity = MutableStateFlow(false)
         val monitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
                     readinessCalls += 1
                     elapsedMillis += 200L
                     return Response.success(
-                        HealthResponseDto(
+                        ApiEnvelope(data = ReadinessDataDto(
                             status = "ready",
                             database = "up",
-                            time = serverTimeIso,
-                        )
+                            serverTime = serverTimeIso,
+                        ))
                     )
                 }
             },
@@ -344,9 +345,9 @@ class TrustedOfflineClockTest {
 
         val monitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
                     elapsedMillis += 40L
-                    return Response.success(HealthResponseDto(status = "ready", database = "up", time = readinessTime))
+                    return Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up", serverTime = readinessTime)))
                 }
             },
             networkMonitor = object : NetworkConnectivity {

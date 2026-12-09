@@ -5,7 +5,8 @@ enum class SyncStatus {
     SYNCING,
     SYNCED,
     FAILED,
-    CONFLICT
+    CONFLICT,
+    IN_REVIEW,
 }
 
 enum class SyncOperation {
@@ -17,12 +18,10 @@ enum class SyncOperation {
 enum class SyncEntityType {
     TRANSACTION,
     CASH_SESSION,
-    CASH_EXPENSE,
-    /** Only used to read legacy rows created before Batch 8A. Never enqueue this value. */
-    UNSUPPORTED;
+    CASH_EXPENSE;
 
     val isSupported: Boolean
-        get() = this != UNSUPPORTED
+        get() = true
 
     companion object {
         val supported: Set<SyncEntityType> = setOf(TRANSACTION, CASH_SESSION, CASH_EXPENSE)

@@ -168,15 +168,10 @@ fun PinScreen(
     val lockedState = unlockState as? UnlockState.LockedOut
     val wrongPinState = unlockState as? UnlockState.WrongPin
     val isLockedOut = lockedState != null && lockedState.remainingSeconds > 0L
-    val rawError = (unlockState as? UnlockState.Error)?.message
-    val lowerError = rawError?.lowercase().orEmpty()
-    val isOfflineVerifierRequired = rawError != null &&
-        lowerError.contains("butuh koneksi untuk membuka kunci")
-    val isNetworkError = rawError != null && !isOfflineVerifierRequired && (
-        lowerError.contains("koneksi") || lowerError.contains("internet") ||
-            lowerError.contains("network") || lowerError.contains("timeout") ||
-            lowerError.contains("server tidak dapat dihubungi")
-        )
+    val errorState = unlockState as? UnlockState.Error
+    val rawError = errorState?.message
+    val isOfflineVerifierRequired = errorState?.isOfflineVerifierRequired == true
+    val isNetworkError = errorState?.isNetworkError == true && !isOfflineVerifierRequired
 
     LaunchedEffect(unlockState) {
         if (unlockState !is UnlockState.Error) {
@@ -219,15 +214,7 @@ fun PinScreen(
         wrongPinState != null ->
             "PIN salah. Silakan coba lagi."
         rawError != null && !isNetworkError ->
-            if (
-                lowerError.contains("input tidak valid") ||
-                (lowerError.contains("pin") && (
-                    lowerError.contains("salah") ||
-                        lowerError.contains("invalid") ||
-                        lowerError.contains("tidak sesuai") ||
-                        lowerError.contains("tidak valid")
-                    ))
-            ) {
+            if (errorState.isInvalidPinError) {
                 "PIN salah. Silakan coba lagi."
             } else {
                 rawError

@@ -36,7 +36,8 @@ import com.tbterminal.app.data.model.TransactionPaymentDetail
 import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.model.TransactionVoidResult
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.sync.BackendHealthMonitor
@@ -122,8 +123,8 @@ class OfflineTransactionHistoryViewModelAndUiTest {
         networkConnectivity = FakeNetworkConnectivity(initialOnline = true)
         backendHealthMonitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> {
-                    return Response.success(HealthResponseDto(status = "ok"))
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
+                    return Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ok")))
                 }
             },
             networkMonitor = networkConnectivity,

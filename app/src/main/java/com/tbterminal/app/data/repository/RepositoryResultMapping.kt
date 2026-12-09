@@ -11,6 +11,10 @@ internal inline fun <T, R> NetworkResult<T>.toRepositoryResult(
             code = code,
             message = message,
             retryAfterSeconds = retryAfterSeconds,
+            httpStatus = httpStatus,
+            details = details,
+            parsedError = parsedError,
+            requestId = requestId,
         )
         is NetworkResult.Exception -> RepositoryResult.Exception(e)
     }

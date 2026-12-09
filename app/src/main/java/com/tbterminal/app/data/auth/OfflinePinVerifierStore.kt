@@ -81,7 +81,7 @@ interface OfflinePinVerifierStore {
 
     companion object {
         const val DEFAULT_PBKDF2_ITERATIONS = 120_000
-        const val VERIFIER_TTL_MILLIS = 72L * 60L * 60L * 1000L
+        const val VERIFIER_TTL_MILLIS = 7L * 24L * 60L * 60L * 1000L
         const val SALT_LENGTH_BYTES = 16
         const val DERIVED_KEY_LENGTH_BITS = 256
     }
@@ -100,15 +100,11 @@ class SharedPreferencesPinVerifierKeyValueStore(
     override fun putString(key: String, value: String): Boolean =
         preferences.edit().putString(key, value).commit()
 
-    override fun remove(key: String): Boolean {
-        preferences.edit().remove(key).apply()
-        return true
-    }
+    override fun remove(key: String): Boolean =
+        preferences.edit().remove(key).commit()
 
-    override fun clear(): Boolean {
-        preferences.edit().clear().apply()
-        return true
-    }
+    override fun clear(): Boolean =
+        preferences.edit().clear().commit()
 
     private companion object {
         const val PREFERENCES_NAME = "tb_terminal_pin_verifier_secure"

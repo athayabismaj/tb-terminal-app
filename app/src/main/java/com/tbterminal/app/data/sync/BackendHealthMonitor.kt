@@ -142,7 +142,7 @@ class BackendHealthMonitor(
             val prevStatus = _status.value
             val nextStatus = response.toBackendStatus()
             if (nextStatus == BackendStatus.CONNECTED) {
-                val serverTimeIso = response?.body()?.time
+                val serverTimeIso = response?.body()?.data?.serverTime
                 if (!serverTimeIso.isNullOrBlank()) {
                     trustedOfflineClock?.recordServerSample(
                         serverTimeIso = serverTimeIso,

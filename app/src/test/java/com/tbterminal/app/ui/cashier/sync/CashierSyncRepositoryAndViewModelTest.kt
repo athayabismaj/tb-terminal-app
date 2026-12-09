@@ -21,7 +21,8 @@ import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.repository.CashierClockWarningKind
 import com.tbterminal.app.data.repository.CashierSyncItemKind
 import com.tbterminal.app.data.repository.CashierSyncItemStatus
@@ -108,8 +109,8 @@ class CashierSyncRepositoryAndViewModelTest {
         }
         healthMonitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> =
-                    Response.success(HealthResponseDto(status = "ready", database = "up"))
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> =
+                    Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
             },
             networkMonitor = connectivity,
             throttleMillis = 0L,

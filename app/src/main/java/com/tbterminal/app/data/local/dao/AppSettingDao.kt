@@ -23,4 +23,10 @@ interface AppSettingDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(settings: List<AppSettingEntity>): Unit
+
+    @Query("DELETE FROM app_settings WHERE `key` IN (:keys)")
+    suspend fun deleteByKeys(keys: List<String>): Int
+
+    @Query("DELETE FROM app_settings WHERE `key` LIKE :prefix || '%'")
+    suspend fun deleteByKeyPrefix(prefix: String): Int
 }

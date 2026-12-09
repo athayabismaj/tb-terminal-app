@@ -159,7 +159,6 @@ class LocalDataRetentionManager(
         val cashExpenseDao = database.cashExpenseDao()
         val syncQueueDao = database.syncQueueDao()
         val pendingSubmissionDao = database.pendingSubmissionDao()
-        val localAuditLogDao = database.localAuditLogDao()
         val receiptCounterDao = database.receiptCounterDao()
         val checkoutDraftDao = database.checkoutDraftDao()
 
@@ -230,7 +229,6 @@ class LocalDataRetentionManager(
                     SyncEntityType.CASH_SESSION -> queue.entityLocalId !in protectedSessionIds
                     SyncEntityType.TRANSACTION -> queue.entityLocalId !in protectedTxIds
                     SyncEntityType.CASH_EXPENSE -> queue.entityLocalId !in protectedExpenseIds
-                    SyncEntityType.UNSUPPORTED -> true
                 }
             }
             .map { it.id }
@@ -259,8 +257,6 @@ class LocalDataRetentionManager(
             }
         }
 
-        val deletedAuditLogs = localAuditLogDao.deleteOlderThanExcludingUnsyncedRecords(auditLogCutoff)
-
         val yesterdayWibIso = ReceiptNumberFormatter.isoDateWib(
             ReceiptNumberFormatter.dateWibFromMillis(effectiveNow).minusDays(1)
         )
@@ -280,7 +276,7 @@ class LocalDataRetentionManager(
             deletedCashSessions = deletedSessions,
             deletedSyncQueueItems = deletedQueueItems,
             deletedPendingSubmissions = deletedPendingSubmissions,
-            deletedAuditLogs = deletedAuditLogs,
+            deletedAuditLogs = 0,
             deletedReceiptCounters = deletedReceiptCounters,
             staleParkedCartsOver7Days = draftStats.staleParkedCartsOver7Days,
             staleDraftRowsOver7Days = draftStats.staleDraftRowsOver7Days,

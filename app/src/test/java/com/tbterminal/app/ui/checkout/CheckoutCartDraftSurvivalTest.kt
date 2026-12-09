@@ -56,7 +56,8 @@ import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.model.TransactionVoidResult
 import com.tbterminal.app.data.model.UpdateProductCommand
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.CheckoutRepository
 import com.tbterminal.app.data.repository.CustomerRepository
@@ -308,7 +309,7 @@ class CheckoutCartDraftSurvivalTest {
             networkMonitor = NetworkMonitor(context),
             backendHealthMonitor = BackendHealthMonitor(
                 healthApi = object : HealthApi {
-                    override suspend fun getReadiness(): Response<HealthResponseDto> = throw IOException("offline")
+                    override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> = throw IOException("offline")
                 },
                 networkMonitor = NetworkMonitor(context)
             ),

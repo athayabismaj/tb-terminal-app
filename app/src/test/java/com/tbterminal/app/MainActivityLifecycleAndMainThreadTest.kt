@@ -12,7 +12,8 @@ import com.tbterminal.app.data.local.database.PendingSubmissionStatus
 import com.tbterminal.app.data.local.database.RoomPendingSubmissionStore
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.session.SessionUser
 import com.tbterminal.app.data.session.SharedPreferencesTokenStore
 import com.tbterminal.app.data.sync.BackendHealthMonitor
@@ -109,9 +110,9 @@ class MainActivityLifecycleAndMainThreadTest {
             val healthThreads = CopyOnWriteArrayList<String>()
             val monitor = BackendHealthMonitor(
                 healthApi = object : HealthApi {
-                    override suspend fun getReadiness(): Response<HealthResponseDto> {
+                    override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
                         healthThreads += Thread.currentThread().name
-                        return Response.success(HealthResponseDto(status = "ready", database = "up"))
+                        return Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
                     }
                 },
                 networkMonitor = object : NetworkConnectivity {

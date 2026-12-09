@@ -18,7 +18,8 @@ import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.remote.HealthApi
-import com.tbterminal.app.data.remote.HealthResponseDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.ReadinessDataDto
 import com.tbterminal.app.data.remote.SalesApi
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.session.SessionUser
@@ -112,14 +113,14 @@ class OfflineTimeConflictAndRecoveryTest {
 
         healthMonitor = BackendHealthMonitor(
             healthApi = object : HealthApi {
-                override suspend fun getReadiness(): Response<HealthResponseDto> {
+                override suspend fun getReadiness(): Response<ApiEnvelope<ReadinessDataDto>> {
                     val timeIso = readinessTimeProvider?.invoke()
                     return Response.success(
-                        HealthResponseDto(
+                        ApiEnvelope(data = ReadinessDataDto(
                             status = "ready",
                             database = "up",
-                            time = timeIso,
-                        )
+                            serverTime = timeIso,
+                        ))
                     )
                 }
             },
@@ -384,10 +385,6 @@ class OfflineTimeConflictAndRecoveryTest {
 
         // Returned to CONFLICT because server rejected again (and occurredAt <= trustedNow - 1m so not future-deferred)
         assertEquals(SyncStatus.CONFLICT, database.syncQueueDao().getById(queueId)!!.status)
-
-        // Audit log recorded for the single auto-recovery
-        val audits = database.localAuditLogDao().observeAuditLogs().first()
-        assertEquals(1, audits.count { it.action == "AUTO_RECOVER_TIME_CONFLICT" && it.recordId == "EXP-ONCE-KEY" })
 
         // 3. Subsequent sync runs must NOT auto-recover the same item a second time
         syncManager.runOnce()
@@ -669,9 +666,7 @@ class OfflineTimeConflictAndRecoveryTest {
         val remainingQueue = database.syncQueueDao().observeQueue().first().filter { it.status != SyncStatus.SYNCED }
         assertTrue(remainingQueue.isEmpty())
 
-        // Audit log recorded and lastSuccessfulSyncAt updated
-        val audits = database.localAuditLogDao().observeAuditLogs().first()
-        assertTrue(audits.any { it.action == "AUTO_RECOVER_TIME_CONFLICT" && it.recordId == "EXPENSE-76e0a03e-adec-4a74-a350-258a90f10f64" })
+        // Last successful sync timestamp updated
         assertEquals(wallClockMillis, settings.getLastSuccessfulSyncAt(CASHIER_USER_ID))
     }
 

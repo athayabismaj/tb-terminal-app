@@ -54,7 +54,7 @@ class SessionManagerTest {
         }
         val manager = SessionManager(store)
         var notifiedToken: String? = null
-        manager.configureRemoteLogout { notifiedToken = it }
+        manager.configureRemoteLogout { token, _ -> notifiedToken = token }
 
         manager.logout()
 
@@ -93,7 +93,7 @@ class SessionManagerTest {
         }
         val manager = SessionManager(store)
         var remoteLogoutCalled = false
-        manager.configureRemoteLogout { remoteLogoutCalled = true }
+        manager.configureRemoteLogout { _, _ -> remoteLogoutCalled = true }
 
         val emitted = mutableListOf<SessionEvent>()
         val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {

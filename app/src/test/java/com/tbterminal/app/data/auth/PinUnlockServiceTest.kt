@@ -1,16 +1,14 @@
 package com.tbterminal.app.data.auth
 
-import com.tbterminal.app.data.remote.ApiResponse
+import com.tbterminal.app.data.remote.ApiEnvelope
 import com.tbterminal.app.data.remote.AuthApi
-import com.tbterminal.app.data.remote.ChangePasswordRequestDto
-import com.tbterminal.app.data.remote.ChangePinRequestDto
-import com.tbterminal.app.data.remote.CurrentUserDto
-import com.tbterminal.app.data.remote.LoginRequest
-import com.tbterminal.app.data.remote.LoginResponse
-import com.tbterminal.app.data.remote.PinUnlockResponse
-import com.tbterminal.app.data.remote.ResetPinRequestDto
-import com.tbterminal.app.data.remote.UnlockRequest
-import com.tbterminal.app.data.remote.UserDto
+import com.tbterminal.app.data.remote.dto.ChangePasswordRequestDto
+import com.tbterminal.app.data.remote.dto.ChangePinRequestDto
+import com.tbterminal.app.data.remote.dto.ResetOwnerPinRequestDto
+import com.tbterminal.app.data.remote.dto.UnlockDataDto
+import com.tbterminal.app.data.remote.dto.UnlockRequestDto
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import com.tbterminal.app.data.repository.PinUnlockResult
 import com.tbterminal.app.data.repository.RemoteAuthRepository
 import com.tbterminal.app.data.repository.RepositoryResult
@@ -60,7 +58,7 @@ class PinUnlockServiceTest {
         )
         val sessionManager = seededSessionManager(userId = "usr-1", role = "KASIR")
         val api = StubUnlockAuthApi {
-            Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+            Response.success(ApiEnvelope(data = UnlockDataDto(valid = true, attemptsLeft = 5)))
         }
         val service = DefaultPinUnlockService(
             authApiProvider = { api },
@@ -100,7 +98,7 @@ class PinUnlockServiceTest {
         val invalidPinApi = StubUnlockAuthApi {
             Response.error(
                 422,
-                """{"success":false,"code":"INVALID_PIN","error":"PIN salah","data":{"valid":false,"attempts_left":4}}"""
+                """{"error":{"code":"INVALID_PIN","message":"PIN salah","details":{"attemptsLeft":4}}}"""
                     .toResponseBody("application/json".toMediaType()),
             )
         }
@@ -127,7 +125,7 @@ class PinUnlockServiceTest {
         val lockedApi = StubUnlockAuthApi {
             Response.error(
                 423,
-                """{"success":false,"code":"PIN_LOCKED","error":"Terkunci","data":{"valid":false,"attempts_left":0,"locked_until":"$lockedUntilIso"}}"""
+                """{"error":{"code":"PIN_LOCKED","message":"Terkunci","details":{"lockedUntil":"$lockedUntilIso"}}}"""
                     .toResponseBody("application/json".toMediaType()),
             )
         }
@@ -143,7 +141,7 @@ class PinUnlockServiceTest {
         val revokedApi = StubUnlockAuthApi {
             Response.error(
                 401,
-                """{"success":false,"code":"UNAUTHORIZED","message":"Batas percobaan PIN terlampaui. Silakan login kembali."}"""
+                """{"error":{"code":"PIN_MAX_ATTEMPTS_EXCEEDED","message":"Batas percobaan PIN terlampaui"}}"""
                     .toResponseBody("application/json".toMediaType()),
             )
         }
@@ -313,13 +311,13 @@ class PinUnlockServiceTest {
         val nowMillis = 1_800_000_000_000L
         val kvStore = InMemoryKvStore()
         val verifierStore = EncryptedOfflinePinVerifierStore(kvStore, AesGcmJvmTestCrypto(), pbkdf2Iterations = 1_000)
-        val sessionManager = seededSessionManager(userId = "usr-1", role = "KASIR")
+        val sessionManager = seededSessionManager(userId = "usr-1", role = "OWNER")
         var failNetworkOnUnlock = false
         val api = StubUnlockAuthApi {
             if (failNetworkOnUnlock) {
                 throw UnknownHostException("offline")
             }
-            Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+            Response.success(ApiEnvelope(data = UnlockDataDto(valid = true, attemptsLeft = 5)))
         }
         val unlockService = DefaultPinUnlockService({ api }, sessionManager, { "android-dev" }, verifierStore, testDispatcher) { nowMillis }
         val repo = RemoteAuthRepository(
@@ -653,15 +651,15 @@ class PinUnlockServiceTest {
                 elapsedRealtimeMillis = { elapsed },
                 bootCountProvider = { boot },
             )
-            // Advance 50h on boot 1
-            wall += 50L * 60L * 60L * 1000L
-            elapsed += 50L * 60L * 60L * 1000L
+            // Advance 100h on boot 1
+            wall += 100L * 60L * 60L * 1000L
+            elapsed += 100L * 60L * 60L * 1000L
             assertEquals(RepositoryResult.Success(PinUnlockResult.Unlocked), svc.unlock("123456"))
 
-            // Reboot to boot 2, run 22h + 1ms offline (total accumulated = 72h + 1ms) while wall clock only moved 20h (< 72h total wall)
+            // Reboot to boot 2, run 68h + 1ms offline (total accumulated = 168h + 1ms > 7d) while wall clock only moved 60h (< 7d total wall)
             boot = 2L
-            elapsed = 22L * 60L * 60L * 1000L + 1L
-            wall += 20L * 60L * 60L * 1000L
+            elapsed = 68L * 60L * 60L * 1000L + 1L
+            wall += 60L * 60L * 60L * 1000L
             val expired = svc.unlock("123456") as RepositoryResult.Error
             assertEquals(DefaultPinUnlockService.OFFLINE_VERIFIER_REQUIRED_MESSAGE, expired.message)
         }
@@ -731,11 +729,11 @@ class PinUnlockServiceTest {
 
         // 3. Online 423 with Retry-After, skewed past locked_until, and missing both timestamp and Retry-After
         val retryAfterApi = StubUnlockAuthApi {
-            val raw = Response.error<ApiResponse<PinUnlockResponse>>(
+            val raw = Response.error<ApiEnvelope<UnlockDataDto>>(
                 423,
-                """{"success":false,"code":"PIN_LOCKED","message":"Locked"}""".toResponseBody("application/json".toMediaType()),
+                """{"error":{"code":"PIN_LOCKED","message":"Locked"}}""".toResponseBody("application/json".toMediaType()),
             ).raw().newBuilder().header("Retry-After", "45").build()
-            Response.error("""{"success":false,"code":"PIN_LOCKED","message":"Locked"}""".toResponseBody("application/json".toMediaType()), raw)
+            Response.error("""{"error":{"code":"PIN_LOCKED","message":"Locked"}}""".toResponseBody("application/json".toMediaType()), raw)
         }
         val onlineRetryService = DefaultPinUnlockService({ retryAfterApi }, kasirSession, { "dev" }, store, testDispatcher, clockMillis = { wallMillis })
         val onlineRetryLock = (onlineRetryService.unlock("000000") as RepositoryResult.Success).data as PinUnlockResult.Failed
@@ -746,7 +744,7 @@ class PinUnlockServiceTest {
         val skewedLockedApi = StubUnlockAuthApi {
             Response.error(
                 423,
-                """{"success":false,"code":"PIN_LOCKED","error":"Terkunci","data":{"valid":false,"attempts_left":0,"locked_until":"$skewedPastIso"}}"""
+                """{"error":{"code":"PIN_LOCKED","message":"Terkunci","details":{"lockedUntil":"$skewedPastIso"}}}"""
                     .toResponseBody("application/json".toMediaType()),
             )
         }
@@ -758,7 +756,7 @@ class PinUnlockServiceTest {
         val bareLockedApi = StubUnlockAuthApi {
             Response.error(
                 423,
-                """{"success":false,"code":"PIN_LOCKED","message":"PIN terkunci"}""".toResponseBody("application/json".toMediaType()),
+                """{"error":{"code":"PIN_LOCKED","message":"PIN terkunci"}}""".toResponseBody("application/json".toMediaType()),
             )
         }
         val bareLockedService = DefaultPinUnlockService({ bareLockedApi }, kasirSession, { "dev" }, store, testDispatcher, clockMillis = { wallMillis })
@@ -778,7 +776,7 @@ class PinUnlockServiceTest {
             if (!isOnline) {
                 throw ConnectException("server offline")
             }
-            Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+            Response.success(ApiEnvelope(data = UnlockDataDto(valid = true, attemptsLeft = 5)))
         }
         val service = DefaultPinUnlockService(
             authApiProvider = { api },
@@ -851,7 +849,7 @@ class PinUnlockServiceTest {
             )
         )
         val validWithoutSuccessFlagApi = StubUnlockAuthApi {
-            Response.success(ApiResponse(success = false, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+            Response.success(ApiEnvelope(data = UnlockDataDto(valid = true, attemptsLeft = 5)))
         }
         val mappedValidService = DefaultPinUnlockService(
             authApiProvider = { validWithoutSuccessFlagApi },
@@ -956,7 +954,7 @@ class PinUnlockServiceTest {
             val api = StubUnlockAuthApi {
                 apiThreads += Thread.currentThread().name
                 if (!isOnline) throw ConnectException("offline")
-                Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+                Response.success(ApiEnvelope(data = UnlockDataDto(valid = true, attemptsLeft = 5)))
             }
             val service = DefaultPinUnlockService(
                 authApiProvider = { api },
@@ -1052,7 +1050,7 @@ class PinUnlockServiceTest {
             var isOnline = true
             val api = StubUnlockAuthApi {
                 if (!isOnline) throw ConnectException("offline")
-                Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
+                Response.success(ApiEnvelope(data = UnlockDataDto(valid = true, attemptsLeft = 5)))
             }
             val service = DefaultPinUnlockService(
                 authApiProvider = { api },
@@ -1136,27 +1134,30 @@ private class AesGcmJvmTestCrypto : PinVerifierCrypto {
 }
 
 private class StubUnlockAuthApi(
-    private val unlockResponder: () -> Response<ApiResponse<PinUnlockResponse>>,
+    private val unlockResponder: () -> Response<ApiEnvelope<UnlockDataDto>>,
 ) : AuthApi {
-    var lastUnlockRequest: UnlockRequest? = null
+    var lastUnlockRequest: UnlockRequestDto? = null
 
-    override suspend fun login(request: LoginRequest): Response<ApiResponse<LoginResponse>> = error("unused")
-
-    override suspend fun unlock(request: UnlockRequest): Response<ApiResponse<PinUnlockResponse>> {
+    override suspend fun ownerLogin(request: com.tbterminal.app.data.remote.dto.OwnerLoginRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.AuthDataDto>> = error("unused")
+    override suspend fun cashierLogin(request: com.tbterminal.app.data.remote.dto.CashierLoginRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.AuthDataDto>> = error("unused")
+    override suspend fun getOwnerTenants(): Response<ApiEnvelope<JsonElement>> = error("unused")
+    override suspend fun switchTenant(request: com.tbterminal.app.data.remote.dto.SwitchTenantRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.AuthDataDto>> = error("unused")
+    override suspend fun logout(request: com.tbterminal.app.data.remote.dto.LogoutRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+    override suspend fun logoutAll(): Response<ApiEnvelope<JsonObject>> = error("unused")
+    override suspend fun getMe(): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.MeDataDto>> = error("unused")
+    override suspend fun unlock(request: UnlockRequestDto): Response<ApiEnvelope<UnlockDataDto>> {
         lastUnlockRequest = request
         return unlockResponder()
     }
-
-    override suspend fun resetPinWithPassword(request: ResetPinRequestDto): Response<ApiResponse<Unit>> =
-        Response.success(ApiResponse(success = true, data = Unit))
-
-    override suspend fun getMe(): Response<ApiResponse<CurrentUserDto>> = error("unused")
-
-    override suspend fun changeMyPassword(request: ChangePasswordRequestDto): Response<ApiResponse<Unit>> =
-        error("unused")
-
-    override suspend fun changeMyPin(request: ChangePinRequestDto): Response<ApiResponse<Unit>> =
-        Response.success(ApiResponse(success = true, data = Unit))
+    override suspend fun changeMyPassword(request: ChangePasswordRequestDto): Response<ApiEnvelope<JsonElement>> = error("unused")
+    override suspend fun changeMyPin(request: ChangePinRequestDto): Response<ApiEnvelope<JsonObject>> =
+        Response.success(ApiEnvelope(data = JsonObject(emptyMap())))
+    override suspend fun resetOwnerPin(request: ResetOwnerPinRequestDto): Response<ApiEnvelope<JsonObject>> =
+        Response.success(ApiEnvelope(data = JsonObject(emptyMap())))
+    override suspend fun forgotPassword(request: com.tbterminal.app.data.remote.dto.ForgotPasswordRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.ForgotPasswordDataDto>> = error("unused")
+    override suspend fun resetPasswordWithOtp(request: com.tbterminal.app.data.remote.dto.ResetPasswordOtpRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+    override suspend fun getSessions(): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.DeviceSessionListDataDto>> = error("unused")
+    override suspend fun revokeSession(familyId: String): Response<ApiEnvelope<JsonObject>> = error("unused")
 }
 
 private class InMemoryTestTokenStore : TokenStore {

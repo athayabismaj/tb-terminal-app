@@ -239,7 +239,7 @@ class LoginScreenBehaviorTest {
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
         composeRule.onNodeWithTag("login-password-input")
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
-        composeRule.onNodeWithText("Nama pengguna wajib diisi").assertIsDisplayed()
+        composeRule.onNodeWithText("Email wajib diisi").assertIsDisplayed()
         composeRule.onNodeWithText("Kata sandi wajib diisi").assertIsDisplayed()
         composeRule.onNodeWithText("Kolom wajib diisi").assertDoesNotExist()
         composeRule.onNodeWithTag("app-alert-card").assertDoesNotExist()

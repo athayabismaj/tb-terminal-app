@@ -9,6 +9,7 @@ import com.tbterminal.app.data.local.model.SyncStatus
 @Entity(
     tableName = "local_cash_sessions",
     indices = [
+        Index("tenantId"),
         Index("serverId"),
         Index(value = ["clientGeneratedId"], unique = true),
         Index("cashierUserId"),
@@ -20,6 +21,7 @@ import com.tbterminal.app.data.local.model.SyncStatus
 )
 data class LocalCashSessionEntity(
     @PrimaryKey(autoGenerate = true) val localId: Long = 0,
+    val tenantId: String = "",
     val serverId: String? = null,
     val clientGeneratedId: String,
     val deviceId: String? = null,

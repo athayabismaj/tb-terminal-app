@@ -179,10 +179,6 @@ class LocalCheckoutSyncPayloadTest {
 
         val root = Json.parseToJsonElement(queueItem.payloadJson).jsonObject
         assertEquals(1, root["items"]?.jsonArray?.size)
-
-        val auditLog = database.localAuditLogDao().getBySyncStatus(SyncStatus.PENDING, 10).single()
-        val meta = Json.parseToJsonElement(auditLog.metadataJson!!).jsonObject
-        assertEquals(success.transactionCode, meta["transactionCode"]?.jsonPrimitive?.content)
     }
 
     @Test

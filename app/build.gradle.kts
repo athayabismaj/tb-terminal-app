@@ -17,7 +17,15 @@ fun detectHostLanIp(): String? {
         val candidateIps = mutableListOf<String>()
 
         for (iface in interfaces) {
-            if (iface.isLoopback || !iface.isUp) continue
+            if (iface.isLoopback || !iface.isUp || iface.isVirtual) continue
+            val ifaceName = iface.name?.lowercase().orEmpty()
+            if (ifaceName.startsWith("docker") ||
+                ifaceName.startsWith("br-") ||
+                ifaceName.startsWith("veth") ||
+                ifaceName.startsWith("virbr")
+            ) {
+                continue
+            }
             val addresses = Collections.list(iface.inetAddresses)
             for (addr in addresses) {
                 if (addr is Inet4Address && !addr.isLoopbackAddress) {
@@ -40,24 +48,15 @@ fun detectHostLanIp(): String? {
 
 fun resolveDevelopmentBaseUrl(configured: String?): String {
     val trimmed = configured?.trim().orEmpty()
-    val isExplicitCustom = trimmed.isNotEmpty() &&
-        !trimmed.equals("auto", ignoreCase = true) &&
-        trimmed != "http://10.0.2.2:8080/"
-
-    if (isExplicitCustom) {
+    if (trimmed.isNotEmpty() && !trimmed.equals("auto", ignoreCase = true)) {
         return if (trimmed.endsWith("/")) trimmed else "$trimmed/"
     }
-
-    val lanIp = detectHostLanIp()
-    return if (lanIp != null) {
-        "http://$lanIp:8080/"
-    } else {
-        "http://10.0.2.2:8080/"
-    }
+    return "http://10.0.2.2:8081/"
 }
 
 val rawDevBaseUrl = providers.gradleProperty("DEV_BASE_URL").orNull
 val resolvedDevelopmentBaseUrl = resolveDevelopmentBaseUrl(rawDevBaseUrl)
+val resolvedDevLanBaseUrl = detectHostLanIp()?.let { ip -> "http://$ip:8081/" }.orEmpty()
 
 val productionBaseUrl = providers.gradleProperty("PROD_BASE_URL")
     .orElse(providers.environmentVariable("PROD_BASE_URL"))
@@ -92,7 +91,7 @@ android {
 
     defaultConfig {
         applicationId = "com.tbterminal.app"
-        minSdk = 28
+        minSdk = 26
         targetSdk = 36
         versionCode = 8
         versionName = "1.0.8"
@@ -114,10 +113,12 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "BASE_URL", "\"${resolvedDevelopmentBaseUrl}\"")
+            buildConfigField("String", "DEV_LAN_BASE_URL", "\"${resolvedDevLanBaseUrl}\"")
         }
         release {
             val releaseUrl = productionBaseUrl.orNull ?: "https://production-url-required.invalid/"
             buildConfigField("String", "BASE_URL", "\"$releaseUrl\"")
+            buildConfigField("String", "DEV_LAN_BASE_URL", "\"\"")
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true

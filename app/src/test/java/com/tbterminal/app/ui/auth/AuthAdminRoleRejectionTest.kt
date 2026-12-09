@@ -3,17 +3,16 @@ package com.tbterminal.app.ui.auth
 import com.tbterminal.app.data.model.AuthenticatedSession
 import com.tbterminal.app.data.model.AuthenticatedUser
 import com.tbterminal.app.data.model.UserProfile
-import com.tbterminal.app.data.remote.ApiResponse
+import com.tbterminal.app.data.remote.ApiEnvelope
 import com.tbterminal.app.data.remote.AuthApi
-import com.tbterminal.app.data.remote.ChangePasswordRequestDto
-import com.tbterminal.app.data.remote.ChangePinRequestDto
-import com.tbterminal.app.data.remote.CurrentUserDto
-import com.tbterminal.app.data.remote.LoginRequest
-import com.tbterminal.app.data.remote.LoginResponse
-import com.tbterminal.app.data.remote.PinUnlockResponse
-import com.tbterminal.app.data.remote.ResetPinRequestDto
-import com.tbterminal.app.data.remote.UnlockRequest
-import com.tbterminal.app.data.remote.UserDto
+import com.tbterminal.app.data.remote.dto.AuthDataDto
+import com.tbterminal.app.data.remote.dto.AuthMembershipDto
+import com.tbterminal.app.data.remote.dto.AuthTenantDto
+import com.tbterminal.app.data.remote.dto.AuthUserDto
+import com.tbterminal.app.data.remote.dto.CashierLoginRequestDto
+import com.tbterminal.app.data.remote.dto.OwnerLoginRequestDto
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import com.tbterminal.app.data.repository.AuthRepository
 import com.tbterminal.app.data.repository.PinUnlockResult
 import com.tbterminal.app.data.repository.RemoteAuthRepository
@@ -57,18 +56,17 @@ class AuthAdminRoleRejectionTest {
     }
 
     @Test
-    fun `remote repository rejects deprecated admin login without persisting session`() = runBlocking {
-        listOf("admin", "ADMIN", " admin ").forEach { role ->
+    fun `remote repository rejects unsupported role login without persisting session`() = runBlocking {
+        listOf("admin", "ADMIN", "guest").forEach { role ->
             val store = InMemoryTokenStore()
             val sessionManager = SessionManager(store)
             val repo = RemoteAuthRepository(StubLoginAuthApi(role), sessionManager)
 
-            val result = repo.login("andi.admin", "secret123")
+            val result = repo.login("andi.admin@demo.id", "secret123")
 
             assertTrue(result is RepositoryResult.Error)
             val err = result as RepositoryResult.Error
-            assertEquals("ROLE_DEPRECATED", err.code)
-            assertEquals(AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE, err.message)
+            assertEquals("UNSUPPORTED_ROLE", err.code)
             assertNull(store.readAccessToken())
             assertNull(store.readRefreshToken())
             assertNull(store.readSessionUser())
@@ -83,7 +81,7 @@ class AuthAdminRoleRejectionTest {
             val sessionManager = SessionManager(store)
             val repo = RemoteAuthRepository(StubLoginAuthApi(role), sessionManager)
 
-            val result = repo.login("user", "secret123")
+            val result = repo.login("user@demo.id", "secret123")
 
             assertTrue(result is RepositoryResult.Success)
             assertEquals("access-token", store.readAccessToken())
@@ -92,9 +90,10 @@ class AuthAdminRoleRejectionTest {
     }
 
     @Test
-    fun `auth viewModel emits exact message when repository returns ROLE_DEPRECATED`() = runTest {
+    fun `auth viewModel emits exact message when repository returns UNSUPPORTED_ROLE`() = runTest {
+        val unsupportedMsg = "Role akun tidak didukung. Hubungi owner toko."
         val repo = FakeAuthRepository {
-            RepositoryResult.Error("ROLE_DEPRECATED", AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE)
+            RepositoryResult.Error("UNSUPPORTED_ROLE", unsupportedMsg)
         }
         val viewModel = AuthViewModel(repo)
 
@@ -103,11 +102,11 @@ class AuthAdminRoleRejectionTest {
 
         val state = viewModel.authState.value
         assertTrue(state is AuthState.Error)
-        assertEquals(AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE, (state as AuthState.Error).message)
+        assertEquals(unsupportedMsg, (state as AuthState.Error).message)
     }
 
     @Test
-    fun `auth viewModel blocks admin role even if upstream repository returned Success`() = runTest {
+    fun `auth viewModel blocks unsupported role even if upstream repository returned Success`() = runTest {
         val repo = FakeAuthRepository {
             RepositoryResult.Success(
                 AuthenticatedSession(
@@ -123,7 +122,7 @@ class AuthAdminRoleRejectionTest {
 
         val state = viewModel.authState.value
         assertTrue(state is AuthState.Error)
-        assertEquals(AppAccessPolicy.DEPRECATED_ADMIN_LOGIN_MESSAGE, (state as AuthState.Error).message)
+        assertEquals("Role akun tidak didukung. Hubungi owner toko.", (state as AuthState.Error).message)
     }
 
     @Test
@@ -164,30 +163,35 @@ class AuthAdminRoleRejectionTest {
     }
 
     private class StubLoginAuthApi(private val role: String) : AuthApi {
-        override suspend fun login(request: LoginRequest): Response<ApiResponse<LoginResponse>> =
-            Response.success(
-                ApiResponse(
-                    success = true,
-                    data = LoginResponse(
-                        token = "access-token",
-                        refreshToken = "refresh-token",
-                        user = UserDto(
-                            id = "u-1",
-                            username = request.username,
-                            name = "Pengguna Test",
-                            role = role,
-                            isActive = true,
-                            joinedAt = "2026-01-01T00:00:00Z",
-                        ),
-                    ),
-                ),
+        private fun fakeAuthResponse(name: String) = Response.success(
+            ApiEnvelope(
+                data = AuthDataDto(
+                    accessToken = "access-token",
+                    refreshToken = "refresh-token",
+                    user = AuthUserDto(id = "u-1", name = name, isActive = true),
+                    membership = AuthMembershipDto(id = "m-1", role = role, username = name),
+                    tenant = AuthTenantDto(id = "t-1", code = "demo", name = "Demo"),
+                )
             )
+        )
 
-        override suspend fun unlock(request: UnlockRequest): Response<ApiResponse<PinUnlockResponse>> = error("unused")
-        override suspend fun resetPinWithPassword(request: ResetPinRequestDto): Response<ApiResponse<Unit>> = error("unused")
-        override suspend fun getMe(): Response<ApiResponse<CurrentUserDto>> = error("unused")
-        override suspend fun changeMyPassword(request: ChangePasswordRequestDto): Response<ApiResponse<Unit>> = error("unused")
-        override suspend fun changeMyPin(request: ChangePinRequestDto): Response<ApiResponse<Unit>> = error("unused")
+        override suspend fun ownerLogin(request: OwnerLoginRequestDto): Response<ApiEnvelope<AuthDataDto>> =
+            fakeAuthResponse(request.email)
+        override suspend fun cashierLogin(request: CashierLoginRequestDto): Response<ApiEnvelope<AuthDataDto>> =
+            fakeAuthResponse(request.username)
+        override suspend fun getOwnerTenants(): Response<ApiEnvelope<JsonElement>> = error("unused")
+        override suspend fun switchTenant(request: com.tbterminal.app.data.remote.dto.SwitchTenantRequestDto): Response<ApiEnvelope<AuthDataDto>> = error("unused")
+        override suspend fun logout(request: com.tbterminal.app.data.remote.dto.LogoutRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+        override suspend fun logoutAll(): Response<ApiEnvelope<JsonObject>> = error("unused")
+        override suspend fun getMe(): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.MeDataDto>> = error("unused")
+        override suspend fun unlock(request: com.tbterminal.app.data.remote.dto.UnlockRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.UnlockDataDto>> = error("unused")
+        override suspend fun changeMyPassword(request: com.tbterminal.app.data.remote.dto.ChangePasswordRequestDto): Response<ApiEnvelope<JsonElement>> = error("unused")
+        override suspend fun changeMyPin(request: com.tbterminal.app.data.remote.dto.ChangePinRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+        override suspend fun resetOwnerPin(request: com.tbterminal.app.data.remote.dto.ResetOwnerPinRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+        override suspend fun forgotPassword(request: com.tbterminal.app.data.remote.dto.ForgotPasswordRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.ForgotPasswordDataDto>> = error("unused")
+        override suspend fun resetPasswordWithOtp(request: com.tbterminal.app.data.remote.dto.ResetPasswordOtpRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+        override suspend fun getSessions(): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.DeviceSessionListDataDto>> = error("unused")
+        override suspend fun revokeSession(familyId: String): Response<ApiEnvelope<JsonObject>> = error("unused")
     }
 
     private class FakeAuthRepository(

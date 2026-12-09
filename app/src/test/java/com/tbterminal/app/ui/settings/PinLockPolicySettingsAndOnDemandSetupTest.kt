@@ -15,17 +15,23 @@ import com.tbterminal.app.data.model.UpdateStoreSettingsCommand
 import com.tbterminal.app.data.model.UpdateTerminalRequestDto
 import com.tbterminal.app.data.model.UserProfile
 import com.tbterminal.app.data.network.SystemApi
+import com.tbterminal.app.data.remote.ApiEnvelope
 import com.tbterminal.app.data.remote.ApiResponse
 import com.tbterminal.app.data.remote.AuthApi
-import com.tbterminal.app.data.remote.ChangePasswordRequestDto
-import com.tbterminal.app.data.remote.ChangePinRequestDto
-import com.tbterminal.app.data.remote.CurrentUserDto
-import com.tbterminal.app.data.remote.LoginRequest
-import com.tbterminal.app.data.remote.LoginResponse
-import com.tbterminal.app.data.remote.PinUnlockResponse
-import com.tbterminal.app.data.remote.ResetPinRequestDto
-import com.tbterminal.app.data.remote.UnlockRequest
-import com.tbterminal.app.data.remote.UserDto
+import com.tbterminal.app.data.remote.dto.AuthDataDto
+import com.tbterminal.app.data.remote.dto.AuthMembershipDto
+import com.tbterminal.app.data.remote.dto.AuthTenantDto
+import com.tbterminal.app.data.remote.dto.AuthUserDto
+import com.tbterminal.app.data.remote.dto.CashierLoginRequestDto
+import com.tbterminal.app.data.remote.dto.ChangePasswordRequestDto
+import com.tbterminal.app.data.remote.dto.ChangePinRequestDto
+import com.tbterminal.app.data.remote.dto.MeDataDto
+import com.tbterminal.app.data.remote.dto.OwnerLoginRequestDto
+import com.tbterminal.app.data.remote.dto.ResetOwnerPinRequestDto
+import com.tbterminal.app.data.remote.dto.UnlockDataDto
+import com.tbterminal.app.data.remote.dto.UnlockRequestDto
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import com.tbterminal.app.data.repository.AuthRepository
 import com.tbterminal.app.data.repository.PinUnlockResult
 import com.tbterminal.app.data.repository.RemoteAuthRepository
@@ -181,7 +187,7 @@ class PinLockPolicySettingsAndOnDemandSetupTest {
             ioDispatcher = testDispatcher,
         )
 
-        val loginResult = repository.login("owner01", "secret123")
+        val loginResult = repository.login("owner01@demo.id", "secret123")
         assertTrue(loginResult is RepositoryResult.Success)
         assertFalse(sessionManager.requiresPinUnlock())
         assertEquals(AppRoute.Dashboard.route, sessionManager.resolveStartDestination())
@@ -202,6 +208,18 @@ private class FakePolicySettingDao : AppSettingDao {
     override suspend fun upsertAll(settings: List<AppSettingEntity>) {
         settings.forEach { values[it.key] = it }
         flow.value = values.values.toList()
+    }
+    override suspend fun deleteByKeys(keys: List<String>): Int {
+        var removed = 0
+        keys.forEach { if (values.remove(it) != null) removed += 1 }
+        flow.value = values.values.toList()
+        return removed
+    }
+    override suspend fun deleteByKeyPrefix(prefix: String): Int {
+        val matching = values.keys.filter { it.startsWith(prefix) }
+        matching.forEach { values.remove(it) }
+        flow.value = values.values.toList()
+        return matching.size
     }
 }
 
@@ -263,32 +281,44 @@ private class FakePolicyTokenStore : TokenStore {
 }
 
 private class FakeLoginAuthApi : AuthApi {
-    override suspend fun login(request: LoginRequest): Response<ApiResponse<LoginResponse>> =
-        Response.success(
-            ApiResponse(
-                success = true,
-                data = LoginResponse(
-                    token = "access-first-login",
-                    refreshToken = "refresh-first-login",
-                    user = UserDto(
-                        id = "owner-1",
-                        username = "owner01",
-                        name = "Pemilik Toko",
-                        role = "OWNER",
-                        isActive = true,
-                        joinedAt = "2026-12-04T00:00:00Z",
-                    ),
-                ),
+    private fun fakeAuth() = Response.success(
+        ApiEnvelope(
+            data = AuthDataDto(
+                accessToken = "access-first-login",
+                refreshToken = "refresh-first-login",
+                user = AuthUserDto(id = "owner-1", email = "owner01@demo.local", name = "Pemilik Toko", isActive = true),
+                membership = AuthMembershipDto(id = "m-1", role = "OWNER", username = "owner01"),
+                tenant = AuthTenantDto(id = "t-1", code = "demo", name = "Demo Store"),
             )
         )
-    override suspend fun unlock(request: UnlockRequest): Response<ApiResponse<PinUnlockResponse>> =
-        Response.success(ApiResponse(success = true, data = PinUnlockResponse(valid = true, attemptsLeft = 5)))
-    override suspend fun resetPinWithPassword(request: ResetPinRequestDto): Response<ApiResponse<Unit>> =
-        Response.success(ApiResponse(success = true, data = Unit))
-    override suspend fun getMe(): Response<ApiResponse<CurrentUserDto>> =
-        Response.success(ApiResponse(success = true, data = CurrentUserDto(username = "owner01", role = "OWNER")))
-    override suspend fun changeMyPassword(request: ChangePasswordRequestDto): Response<ApiResponse<Unit>> =
-        Response.success(ApiResponse(success = true, data = Unit))
-    override suspend fun changeMyPin(request: ChangePinRequestDto): Response<ApiResponse<Unit>> =
-        Response.success(ApiResponse(success = true, data = Unit))
+    )
+
+    override suspend fun ownerLogin(request: OwnerLoginRequestDto): Response<ApiEnvelope<AuthDataDto>> = fakeAuth()
+    override suspend fun cashierLogin(request: CashierLoginRequestDto): Response<ApiEnvelope<AuthDataDto>> = fakeAuth()
+    override suspend fun getOwnerTenants(): Response<ApiEnvelope<JsonElement>> = error("unused")
+    override suspend fun switchTenant(request: com.tbterminal.app.data.remote.dto.SwitchTenantRequestDto): Response<ApiEnvelope<AuthDataDto>> = error("unused")
+    override suspend fun logout(request: com.tbterminal.app.data.remote.dto.LogoutRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+    override suspend fun logoutAll(): Response<ApiEnvelope<JsonObject>> = error("unused")
+    override suspend fun unlock(request: UnlockRequestDto): Response<ApiEnvelope<UnlockDataDto>> =
+        Response.success(ApiEnvelope(data = UnlockDataDto(valid = true, attemptsLeft = 5)))
+    override suspend fun resetOwnerPin(request: ResetOwnerPinRequestDto): Response<ApiEnvelope<JsonObject>> =
+        Response.success(ApiEnvelope(data = JsonObject(emptyMap())))
+    override suspend fun forgotPassword(request: com.tbterminal.app.data.remote.dto.ForgotPasswordRequestDto): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.ForgotPasswordDataDto>> = error("unused")
+    override suspend fun resetPasswordWithOtp(request: com.tbterminal.app.data.remote.dto.ResetPasswordOtpRequestDto): Response<ApiEnvelope<JsonObject>> = error("unused")
+    override suspend fun getSessions(): Response<ApiEnvelope<com.tbterminal.app.data.remote.dto.DeviceSessionListDataDto>> = error("unused")
+    override suspend fun revokeSession(familyId: String): Response<ApiEnvelope<JsonObject>> = error("unused")
+    override suspend fun getMe(): Response<ApiEnvelope<MeDataDto>> =
+        Response.success(
+            ApiEnvelope(
+                data = MeDataDto(
+                    user = AuthUserDto(id = "owner-1", email = "owner01@demo.local", name = "Pemilik Toko"),
+                    membership = AuthMembershipDto(id = "m-1", role = "OWNER", username = "owner01"),
+                    tenant = AuthTenantDto(id = "t-1", code = "demo", name = "Demo Store"),
+                )
+            )
+        )
+    override suspend fun changeMyPassword(request: ChangePasswordRequestDto): Response<ApiEnvelope<JsonElement>> =
+        Response.success(ApiEnvelope(data = JsonObject(emptyMap())))
+    override suspend fun changeMyPin(request: ChangePinRequestDto): Response<ApiEnvelope<JsonObject>> =
+        Response.success(ApiEnvelope(data = JsonObject(emptyMap())))
 }

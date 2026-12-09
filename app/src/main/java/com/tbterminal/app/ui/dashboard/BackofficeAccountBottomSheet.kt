@@ -36,6 +36,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -74,10 +76,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.navigation.LocalCashierSyncNavigator
+import com.tbterminal.app.ui.auth.DevServerConfigDialog
+import com.tbterminal.app.ui.auth.LocalDevServerConfigStore
+import com.tbterminal.app.ui.auth.LocalLogoutAllDevices
+import com.tbterminal.app.ui.auth.LocalOwnerSwitchTenant
 import com.tbterminal.app.ui.dashboard.owner.FilterModalScrimColor
 import com.tbterminal.app.ui.dashboard.owner.OwnerIcons
 import com.tbterminal.app.ui.dashboard.owner.OwnerVectorIcon
@@ -148,6 +155,10 @@ fun BackofficeAccountBottomSheet(
     modifier: Modifier = Modifier,
 ) {
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
+    var showDevServerDialog by remember { mutableStateOf(false) }
+    val switchTenantClick = LocalOwnerSwitchTenant.current
+    val logoutAllClick = LocalLogoutAllDevices.current
+    val devServerStore = LocalDevServerConfigStore.current
 
     if (!showLogoutConfirmDialog) {
         val displayName = remember(userName) {
@@ -189,6 +200,42 @@ fun BackofficeAccountBottomSheet(
                             onDismiss()
                             onLockScreen()
                         }
+                    )
+                )
+            }
+            if (switchTenantClick != null) {
+                add(
+                    AccountMenuItem(
+                        tag = "account-row-switch-tenant",
+                        icon = OwnerIcons.Storefront,
+                        label = "Pindah usaha",
+                        onClick = {
+                            onDismiss()
+                            switchTenantClick()
+                        }
+                    )
+                )
+            }
+            if (logoutAllClick != null) {
+                add(
+                    AccountMenuItem(
+                        tag = "account-row-logout-all",
+                        icon = OwnerIcons.LockClosed,
+                        label = "Keluar semua perangkat",
+                        onClick = {
+                            onDismiss()
+                            logoutAllClick()
+                        }
+                    )
+                )
+            }
+            if (BuildConfig.DEBUG && devServerStore != null) {
+                add(
+                    AccountMenuItem(
+                        tag = "account-row-dev-server",
+                        icon = Icons.Outlined.Settings,
+                        label = "Server Dev",
+                        onClick = { showDevServerDialog = true },
                     )
                 )
             }
@@ -278,6 +325,13 @@ fun BackofficeAccountBottomSheet(
                 onDismiss()
                 onLogout()
             }
+        )
+    }
+
+    if (BuildConfig.DEBUG && showDevServerDialog && devServerStore != null) {
+        DevServerConfigDialog(
+            store = devServerStore,
+            onDismiss = { showDevServerDialog = false },
         )
     }
 }

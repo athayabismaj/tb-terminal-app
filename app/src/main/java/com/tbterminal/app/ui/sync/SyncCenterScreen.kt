@@ -1135,24 +1135,23 @@ private fun SyncQueueRow(
     val dotColor = when (item.syncStatus) {
         SyncStatus.PENDING -> OwnerHistoryAmberDotColor
         SyncStatus.SYNCING -> Brand
-        SyncStatus.FAILED, SyncStatus.CONFLICT -> SyncErrorDotColor
+        SyncStatus.FAILED, SyncStatus.CONFLICT, SyncStatus.IN_REVIEW -> SyncErrorDotColor
         SyncStatus.SYNCED -> OwnerHistoryLunasDotColor
     }
     val iconTint = when (item.syncStatus) {
         SyncStatus.PENDING -> OwnerAmberInk
         SyncStatus.SYNCING, SyncStatus.SYNCED -> Brand
-        SyncStatus.FAILED, SyncStatus.CONFLICT -> FieldErrorColor
+        SyncStatus.FAILED, SyncStatus.CONFLICT, SyncStatus.IN_REVIEW -> FieldErrorColor
     }
     val statusColor = when (item.syncStatus) {
         SyncStatus.PENDING -> OwnerAmberInk
         SyncStatus.SYNCING, SyncStatus.SYNCED -> Brand
-        SyncStatus.FAILED, SyncStatus.CONFLICT -> FieldErrorColor
+        SyncStatus.FAILED, SyncStatus.CONFLICT, SyncStatus.IN_REVIEW -> FieldErrorColor
     }
     val icon = when (item.entityType) {
         SyncEntityType.TRANSACTION -> OwnerIcons.Receipt
         SyncEntityType.CASH_SESSION -> OwnerIcons.ClipboardCheck
         SyncEntityType.CASH_EXPENSE -> OwnerIcons.Banknote
-        SyncEntityType.UNSUPPORTED -> OwnerIcons.SyncArrows
     }
 
     val updatedText = remember(item.updatedAt) { item.updatedAt.formatSyncTimestamp() }
@@ -1692,7 +1691,6 @@ private fun SyncEntityType.sectionTitle(): String = when (this) {
     SyncEntityType.TRANSACTION -> "Transaksi"
     SyncEntityType.CASH_SESSION -> "Sesi kas"
     SyncEntityType.CASH_EXPENSE -> "Pengeluaran kas"
-    SyncEntityType.UNSUPPORTED -> "Data lama tidak didukung"
 }
 
 private fun SyncEntityType.displayName(): String = sectionTitle()
@@ -1702,6 +1700,7 @@ private fun SyncStatus.displayName(): String = when (this) {
     SyncStatus.SYNCING -> "Diproses"
     SyncStatus.FAILED -> "Gagal"
     SyncStatus.CONFLICT -> "Konflik"
+    SyncStatus.IN_REVIEW -> "Ditinjau"
     SyncStatus.SYNCED -> "Berhasil"
 }
 

@@ -2,6 +2,7 @@ package com.tbterminal.app.ui.dashboard.cashier
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -213,7 +214,7 @@ fun CashierMenuScreen(
     CompositionLocalProvider(
         LocalOwnerAccountAnchorReporter provides reportAnchor
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
             CashierMenuScreenContent(
                 state = uiState,
                 syncBadgeCount = syncBadgeCount,
