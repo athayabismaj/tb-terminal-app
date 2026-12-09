@@ -3,6 +3,8 @@ package com.tbterminal.app.ui.auth
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.tbterminal.app.BuildConfig
+import com.tbterminal.app.data.remote.DevServerConfigStore
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -110,46 +112,67 @@ data class LoginAlertState(
 data class LoginUiState(
     val initialUsername: String = "",
     val initialPassword: String = "",
+    val initialTenantCode: String = "",
+    val loginMode: LoginMode = LoginMode.OWNER,
+    val showModeSelector: Boolean = false,
     val isLoading: Boolean = false,
     val usernameError: String? = null,
     val passwordError: String? = null,
+    val tenantCodeError: String? = null,
     val isUsernameError: Boolean = !usernameError.isNullOrBlank(),
     val isPasswordError: Boolean = !passwordError.isNullOrBlank(),
-    val alert: LoginAlertState? = null
+    val isTenantCodeError: Boolean = !tenantCodeError.isNullOrBlank(),
+    val alert: LoginAlertState? = null,
+    val showDevServerButton: Boolean = false,
 )
 
 @Composable
 fun LoginScreen(
     viewModel: AuthViewModel,
-    onLoginSuccess: (role: String, name: String) -> Unit
+    onLoginSuccess: (role: String, name: String) -> Unit,
+    onNavigateToTenantSelection: () -> Unit = {},
+    onNavigateToForgotPassword: (String) -> Unit = {},
+    devServerConfigStore: DevServerConfigStore? = null,
+    onSyncFirstForIsolation: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
     val authState by viewModel.authState.collectAsState()
+    val loginMode by viewModel.loginMode.collectAsState()
+    val lastCashierTenantCode by viewModel.lastCashierTenantCode.collectAsState()
     val loginNotice by viewModel.loginNotice.collectAsState()
-    var showForgotPasswordDialog by remember { mutableStateOf(false) }
+    var showCashierForgotDialog by remember { mutableStateOf(false) }
+    var showDevServerDialog by remember { mutableStateOf(false) }
+    var lastSubmittedTenantCode by rememberSaveable { mutableStateOf("") }
     var lastSubmittedUsername by rememberSaveable { mutableStateOf("") }
     var lastSubmittedPassword by rememberSaveable { mutableStateOf("") }
     var alertDismissed by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        viewModel.loadRememberedCashierTenantCode()
+    }
+
     LaunchedEffect(authState, loginNotice) {
         alertDismissed = false
-        if (authState is AuthState.Success) {
-            val state = authState as AuthState.Success
-            onLoginSuccess(state.role, state.name)
-            viewModel.resetState()
+        when (val st = authState) {
+            is AuthState.Success -> {
+                onLoginSuccess(st.role, st.name)
+                viewModel.resetState()
+            }
+            is AuthState.TenantSelectionRequired -> {
+                onNavigateToTenantSelection()
+            }
+            else -> Unit
         }
     }
 
     val errorState = authState as? AuthState.Error
     val errorMsg = errorState?.message
-    val lower = errorMsg?.lowercase().orEmpty()
-    val isNetworkError = errorMsg != null && (
-        lower.contains("koneksi") || lower.contains("internet") ||
-            lower.contains("network") || lower.contains("timeout") ||
-            lower.contains("jaringan") || lower.contains("server sedang") ||
-            lower.contains("server tidak dapat dihubungi")
-        )
+    val isNetworkError = errorState?.isNetworkError == true
 
+    val tenantCodeErrorText = when {
+        errorState == null || isNetworkError -> null
+        errorState.tenantCodeError != null || errorState.isTenantCodeHighlighted -> errorState.tenantCodeError
+        else -> null
+    }
     val usernameErrorText = when {
         errorState == null || isNetworkError -> null
         errorState.usernameError != null || errorState.isUsernameHighlighted -> errorState.usernameError
@@ -160,6 +183,9 @@ fun LoginScreen(
         errorState.passwordError != null || errorState.isPasswordHighlighted -> errorState.passwordError
         else -> errorMsg
     }
+    val highlightTenantCode = !isNetworkError && errorState != null && (
+        errorState.isTenantCodeHighlighted || !errorState.tenantCodeError.isNullOrBlank()
+        )
     val highlightUsername = !isNetworkError && errorState != null && (
         errorState.isUsernameHighlighted || !errorState.usernameError.isNullOrBlank()
         )
@@ -172,7 +198,7 @@ fun LoginScreen(
         isNetworkError -> LoginAlertState(
             type = AlertType.Error,
             title = "Tidak dapat terhubung",
-            message = "Periksa koneksi internet.",
+            message = errorMsg ?: "Periksa koneksi internet.",
             actionLabel = "Coba lagi"
         )
         !loginNotice.isNullOrBlank() -> LoginAlertState(
@@ -185,24 +211,50 @@ fun LoginScreen(
 
     LoginScreen(
         state = LoginUiState(
+            initialTenantCode = lastCashierTenantCode,
+            loginMode = loginMode,
+            showModeSelector = true,
             isLoading = authState is AuthState.Loading,
             usernameError = usernameErrorText,
             passwordError = passwordErrorText,
+            tenantCodeError = tenantCodeErrorText,
             isUsernameError = highlightUsername,
             isPasswordError = highlightPassword,
-            alert = mappedAlert
+            isTenantCodeError = highlightTenantCode,
+            alert = mappedAlert,
+            showDevServerButton = BuildConfig.DEBUG && devServerConfigStore != null,
         ),
         onLogin = { username, password ->
             alertDismissed = false
             lastSubmittedUsername = username.trim()
             lastSubmittedPassword = password
-            viewModel.login(lastSubmittedUsername, lastSubmittedPassword)
+            viewModel.loginOwner(lastSubmittedUsername, lastSubmittedPassword)
         },
-        onForgot = { showForgotPasswordDialog = true },
+        onSubmitWithMode = { mode, tenantCode, username, password ->
+            alertDismissed = false
+            lastSubmittedTenantCode = tenantCode.trim()
+            lastSubmittedUsername = username.trim()
+            lastSubmittedPassword = password
+            when (mode) {
+                LoginMode.OWNER -> viewModel.loginOwner(lastSubmittedUsername, lastSubmittedPassword)
+                LoginMode.CASHIER -> viewModel.loginCashier(lastSubmittedTenantCode, lastSubmittedUsername, lastSubmittedPassword)
+            }
+        },
+        onModeSelected = viewModel::setLoginMode,
+        onForgot = {
+            if (loginMode == LoginMode.OWNER) {
+                onNavigateToForgotPassword(lastSubmittedUsername)
+            } else {
+                showCashierForgotDialog = true
+            }
+        },
         onRetry = {
             alertDismissed = false
             if (lastSubmittedUsername.isNotEmpty() || lastSubmittedPassword.isNotEmpty()) {
-                viewModel.login(lastSubmittedUsername, lastSubmittedPassword)
+                when (loginMode) {
+                    LoginMode.OWNER -> viewModel.loginOwner(lastSubmittedUsername, lastSubmittedPassword)
+                    LoginMode.CASHIER -> viewModel.loginCashier(lastSubmittedTenantCode, lastSubmittedUsername, lastSubmittedPassword)
+                }
             } else {
                 viewModel.resetState()
             }
@@ -211,14 +263,57 @@ fun LoginScreen(
             alertDismissed = true
             viewModel.clearLoginNotice()
         },
-        onUsernameChanged = { viewModel.onLoginInputChanged(isUsername = true) },
-        onPasswordChanged = { viewModel.onLoginInputChanged(isUsername = false) }
+        onTenantCodeChanged = { viewModel.onTenantCodeChanged() },
+        onUsernameChanged = {
+            lastSubmittedUsername = it
+            viewModel.onLoginInputChanged(isUsername = true)
+        },
+        onPasswordChanged = { viewModel.onLoginInputChanged(isUsername = false) },
+        onDevServerClick = { showDevServerDialog = true },
     )
 
-    if (showForgotPasswordDialog) {
-        ForgotPasswordDialog(
-            onDismiss = { showForgotPasswordDialog = false },
-            onContactAdmin = { openAdminWhatsApp(context) }
+    val blockedState = (authState as? AuthState.IsolationBlocked)?.blocked
+    if (blockedState != null) {
+        TenantIsolationBlockedDialog(
+            blocked = blockedState,
+            onSyncFirstClick = onSyncFirstForIsolation,
+            onDismiss = { viewModel.resetState() },
+        )
+    }
+
+    if (showCashierForgotDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showCashierForgotDialog = false },
+            containerColor = SurfaceWhite,
+            title = {
+                Text(
+                    text = "Lupa Kata Sandi Kasir",
+                    fontFamily = KawanSans,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = Ink,
+                )
+            },
+            text = {
+                Text(
+                    text = "Reset kata sandi mandiri hanya tersedia untuk Pemilik Usaha. Minta pemilik usaha mereset kata sandi akun kasir Anda.",
+                    fontFamily = KawanSans,
+                    fontSize = 14.sp,
+                    color = Ink,
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showCashierForgotDialog = false }) {
+                    Text("Mengerti", fontFamily = KawanSans, color = Brand)
+                }
+            },
+        )
+    }
+
+    if (BuildConfig.DEBUG && showDevServerDialog && devServerConfigStore != null) {
+        DevServerConfigDialog(
+            store = devServerConfigStore,
+            onDismiss = { showDevServerDialog = false },
         )
     }
 }
@@ -233,7 +328,11 @@ fun LoginScreen(
     modifier: Modifier = Modifier,
     onAlertDismiss: () -> Unit = {},
     onUsernameChanged: (String) -> Unit = {},
-    onPasswordChanged: (String) -> Unit = {}
+    onPasswordChanged: (String) -> Unit = {},
+    onTenantCodeChanged: (String) -> Unit = {},
+    onModeSelected: (LoginMode) -> Unit = {},
+    onSubmitWithMode: ((LoginMode, String, String, String) -> Unit)? = null,
+    onDevServerClick: () -> Unit = {},
 ) {
     val imeVisible = WindowInsets.isImeVisible
     LoginContent(
@@ -245,7 +344,11 @@ fun LoginScreen(
         onAlertDismiss = onAlertDismiss,
         modifier = modifier,
         onUsernameChanged = onUsernameChanged,
-        onPasswordChanged = onPasswordChanged
+        onPasswordChanged = onPasswordChanged,
+        onTenantCodeChanged = onTenantCodeChanged,
+        onModeSelected = onModeSelected,
+        onSubmitWithMode = onSubmitWithMode,
+        onDevServerClick = onDevServerClick,
     )
 }
 
@@ -259,11 +362,22 @@ internal fun LoginContent(
     onAlertDismiss: () -> Unit = {},
     modifier: Modifier = Modifier,
     onUsernameChanged: (String) -> Unit = {},
-    onPasswordChanged: (String) -> Unit = {}
+    onPasswordChanged: (String) -> Unit = {},
+    onTenantCodeChanged: (String) -> Unit = {},
+    onModeSelected: (LoginMode) -> Unit = {},
+    onSubmitWithMode: ((LoginMode, String, String, String) -> Unit)? = null,
+    onDevServerClick: () -> Unit = {},
 ) {
+    var tenantCode by rememberSaveable(state.initialTenantCode) { mutableStateOf(state.initialTenantCode) }
     var username by rememberSaveable(state.initialUsername) { mutableStateOf(state.initialUsername) }
     var password by rememberSaveable(state.initialPassword) { mutableStateOf(state.initialPassword) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(state.initialTenantCode) {
+        if (tenantCode.isBlank() && state.initialTenantCode.isNotBlank()) {
+            tenantCode = state.initialTenantCode
+        }
+    }
 
     val passwordFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -271,7 +385,11 @@ internal fun LoginContent(
     val submitLogin = {
         focusManager.clearFocus()
         if (!state.isLoading) {
-            onLogin(username, password)
+            if (onSubmitWithMode != null) {
+                onSubmitWithMode(state.loginMode, tenantCode, username, password)
+            } else {
+                onLogin(username, password)
+            }
         }
     }
 
@@ -286,6 +404,14 @@ internal fun LoginContent(
         if (isTablet) {
             TabletLoginLayout(
                 maxWidth = maxWidth,
+                loginMode = state.loginMode,
+                showModeSelector = state.showModeSelector,
+                onModeSelected = onModeSelected,
+                tenantCode = tenantCode,
+                onTenantCodeChange = {
+                    tenantCode = it
+                    onTenantCodeChanged(it)
+                },
                 username = username,
                 onUsernameChange = {
                     username = it
@@ -299,18 +425,30 @@ internal fun LoginContent(
                 passwordVisible = passwordVisible,
                 onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
                 isLoading = state.isLoading,
+                tenantCodeError = state.tenantCodeError,
                 usernameError = state.usernameError,
                 passwordError = state.passwordError,
+                isTenantCodeError = state.isTenantCodeError,
                 isUsernameError = state.isUsernameError,
                 isPasswordError = state.isPasswordError,
                 passwordFocusRequester = passwordFocusRequester,
                 onSubmit = submitLogin,
-                onForgot = onForgot
+                onForgot = onForgot,
+                showDevServerButton = state.showDevServerButton,
+                onDevServerClick = onDevServerClick,
             )
         } else {
             PhoneLoginLayout(
                 screenHeight = maxHeight,
                 imeVisible = imeVisible,
+                loginMode = state.loginMode,
+                showModeSelector = state.showModeSelector,
+                onModeSelected = onModeSelected,
+                tenantCode = tenantCode,
+                onTenantCodeChange = {
+                    tenantCode = it
+                    onTenantCodeChanged(it)
+                },
                 username = username,
                 onUsernameChange = {
                     username = it
@@ -324,13 +462,17 @@ internal fun LoginContent(
                 passwordVisible = passwordVisible,
                 onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
                 isLoading = state.isLoading,
+                tenantCodeError = state.tenantCodeError,
                 usernameError = state.usernameError,
                 passwordError = state.passwordError,
+                isTenantCodeError = state.isTenantCodeError,
                 isUsernameError = state.isUsernameError,
                 isPasswordError = state.isPasswordError,
                 passwordFocusRequester = passwordFocusRequester,
                 onSubmit = submitLogin,
-                onForgot = onForgot
+                onForgot = onForgot,
+                showDevServerButton = state.showDevServerButton,
+                onDevServerClick = onDevServerClick,
             )
         }
 
@@ -355,6 +497,11 @@ internal fun LoginContent(
 private fun PhoneLoginLayout(
     screenHeight: Dp,
     imeVisible: Boolean,
+    loginMode: LoginMode,
+    showModeSelector: Boolean,
+    onModeSelected: (LoginMode) -> Unit,
+    tenantCode: String,
+    onTenantCodeChange: (String) -> Unit,
     username: String,
     onUsernameChange: (String) -> Unit,
     password: String,
@@ -362,13 +509,17 @@ private fun PhoneLoginLayout(
     passwordVisible: Boolean,
     onTogglePasswordVisibility: () -> Unit,
     isLoading: Boolean,
+    tenantCodeError: String?,
     usernameError: String?,
     passwordError: String?,
+    isTenantCodeError: Boolean,
     isUsernameError: Boolean,
     isPasswordError: Boolean,
     passwordFocusRequester: FocusRequester,
     onSubmit: () -> Unit,
-    onForgot: () -> Unit
+    onForgot: () -> Unit,
+    showDevServerButton: Boolean,
+    onDevServerClick: () -> Unit,
 ) {
     val heroHeight = if (imeVisible) 112.dp else 392.dp
     val sheetMinHeight = (screenHeight - heroHeight).coerceAtLeast(0.dp)
@@ -462,6 +613,11 @@ private fun PhoneLoginLayout(
             ) {
                 LoginFormContent(
                     isTablet = false,
+                    loginMode = loginMode,
+                    showModeSelector = showModeSelector,
+                    onModeSelected = onModeSelected,
+                    tenantCode = tenantCode,
+                    onTenantCodeChange = onTenantCodeChange,
                     username = username,
                     onUsernameChange = onUsernameChange,
                     password = password,
@@ -469,13 +625,17 @@ private fun PhoneLoginLayout(
                     passwordVisible = passwordVisible,
                     onTogglePasswordVisibility = onTogglePasswordVisibility,
                     isLoading = isLoading,
+                    tenantCodeError = tenantCodeError,
                     usernameError = usernameError,
                     passwordError = passwordError,
+                    isTenantCodeError = isTenantCodeError,
                     isUsernameError = isUsernameError,
                     isPasswordError = isPasswordError,
                     passwordFocusRequester = passwordFocusRequester,
                     onSubmit = onSubmit,
                     onForgot = onForgot,
+                    showDevServerButton = showDevServerButton,
+                    onDevServerClick = onDevServerClick,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -486,6 +646,11 @@ private fun PhoneLoginLayout(
 @Composable
 private fun TabletLoginLayout(
     maxWidth: Dp,
+    loginMode: LoginMode,
+    showModeSelector: Boolean,
+    onModeSelected: (LoginMode) -> Unit,
+    tenantCode: String,
+    onTenantCodeChange: (String) -> Unit,
     username: String,
     onUsernameChange: (String) -> Unit,
     password: String,
@@ -493,13 +658,17 @@ private fun TabletLoginLayout(
     passwordVisible: Boolean,
     onTogglePasswordVisibility: () -> Unit,
     isLoading: Boolean,
+    tenantCodeError: String?,
     usernameError: String?,
     passwordError: String?,
+    isTenantCodeError: Boolean,
     isUsernameError: Boolean,
     isPasswordError: Boolean,
     passwordFocusRequester: FocusRequester,
     onSubmit: () -> Unit,
-    onForgot: () -> Unit
+    onForgot: () -> Unit,
+    showDevServerButton: Boolean,
+    onDevServerClick: () -> Unit,
 ) {
     val heroWidth = if (maxWidth >= 920.dp) 520.dp else (maxWidth * 0.45f)
     val sheetShape = RoundedCornerShape(topStart = 40.dp, bottomStart = 40.dp)
@@ -567,6 +736,11 @@ private fun TabletLoginLayout(
             ) {
                 LoginFormContent(
                     isTablet = true,
+                    loginMode = loginMode,
+                    showModeSelector = showModeSelector,
+                    onModeSelected = onModeSelected,
+                    tenantCode = tenantCode,
+                    onTenantCodeChange = onTenantCodeChange,
                     username = username,
                     onUsernameChange = onUsernameChange,
                     password = password,
@@ -574,13 +748,17 @@ private fun TabletLoginLayout(
                     passwordVisible = passwordVisible,
                     onTogglePasswordVisibility = onTogglePasswordVisibility,
                     isLoading = isLoading,
+                    tenantCodeError = tenantCodeError,
                     usernameError = usernameError,
                     passwordError = passwordError,
+                    isTenantCodeError = isTenantCodeError,
                     isUsernameError = isUsernameError,
                     isPasswordError = isPasswordError,
                     passwordFocusRequester = passwordFocusRequester,
                     onSubmit = onSubmit,
                     onForgot = onForgot,
+                    showDevServerButton = showDevServerButton,
+                    onDevServerClick = onDevServerClick,
                     modifier = Modifier
                         .padding(horizontal = 24.dp, vertical = 64.dp)
                         .widthIn(max = 400.dp)
@@ -594,6 +772,11 @@ private fun TabletLoginLayout(
 @Composable
 private fun LoginFormContent(
     isTablet: Boolean,
+    loginMode: LoginMode,
+    showModeSelector: Boolean,
+    onModeSelected: (LoginMode) -> Unit,
+    tenantCode: String,
+    onTenantCodeChange: (String) -> Unit,
     username: String,
     onUsernameChange: (String) -> Unit,
     password: String,
@@ -601,13 +784,17 @@ private fun LoginFormContent(
     passwordVisible: Boolean,
     onTogglePasswordVisibility: () -> Unit,
     isLoading: Boolean,
+    tenantCodeError: String?,
     usernameError: String?,
     passwordError: String?,
+    isTenantCodeError: Boolean,
     isUsernameError: Boolean,
     isPasswordError: Boolean,
     passwordFocusRequester: FocusRequester,
     onSubmit: () -> Unit,
     onForgot: () -> Unit,
+    showDevServerButton: Boolean,
+    onDevServerClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val inputHeight = if (isTablet) 60.dp else 56.dp
@@ -616,13 +803,92 @@ private fun LoginFormContent(
     val endPadding = if (isTablet) 60.dp else 56.dp
     val submitHeight = if (isTablet) 60.dp else 56.dp
     val submitFontSize = if (isTablet) 17.sp else 16.sp
+    val isCashierMode = showModeSelector && loginMode == LoginMode.CASHIER
 
     Column(modifier = modifier) {
+        if (showModeSelector) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 20.dp)
+                    .clip(RoundedCornerShape(RadiusControl))
+                    .background(FieldBorder.copy(alpha = 0.25f))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(
+                    LoginMode.OWNER to "Pemilik",
+                    LoginMode.CASHIER to "Kasir",
+                ).forEach { (mode, label) ->
+                    val selected = loginMode == mode
+                    val tag = if (mode == LoginMode.OWNER) "login-mode-owner" else "login-mode-cashier"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(RadiusControl))
+                            .background(if (selected) Brand else SurfaceWhite)
+                            .clickable(enabled = !isLoading) { onModeSelected(mode) }
+                            .testTag(tag),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            fontFamily = KawanSans,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) OnBrand else Ink,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isCashierMode) {
+            CustomLabeledField(
+                label = "Kode usaha",
+                value = tenantCode,
+                onValueChange = onTenantCodeChange,
+                placeholder = "Contoh: demo",
+                errorMessage = tenantCodeError,
+                isError = isTenantCodeError,
+                inputHeight = inputHeight,
+                inputFontSize = inputFontSize,
+                startPadding = startPadding,
+                endPadding = startPadding,
+                isPassword = false,
+                passwordVisible = false,
+                onTogglePasswordVisibility = null,
+                toggleTouchSize = 0.dp,
+                toggleOffset = 0.dp,
+                toggleIconSize = 0.dp,
+                enabled = !isLoading,
+                contentType = ContentType.Username,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(),
+                testTag = "login-tenant-code-input",
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+
         CustomLabeledField(
-            label = "Nama pengguna",
+            label = when {
+                !showModeSelector -> "Nama pengguna"
+                isCashierMode -> "Username kasir"
+                else -> "Email pemilik"
+            },
             value = username,
             onValueChange = onUsernameChange,
-            placeholder = "Contoh: kasir.toko",
+            placeholder = when {
+                !showModeSelector -> "Contoh: kasir.toko"
+                isCashierMode -> "Contoh: kasir1"
+                else -> "Contoh: owner@usaha.id"
+            },
             errorMessage = usernameError,
             isError = isUsernameError,
             inputHeight = inputHeight,
@@ -640,7 +906,7 @@ private fun LoginFormContent(
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.None,
                 autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Text,
+                keyboardType = if (showModeSelector && !isCashierMode) KeyboardType.Email else KeyboardType.Text,
                 imeAction = ImeAction.Next
             ),
             keyboardActions = KeyboardActions(
@@ -750,7 +1016,115 @@ private fun LoginFormContent(
                 )
             )
         }
+
+        if (showDevServerButton) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = "Pengaturan Server Dev",
+                    fontFamily = KawanSans,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Muted,
+                    modifier = Modifier
+                        .clickable(enabled = !isLoading, onClick = onDevServerClick)
+                        .padding(8.dp)
+                        .testTag("login-dev-server-button"),
+                )
+            }
+        }
     }
+}
+
+@Composable
+internal fun DevServerConfigDialog(
+    store: DevServerConfigStore,
+    onDismiss: () -> Unit,
+) {
+    var baseUrl by remember { mutableStateOf(store.getBaseUrlOverride().orEmpty()) }
+    var deviceId by remember { mutableStateOf(store.getDebugDeviceIdOverride().orEmpty()) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceWhite,
+        title = {
+            Text(
+                text = "Pengaturan Server Dev",
+                fontFamily = KawanSans,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                color = Ink,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Default debug: ${BuildConfig.BASE_URL}. Kosongkan untuk kembali ke default.",
+                    fontFamily = KawanSans,
+                    fontSize = 12.sp,
+                    color = Muted,
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = baseUrl,
+                    onValueChange = {
+                        baseUrl = it
+                        errorMsg = null
+                    },
+                    label = { Text("Base URL Server") },
+                    placeholder = { Text("http://10.0.2.2:8081") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = deviceId,
+                    onValueChange = { deviceId = it },
+                    label = { Text("Device ID Override (opsional)") },
+                    placeholder = { Text("demo-android-pos-01") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (errorMsg != null) {
+                    Text(
+                        text = errorMsg.orEmpty(),
+                        color = FieldErrorColor,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(
+                onClick = {
+                    val trimmedUrl = baseUrl.trim()
+                    if (trimmedUrl.isNotEmpty() &&
+                        !trimmedUrl.startsWith("http://") &&
+                        !trimmedUrl.startsWith("https://")
+                    ) {
+                        errorMsg = "URL harus diawali http:// atau https://"
+                        return@Button
+                    }
+                    store.setBaseUrlOverride(trimmedUrl.ifBlank { null })
+                    store.setDebugDeviceIdOverride(deviceId.trim().ifBlank { null })
+                    onDismiss()
+                },
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = Brand,
+                    contentColor = OnBrand,
+                ),
+            ) {
+                Text("Simpan", fontFamily = KawanSans)
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text("Batal", fontFamily = KawanSans, color = Ink)
+            }
+        },
+    )
 }
 
 @Composable

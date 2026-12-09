@@ -62,7 +62,8 @@ import com.tbterminal.app.ui.theme.SurfaceWhite
 fun ResetPinScreen(
     viewModel: AuthViewModel,
     onResetSuccess: () -> Unit,
-    onCancelToLogin: () -> Unit
+    onCancelToLogin: () -> Unit,
+    cancelLabel: String = "Kembali ke Login",
 ) {
     val resetPinState by viewModel.resetPinState.collectAsState()
     val requiresPasswordPrompt = !viewModel.hasVerifiedPasswordForPinReset
@@ -294,7 +295,7 @@ fun ResetPinScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Kembali ke Login",
+                                text = cancelLabel,
                                 fontFamily = KawanSans,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,

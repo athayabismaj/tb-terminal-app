@@ -2,6 +2,7 @@ package com.tbterminal.app.navigation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -22,11 +24,18 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.tbterminal.app.data.di.AppContainer
 import com.tbterminal.app.data.local.database.CachedStoreConfig
 import com.tbterminal.app.data.local.database.CachedTerminalConfig
+import com.tbterminal.app.BuildConfig
+import com.tbterminal.app.data.session.SessionEvent
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
 import com.tbterminal.app.ui.auth.AuthViewModel
+import com.tbterminal.app.ui.auth.DevServerConfigDialog
+import com.tbterminal.app.ui.auth.LocalDevServerConfigStore
+import com.tbterminal.app.ui.auth.LocalLogoutAllDevices
+import com.tbterminal.app.ui.auth.LocalOwnerSwitchTenant
 import com.tbterminal.app.ui.auth.LocalPinUnlockService
+import com.tbterminal.app.ui.auth.SwitchTenantModalDialog
 import com.tbterminal.app.ui.managerapproval.LocalOwnerPinSetupBridge
 import com.tbterminal.app.ui.managerapproval.OwnerPinSetupBridge
 import com.tbterminal.app.ui.common.LocalStoreIdentity
@@ -58,10 +67,18 @@ fun AppNavGraph(
     startDestination: String,
     authViewModel: AuthViewModel,
     sessionManager: SessionManager,
-    appContainer: AppContainer
+    appContainer: AppContainer,
+    accountSuspendedEvent: SessionEvent.AccountSuspended? = null,
+    onClearAccountSuspended: () -> Unit = {},
 ) {
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
-    val sessionRole = sessionManager.readSessionUser()?.role
+    val observedSessionUser by sessionManager.activeSessionFlow.collectAsState()
+    val sessionUser = observedSessionUser ?: sessionManager.readSessionUser()
+    val sessionRole = sessionUser?.role
+    val isOwnerSession = sessionRole?.trim().equals("OWNER", ignoreCase = true)
+    val showSwitchTenantDialog = remember { mutableStateOf(false) }
+    val showLogoutAllConfirmDialog = remember { mutableStateOf(false) }
+    val logoutAllError = remember { mutableStateOf<String?>(null) }
     val offlineStatus by remember(appContainer) {
         appContainer.offlineStatusRepository.status
     }.collectAsState(initial = OfflineStatus())
@@ -76,19 +93,19 @@ fun AppNavGraph(
     val appNotifier = remember { AppNotifier() }
     val connectionTracker = remember { ConnectionTransitionTracker() }
 
-    LaunchedEffect(sessionRole) {
-        if (!sessionRole.isNullOrBlank()) {
+    LaunchedEffect(sessionRole, sessionUser?.mustChangePassword) {
+        if (!sessionRole.isNullOrBlank() && sessionUser?.mustChangePassword != true) {
             runCatching { appContainer.systemRepository.getStoreSettings() }
         }
     }
 
-    LaunchedEffect(currentRoute, sessionRole) {
-        if (currentRoute != null && !AppRouteAccessPolicy.isAllowed(currentRoute, sessionRole)) {
-            val canOpenDashboard = sessionManager.hasAccessToken() && AppAccessPolicy.isSupportedRole(sessionRole)
+    LaunchedEffect(currentRoute, sessionUser) {
+        if (currentRoute != null && !AppRouteAccessPolicy.isAllowed(currentRoute, sessionUser)) {
+            val canOpenDashboard = sessionManager.hasAccessToken() && AppAccessPolicy.isSupportedRole(sessionUser?.role)
             val fallback = if (canOpenDashboard) {
-                resolveLandingRouteForRole(sessionRole)
+                resolveLandingRoute(sessionUser)
             } else {
-                if (sessionManager.hasAccessToken() || sessionRole != null) {
+                if (sessionManager.hasAccessToken() || sessionUser != null) {
                     sessionManager.clearSession()
                 }
                 AppRoute.Login.route
@@ -115,7 +132,11 @@ fun AppNavGraph(
 
     val isAuthRoute = currentRoute == AppRoute.Login.route ||
         currentRoute == AppRoute.Pin.route ||
-        currentRoute == AppRoute.ResetPin.route
+        currentRoute == AppRoute.ResetPin.route ||
+        currentRoute == AppRoute.TenantSelection.route ||
+        currentRoute == AppRoute.ForceChangePassword.route ||
+        currentRoute == AppRoute.ForgotPassword.route ||
+        currentRoute == AppRoute.AccountSuspended.route
     val onStatusDetailClick: () -> Unit = {
         when {
             isAuthRoute -> {
@@ -185,6 +206,17 @@ fun AppNavGraph(
         LocalPendingProductSearch provides pendingProductSearch,
         LocalCashierSyncNavigator provides cashierSyncNavigator,
         LocalPinUnlockService provides appContainer.pinUnlockService,
+        LocalOwnerSwitchTenant provides (
+            if (isOwnerSession && sessionUser?.mustChangePassword != true) {
+                { showSwitchTenantDialog.value = true }
+            } else null
+        ),
+        LocalLogoutAllDevices provides (
+            if (sessionManager.hasAccessToken()) {
+                { showLogoutAllConfirmDialog.value = true }
+            } else null
+        ),
+        LocalDevServerConfigStore provides (if (BuildConfig.DEBUG) appContainer.devServerConfigStore else null),
         LocalOwnerPinSetupBridge provides OwnerPinSetupBridge(
             isActiveSessionOwner = sessionRole?.trim().equals("OWNER", ignoreCase = true),
             isCurrentUserPinConfirmed = { appContainer.isCurrentUserPinConfirmed() },
@@ -235,7 +267,14 @@ fun AppNavGraph(
                 navController = navController,
                 startDestination = startDestination
             ) {
-                authGraph(navController, authViewModel, sessionManager, appContainer)
+                authGraph(
+                    navController = navController,
+                    authViewModel = authViewModel,
+                    sessionManager = sessionManager,
+                    appContainer = appContainer,
+                    accountSuspendedEvent = accountSuspendedEvent,
+                    onClearAccountSuspended = onClearAccountSuspended,
+                )
                 dashboardGraph(navController, sessionManager, appContainer)
                 checkoutGraph(navController, sessionManager, appContainer)
                 inventoryGraph(navController, sessionManager, appContainer)
@@ -253,6 +292,107 @@ fun AppNavGraph(
                     .align(if (isTablet) Alignment.TopEnd else Alignment.TopCenter)
                     .zIndex(1000f),
             )
+
+            if (showSwitchTenantDialog.value) {
+                SwitchTenantModalDialog(
+                    viewModel = authViewModel,
+                    currentTenantCode = sessionUser?.tenantCode,
+                    onSwitched = {
+                        val refreshedUser = sessionManager.readSessionUser()
+                        val target = resolveLandingRoute(refreshedUser)
+                        navController.navigate(target) {
+                            popUpTo(0)
+                            launchSingleTop = true
+                        }
+                    },
+                    onSyncFirstClick = {
+                        val syncRoute = when {
+                            AppRouteAccessPolicy.isAllowed(AppRoute.CashierSync.route, sessionUser) -> AppRoute.CashierSync.route
+                            AppRouteAccessPolicy.isAllowed(AppRoute.SyncCenter.route, sessionUser) -> AppRoute.SyncCenter.route
+                            else -> null
+                        }
+                        if (syncRoute != null) {
+                            navController.navigate(syncRoute) { launchSingleTop = true }
+                        }
+                    },
+                    onDismiss = { showSwitchTenantDialog.value = false },
+                )
+            }
+
+            if (showLogoutAllConfirmDialog.value) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = {
+                        showLogoutAllConfirmDialog.value = false
+                        logoutAllError.value = null
+                    },
+                    containerColor = com.tbterminal.app.ui.theme.SurfaceWhite,
+                    title = {
+                        androidx.compose.material3.Text(
+                            text = "Keluar dari Semua Perangkat?",
+                            fontFamily = com.tbterminal.app.ui.theme.KawanSans,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        )
+                    },
+                    text = {
+                        androidx.compose.foundation.layout.Column {
+                            androidx.compose.material3.Text(
+                                text = "Semua sesi aktif pada perangkat ini dan perangkat lain akan diakhiri.",
+                                fontFamily = com.tbterminal.app.ui.theme.KawanSans,
+                            )
+                            val err = logoutAllError.value
+                            if (!err.isNullOrBlank()) {
+                                androidx.compose.foundation.layout.Spacer(
+                                    modifier = androidx.compose.ui.Modifier.padding(top = 8.dp)
+                                )
+                                androidx.compose.material3.Text(
+                                    text = err,
+                                    color = com.tbterminal.app.ui.theme.FieldErrorColor,
+                                    fontFamily = com.tbterminal.app.ui.theme.KawanSans,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                authViewModel.logoutAllDevices(
+                                    onDone = {
+                                        showLogoutAllConfirmDialog.value = false
+                                        logoutAllError.value = null
+                                        navController.navigate(AppRoute.Login.route) {
+                                            popUpTo(0)
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onError = { msg -> logoutAllError.value = msg },
+                                )
+                            },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = com.tbterminal.app.ui.theme.Brand,
+                                contentColor = com.tbterminal.app.ui.theme.OnBrand,
+                            ),
+                        ) {
+                            androidx.compose.material3.Text(
+                                "Keluar Semua",
+                                fontFamily = com.tbterminal.app.ui.theme.KawanSans,
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                showLogoutAllConfirmDialog.value = false
+                                logoutAllError.value = null
+                            }
+                        ) {
+                            androidx.compose.material3.Text(
+                                "Batal",
+                                fontFamily = com.tbterminal.app.ui.theme.KawanSans,
+                            )
+                        }
+                    },
+                )
+            }
         }
     }
 }

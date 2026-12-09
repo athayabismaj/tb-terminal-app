@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,9 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.data.local.database.DevicePreferences
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.OfflineStatus
+import com.tbterminal.app.ui.auth.DevServerConfigDialog
+import com.tbterminal.app.ui.auth.LocalDevServerConfigStore
+import com.tbterminal.app.ui.auth.LocalLogoutAllDevices
 import com.tbterminal.app.ui.common.AppBranding
 import com.tbterminal.app.ui.components.AppAlertDialog
 import com.tbterminal.app.ui.dashboard.AccountMenuItem
@@ -79,6 +84,43 @@ private fun rememberCashierAccountPopoverSpec(
     val hasSyncIssues = !isNetworkHealthy || syncBadgeCount > 0 || offlineStatus.totalSyncBadgeCount > 0
     val isPrinterConfigured = devicePreferences.printerBluetoothAddress.isNotBlank()
 
+    val logoutAllClick = LocalLogoutAllDevices.current
+    val devServerStore = LocalDevServerConfigStore.current
+    var showDevServerDialog by remember { mutableStateOf(false) }
+
+    val accountUtilityItems = buildList {
+        if (logoutAllClick != null) {
+            add(
+                AccountMenuItem(
+                    tag = "account-row-logout-all",
+                    icon = OwnerIcons.LockClosed,
+                    label = "Keluar semua perangkat",
+                    onClick = {
+                        onDismiss()
+                        logoutAllClick()
+                    }
+                )
+            )
+        }
+        if (BuildConfig.DEBUG && devServerStore != null) {
+            add(
+                AccountMenuItem(
+                    tag = "account-row-dev-server",
+                    icon = Icons.Outlined.Settings,
+                    label = "Server Dev",
+                    onClick = { showDevServerDialog = true },
+                )
+            )
+        }
+    }
+
+    if (BuildConfig.DEBUG && showDevServerDialog && devServerStore != null) {
+        DevServerConfigDialog(
+            store = devServerStore,
+            onDismiss = { showDevServerDialog = false },
+        )
+    }
+
     val storeSettingsItems = buildList {
         if (onSettingsClick != null) {
             add(
@@ -104,7 +146,7 @@ private fun rememberCashierAccountPopoverSpec(
         headerSubtitle = "Kasir · Lihat profil",
         isNetworkHealthy = isNetworkHealthy,
         hasSyncIssues = hasSyncIssues,
-        accountUtilityItems = emptyList(),
+        accountUtilityItems = accountUtilityItems,
         storeSettingsItems = storeSettingsItems,
     )
 }

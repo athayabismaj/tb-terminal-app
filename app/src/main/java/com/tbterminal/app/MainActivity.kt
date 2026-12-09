@@ -23,7 +23,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.tbterminal.app.data.remote.AppConfigCheckOutcome
+import com.tbterminal.app.ui.auth.AppUpdateRequiredDialog
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
@@ -59,7 +62,10 @@ import kotlinx.coroutines.withContext
 internal fun shouldNavigateToPinOnStart(
     requiresPinUnlock: Boolean,
     currentRoute: String?,
-): Boolean = requiresPinUnlock && currentRoute != AppRoute.Pin.route
+): Boolean = requiresPinUnlock &&
+    currentRoute != AppRoute.Pin.route &&
+    currentRoute != AppRoute.ForceChangePassword.route &&
+    currentRoute != AppRoute.AccountSuspended.route
 
 class MainActivity : FragmentActivity() {
     @Volatile
@@ -100,11 +106,15 @@ class MainActivity : FragmentActivity() {
                 ) {
                     val navigationReady = remember { mutableStateOf(false) }
                     val showSplash = rememberSaveable { mutableStateOf(true) }
+                    val appUpdateRequiredState = remember { mutableStateOf<SessionEvent.AppUpdateRequired?>(null) }
+                    val accountSuspendedState = remember { mutableStateOf<SessionEvent.AccountSuspended?>(null) }
+                    val activityScope = rememberCoroutineScope()
                     LaunchedEffect(Unit) {
                         // Render a lightweight splash frame before loading the full navigation graph.
                         // This keeps cold startup responsive on devices experiencing high disk I/O.
                         withFrameNanos { }
                         withContext(Dispatchers.IO) {
+                            appContainer.appConfigChecker.checkOnStart()
                             val shouldLock = appContainer.idleLockTracker.evaluateStartupOrResumeLock(
                                 hasActiveSession = appContainer.sessionManager.hasAccessToken(),
                                 role = appContainer.sessionManager.readSessionUser()?.role,
@@ -127,7 +137,11 @@ class MainActivity : FragmentActivity() {
                     LaunchedEffect(activeRoute) {
                         isAuthRouteActive = activeRoute == AppRoute.Login.route ||
                             activeRoute == AppRoute.Pin.route ||
-                            activeRoute == AppRoute.ResetPin.route
+                            activeRoute == AppRoute.ResetPin.route ||
+                            activeRoute == AppRoute.TenantSelection.route ||
+                            activeRoute == AppRoute.ForceChangePassword.route ||
+                            activeRoute == AppRoute.ForgotPassword.route ||
+                            activeRoute == AppRoute.AccountSuspended.route
                     }
                     val authViewModel: AuthViewModel = viewModel(
                         factory = AuthViewModel.factory(appContainer.authRepository)
@@ -151,6 +165,22 @@ class MainActivity : FragmentActivity() {
                                     is SessionEvent.Unauthorized -> {
                                         authViewModel.notifySessionExpired(event.reason)
                                         navController.navigate(AppRoute.Login.route) {
+                                            popUpTo(0)
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                    is SessionEvent.AppUpdateRequired -> {
+                                        appUpdateRequiredState.value = event
+                                    }
+                                    is SessionEvent.AccountSuspended -> {
+                                        accountSuspendedState.value = event
+                                        navController.navigate(AppRoute.AccountSuspended.route) {
+                                            popUpTo(0)
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                    SessionEvent.PasswordChangeRequired -> {
+                                        navController.navigate(AppRoute.ForceChangePassword.route) {
                                             popUpTo(0)
                                             launchSingleTop = true
                                         }
@@ -408,8 +438,30 @@ class MainActivity : FragmentActivity() {
                         startDestination = startDestination,
                         authViewModel = authViewModel,
                         sessionManager = sessionManager,
-                        appContainer = appContainer
+                        appContainer = appContainer,
+                        accountSuspendedEvent = accountSuspendedState.value,
+                        onClearAccountSuspended = { accountSuspendedState.value = null },
                     )
+                        }
+
+                        val updateRequired = appUpdateRequiredState.value
+                        if (updateRequired != null) {
+                            AppUpdateRequiredDialog(
+                                message = updateRequired.message,
+                                minVersion = updateRequired.minVersion,
+                                latestVersion = updateRequired.latestVersion,
+                                onRetryCheck = {
+                                    activityScope.launch {
+                                        val outcome = withContext(Dispatchers.IO) {
+                                            appContainer.appConfigChecker.checkOnStart()
+                                        }
+                                        if (outcome is AppConfigCheckOutcome.Ok) {
+                                            appUpdateRequiredState.value = null
+                                        }
+                                    }
+                                },
+                                onCloseApp = { finishAffinity() },
+                            )
                         }
 
                         AnimatedVisibility(
