@@ -50,6 +50,8 @@ fun CashierSyncScreen(
     onRefreshServerStatus: () -> Unit,
     onDismissFeedback: () -> Unit,
     modifier: Modifier = Modifier,
+    showOfflineUploadDisabledLabel: Boolean =
+        com.tbterminal.app.BuildConfig.DEBUG && !com.tbterminal.app.data.sync.OfflineUploadGate.ENABLED,
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -74,6 +76,17 @@ fun CashierSyncScreen(
                 item { SkeletonCard() }
                 item { SkeletonList(modifier = Modifier.fillMaxWidth(), itemCount = 3) }
             } else {
+                if (showOfflineUploadDisabledLabel) {
+                    item {
+                        // Label debug Fase 11b-1 (bukan desain final).
+                        androidx.compose.material3.Text(
+                            text = "[DEBUG] " + com.tbterminal.app.data.sync.OfflineUploadGate.DISABLED_REASON,
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 uiState.offlineSessionAgeAlert?.let { alert ->
                     item {
                         OfflineSessionAgeBanner(

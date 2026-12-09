@@ -30,6 +30,7 @@ import kotlinx.serialization.json.contentOrNull
 class V1CheckoutRepository(
     private val apiProvider: () -> CheckoutV1Api,
     private val deviceIdProvider: () -> String,
+    private val previewApiProvider: () -> CheckoutV1Api = apiProvider,
     private val productNameLookup: suspend (String) -> String? = { null },
     private val backendHealthMonitor: BackendHealthMonitor? = null,
     private val onOnlineCheckoutSuccess: ((transactionId: String) -> Unit)? = null,
@@ -43,7 +44,7 @@ class V1CheckoutRepository(
             paymentType = command.paymentType ?: CheckoutV1PaymentMapper.PAID,
             hasCashPayment = command.hasCashPayment,
         )
-        return safeApiCall { apiProvider().preview(request) }
+        return safeApiCall { previewApiProvider().preview(request) }
             .toRepositoryResult { envelope ->
                 envelope.data?.let { RepositoryResult.Success(it.toCheckoutPreview()) }
                     ?: RepositoryResult.Error("EMPTY_BODY", "Respons preview checkout kosong.")

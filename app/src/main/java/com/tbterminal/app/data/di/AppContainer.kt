@@ -481,6 +481,7 @@ class DefaultAppContainer(
             offlineCashExpenseSyncService = offlineCashExpenseSyncService,
             trustedOfflineClock = trustedOfflineClock,
             deviceId = deviceIdProvider.deviceId,
+            offlineUploadEnabled = com.tbterminal.app.data.sync.OfflineUploadGate.ENABLED,
         )
     }
 
@@ -573,6 +574,7 @@ class DefaultAppContainer(
         com.tbterminal.app.data.repository.v1.V1CheckoutRepository(
             apiProvider = { networkModule.checkoutV1Api },
             deviceIdProvider = { deviceIdProvider.deviceId },
+            previewApiProvider = { networkModule.checkoutV1PreviewApi },
             productNameLookup = { serverId -> localDatabase.productDao().getByServerId(serverId)?.name },
             backendHealthMonitor = backendHealthMonitor,
             onOnlineCheckoutSuccess = { transactionId ->

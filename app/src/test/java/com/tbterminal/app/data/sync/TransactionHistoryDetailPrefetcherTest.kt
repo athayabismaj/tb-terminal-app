@@ -21,14 +21,18 @@ import com.tbterminal.app.data.model.CheckoutSubmitCommand
 import com.tbterminal.app.data.model.RefundDisposition
 import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.model.TransactionVoidResult
-import com.tbterminal.app.data.remote.CheckoutApi
-import com.tbterminal.app.data.remote.CheckoutPreviewRequest
-import com.tbterminal.app.data.remote.CheckoutPreviewResponse
-import com.tbterminal.app.data.remote.CheckoutRequest
-import com.tbterminal.app.data.remote.CheckoutResponse
-import com.tbterminal.app.data.remote.ApiResponse
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.v1.ApproverOptionDto
+import com.tbterminal.app.data.remote.v1.CashierTransactionDto
+import com.tbterminal.app.data.remote.v1.CheckoutPreviewDto
+import com.tbterminal.app.data.remote.v1.CheckoutPreviewRequestDto
+import com.tbterminal.app.data.remote.v1.CheckoutRequestDto
+import com.tbterminal.app.data.remote.v1.CheckoutV1Api
+import com.tbterminal.app.data.remote.v1.CreateManagerApprovalRequestDto
+import com.tbterminal.app.data.remote.v1.ManagerApprovalDto
+import com.tbterminal.app.data.remote.v1.ReceiptSequenceDto
 import com.tbterminal.app.data.repository.CashReconciliationRepository
-import com.tbterminal.app.data.repository.RemoteCheckoutRepository
+import com.tbterminal.app.data.repository.v1.V1CheckoutRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import java.io.IOException
 import java.math.BigDecimal
@@ -218,21 +222,18 @@ class TransactionHistoryDetailPrefetcherTest {
             clockMillis = { nowMillis },
             ioDispatcher = Dispatchers.Unconfined,
         )
-        val checkoutRepo = RemoteCheckoutRepository(
-            checkoutApi = object : CheckoutApi {
-                override suspend fun previewCheckout(request: CheckoutPreviewRequest): Response<ApiResponse<CheckoutPreviewResponse>> {
-                    error("unused")
-                }
-
-                override suspend fun submitCheckout(request: CheckoutRequest, deviceId: String?): Response<ApiResponse<CheckoutResponse>> {
-                    return Response.success(
-                        ApiResponse(
-                            success = true,
-                            data = CheckoutResponse(id = "tx-online-1", receiptId = "TRX-ONLINE-1"),
-                        )
-                    )
+        val checkoutRepo = V1CheckoutRepository(
+            apiProvider = {
+                object : CheckoutV1Api {
+                    override suspend fun preview(request: CheckoutPreviewRequestDto): Response<ApiEnvelope<CheckoutPreviewDto>> = error("unused")
+                    override suspend fun checkout(request: CheckoutRequestDto, deviceId: String): Response<ApiEnvelope<CashierTransactionDto>> =
+                        Response.success(ApiEnvelope(CashierTransactionDto(id = "tx-online-1", receiptNumber = "TRX-09122026-01-001")))
+                    override suspend fun receiptSequenceNext(deviceId: String, date: String?): Response<ApiEnvelope<ReceiptSequenceDto>> = error("unused")
+                    override suspend fun listApprovers(): Response<ApiEnvelope<List<ApproverOptionDto>>> = error("unused")
+                    override suspend fun createManagerApproval(request: CreateManagerApprovalRequestDto, deviceId: String): Response<ApiEnvelope<ManagerApprovalDto>> = error("unused")
                 }
             },
+            deviceIdProvider = { "android-test" },
             onOnlineCheckoutSuccess = { txId ->
                 runBlocking { prefetcher.prefetchSingle(txId) }
             },
@@ -245,6 +246,8 @@ class TransactionHistoryDetailPrefetcherTest {
                 items = emptyList(),
                 paymentMethod = "tunai",
                 amountPaid = "100000",
+                receiptNumber = "TRX-09122026-01-001",
+                receiptIssuedAt = "2026-12-09T10:00:00+07:00",
             )
         )
         assertTrue(result is RepositoryResult.Success)

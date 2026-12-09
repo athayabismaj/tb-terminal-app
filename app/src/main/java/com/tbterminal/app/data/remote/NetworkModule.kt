@@ -230,12 +230,9 @@ class NetworkModule(
         }
     }
 
-    val checkoutApi: CheckoutApi by lazy {
-        retrofit.create(CheckoutApi::class.java)
-    }
-
-    val checkoutPreviewApi: CheckoutApi by lazy {
-        checkoutPreviewRetrofit.create(CheckoutApi::class.java)
+    /** Preview v1 memakai klien preview (timeout ketat) agar fallback offline tetap cepat. */
+    val checkoutV1PreviewApi: com.tbterminal.app.data.remote.v1.CheckoutV1Api by lazy {
+        checkoutPreviewRetrofit.create(com.tbterminal.app.data.remote.v1.CheckoutV1Api::class.java)
     }
 
     val salesApi: SalesApi by lazy {
@@ -268,10 +265,6 @@ class NetworkModule(
 
     val systemApi: com.tbterminal.app.data.network.SystemApi by lazy {
         retrofit.create(com.tbterminal.app.data.network.SystemApi::class.java)
-    }
-
-    val managerApprovalApi: com.tbterminal.app.data.network.ManagerApprovalApi by lazy {
-        retrofit.create(com.tbterminal.app.data.network.ManagerApprovalApi::class.java)
     }
 
     val healthApi: HealthApi by lazy {
