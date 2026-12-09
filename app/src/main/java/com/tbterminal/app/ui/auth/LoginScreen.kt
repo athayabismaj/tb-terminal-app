@@ -1044,6 +1044,7 @@ internal fun DevServerConfigDialog(
     store: DevServerConfigStore,
     onDismiss: () -> Unit,
 ) {
+    val effectiveDefaultUrl = remember(store) { store.resolveDefaultDebugBaseUrl() }
     var baseUrl by remember { mutableStateOf(store.getBaseUrlOverride().orEmpty()) }
     var deviceId by remember { mutableStateOf(store.getDebugDeviceIdOverride().orEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -1063,7 +1064,7 @@ internal fun DevServerConfigDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Default debug: ${BuildConfig.BASE_URL}. Kosongkan untuk kembali ke default.",
+                    text = "Default perangkat ini: $effectiveDefaultUrl. Kosongkan untuk kembali ke default.",
                     fontFamily = KawanSans,
                     fontSize = 12.sp,
                     color = Muted,
@@ -1075,7 +1076,7 @@ internal fun DevServerConfigDialog(
                         errorMsg = null
                     },
                     label = { Text("Base URL Server") },
-                    placeholder = { Text("http://10.0.2.2:8081") },
+                    placeholder = { Text(effectiveDefaultUrl) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1100,12 +1101,15 @@ internal fun DevServerConfigDialog(
             androidx.compose.material3.Button(
                 onClick = {
                     val trimmedUrl = baseUrl.trim()
-                    if (trimmedUrl.isNotEmpty() &&
-                        !trimmedUrl.startsWith("http://") &&
-                        !trimmedUrl.startsWith("https://")
-                    ) {
-                        errorMsg = "URL harus diawali http:// atau https://"
-                        return@Button
+                    if (trimmedUrl.isNotEmpty()) {
+                        if (!trimmedUrl.startsWith("http://") && !trimmedUrl.startsWith("https://")) {
+                            errorMsg = "URL harus diawali http:// atau https://"
+                            return@Button
+                        }
+                        if (DevServerConfigStore.normalizeHttpUrlOrNull(trimmedUrl) == null) {
+                            errorMsg = "Format URL tidak valid (contoh: http://192.168.1.7:8081)"
+                            return@Button
+                        }
                     }
                     store.setBaseUrlOverride(trimmedUrl.ifBlank { null })
                     store.setDebugDeviceIdOverride(deviceId.trim().ifBlank { null })

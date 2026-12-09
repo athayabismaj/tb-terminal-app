@@ -1,10 +1,49 @@
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.net.URI
+import java.util.Collections
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     id("com.google.devtools.ksp")
     id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21"
+}
+
+fun detectHostLanIp(): String? {
+    return try {
+        val interfacesEnumeration = NetworkInterface.getNetworkInterfaces() ?: return null
+        val interfaces = Collections.list(interfacesEnumeration)
+        val candidateIps = mutableListOf<String>()
+
+        for (iface in interfaces) {
+            if (iface.isLoopback || !iface.isUp || iface.isVirtual) continue
+            val ifaceName = iface.name?.lowercase().orEmpty()
+            if (ifaceName.startsWith("docker") ||
+                ifaceName.startsWith("br-") ||
+                ifaceName.startsWith("veth") ||
+                ifaceName.startsWith("virbr")
+            ) {
+                continue
+            }
+            val addresses = Collections.list(iface.inetAddresses)
+            for (addr in addresses) {
+                if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                    val ip = addr.hostAddress
+                    if (!ip.isNullOrBlank()) {
+                        candidateIps.add(ip)
+                    }
+                }
+            }
+        }
+
+        candidateIps.firstOrNull { it.startsWith("192.168.") }
+            ?: candidateIps.firstOrNull { it.startsWith("10.") }
+            ?: candidateIps.firstOrNull { it.matches(Regex("^172\\.(1[6-9]|2[0-9]|3[0-1])\\..*")) }
+            ?: candidateIps.firstOrNull()
+    } catch (_: Throwable) {
+        null
+    }
 }
 
 fun resolveDevelopmentBaseUrl(configured: String?): String {
@@ -17,6 +56,7 @@ fun resolveDevelopmentBaseUrl(configured: String?): String {
 
 val rawDevBaseUrl = providers.gradleProperty("DEV_BASE_URL").orNull
 val resolvedDevelopmentBaseUrl = resolveDevelopmentBaseUrl(rawDevBaseUrl)
+val resolvedDevLanBaseUrl = detectHostLanIp()?.let { ip -> "http://$ip:8081/" }.orEmpty()
 
 val productionBaseUrl = providers.gradleProperty("PROD_BASE_URL")
     .orElse(providers.environmentVariable("PROD_BASE_URL"))
@@ -73,10 +113,12 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "BASE_URL", "\"${resolvedDevelopmentBaseUrl}\"")
+            buildConfigField("String", "DEV_LAN_BASE_URL", "\"${resolvedDevLanBaseUrl}\"")
         }
         release {
             val releaseUrl = productionBaseUrl.orNull ?: "https://production-url-required.invalid/"
             buildConfigField("String", "BASE_URL", "\"$releaseUrl\"")
+            buildConfigField("String", "DEV_LAN_BASE_URL", "\"\"")
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true

@@ -61,7 +61,7 @@ class NetworkModule(
             if (!BuildConfig.DEBUG) {
                 return@Interceptor chain.proceed(originalRequest)
             }
-            val targetBase = devServerConfigStore.getBaseUrlOverride()?.toHttpUrlOrNull()
+            val targetBase = devServerConfigStore.resolveBaseUrl(normalizedBaseUrl).toHttpUrlOrNull()
                 ?: return@Interceptor chain.proceed(originalRequest)
             val currentUrl = originalRequest.url
             if (currentUrl.scheme == targetBase.scheme &&
