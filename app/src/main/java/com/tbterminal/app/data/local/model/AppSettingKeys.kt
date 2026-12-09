@@ -47,4 +47,13 @@ object AppSettingKeys {
     const val ACTIVE_TENANT_NAME = "active_tenant_name"
     const val OFFLINE_PIN_VALID_DAYS = "store_offline_pin_valid_days"
     const val LAST_CASHIER_TENANT_CODE = "device_last_cashier_tenant_code"
+
+    // Fase 11b-1: delta sync katalog (/api/v1) & identitas struk dari GET /settings.
+    const val DELTA_CURSOR_PREFIX = "delta_cursor_"
+    const val CACHED_CASHIER_DISCOUNT_LIMIT_PCT = "cached_cashier_discount_limit_pct"
+    const val CACHED_SHOW_LOGO_ON_RECEIPT = "cached_show_logo_on_receipt"
+    const val CACHED_RECEIPT_LOGO_URL = "cached_receipt_logo_url"
+    const val CACHED_QRIS_URL = "cached_qris_url"
+    const val CACHED_RECEIPT_BANK_ACCOUNTS_JSON = "cached_receipt_bank_accounts_json"
+    const val CACHED_OUTLET_ID = "cached_outlet_id"
 }

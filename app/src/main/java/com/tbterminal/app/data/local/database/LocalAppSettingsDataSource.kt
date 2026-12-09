@@ -71,6 +71,17 @@ data class TrustedClockAnchor(
     val lastTrustedMillis: Long,
 )
 
+/** Identitas struk & batas diskon dari `GET /api/v1/settings` (outlet kasir). */
+data class ReceiptIdentityExtras(
+    val outletId: String? = null,
+    val cashierDiscountLimitPct: java.math.BigDecimal? = null,
+    val showLogoOnReceipt: Boolean = false,
+    val receiptLogoUrl: String? = null,
+    val qrisUrl: String? = null,
+    /** JSON `ReceiptBankAccountDto[]` (hanya rekening showOnReceipt, terurut sortOrder). */
+    val bankAccountsJson: String? = null,
+)
+
 data class CachedTerminalConfig(
     val terminalCode: String? = null,
     val label: String? = null,
@@ -587,6 +598,58 @@ class LocalAppSettingsDataSource(
         )
     }
 
+    // region Fase 11b-1: delta sync & identitas struk
+
+    /** `meta.serverTime` sinkron delta terakhir yang berhasil untuk [resource] (products, units, ...). */
+    suspend fun getDeltaCursor(resource: String): String? =
+        appSettingDao.getValue(AppSettingKeys.DELTA_CURSOR_PREFIX + resource)?.trim()?.takeIf(String::isNotBlank)
+
+    suspend fun setDeltaCursor(resource: String, serverTime: String) {
+        appSettingDao.upsert(
+            AppSettingEntity(
+                key = AppSettingKeys.DELTA_CURSOR_PREFIX + resource,
+                value = serverTime.trim(),
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    suspend fun clearDeltaCursors() {
+        appSettingDao.deleteByKeyPrefix(AppSettingKeys.DELTA_CURSOR_PREFIX)
+    }
+
+    suspend fun getReceiptIdentityExtras(): ReceiptIdentityExtras {
+        return ReceiptIdentityExtras(
+            outletId = appSettingDao.getValue(AppSettingKeys.CACHED_OUTLET_ID)?.takeIf(String::isNotBlank),
+            cashierDiscountLimitPct = appSettingDao.getValue(AppSettingKeys.CACHED_CASHIER_DISCOUNT_LIMIT_PCT)
+                ?.toBigDecimalOrNull(),
+            showLogoOnReceipt = appSettingDao.getValue(AppSettingKeys.CACHED_SHOW_LOGO_ON_RECEIPT)?.toBooleanStrictOrNull() ?: false,
+            receiptLogoUrl = appSettingDao.getValue(AppSettingKeys.CACHED_RECEIPT_LOGO_URL)?.takeIf(String::isNotBlank),
+            qrisUrl = appSettingDao.getValue(AppSettingKeys.CACHED_QRIS_URL)?.takeIf(String::isNotBlank),
+            bankAccountsJson = appSettingDao.getValue(AppSettingKeys.CACHED_RECEIPT_BANK_ACCOUNTS_JSON)?.takeIf(String::isNotBlank),
+        )
+    }
+
+    suspend fun setReceiptIdentityExtras(extras: ReceiptIdentityExtras) {
+        val now = System.currentTimeMillis()
+        appSettingDao.upsertAll(
+            listOf(
+                AppSettingEntity(AppSettingKeys.CACHED_OUTLET_ID, extras.outletId.orEmpty(), now),
+                AppSettingEntity(
+                    AppSettingKeys.CACHED_CASHIER_DISCOUNT_LIMIT_PCT,
+                    extras.cashierDiscountLimitPct?.toPlainString().orEmpty(),
+                    now,
+                ),
+                AppSettingEntity(AppSettingKeys.CACHED_SHOW_LOGO_ON_RECEIPT, extras.showLogoOnReceipt.toString(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_RECEIPT_LOGO_URL, extras.receiptLogoUrl.orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_QRIS_URL, extras.qrisUrl.orEmpty(), now),
+                AppSettingEntity(AppSettingKeys.CACHED_RECEIPT_BANK_ACCOUNTS_JSON, extras.bankAccountsJson.orEmpty(), now),
+            )
+        )
+    }
+
+    // endregion
+
     suspend fun clearTenantScopedSettings() {
         appSettingDao.deleteByKeys(
             listOf(
@@ -618,8 +681,15 @@ class LocalAppSettingsDataSource(
                 AppSettingKeys.OWNER_BALANCE_HIDDEN,
                 AppSettingKeys.IDLE_LAST_ACTIVITY_ELAPSED,
                 AppSettingKeys.IDLE_LAST_ACTIVITY_BOOT_COUNT,
+                AppSettingKeys.CACHED_OUTLET_ID,
+                AppSettingKeys.CACHED_CASHIER_DISCOUNT_LIMIT_PCT,
+                AppSettingKeys.CACHED_SHOW_LOGO_ON_RECEIPT,
+                AppSettingKeys.CACHED_RECEIPT_LOGO_URL,
+                AppSettingKeys.CACHED_QRIS_URL,
+                AppSettingKeys.CACHED_RECEIPT_BANK_ACCOUNTS_JSON,
             )
         )
+        appSettingDao.deleteByKeyPrefix(AppSettingKeys.DELTA_CURSOR_PREFIX)
         appSettingDao.deleteByKeyPrefix(AppSettingKeys.PIN_CONFIRMED_PREFIX)
         appSettingDao.deleteByKeyPrefix(AppSettingKeys.SYNC_LAST_SUCCESS_PREFIX)
         appSettingDao.deleteByKeyPrefix(AppSettingKeys.SYNC_TIME_CONFLICT_RECOVERED_PREFIX)

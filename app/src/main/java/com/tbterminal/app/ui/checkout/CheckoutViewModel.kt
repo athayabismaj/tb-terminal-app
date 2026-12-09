@@ -123,6 +123,8 @@ class CheckoutViewModel(
     private val sessionManager: SessionManager? = null,
     private val logoutFlushDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
+    /** Pull-to-refresh: tarik delta katalog dari server sebelum memuat ulang daftar produk. */
+    private val catalogRefresher: (suspend () -> Unit)? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         CheckoutUiState(
@@ -753,7 +755,12 @@ class CheckoutViewModel(
 
     fun refreshProducts() {
         _uiState.update { it.copy(productPage = 1) }
-        loadProducts()
+        val refresher = catalogRefresher ?: return loadProducts()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProductLoading = true) }
+            runSuspendCatching { refresher() }
+            loadProducts()
+        }
     }
 
     fun loadMoreProducts() {
@@ -3334,6 +3341,7 @@ class CheckoutViewModel(
             cashierNameFallback: String? = null,
             sessionManager: SessionManager? = null,
             terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
+            catalogRefresher: (suspend () -> Unit)? = null,
         ): ViewModelProvider.Factory {
             return viewModelFactory {
                 CheckoutViewModel(
@@ -3362,6 +3370,7 @@ class CheckoutViewModel(
                     cashierNameFallback = cashierNameFallback,
                     sessionManager = sessionManager,
                     terminalReceiptSequenceManager = terminalReceiptSequenceManager,
+                    catalogRefresher = catalogRefresher,
                 )
             }
         }

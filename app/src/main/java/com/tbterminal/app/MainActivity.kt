@@ -251,6 +251,23 @@ class MainActivity : FragmentActivity() {
                                     )
                                 }
                                 launch {
+                                    // Fase 11b-1: delta sync katalog saat app dibuka / setelah login / setelah unlock.
+                                    combine(
+                                        onlineState,
+                                        sessionManager.pinUnlockRequiredFlow,
+                                        sessionManager.activeSessionFlow,
+                                    ) { isOnline, requiresPin, session ->
+                                        session?.userId?.takeIf { isOnline && !requiresPin }
+                                    }
+                                        .distinctUntilChanged()
+                                        .collect { activeUserId ->
+                                            if (activeUserId != null) {
+                                                appContainer.catalogSyncScheduler.schedulePeriodic()
+                                                appContainer.catalogSyncScheduler.syncNow()
+                                            }
+                                        }
+                                }
+                                launch {
                                     appContainer.transactionHistoryCacheStore.runThrottledRetentionIfDue()
                                 }
                                 launch {

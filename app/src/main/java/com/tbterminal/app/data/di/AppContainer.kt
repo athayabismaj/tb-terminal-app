@@ -114,6 +114,8 @@ interface AppContainer {
     val offlineReportRepository: OfflineReportRepository
     val syncManager: SyncManager
     val offlineSyncScheduler: OfflineSyncScheduler
+    val catalogSyncRepository: com.tbterminal.app.data.sync.catalog.CatalogSyncRepository
+    val catalogSyncScheduler: com.tbterminal.app.data.sync.catalog.CatalogSyncScheduler
     val pinUnlockService: PinUnlockService
     val authRepository: AuthRepository
     val cashReconciliationRepository: CashReconciliationRepository
@@ -174,6 +176,7 @@ class DefaultAppContainer(
             offlinePinVerifierStore.clearAll()
             posReorderBridge.clear()
             idleLockTracker.clearAsync()
+            runCatching { catalogSyncScheduler.cancelAll() }
         }
     }
 
@@ -280,6 +283,21 @@ class DefaultAppContainer(
             cashExpenseDao = localDatabase.cashExpenseDao(),
             syncQueueDao = localDatabase.syncQueueDao(),
         )
+    }
+
+    override val catalogSyncRepository: com.tbterminal.app.data.sync.catalog.CatalogSyncRepository by lazy {
+        com.tbterminal.app.data.sync.catalog.CatalogSyncRepository(
+            database = localDatabase,
+            catalogApiProvider = { networkModule.catalogV1Api },
+            settingsApiProvider = { networkModule.settingsV1Api },
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            trustedOfflineClock = trustedOfflineClock,
+            elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
+        )
+    }
+
+    override val catalogSyncScheduler: com.tbterminal.app.data.sync.catalog.CatalogSyncScheduler by lazy {
+        com.tbterminal.app.data.sync.catalog.CatalogSyncScheduler(appContext)
     }
 
     override val trustedOfflineClock: TrustedOfflineClock by lazy {

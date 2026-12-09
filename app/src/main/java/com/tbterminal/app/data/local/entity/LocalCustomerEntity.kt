@@ -32,5 +32,8 @@ data class LocalCustomerEntity(
     val remoteUpdatedAt: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    // v13 (Fase 11b-1)
+    val code: String? = null,
+    val outstandingAmount: ScaledDecimal2 = ScaledDecimal2.ZERO
 )

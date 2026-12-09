@@ -90,7 +90,7 @@ abstract class TbTerminalDatabase : RoomDatabase() {
     abstract fun offlineExpenseReportDao(): OfflineExpenseReportDao
 
     companion object {
-        const val DATABASE_VERSION = 12
+        const val DATABASE_VERSION = 13
         const val DATABASE_NAME = "tb_terminal_local.db"
 
         @Volatile
@@ -103,6 +103,8 @@ abstract class TbTerminalDatabase : RoomDatabase() {
                     TbTerminalDatabase::class.java,
                     DATABASE_NAME
                 )
+                    // Pra-produksi: skema era Go boleh destruktif (v12→v13, lihat CLAUDE.md).
+                    // SETELAH go-live wajib Migration eksplisit tanpa fallback destruktif.
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }
