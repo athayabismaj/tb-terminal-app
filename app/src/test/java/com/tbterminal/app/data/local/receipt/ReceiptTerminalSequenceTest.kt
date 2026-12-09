@@ -469,21 +469,15 @@ class ReceiptTerminalSequenceTest {
         vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
         advanceUntilIdle()
 
-        // First attempt tried 001, hit 409
+        // Fase 11b-1: 001 kena 409 → counter dipulihkan dari server (5) → nomor baru 006 dikirim
+        // otomatis dengan idempotencyKey YANG SAMA; tidak ada transaksi lokal, tidak ambigu.
+        assertEquals(2, checkoutRepo.submittedCommands.size)
         assertEquals("TRX-29112026-01-001", checkoutRepo.submittedCommands[0].receiptNumber)
-        // Cart & draft MUST stay intact; NO local transaction created; NOT ambiguous
-        assertEquals(1, vm.uiState.value.cartItems.size)
-        assertNotNull(draftStore.load()?.activeCartJson)
+        assertEquals("TRX-29112026-01-006", checkoutRepo.submittedCommands[1].receiptNumber)
+        assertEquals(checkoutRepo.submittedCommands[0].idempotencyKey, checkoutRepo.submittedCommands[1].idempotencyKey)
         assertEquals(0, database.transactionDao().getNonDeletedForCashier("kasir-A").size)
         assertFalse(vm.uiState.value.hasAmbiguousCheckout)
-        assertEquals(5, database.receiptCounterDao().get("01", "2026-11-29")?.lastSequence)
-
-        // Cashier simply taps Pay again -> gets 006 and succeeds!
-        checkoutRepo.nextSubmitResult = null
-        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
-        advanceUntilIdle()
-        assertEquals(2, checkoutRepo.submittedCommands.size)
-        assertEquals("TRX-29112026-01-006", checkoutRepo.submittedCommands[1].receiptNumber)
+        assertEquals(6, database.receiptCounterDao().get("01", "2026-11-29")?.lastSequence)
         assertTrue(vm.uiState.value.cartItems.isEmpty())
     }
 

@@ -58,6 +58,8 @@ data class CheckoutUiState(
     val productError: UiText? = null,
     val customerError: UiText? = null,
     val errorEvent: UiText? = null,
+    /** PRICE_CHANGED dari checkout: total server berbeda dari preview; kasir wajib konfirmasi. */
+    val priceChangeNotice: com.tbterminal.app.data.repository.v1.PriceChangeNotice? = null,
     val scanNotification: String? = null,
     val heldCarts: List<HeldCart> = emptyList(),
     val isHoldCartDialogOpen: Boolean = false,

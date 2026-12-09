@@ -52,6 +52,8 @@ import com.tbterminal.app.ui.common.LocalStoreIdentity
 import com.tbterminal.app.ui.common.UiText
 import com.tbterminal.app.ui.common.displayStoreName
 import com.tbterminal.app.ui.components.AppAlertDialog
+import com.tbterminal.app.ui.checkout.components.CheckoutPaymentPreviewEffect
+import com.tbterminal.app.ui.checkout.components.PriceChangedDialog
 import com.tbterminal.app.ui.components.AppModalPrimaryButton
 import com.tbterminal.app.ui.components.AppModalSecondaryButton
 import com.tbterminal.app.ui.components.AppSheetFooter
@@ -407,6 +409,13 @@ fun CashierPosRoute(
             onDescriptionChanged = viewModel::onPettyCashDescriptionChanged,
             onDismiss = viewModel::dismissPettyCashDialog,
             onConfirm = viewModel::submitPettyCash
+        )
+    }
+    uiState.priceChangeNotice?.let { notice ->
+        PriceChangedDialog(
+            notice = notice,
+            onConfirm = viewModel::acknowledgePriceChange,
+            onDismiss = viewModel::dismissPriceChange,
         )
     }
     approvalAttemptId?.let { attemptId ->
@@ -852,6 +861,13 @@ fun CashierCartRoute(
             }
         }
     }
+    uiState.priceChangeNotice?.let { notice ->
+        PriceChangedDialog(
+            notice = notice,
+            onConfirm = viewModel::acknowledgePriceChange,
+            onDismiss = viewModel::dismissPriceChange,
+        )
+    }
     approvalAttemptId?.let { attemptId ->
         ManagerApprovalDialog(
             context = ManagerApprovalContext(
@@ -925,6 +941,8 @@ fun CashierPaymentRoute(
             }
         }
     }
+
+    CheckoutPaymentPreviewEffect(state = uiState, onRefreshPreview = viewModel::refreshPaymentPreview)
 
     Box(modifier = Modifier.fillMaxSize()) {
         CashierPaymentScreen(
@@ -1031,6 +1049,13 @@ fun CashierPaymentRoute(
             storeName = qrisStoreName,
             onConfirmPayment = viewModel::confirmQrisPayment,
             onDismissRequest = viewModel::dismissQrisDialog
+        )
+    }
+    uiState.priceChangeNotice?.let { notice ->
+        PriceChangedDialog(
+            notice = notice,
+            onConfirm = viewModel::acknowledgePriceChange,
+            onDismiss = viewModel::dismissPriceChange,
         )
     }
     approvalAttemptId?.let { attemptId ->

@@ -34,6 +34,8 @@ data class CheckoutSubmitCommand(
     val receiptIssuedAt: String? = null,
     val deviceId: String? = null,
     val clientGeneratedId: String? = null,
+    /** Total preview server (rupiah) — dikirim sebagai `expectedTotal` agar perubahan harga terdeteksi. */
+    val expectedTotal: Long? = null,
 )
 
 data class CheckoutSubmitItem(
@@ -59,6 +61,9 @@ data class CheckoutPreviewCommand(
     val items: List<CheckoutSubmitItem>,
     val transactionDiscount: CheckoutDiscount? = null,
     val customerId: String? = null,
+    /** v1: PAID / DOWN_PAYMENT / CREDIT; menentukan pembulatan & validasi kredit di preview. */
+    val paymentType: String? = null,
+    val hasCashPayment: Boolean = false,
 )
 
 data class CheckoutPreviewItem(
@@ -96,6 +101,8 @@ data class CheckoutPreview(
     val cashRoundingRule: String = "NEAREST",
     val estimatedCashRoundingAmount: BigDecimal = BigDecimal.ZERO,
     val estimatedTotalWithCashRounding: BigDecimal = totalWithTax,
+    /** Total final server (v1 `total`), sumber kebenaran untuk `expectedTotal`. */
+    val serverTotal: Long? = null,
 )
 
 data class CheckoutReceipt(
@@ -103,5 +110,6 @@ data class CheckoutReceipt(
     val transactionId: String,
     val amountTendered: String,
     val changeAmount: String,
-    val idempotentReplay: Boolean
+    val idempotentReplay: Boolean,
+    val receiptNumber: String? = null,
 )

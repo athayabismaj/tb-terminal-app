@@ -43,10 +43,8 @@ import com.tbterminal.app.data.repository.OfflineDashboardRepository
 import com.tbterminal.app.data.repository.OfflineReportRepository
 import com.tbterminal.app.data.repository.RemoteAuthRepository
 import com.tbterminal.app.data.repository.RemoteCashReconciliationRepository
-import com.tbterminal.app.data.repository.RemoteCheckoutRepository
 import com.tbterminal.app.data.repository.RemoteCustomerRepository
 import com.tbterminal.app.data.repository.RemoteInventoryRepository
-import com.tbterminal.app.data.repository.RemoteManagerApprovalRepository
 import com.tbterminal.app.data.repository.RemotePurchasingRepository
 import com.tbterminal.app.data.repository.RemoteReceivableRepository
 import com.tbterminal.app.data.repository.RemoteSecurityLogRepository
@@ -572,9 +570,10 @@ class DefaultAppContainer(
     }
 
     override val checkoutRepository: CheckoutRepository by lazy {
-        RemoteCheckoutRepository(
-            checkoutApi = networkModule.checkoutApi,
-            previewApi = networkModule.checkoutPreviewApi,
+        com.tbterminal.app.data.repository.v1.V1CheckoutRepository(
+            apiProvider = { networkModule.checkoutV1Api },
+            deviceIdProvider = { deviceIdProvider.deviceId },
+            productNameLookup = { serverId -> localDatabase.productDao().getByServerId(serverId)?.name },
             backendHealthMonitor = backendHealthMonitor,
             onOnlineCheckoutSuccess = { transactionId ->
                 transactionHistoryDetailPrefetcher.prefetchSingleAsync(transactionId)
@@ -641,7 +640,10 @@ class DefaultAppContainer(
     }
 
     override val managerApprovalRepository: ManagerApprovalRepository by lazy {
-        RemoteManagerApprovalRepository(networkModule.managerApprovalApi)
+        com.tbterminal.app.data.repository.v1.V1ManagerApprovalRepository(
+            apiProvider = { networkModule.checkoutV1Api },
+            deviceIdProvider = { deviceIdProvider.deviceId },
+        )
     }
 
     override val systemRepository: com.tbterminal.app.data.repository.SystemRepository by lazy {
