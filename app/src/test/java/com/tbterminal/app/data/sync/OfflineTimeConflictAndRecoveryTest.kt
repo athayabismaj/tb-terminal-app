@@ -385,10 +385,6 @@ class OfflineTimeConflictAndRecoveryTest {
         // Returned to CONFLICT because server rejected again (and occurredAt <= trustedNow - 1m so not future-deferred)
         assertEquals(SyncStatus.CONFLICT, database.syncQueueDao().getById(queueId)!!.status)
 
-        // Audit log recorded for the single auto-recovery
-        val audits = database.localAuditLogDao().observeAuditLogs().first()
-        assertEquals(1, audits.count { it.action == "AUTO_RECOVER_TIME_CONFLICT" && it.recordId == "EXP-ONCE-KEY" })
-
         // 3. Subsequent sync runs must NOT auto-recover the same item a second time
         syncManager.runOnce()
         assertEquals(1, server.requestCount)
@@ -669,9 +665,7 @@ class OfflineTimeConflictAndRecoveryTest {
         val remainingQueue = database.syncQueueDao().observeQueue().first().filter { it.status != SyncStatus.SYNCED }
         assertTrue(remainingQueue.isEmpty())
 
-        // Audit log recorded and lastSuccessfulSyncAt updated
-        val audits = database.localAuditLogDao().observeAuditLogs().first()
-        assertTrue(audits.any { it.action == "AUTO_RECOVER_TIME_CONFLICT" && it.recordId == "EXPENSE-76e0a03e-adec-4a74-a350-258a90f10f64" })
+        // Last successful sync timestamp updated
         assertEquals(wallClockMillis, settings.getLastSuccessfulSyncAt(CASHIER_USER_ID))
     }
 

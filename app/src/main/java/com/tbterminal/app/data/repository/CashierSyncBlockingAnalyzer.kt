@@ -56,7 +56,6 @@ internal object CashierSyncBlockingAnalyzer {
                 SyncEntityType.CASH_EXPENSE -> {
                     childNodesBySession.getOrPut(sessionId) { mutableListOf() }.add(node)
                 }
-                SyncEntityType.UNSUPPORTED -> Unit
             }
         }
 
@@ -115,7 +114,6 @@ internal object CashierSyncBlockingAnalyzer {
                         SyncOperation.DELETE -> Unit
                     }
                 }
-                SyncEntityType.UNSUPPORTED -> Unit
             }
         }
 

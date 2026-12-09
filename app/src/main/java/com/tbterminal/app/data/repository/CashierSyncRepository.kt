@@ -454,20 +454,6 @@ class CashierSyncRepository(
                     displayLabel = "$title · ${note ?: fallbackLabel}",
                 )
             }
-
-            SyncEntityType.UNSUPPORTED -> ResolvedQueueItem(
-                queue = item,
-                meta = ItemMeta(
-                    kind = CashierSyncItemKind.TRANSACTION,
-                    title = "Data Lokal",
-                    summary = "Item #${item.entityLocalId}",
-                    createdAtMillis = item.createdAt,
-                ),
-                sessionLocalId = null,
-                sessionServerId = null,
-                sessionOpenedAtMillis = null,
-                displayLabel = "Data Lokal #${item.entityLocalId}",
-            )
         }
     }
 
@@ -480,7 +466,7 @@ class CashierSyncRepository(
             SyncStatus.PENDING -> CashierSyncItemStatus.PENDING
             SyncStatus.SYNCING -> CashierSyncItemStatus.SENDING
             SyncStatus.FAILED -> CashierSyncItemStatus.FAILED
-            SyncStatus.CONFLICT -> CashierSyncItemStatus.NEEDS_CHECK
+            SyncStatus.CONFLICT, SyncStatus.IN_REVIEW -> CashierSyncItemStatus.NEEDS_CHECK
             SyncStatus.SYNCED -> CashierSyncItemStatus.PENDING
         }
 

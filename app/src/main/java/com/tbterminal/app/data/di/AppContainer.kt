@@ -290,7 +290,7 @@ class DefaultAppContainer(
     }
 
     private val deviceIdProvider: DeviceIdProvider by lazy {
-        DeviceIdProvider(appContext)
+        DeviceIdProvider(appContext, networkModule.devServerConfigStore)
     }
 
     override val terminalReceiptSequenceManager: TerminalReceiptSequenceManager by lazy {

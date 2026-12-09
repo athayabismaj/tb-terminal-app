@@ -203,6 +203,18 @@ private class FakePolicySettingDao : AppSettingDao {
         settings.forEach { values[it.key] = it }
         flow.value = values.values.toList()
     }
+    override suspend fun deleteByKeys(keys: List<String>): Int {
+        var removed = 0
+        keys.forEach { if (values.remove(it) != null) removed += 1 }
+        flow.value = values.values.toList()
+        return removed
+    }
+    override suspend fun deleteByKeyPrefix(prefix: String): Int {
+        val matching = values.keys.filter { it.startsWith(prefix) }
+        matching.forEach { values.remove(it) }
+        flow.value = values.values.toList()
+        return matching.size
+    }
 }
 
 private class FakeSettingsAuthRepository(

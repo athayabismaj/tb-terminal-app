@@ -42,4 +42,9 @@ object AppSettingKeys {
     const val TERMINAL_LABEL = "device_terminal_label"
     const val TERMINAL_SYNCED_AT = "device_terminal_synced_at"
     const val OWNER_BALANCE_HIDDEN = "owner_balance_hidden"
+    const val ACTIVE_TENANT_ID = "active_tenant_id"
+    const val ACTIVE_TENANT_CODE = "active_tenant_code"
+    const val ACTIVE_TENANT_NAME = "active_tenant_name"
+    const val OFFLINE_PIN_VALID_DAYS = "store_offline_pin_valid_days"
+    const val LAST_CASHIER_TENANT_CODE = "device_last_cashier_tenant_code"
 }

@@ -1,7 +1,4 @@
-import java.net.Inet4Address
-import java.net.NetworkInterface
 import java.net.URI
-import java.util.Collections
 
 plugins {
     alias(libs.plugins.android.application)
@@ -10,50 +7,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21"
 }
 
-fun detectHostLanIp(): String? {
-    return try {
-        val interfacesEnumeration = NetworkInterface.getNetworkInterfaces() ?: return null
-        val interfaces = Collections.list(interfacesEnumeration)
-        val candidateIps = mutableListOf<String>()
-
-        for (iface in interfaces) {
-            if (iface.isLoopback || !iface.isUp) continue
-            val addresses = Collections.list(iface.inetAddresses)
-            for (addr in addresses) {
-                if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                    val ip = addr.hostAddress
-                    if (!ip.isNullOrBlank()) {
-                        candidateIps.add(ip)
-                    }
-                }
-            }
-        }
-
-        candidateIps.firstOrNull { it.startsWith("192.168.") }
-            ?: candidateIps.firstOrNull { it.startsWith("10.") }
-            ?: candidateIps.firstOrNull { it.matches(Regex("^172\\.(1[6-9]|2[0-9]|3[0-1])\\..*")) }
-            ?: candidateIps.firstOrNull()
-    } catch (_: Throwable) {
-        null
-    }
-}
-
 fun resolveDevelopmentBaseUrl(configured: String?): String {
     val trimmed = configured?.trim().orEmpty()
-    val isExplicitCustom = trimmed.isNotEmpty() &&
-        !trimmed.equals("auto", ignoreCase = true) &&
-        trimmed != "http://10.0.2.2:8080/"
-
-    if (isExplicitCustom) {
+    if (trimmed.isNotEmpty() && !trimmed.equals("auto", ignoreCase = true)) {
         return if (trimmed.endsWith("/")) trimmed else "$trimmed/"
     }
-
-    val lanIp = detectHostLanIp()
-    return if (lanIp != null) {
-        "http://$lanIp:8080/"
-    } else {
-        "http://10.0.2.2:8080/"
-    }
+    return "http://10.0.2.2:8081/"
 }
 
 val rawDevBaseUrl = providers.gradleProperty("DEV_BASE_URL").orNull

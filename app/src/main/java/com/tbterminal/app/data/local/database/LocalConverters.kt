@@ -49,7 +49,7 @@ class LocalConverters {
 
     @TypeConverter
     fun toSyncEntityType(value: String): SyncEntityType =
-        runCatching { SyncEntityType.valueOf(value) }.getOrDefault(SyncEntityType.UNSUPPORTED)
+        runCatching { SyncEntityType.valueOf(value) }.getOrDefault(SyncEntityType.TRANSACTION)
 
     @TypeConverter
     fun fromAppDataMode(value: AppDataMode): String = value.name

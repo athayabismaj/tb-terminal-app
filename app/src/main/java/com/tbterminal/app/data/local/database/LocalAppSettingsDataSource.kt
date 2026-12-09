@@ -531,4 +531,103 @@ class LocalAppSettingsDataSource(
             )
         )
     }
+
+    suspend fun getActiveTenantId(): String? {
+        return appSettingDao.getValue(AppSettingKeys.ACTIVE_TENANT_ID)?.trim()?.takeIf(String::isNotBlank)
+    }
+
+    suspend fun getActiveTenantCode(): String? {
+        return appSettingDao.getValue(AppSettingKeys.ACTIVE_TENANT_CODE)?.trim()?.takeIf(String::isNotBlank)
+    }
+
+    suspend fun getActiveTenantName(): String? {
+        return appSettingDao.getValue(AppSettingKeys.ACTIVE_TENANT_NAME)?.trim()?.takeIf(String::isNotBlank)
+    }
+
+    suspend fun setActiveTenant(tenantId: String, tenantCode: String, tenantName: String) {
+        val now = System.currentTimeMillis()
+        appSettingDao.upsertAll(
+            listOf(
+                AppSettingEntity(AppSettingKeys.ACTIVE_TENANT_ID, tenantId.trim(), now),
+                AppSettingEntity(AppSettingKeys.ACTIVE_TENANT_CODE, tenantCode.trim(), now),
+                AppSettingEntity(AppSettingKeys.ACTIVE_TENANT_NAME, tenantName.trim(), now),
+            )
+        )
+    }
+
+    suspend fun getOfflinePinValidDays(): Int {
+        val raw = appSettingDao.getValue(AppSettingKeys.OFFLINE_PIN_VALID_DAYS)?.toIntOrNull()
+        return (raw ?: DEFAULT_OFFLINE_PIN_VALID_DAYS).coerceIn(MIN_OFFLINE_PIN_VALID_DAYS, MAX_OFFLINE_PIN_VALID_DAYS)
+    }
+
+    suspend fun setOfflinePinValidDays(days: Int) {
+        val clamped = days.coerceIn(MIN_OFFLINE_PIN_VALID_DAYS, MAX_OFFLINE_PIN_VALID_DAYS)
+        appSettingDao.upsert(
+            AppSettingEntity(
+                key = AppSettingKeys.OFFLINE_PIN_VALID_DAYS,
+                value = clamped.toString(),
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    suspend fun getLastCashierTenantCode(): String? {
+        return appSettingDao.getValue(AppSettingKeys.LAST_CASHIER_TENANT_CODE)?.trim()?.takeIf(String::isNotBlank)
+    }
+
+    suspend fun setLastCashierTenantCode(tenantCode: String) {
+        val normalized = tenantCode.trim()
+        if (normalized.isEmpty()) return
+        appSettingDao.upsert(
+            AppSettingEntity(
+                key = AppSettingKeys.LAST_CASHIER_TENANT_CODE,
+                value = normalized,
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    suspend fun clearTenantScopedSettings() {
+        appSettingDao.deleteByKeys(
+            listOf(
+                AppSettingKeys.ACTIVE_TENANT_ID,
+                AppSettingKeys.ACTIVE_TENANT_CODE,
+                AppSettingKeys.ACTIVE_TENANT_NAME,
+                AppSettingKeys.OFFLINE_PIN_VALID_DAYS,
+                AppSettingKeys.CACHED_STORE_NAME,
+                AppSettingKeys.CACHED_STORE_ADDRESS,
+                AppSettingKeys.CACHED_STORE_PHONE,
+                AppSettingKeys.CACHED_STORE_RECEIPT_HEADER,
+                AppSettingKeys.CACHED_STORE_RECEIPT_FOOTER,
+                AppSettingKeys.CACHED_STORE_NPWP,
+                AppSettingKeys.CACHED_TAX_ENABLED,
+                AppSettingKeys.CACHED_TAX_RATE,
+                AppSettingKeys.CACHED_TAX_MODE,
+                AppSettingKeys.CACHED_TAX_LABEL,
+                AppSettingKeys.CACHED_CASH_ROUNDING_UNIT,
+                AppSettingKeys.CACHED_CASH_ROUNDING_RULE,
+                AppSettingKeys.TERMINAL_CODE,
+                AppSettingKeys.TERMINAL_LABEL,
+                AppSettingKeys.TERMINAL_SYNCED_AT,
+                AppSettingKeys.TRUSTED_CLOCK_SERVER_ANCHOR_MILLIS,
+                AppSettingKeys.TRUSTED_CLOCK_ELAPSED_ANCHOR_MILLIS,
+                AppSettingKeys.TRUSTED_CLOCK_BOOT_COUNT,
+                AppSettingKeys.TRUSTED_CLOCK_LAST_TRUSTED_MILLIS,
+                AppSettingKeys.HISTORY_CACHE_LAST_RETENTION_MILLIS,
+                AppSettingKeys.LOCAL_DATA_LAST_RETENTION_MILLIS,
+                AppSettingKeys.OWNER_BALANCE_HIDDEN,
+                AppSettingKeys.IDLE_LAST_ACTIVITY_ELAPSED,
+                AppSettingKeys.IDLE_LAST_ACTIVITY_BOOT_COUNT,
+            )
+        )
+        appSettingDao.deleteByKeyPrefix(AppSettingKeys.PIN_CONFIRMED_PREFIX)
+        appSettingDao.deleteByKeyPrefix(AppSettingKeys.SYNC_LAST_SUCCESS_PREFIX)
+        appSettingDao.deleteByKeyPrefix(AppSettingKeys.SYNC_TIME_CONFLICT_RECOVERED_PREFIX)
+    }
+
+    companion object {
+        const val DEFAULT_OFFLINE_PIN_VALID_DAYS = 7
+        const val MIN_OFFLINE_PIN_VALID_DAYS = 1
+        const val MAX_OFFLINE_PIN_VALID_DAYS = 30
+    }
 }

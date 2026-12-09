@@ -2,7 +2,6 @@ package com.tbterminal.app.data.local.checkout
 
 import androidx.room.withTransaction
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
-import com.tbterminal.app.data.local.entity.LocalAuditLogEntity
 import com.tbterminal.app.data.local.entity.LocalPaymentEntity
 import com.tbterminal.app.data.local.entity.LocalReceivableEntity
 import com.tbterminal.app.data.local.entity.LocalTransactionEntity
@@ -183,26 +182,6 @@ class LocalCheckoutService(
                             occurredAt = effectiveOccurredAt,
                         ),
                         status = SyncStatus.PENDING,
-                        createdAt = now,
-                        updatedAt = now
-                    )
-                )
-
-                database.localAuditLogDao().upsert(
-                    LocalAuditLogEntity(
-                        clientGeneratedId = LocalIdGenerator.clientGeneratedId("AUDIT"),
-                        deviceId = deviceId,
-                        actorUserId = command.cashierUserId,
-                        action = "INSERT",
-                        tableName = "sales.transactions",
-                        recordId = transactionClientId,
-                        description = "Checkout lokal dibuat",
-                        metadataJson = buildJsonObject {
-                            put("transactionCode", transactionCode)
-                            put("total", command.total.setScale(2, RoundingMode.HALF_UP).toPlainString())
-                        }.toString(),
-                        occurredAt = effectiveOccurredAt,
-                        syncStatus = SyncStatus.PENDING,
                         createdAt = now,
                         updatedAt = now
                     )

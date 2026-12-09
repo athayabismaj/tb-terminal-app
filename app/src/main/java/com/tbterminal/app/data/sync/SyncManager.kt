@@ -2,10 +2,8 @@ package com.tbterminal.app.data.sync
 
 import androidx.room.withTransaction
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
-import com.tbterminal.app.data.local.entity.LocalAuditLogEntity
 import com.tbterminal.app.data.local.entity.SyncQueueEntity
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
-import com.tbterminal.app.data.local.id.LocalIdGenerator
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncOperation
@@ -15,8 +13,6 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 enum class SyncRunOutcome {
     SUCCESS,
@@ -597,32 +593,6 @@ class SyncManager(
                             clientGeneratedId = expense.clientGeneratedId,
                             recoveredAtMillis = trustedNow,
                         )
-                        database.localAuditLogDao().upsert(
-                            LocalAuditLogEntity(
-                                clientGeneratedId = LocalIdGenerator.clientGeneratedId("AUDIT"),
-                                deviceId = expense.deviceId ?: deviceId,
-                                actorUserId = activeUserId,
-                                action = ACTION_AUTO_RECOVER_TIME_CONFLICT,
-                                tableName = "sales.cash_expenses",
-                                recordId = expense.clientGeneratedId,
-                                description = "Pemulihan otomatis konflik waktu pengeluaran kas ke PENDING",
-                                metadataJson = buildJsonObject {
-                                    put("entityType", queue.entityType.name)
-                                    put("entityLocalId", expense.localId)
-                                    put("queueId", queue.id)
-                                    put("clientGeneratedId", expense.clientGeneratedId)
-                                    put("occurredAt", expense.occurredAt)
-                                    put("sessionOpenedAt", session.openedAt)
-                                    put("sessionServerId", session.serverId.orEmpty())
-                                    put("trustedNow", trustedNow)
-                                    put("previousErrorCode", queue.lastErrorCode.orEmpty())
-                                }.toString(),
-                                occurredAt = trustedNow,
-                                syncStatus = SyncStatus.PENDING,
-                                createdAt = trustedNow,
-                                updatedAt = trustedNow,
-                            )
-                        )
                         true
                     }
                     if (recovered) recoveredCount += 1
@@ -697,32 +667,6 @@ class SyncManager(
                             entityType = queue.entityType.name,
                             clientGeneratedId = tx.clientGeneratedId,
                             recoveredAtMillis = trustedNow,
-                        )
-                        database.localAuditLogDao().upsert(
-                            LocalAuditLogEntity(
-                                clientGeneratedId = LocalIdGenerator.clientGeneratedId("AUDIT"),
-                                deviceId = tx.deviceId ?: deviceId,
-                                actorUserId = activeUserId,
-                                action = ACTION_AUTO_RECOVER_TIME_CONFLICT,
-                                tableName = "sales.transactions",
-                                recordId = tx.clientGeneratedId,
-                                description = "Pemulihan otomatis konflik waktu transaksi ke PENDING",
-                                metadataJson = buildJsonObject {
-                                    put("entityType", queue.entityType.name)
-                                    put("entityLocalId", tx.localId)
-                                    put("queueId", queue.id)
-                                    put("clientGeneratedId", tx.clientGeneratedId)
-                                    put("occurredAt", tx.occurredAt)
-                                    put("sessionOpenedAt", session.openedAt)
-                                    put("sessionServerId", session.serverId.orEmpty())
-                                    put("trustedNow", trustedNow)
-                                    put("previousErrorCode", queue.lastErrorCode.orEmpty())
-                                }.toString(),
-                                occurredAt = trustedNow,
-                                syncStatus = SyncStatus.PENDING,
-                                createdAt = trustedNow,
-                                updatedAt = trustedNow,
-                            )
                         )
                         true
                     }

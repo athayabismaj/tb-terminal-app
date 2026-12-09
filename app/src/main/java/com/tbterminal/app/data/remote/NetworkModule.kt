@@ -1,12 +1,12 @@
 package com.tbterminal.app.data.remote
 
 import android.content.Context
-import android.os.Build
 import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.session.SharedPreferencesTokenStore
 import com.tbterminal.app.data.session.TokenStore
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit
 
 class NetworkModule(
     context: Context,
-    baseUrl: String = BuildConfig.BASE_URL
+    baseUrl: String = BuildConfig.BASE_URL,
+    val devServerConfigStore: DevServerConfigStore = DevServerConfigStore(context.applicationContext),
 ) {
     val tokenStore: TokenStore = SharedPreferencesTokenStore(context.applicationContext)
     val sessionManager: SessionManager = SessionManager(tokenStore)
@@ -39,84 +40,27 @@ class NetworkModule(
         }
     }
 
-    @Volatile
-    private var activeDevHost: String? = null
-
-    private val devAutoHostInterceptor: okhttp3.Interceptor by lazy {
-        object : okhttp3.Interceptor {
-            override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
-                val originalRequest = chain.request()
-                if (!BuildConfig.DEBUG) {
-                    return chain.proceed(originalRequest)
-                }
-
-                val currentUrl = originalRequest.url
-                val primaryHost = currentUrl.host
-                val port = currentUrl.port
-
-                val candidates = linkedSetOf<String>().apply {
-                    activeDevHost?.let { add(it) }
-                    add(primaryHost)
-                    add("127.0.0.1")
-                    if (isAndroidEmulator()) {
-                        add("10.0.2.2")
-                    }
-                }.toList()
-
-                var lastException: java.io.IOException? = null
-                for (host in candidates) {
-                    val candidateUrl = currentUrl.newBuilder()
-                        .host(host)
-                        .port(port)
-                        .build()
-                    val candidateRequest = originalRequest.newBuilder()
-                        .url(candidateUrl)
-                        .build()
-
-                    try {
-                        val response = chain.proceed(candidateRequest)
-                        if (activeDevHost != host) {
-                            activeDevHost = host
-                        }
-                        return response
-                    } catch (e: java.io.IOException) {
-                        val isConnectionError = e is java.net.ConnectException ||
-                            e is java.net.NoRouteToHostException ||
-                            e is java.net.PortUnreachableException ||
-                            (e.message?.contains("Failed to connect", ignoreCase = true) == true)
-
-                        if (!isConnectionError) {
-                            throw e
-                        }
-                        lastException = e
-                    }
-                }
-
-                throw lastException ?: java.io.IOException("Gagal terhubung ke host backend: $candidates")
+    private val devDynamicBaseUrlInterceptor: okhttp3.Interceptor by lazy {
+        okhttp3.Interceptor { chain ->
+            val originalRequest = chain.request()
+            if (!BuildConfig.DEBUG) {
+                return@Interceptor chain.proceed(originalRequest)
             }
-        }
-    }
-
-    private val devActiveHostOnlyInterceptor: okhttp3.Interceptor by lazy {
-        object : okhttp3.Interceptor {
-            override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
-                val originalRequest = chain.request()
-                if (!BuildConfig.DEBUG) {
-                    return chain.proceed(originalRequest)
-                }
-                val targetHost = activeDevHost ?: originalRequest.url.host
-                if (targetHost == originalRequest.url.host) {
-                    return chain.proceed(originalRequest)
-                }
-                val targetUrl = originalRequest.url.newBuilder()
-                    .host(targetHost)
-                    .port(originalRequest.url.port)
-                    .build()
-                val targetRequest = originalRequest.newBuilder()
-                    .url(targetUrl)
-                    .build()
-                return chain.proceed(targetRequest)
+            val targetBase = devServerConfigStore.getBaseUrlOverride()?.toHttpUrlOrNull()
+                ?: return@Interceptor chain.proceed(originalRequest)
+            val currentUrl = originalRequest.url
+            if (currentUrl.scheme == targetBase.scheme &&
+                currentUrl.host == targetBase.host &&
+                currentUrl.port == targetBase.port
+            ) {
+                return@Interceptor chain.proceed(originalRequest)
             }
+            val rewrittenUrl = currentUrl.newBuilder()
+                .scheme(targetBase.scheme)
+                .host(targetBase.host)
+                .port(targetBase.port)
+                .build()
+            chain.proceed(originalRequest.newBuilder().url(rewrittenUrl).build())
         }
     }
 
@@ -124,7 +68,7 @@ class NetworkModule(
         OkHttpClient.Builder()
             .applyStandardTimeouts()
             .retryOnConnectionFailure(false)
-            .apply { if (BuildConfig.DEBUG) addInterceptor(devAutoHostInterceptor) }
+            .apply { if (BuildConfig.DEBUG) addInterceptor(devDynamicBaseUrlInterceptor) }
             .build()
     }
 
@@ -144,7 +88,7 @@ class NetworkModule(
             .applyStandardTimeouts()
             .eventListenerFactory(preDispatchTracker.eventListenerFactory)
             .addInterceptor(preDispatchTracker.interceptor)
-            .apply { if (BuildConfig.DEBUG) addInterceptor(devAutoHostInterceptor) }
+            .apply { if (BuildConfig.DEBUG) addInterceptor(devDynamicBaseUrlInterceptor) }
             .addInterceptor(AuthInterceptor(tokenStore))
             .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
             .addInterceptor(UnauthorizedInterceptor(sessionManager))
@@ -156,7 +100,7 @@ class NetworkModule(
             .connectTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .callTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .apply { if (BuildConfig.DEBUG) addInterceptor(devAutoHostInterceptor) }
+            .apply { if (BuildConfig.DEBUG) addInterceptor(devDynamicBaseUrlInterceptor) }
             .build()
     }
 
@@ -167,7 +111,7 @@ class NetworkModule(
             .writeTimeout(PREVIEW_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .callTimeout(PREVIEW_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
-            .apply { if (BuildConfig.DEBUG) addInterceptor(devActiveHostOnlyInterceptor) }
+            .apply { if (BuildConfig.DEBUG) addInterceptor(devDynamicBaseUrlInterceptor) }
             .addInterceptor(AuthInterceptor(tokenStore))
             .authenticator(RefreshTokenAuthenticator(tokenStore, sessionManager, refreshApi))
             .addInterceptor(UnauthorizedInterceptor(sessionManager))
@@ -285,19 +229,6 @@ class NetworkModule(
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     }
-}
-
-private fun isAndroidEmulator(): Boolean {
-    return Build.FINGERPRINT.startsWith("generic") ||
-        Build.FINGERPRINT.startsWith("unknown") ||
-        Build.MODEL.contains("google_sdk") ||
-        Build.MODEL.contains("Emulator") ||
-        Build.MODEL.contains("Android SDK built for x86") ||
-        Build.MANUFACTURER.contains("Genymotion") ||
-        (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic")) ||
-        Build.PRODUCT == "google_sdk" ||
-        Build.HARDWARE.contains("ranchu") ||
-        Build.HARDWARE.contains("goldfish")
 }
 
 private fun String.asRetrofitBaseUrl(): String {

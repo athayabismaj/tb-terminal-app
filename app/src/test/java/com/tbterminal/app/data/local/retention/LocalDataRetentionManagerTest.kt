@@ -11,7 +11,6 @@ import com.tbterminal.app.data.local.database.OfflineTransactionHistoryLoader
 import com.tbterminal.app.data.local.database.RoomTransactionHistoryCacheStore
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.local.entity.CheckoutDraftEntity
-import com.tbterminal.app.data.local.entity.LocalAuditLogEntity
 import com.tbterminal.app.data.local.entity.LocalCashExpenseEntity
 import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
 import com.tbterminal.app.data.local.entity.LocalCustomerEntity
@@ -725,40 +724,6 @@ class LocalDataRetentionManagerTest {
             )
         )
         assertTrue(unsyncedTxForAudit > 0L)
-        database.localAuditLogDao().upsertLogs(
-            listOf(
-                LocalAuditLogEntity(
-                    clientGeneratedId = "AUD-89D",
-                    action = "INSERT",
-                    tableName = "sales.transactions",
-                    recordId = "TX-29D",
-                    occurredAt = nowMillis - (89L * dayMillis),
-                    syncStatus = SyncStatus.PENDING,
-                    createdAt = nowMillis - (89L * dayMillis),
-                    updatedAt = nowMillis - (89L * dayMillis),
-                ),
-                LocalAuditLogEntity(
-                    clientGeneratedId = "AUD-91D",
-                    action = "INSERT",
-                    tableName = "sales.transactions",
-                    recordId = "TX-31D",
-                    occurredAt = nowMillis - (91L * dayMillis),
-                    syncStatus = SyncStatus.PENDING,
-                    createdAt = nowMillis - (91L * dayMillis),
-                    updatedAt = nowMillis - (91L * dayMillis),
-                ),
-                LocalAuditLogEntity(
-                    clientGeneratedId = "AUD-91D-PROTECTED",
-                    action = "INSERT",
-                    tableName = "sales.transactions",
-                    recordId = "TX-AUDIT-UNSYNCED",
-                    occurredAt = nowMillis - (91L * dayMillis),
-                    syncStatus = SyncStatus.PENDING,
-                    createdAt = nowMillis - (91L * dayMillis),
-                    updatedAt = nowMillis - (91L * dayMillis),
-                ),
-            )
-        )
 
         // 5. local_receipt_counters: today & yesterday WIB kept, 2 days ago deleted
         val todayWib = ReceiptNumberFormatter.dateWibFromMillis(nowMillis)
@@ -809,7 +774,7 @@ class LocalDataRetentionManagerTest {
         assertEquals(1, report.deletedCashExpenses)
         assertEquals(1, report.deletedSyncQueueItems)
         assertEquals(2, report.deletedPendingSubmissions)
-        assertEquals(1, report.deletedAuditLogs)
+        assertEquals(0, report.deletedAuditLogs)
         assertEquals(1, report.deletedReceiptCounters)
         assertEquals(1, report.staleParkedCartsOver7Days)
         assertEquals(1, report.staleDraftRowsOver7Days)
@@ -827,9 +792,6 @@ class LocalDataRetentionManagerTest {
         assertNull(database.pendingSubmissionDao().get("u1", "expired-73h"))
         assertNull(database.pendingSubmissionDao().get("u1", "completed-row"))
         assertNotNull(database.pendingSubmissionDao().get("u1", "clock-backward"))
-
-        val remainingAudits = database.localAuditLogDao().observeAuditLogs().first().map { it.clientGeneratedId }.toSet()
-        assertEquals(setOf("AUD-89D", "AUD-91D-PROTECTED"), remainingAudits)
 
         assertNotNull(database.receiptCounterDao().get("01", todayIso))
         assertEquals(15, database.receiptCounterDao().get("01", todayIso)?.lastSequence)
