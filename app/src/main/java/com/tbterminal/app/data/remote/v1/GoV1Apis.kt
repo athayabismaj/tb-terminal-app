@@ -7,7 +7,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import retrofit2.Response
 import retrofit2.http.GET
-import retrofit2.http.Path
 import retrofit2.http.Query
 
 /**
@@ -15,7 +14,8 @@ import retrofit2.http.Query
  * sales, sync, customers, receivables, purchasing, and reports.
  *
  * Money values use whole Rupiah `Long`; quantities use decimal `String` / `BigDecimal`.
- * Repositories for these modules will be connected in Fase 11b/11c.
+ * Inventory/sales/customers kasir memakai API bertipe di CashierV1Apis.kt (Fase 11b-1);
+ * stub di bawah untuk modul owner yang disambung di fase berikutnya.
  */
 
 @Serializable
@@ -53,58 +53,9 @@ interface MembersV1Api {
     suspend fun listBankAccounts(): Response<ApiEnvelope<JsonElement>>
 }
 
-interface InventoryV1Api {
-    @GET("/api/v1/inventory/categories")
-    suspend fun listCategories(
-        @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 100,
-        @Query("updatedSince") updatedSince: String? = null,
-    ): Response<ApiEnvelope<JsonElement>>
-
-    @GET("/api/v1/inventory/units")
-    suspend fun listUnits(
-        @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 100,
-        @Query("updatedSince") updatedSince: String? = null,
-    ): Response<ApiEnvelope<JsonElement>>
-
-    @GET("/api/v1/inventory/products")
-    suspend fun listProducts(
-        @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 100,
-        @Query("updatedSince") updatedSince: String? = null,
-    ): Response<ApiEnvelope<List<ProductV1Dto>>>
-
-    @GET("/api/v1/inventory/stock")
-    suspend fun listStock(@Query("page") page: Int = 1, @Query("limit") limit: Int = 100): Response<ApiEnvelope<JsonElement>>
-}
-
-interface SalesV1Api {
-    @GET("/api/v1/sales/cash-sessions/active")
-    suspend fun getActiveCashSession(): Response<ApiEnvelope<JsonElement>>
-
-    @GET("/api/v1/sales/transactions")
-    suspend fun listTransactions(@Query("page") page: Int = 1, @Query("limit") limit: Int = 20): Response<ApiEnvelope<JsonElement>>
-
-    @GET("/api/v1/sales/transactions/{id}")
-    suspend fun getTransaction(@Path("id") id: String): Response<ApiEnvelope<JsonElement>>
-}
-
 interface SyncV1Api {
     @GET("/api/v1/sync/reviews")
     suspend fun listReviews(@Query("page") page: Int = 1, @Query("limit") limit: Int = 20): Response<ApiEnvelope<JsonElement>>
-}
-
-interface ReceivablesV1Api {
-    @GET("/api/v1/customers")
-    suspend fun listCustomers(
-        @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 100,
-        @Query("updatedSince") updatedSince: String? = null,
-    ): Response<ApiEnvelope<JsonElement>>
-
-    @GET("/api/v1/receivables")
-    suspend fun listReceivables(@Query("page") page: Int = 1, @Query("limit") limit: Int = 20): Response<ApiEnvelope<JsonElement>>
 }
 
 interface PurchasingV1Api {

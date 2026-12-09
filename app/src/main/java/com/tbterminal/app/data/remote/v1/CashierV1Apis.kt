@@ -1,0 +1,167 @@
+package com.tbterminal.app.data.remote.v1
+
+import com.tbterminal.app.data.model.ReassignTerminalRequestDto
+import com.tbterminal.app.data.remote.ApiEnvelope
+import com.tbterminal.app.data.remote.dto.TerminalV1Dto
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+/**
+ * Retrofit `/api/v1` untuk alur kasir online (Fase 11b-1).
+ * `X-Device-Id` juga dipasang global oleh `AuthInterceptor`; endpoint yang mewajibkannya
+ * tetap mengirim header eksplisit agar kontraknya terlihat.
+ */
+interface TerminalV1Api {
+    @GET("/api/v1/terminals/me")
+    suspend fun getMyTerminal(
+        @Header("X-Device-Id") deviceId: String,
+        @Query("deviceId") deviceIdQuery: String? = null,
+    ): Response<ApiEnvelope<TerminalV1Dto?>>
+
+    @POST("/api/v1/terminals")
+    suspend fun registerTerminal(@Body request: CreateTerminalRequestDto): Response<ApiEnvelope<TerminalV1Dto>>
+
+    @GET("/api/v1/terminals")
+    suspend fun listTerminals(): Response<ApiEnvelope<List<TerminalV1Dto>>>
+
+    @PUT("/api/v1/terminals/{code}/reassign")
+    suspend fun reassignTerminal(
+        @Path("code") code: String,
+        @Body request: ReassignTerminalRequestDto,
+    ): Response<ApiEnvelope<ReassignTerminalV1Dto>>
+}
+
+interface CatalogV1Api {
+    @GET("/api/v1/inventory/products")
+    suspend fun listProducts(
+        @Query("page") page: Int,
+        @Query("limit") limit: Int,
+        @Query("updatedSince") updatedSince: String? = null,
+        @Query("isActive") isActive: Boolean? = null,
+    ): Response<ApiEnvelope<List<ProductDataDto>>>
+
+    @GET("/api/v1/inventory/categories")
+    suspend fun listCategories(
+        @Query("page") page: Int,
+        @Query("limit") limit: Int,
+        @Query("updatedSince") updatedSince: String? = null,
+        @Query("isActive") isActive: Boolean? = null,
+    ): Response<ApiEnvelope<List<CategoryDataDto>>>
+
+    @GET("/api/v1/inventory/units")
+    suspend fun listUnits(
+        @Query("page") page: Int,
+        @Query("limit") limit: Int,
+        @Query("updatedSince") updatedSince: String? = null,
+        @Query("isActive") isActive: Boolean? = null,
+    ): Response<ApiEnvelope<List<UnitDataDto>>>
+
+    @GET("/api/v1/customers")
+    suspend fun listCustomers(
+        @Query("page") page: Int,
+        @Query("limit") limit: Int,
+        @Query("updatedSince") updatedSince: String? = null,
+        @Query("isActive") isActive: Boolean? = null,
+        @Query("search") search: String? = null,
+    ): Response<ApiEnvelope<List<CustomerDataDto>>>
+
+    @POST("/api/v1/customers")
+    suspend fun createCustomer(
+        @Body request: CreateCustomerRequestDto,
+        @Header("X-Device-Id") deviceId: String? = null,
+    ): Response<ApiEnvelope<CustomerDataDto>>
+
+    @GET("/api/v1/inventory/stock")
+    suspend fun listStock(
+        @Query("page") page: Int,
+        @Query("limit") limit: Int,
+        @Query("search") search: String? = null,
+        @Query("isActive") isActive: Boolean? = null,
+    ): Response<ApiEnvelope<List<StockLevelCashierDto>>>
+}
+
+interface CashSessionV1Api {
+    @GET("/api/v1/sales/cash-sessions/active")
+    suspend fun getActive(): Response<ApiEnvelope<CashSessionDto?>>
+
+    @POST("/api/v1/sales/cash-sessions/open")
+    suspend fun open(
+        @Body request: OpenCashSessionRequestDto,
+        @Header("X-Device-Id") deviceId: String,
+    ): Response<ApiEnvelope<CashSessionDto>>
+
+    @GET("/api/v1/sales/cash-sessions/{id}")
+    suspend fun get(@Path("id") id: String): Response<ApiEnvelope<CashSessionDto>>
+
+    @GET("/api/v1/sales/cash-sessions/{id}/summary")
+    suspend fun summary(@Path("id") id: String): Response<ApiEnvelope<CashSessionSummaryDto>>
+
+    @POST("/api/v1/sales/cash-sessions/{id}/close")
+    suspend fun close(
+        @Path("id") id: String,
+        @Body request: CloseCashSessionRequestDto,
+        @Header("X-Device-Id") deviceId: String,
+    ): Response<ApiEnvelope<CashSessionDto>>
+
+    @POST("/api/v1/sales/cash-sessions/{id}/expenses")
+    suspend fun createExpense(
+        @Path("id") id: String,
+        @Body request: CreateCashExpenseRequestDto,
+        @Header("X-Device-Id") deviceId: String,
+    ): Response<ApiEnvelope<CashExpenseDto>>
+
+    @GET("/api/v1/sales/cash-sessions/{id}/expenses")
+    suspend fun listExpenses(@Path("id") id: String): Response<ApiEnvelope<List<CashExpenseDto>>>
+}
+
+interface CheckoutV1Api {
+    @POST("/api/v1/sales/checkout/preview")
+    suspend fun preview(@Body request: CheckoutPreviewRequestDto): Response<ApiEnvelope<CheckoutPreviewDto>>
+
+    @POST("/api/v1/sales/checkout")
+    suspend fun checkout(
+        @Body request: CheckoutRequestDto,
+        @Header("X-Device-Id") deviceId: String,
+    ): Response<ApiEnvelope<CashierTransactionDto>>
+
+    @GET("/api/v1/sales/receipt-sequence/next")
+    suspend fun receiptSequenceNext(
+        @Header("X-Device-Id") deviceId: String,
+        @Query("date") date: String? = null,
+    ): Response<ApiEnvelope<ReceiptSequenceDto>>
+
+    @GET("/api/v1/sales/approvers")
+    suspend fun listApprovers(): Response<ApiEnvelope<List<ApproverOptionDto>>>
+
+    @POST("/api/v1/sales/manager-approvals")
+    suspend fun createManagerApproval(
+        @Body request: CreateManagerApprovalRequestDto,
+        @Header("X-Device-Id") deviceId: String,
+    ): Response<ApiEnvelope<ManagerApprovalDto>>
+}
+
+interface TransactionV1Api {
+    @GET("/api/v1/sales/transactions")
+    suspend fun list(
+        @Query("page") page: Int,
+        @Query("limit") limit: Int,
+        @Query("search") search: String? = null,
+        @Query("status") status: String? = null,
+        @Query("sessionId") sessionId: String? = null,
+        @Query("startDate") startDate: String? = null,
+        @Query("endDate") endDate: String? = null,
+        @Query("includeItems") includeItems: Boolean? = null,
+    ): Response<ApiEnvelope<List<CashierTransactionDto>>>
+
+    @GET("/api/v1/sales/transactions/{id}")
+    suspend fun detail(@Path("id") id: String): Response<ApiEnvelope<CashierTransactionDto>>
+
+    @GET("/api/v1/sales/transactions/by-receipt/{receiptNumber}")
+    suspend fun byReceipt(@Path("receiptNumber") receiptNumber: String): Response<ApiEnvelope<CashierTransactionDto>>
+}

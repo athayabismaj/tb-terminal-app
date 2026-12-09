@@ -4,14 +4,16 @@ import android.content.Context
 import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.data.local.id.DeviceIdProvider
 import com.tbterminal.app.data.remote.dto.LogoutRequestDto
-import com.tbterminal.app.data.remote.v1.InventoryV1Api
+import com.tbterminal.app.data.remote.v1.CashSessionV1Api
+import com.tbterminal.app.data.remote.v1.CatalogV1Api
+import com.tbterminal.app.data.remote.v1.CheckoutV1Api
 import com.tbterminal.app.data.remote.v1.MembersV1Api
 import com.tbterminal.app.data.remote.v1.PurchasingV1Api
-import com.tbterminal.app.data.remote.v1.ReceivablesV1Api
 import com.tbterminal.app.data.remote.v1.ReportsV1Api
-import com.tbterminal.app.data.remote.v1.SalesV1Api
 import com.tbterminal.app.data.remote.v1.SettingsV1Api
 import com.tbterminal.app.data.remote.v1.SyncV1Api
+import com.tbterminal.app.data.remote.v1.TerminalV1Api
+import com.tbterminal.app.data.remote.v1.TransactionV1Api
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.session.SharedPreferencesTokenStore
 import com.tbterminal.app.data.session.TokenStore
@@ -188,10 +190,12 @@ class NetworkModule(
     // Modular /api/v1 Go API interfaces aligned with OpenAPI tags
     val settingsV1Api: SettingsV1Api by lazy { retrofit.create(SettingsV1Api::class.java) }
     val membersV1Api: MembersV1Api by lazy { retrofit.create(MembersV1Api::class.java) }
-    val inventoryV1Api: InventoryV1Api by lazy { retrofit.create(InventoryV1Api::class.java) }
-    val salesV1Api: SalesV1Api by lazy { retrofit.create(SalesV1Api::class.java) }
+    val terminalV1Api: TerminalV1Api by lazy { retrofit.create(TerminalV1Api::class.java) }
+    val catalogV1Api: CatalogV1Api by lazy { retrofit.create(CatalogV1Api::class.java) }
+    val cashSessionV1Api: CashSessionV1Api by lazy { retrofit.create(CashSessionV1Api::class.java) }
+    val checkoutV1Api: CheckoutV1Api by lazy { retrofit.create(CheckoutV1Api::class.java) }
+    val transactionV1Api: TransactionV1Api by lazy { retrofit.create(TransactionV1Api::class.java) }
     val syncV1Api: SyncV1Api by lazy { retrofit.create(SyncV1Api::class.java) }
-    val receivablesV1Api: ReceivablesV1Api by lazy { retrofit.create(ReceivablesV1Api::class.java) }
     val purchasingV1Api: PurchasingV1Api by lazy { retrofit.create(PurchasingV1Api::class.java) }
     val reportsV1Api: ReportsV1Api by lazy { retrofit.create(ReportsV1Api::class.java) }
 
