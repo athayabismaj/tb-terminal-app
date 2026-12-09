@@ -1,3 +1,14 @@
+# Aturan kerja — Android Dagara (satu aplikasi owner + kasir)
+- Backend Go = sumber kebenaran API: /home/athayabj/Projek/dagara-be/docs/openapi/v1.yaml (HANYA BACA repo itu).
+- Rencana dulu, tunggu persetujuan. Satu fase = satu branch. Commit TANPA trailer/atribusi AI. Push. JANGAN merge.
+- UI sedang diredesain pemilik: JANGAN ubah tampilan kecuali yang diizinkan eksplisit di prompt fase.
+- Keputusan UI/sync berdasarkan error.code & details, DILARANG menebak dari teks pesan.
+- Jangan baca/commit keystore, local.properties, atau rahasia.
+- Verifikasi: ./gradlew :app:lint :app:testDebugUnitTest :app:assembleDebug hijau.
+- Laporan akhir: endpoint, perubahan UI, test, hasil uji manual APLIKASI, file terpanjang, temuan OpenAPI.
+
+---
+
 # CLAUDE.md — tb-terminal-app
 
 Aplikasi Android POS toko bangunan, klien untuk backend `tb-terminal-service`.
@@ -80,9 +91,7 @@ docs/UI_DESIGN_RULES.md   acuan wajib untuk layar baru dan refactor UI
 2. Beberapa file sudah sangat besar (> 2.000 baris), misalnya `CheckoutViewModel`,
    `CashierPaymentScreen`, `SharedSettingsScreen`, `AdminReceiptDetailScreen`. Jangan ditambah;
    ekstrak logika ke kelas yang bisa diuji dan pecah UI ke komponen.
-3. Perubahan skema Room → naikkan versi database dan tulis migrasinya. Jangan
-   `fallbackToDestructiveMigration`, karena data offline belum tersinkron bisa hilang.
+3. Room: selama belum ada pengguna production, perubahan skema era Go boleh destruktif (v12).
+   SETELAH go-live wajib migrasi tanpa `fallbackToDestructiveMigration`.
 4. Tambah unit test untuk setiap perubahan perilaku; jalankan perintah build di atas sebelum selesai
    dan laporkan hasilnya apa adanya.
-5. JANGAN commit, push, tag, merge, atau rebase. Cukup ubah file dan laporkan.
-   Commit dilakukan oleh pemilik repo atau Antigravity.
