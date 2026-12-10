@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.tbterminal.app.data.local.checkout.exceedsMaxBaseQuantityScale
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
+import com.tbterminal.app.data.local.entity.LocalTransactionEntity
 import com.tbterminal.app.data.local.entity.SyncQueueEntity
 import com.tbterminal.app.data.local.model.ScaledDecimal2
 import com.tbterminal.app.data.local.model.SyncEntityType
@@ -89,6 +90,15 @@ class LocalCashSessionService(
             LocalCashSessionResult.Failed(error.message ?: "Sesi kas lokal gagal dibuka.")
         }
     }
+
+    /**
+     * Penjualan lokal sesi kas yang masih OPEN: transaksi + total pembayaran tunai.
+     * Hanya estimasi tampilan laci; angka final tetap dari server setelah sinkron.
+     */
+    suspend fun getSessionSales(localId: Long): LocalSessionSales = LocalSessionSales(
+        transactions = database.transactionDao().getByCashSession(localId),
+        cashSales = database.paymentDao().sumCashPaymentsByCashSession(localId).toBigDecimal(),
+    )
 
     suspend fun closeLocalSession(
         localId: Long,
@@ -187,3 +197,8 @@ sealed interface LocalCashSessionResult {
     data class Success(val session: LocalCashSessionEntity) : LocalCashSessionResult
     data class Failed(val message: String) : LocalCashSessionResult
 }
+
+data class LocalSessionSales(
+    val transactions: List<LocalTransactionEntity>,
+    val cashSales: BigDecimal,
+)

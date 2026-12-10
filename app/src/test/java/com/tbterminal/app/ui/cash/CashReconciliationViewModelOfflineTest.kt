@@ -11,6 +11,8 @@ import com.tbterminal.app.data.local.database.CashSessionLocalDataSource
 import com.tbterminal.app.data.local.database.LocalAppSettingsDataSource
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
+import com.tbterminal.app.data.local.entity.LocalPaymentEntity
+import com.tbterminal.app.data.local.entity.LocalTransactionEntity
 import com.tbterminal.app.data.local.mapper.toLocalCashSessionEntity
 import com.tbterminal.app.data.local.model.ScaledDecimal2
 import com.tbterminal.app.data.local.model.SyncEntityType
@@ -700,6 +702,56 @@ class CashReconciliationViewModelOfflineTest {
         assertTrue(wifiVm.uiState.value.hasActiveSession)
         assertEquals(0, wifiRepo.openSessionCalls)
         assertEquals(BigDecimal("175000.00"), cashSessionLocalDataSource.getLatestOpenSession("kasir-1")?.startingCash?.toBigDecimal())
+    }
+
+    @Test
+    fun offlineOpenSession_summaryIncludesLocalSales_cashOnlyInDrawerEstimate() = runTest(dispatcher) {
+        backendHealthMonitor.markUnreachable()
+        val sessionId = database.cashSessionDao().upsert(
+            LocalCashSessionEntity(
+                clientGeneratedId = "sess-offline-sales",
+                deviceId = "device-test",
+                cashierUserId = "kasir-1",
+                status = "OPEN",
+                openedAt = nowMillis,
+                startingCash = ScaledDecimal2.ofWhole(200_000L),
+                expectedCash = ScaledDecimal2.ofWhole(200_000L),
+                syncStatus = SyncStatus.PENDING,
+                createdAt = nowMillis,
+                updatedAt = nowMillis,
+            )
+        )
+        val cashTx = database.transactionDao().upsert(
+            LocalTransactionEntity(
+                clientGeneratedId = "tx-cash", transactionCode = "TRX-10122026-01-003",
+                cashSessionLocalId = sessionId, cashierUserId = "kasir-1", status = "PAID",
+                total = ScaledDecimal2.ofWhole(183_000L), paidAmount = ScaledDecimal2.ofWhole(183_000L),
+                occurredAt = nowMillis + 1_000L,
+            )
+        )
+        database.paymentDao().upsert(
+            LocalPaymentEntity(clientGeneratedId = "pay-cash", transactionLocalId = cashTx, method = "tunai", amount = ScaledDecimal2.ofWhole(183_000L))
+        )
+        database.transactionDao().upsert(
+            LocalTransactionEntity(
+                clientGeneratedId = "tx-credit", transactionCode = "TRX-10122026-01-004",
+                cashSessionLocalId = sessionId, cashierUserId = "kasir-1", status = "UNPAID",
+                total = ScaledDecimal2.ofWhole(219_780L), remainingAmount = ScaledDecimal2.ofWhole(219_780L),
+                occurredAt = nowMillis + 2_000L,
+            )
+        )
+
+        val vm = buildVm(FakeCashReconciliationOfflineRepo().apply {
+            activeSessionResult = RepositoryResult.Error("CONNECTION_FAILED", "offline")
+        })
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertTrue(state.isUsingLocalActiveSession)
+        assertEquals(listOf("TRX-10122026-01-004", "TRX-10122026-01-003"), state.transactions.map { it.receiptId })
+        assertEquals(2L, state.total)
+        // Laci = modal + penjualan tunai saja; piutang tidak masuk laci.
+        assertEquals(0, BigDecimal("383000").compareTo(state.systemCash))
     }
 
     private fun buildVm(repository: CashReconciliationRepository): CashReconciliationViewModel {

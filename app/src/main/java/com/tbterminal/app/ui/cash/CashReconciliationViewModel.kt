@@ -443,16 +443,19 @@ class CashReconciliationViewModel(
             val totalExpenses = localExpenses.totalExpenses()
             val totalCashIn = localExpenses.totalCashIn()
             val ageAlert = resolveOfflineSessionAgeAlert(existingOpenSession)
+            val sales = localCashSessionService?.getSessionSales(existingOpenSession.localId)
+            val activeSession = existingOpenSession.toCashSession(totalExpenses, totalCashIn, sales?.cashSales ?: BigDecimal.ZERO)
+            val localTransactions = sales?.transactions.orEmpty().map { tx -> tx.toCashTransaction(activeSession.id) }.reversed()
             _uiState.update {
                 it.copy(
-                    activeSession = existingOpenSession.toCashSession(totalExpenses = totalExpenses, totalCashIn = totalCashIn),
-                    transactions = emptyList(),
+                    activeSession = activeSession,
+                    transactions = localTransactions,
                     cashMovements = localExpenses
                         .sortedByDescending { expense -> expense.occurredAt }
                         .map { expense -> expense.toCashMovementItem() },
                     totalCashIn = totalCashIn,
                     totalCashOut = totalExpenses,
-                    total = 0L,
+                    total = localTransactions.size.toLong(),
                     totalPages = 1,
                     openingCashInput = "",
                     isSubmitting = false,
@@ -840,18 +843,21 @@ class CashReconciliationViewModel(
         val totalExpenses = localExpenses.totalExpenses()
         val totalCashIn = localExpenses.totalCashIn()
         val ageAlert = resolveOfflineSessionAgeAlert(localSession)
+        val sales = localCashSessionService?.getSessionSales(localSession.localId)
+        val activeSession = localSession.toCashSession(totalExpenses, totalCashIn, sales?.cashSales ?: BigDecimal.ZERO)
+        val localTransactions = sales?.transactions.orEmpty().map { tx -> tx.toCashTransaction(activeSession.id) }.reversed()
 
         _uiState.update {
             it.copy(
-                activeSession = localSession.toCashSession(totalExpenses = totalExpenses, totalCashIn = totalCashIn),
-                transactions = emptyList(),
+                activeSession = activeSession,
+                transactions = localTransactions,
                 cashMovements = localExpenses
                     .sortedByDescending { expense -> expense.occurredAt }
                     .map { expense -> expense.toCashMovementItem() },
                 totalCashIn = totalCashIn,
                 totalCashOut = totalExpenses,
                 page = page,
-                total = 0L,
+                total = localTransactions.size.toLong(),
                 totalPages = 1,
                 isLoading = false,
                 isSubmitting = false,
@@ -1014,9 +1020,11 @@ class CashReconciliationViewModel(
 
 private fun LocalCashSessionEntity.toCashSession(
     totalExpenses: BigDecimal = BigDecimal.ZERO,
-    totalCashIn: BigDecimal = BigDecimal.ZERO
+    totalCashIn: BigDecimal = BigDecimal.ZERO,
+    openCashSales: BigDecimal = BigDecimal.ZERO,
 ): CashSession {
-    val baseSystemCash = expectedCash?.toBigDecimal() ?: startingCash.toBigDecimal()
+    // openCashSales hanya diisi untuk sesi OPEN (penjualan tunai lokal); expectedCash sesi CLOSED sudah memuatnya.
+    val baseSystemCash = (expectedCash?.toBigDecimal() ?: startingCash.toBigDecimal()).add(openCashSales)
     return CashSession(
         id = serverId ?: "LOCAL-$localId",
         userId = cashierUserId,
