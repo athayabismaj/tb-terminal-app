@@ -11,8 +11,6 @@ import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.model.CashSession
-import com.tbterminal.app.data.sync.CashSessionAdoptionDecision
-import com.tbterminal.app.data.sync.CashSessionAdoptionPolicy
 
 class CashSessionLocalDataSource(
     private val cashSessionDao: CashSessionDao,
@@ -53,71 +51,10 @@ class CashSessionLocalDataSource(
     }
 
     suspend fun mirrorRemoteSession(session: CashSession): LocalCashSessionEntity {
+        // v1: sesi offline TIDAK diadopsi ke sesi server yang aktif. Item antrean merujuk sesi lewat
+        // clientGeneratedId yang dibekukan; server menahan buka-sesi offline (409 ACTIVE_CASH_SESSION_EXISTS)
+        // sampai sesi server ditutup.
         val existing = cashSessionDao.getByServerId(session.id)
-        if (existing == null &&
-            session.status.equals(CASH_SESSION_OPEN, ignoreCase = true) &&
-            transactionDao != null &&
-            cashExpenseDao != null &&
-            syncQueueDao != null
-        ) {
-            val localOpen = cashSessionDao.getLatestByStatusAndCashier(CASH_SESSION_OPEN, session.userId)
-            if (localOpen != null && localOpen.serverId.isNullOrBlank()) {
-                val openQueue = syncQueueDao.getLatestForEntityAndOperation(
-                    entityLocalId = localOpen.localId,
-                    entityType = SyncEntityType.CASH_SESSION,
-                    operation = SyncOperation.CREATE,
-                )
-                if (CashSessionAdoptionPolicy.parseAdoptRemoteIfActive(openQueue?.payloadJson)) {
-                    val decision = CashSessionAdoptionPolicy.evaluateAdoption(
-                        localSession = localOpen,
-                        remoteServerId = session.id,
-                        remoteCashierUserId = session.userId,
-                        remoteStatus = session.status,
-                        remoteOpenedAtMillis = CashSessionAdoptionPolicy.parseIsoTimestampMillis(session.openedAt),
-                        existingByServerId = null,
-                        transactions = transactionDao.getByCashSession(localOpen.localId),
-                        expenses = cashExpenseDao.getByCashSession(localOpen.localId),
-                    )
-                    if (decision == CashSessionAdoptionDecision.Eligible) {
-                        val now = System.currentTimeMillis()
-                        val nextSyncStatus = if (localOpen.status.equals("CLOSED", ignoreCase = true)) {
-                            SyncStatus.PENDING
-                        } else {
-                            SyncStatus.SYNCED
-                        }
-                        cashSessionDao.markOpenSynced(
-                            localId = localOpen.localId,
-                            serverId = session.id,
-                            syncStatus = nextSyncStatus,
-                            syncedAt = now,
-                            updatedAt = now,
-                        )
-                        transactionDao.updateCashSessionServerIdForLocalSession(
-                            cashSessionLocalId = localOpen.localId,
-                            serverId = session.id,
-                            updatedAt = now,
-                        )
-                        cashExpenseDao.updateCashSessionServerIdForLocalSession(
-                            cashSessionLocalId = localOpen.localId,
-                            serverId = session.id,
-                            updatedAt = now,
-                        )
-                        openQueue?.let { queue ->
-                            syncQueueDao.updateStatus(
-                                id = queue.id,
-                                status = SyncStatus.SYNCED,
-                                lastError = null,
-                                lastErrorCode = null,
-                                retryIncrement = 0,
-                                updatedAt = now,
-                            )
-                        }
-                        return cashSessionDao.getByLocalId(localOpen.localId)
-                            ?: localOpen.copy(serverId = session.id, syncStatus = nextSyncStatus, syncedAt = now, updatedAt = now)
-                    }
-                }
-            }
-        }
         if (existing?.hasUnsyncedLocalChanges() == true) {
             return existing
         }

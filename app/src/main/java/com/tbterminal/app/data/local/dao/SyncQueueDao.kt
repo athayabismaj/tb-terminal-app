@@ -214,4 +214,36 @@ interface SyncQueueDao {
 
     @Query("DELETE FROM sync_queue WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>): Int
+
+    // region v14 (/api/v1/sync)
+
+    /** Item siap kirim milik [ownerUserId], urut kronologis (lihat V1SyncEngine untuk urutan ketergantungan). */
+    @Query(
+        """
+        SELECT * FROM sync_queue
+        WHERE status IN (:statuses)
+            AND (ownerUserId = :ownerUserId OR ownerUserId IS NULL)
+            AND nextAttemptAt <= :nowMillis
+        ORDER BY eventAt ASC, id ASC
+        """
+    )
+    suspend fun getSendable(statuses: List<SyncStatus>, ownerUserId: String, nowMillis: Long): List<SyncQueueEntity>
+
+    @Query("SELECT * FROM sync_queue WHERE status = :status AND (ownerUserId = :ownerUserId OR ownerUserId IS NULL)")
+    suspend fun getByStatusForOwner(status: SyncStatus, ownerUserId: String): List<SyncQueueEntity>
+
+    @Query("UPDATE sync_queue SET status = :pending, updatedAt = :nowMillis WHERE status = :syncing")
+    suspend fun recoverSyncing(
+        nowMillis: Long,
+        syncing: SyncStatus = SyncStatus.SYNCING,
+        pending: SyncStatus = SyncStatus.PENDING,
+    ): Int
+
+    @Query("SELECT MIN(nextAttemptAt) FROM sync_queue WHERE status = :pending AND (ownerUserId = :ownerUserId OR ownerUserId IS NULL) AND nextAttemptAt > :nowMillis")
+    suspend fun nextDeferredAttemptAt(ownerUserId: String, nowMillis: Long, pending: SyncStatus = SyncStatus.PENDING): Long?
+
+    @Query("DELETE FROM sync_queue WHERE id = :id")
+    suspend fun deleteById(id: Long): Int
+
+    // endregion
 }

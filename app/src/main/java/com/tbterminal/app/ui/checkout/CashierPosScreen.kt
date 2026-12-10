@@ -431,6 +431,7 @@ fun CashierPosScreen(
                                     isLoadingMore = state.isLoadingMoreProducts,
                                     canLoadMore = state.productPage < state.productTotalPages,
                                     onLoadMore = onLoadMoreProducts,
+                                    sellWithoutStock = state.isOfflineMode,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -444,6 +445,7 @@ fun CashierPosScreen(
                                     isLoadingMore = state.isLoadingMoreProducts,
                                     canLoadMore = state.productPage < state.productTotalPages,
                                     onLoadMore = onLoadMoreProducts,
+                                    sellWithoutStock = state.isOfflineMode,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }

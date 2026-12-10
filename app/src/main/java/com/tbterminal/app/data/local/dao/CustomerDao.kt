@@ -59,6 +59,9 @@ interface CustomerDao {
     @Query("SELECT * FROM local_customers WHERE serverId = :serverId LIMIT 1")
     suspend fun getByServerId(serverId: String): LocalCustomerEntity?
 
+    @Query("SELECT * FROM local_customers WHERE clientGeneratedId = :clientGeneratedId LIMIT 1")
+    suspend fun getByClientGeneratedId(clientGeneratedId: String): LocalCustomerEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(customer: LocalCustomerEntity): Long
 

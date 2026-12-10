@@ -48,17 +48,6 @@ interface ReceivableApi {
         @Path("id") id: String
     ): Response<ApiResponse<CustomerResponseDto>>
 
-    @GET("/api/receivable/receivables")
-    suspend fun getReceivables(
-        @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 20,
-        @Query("customerId") customerId: String? = null,
-        @Query("status") status: String? = null,
-        @Query("dueFilter") dueFilter: String? = null,
-        @Query("dueFrom") dueFrom: String? = null,
-        @Query("dueTo") dueTo: String? = null
-    ): Response<ApiResponse<PaginatedResponse<ReceivableResponseDto>>>
-
     @POST("/api/receivable/receivables/opening-balance")
     suspend fun createOpeningBalance(
         @Body request: CreateStandaloneReceivableRequestDto
@@ -68,43 +57,6 @@ interface ReceivableApi {
     suspend fun createAdjustment(
         @Body request: CreateStandaloneReceivableRequestDto
     ): Response<ApiResponse<ReceivableResponseDto>>
-
-    @GET("/api/receivable/receivables/summary/customers")
-    suspend fun getCustomerReceivableSummaries(
-        @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 20,
-        @Query("dueFilter") dueFilter: String? = null
-    ): Response<ApiResponse<PaginatedResponse<CustomerReceivableSummaryResponseDto>>>
-
-    @GET("/api/receivable/receivables/{id}")
-    suspend fun getReceivableById(
-        @Path("id") id: String
-    ): Response<ApiResponse<ReceivableResponseDto>>
-
-    @POST("/api/receivable/payments")
-    suspend fun createReceivablePayment(
-        @Body request: ReceivablePaymentRequestDto
-    ): Response<ApiResponse<ReceivablePaymentResponseDto>>
-
-    @GET("/api/receivable/payments")
-    suspend fun getReceivablePayments(
-        @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 20,
-        @Query("receivableId") receivableId: String? = null,
-        @Query("customerId") customerId: String? = null,
-        @Query("method") method: String? = null,
-        @Query("userId") userId: String? = null,
-        @Query("customerSearch") customerSearch: String? = null,
-        @Query("receiverSearch") receiverSearch: String? = null,
-        @Query("status") status: String? = null,
-        @Query("dateFrom") dateFrom: String? = null,
-        @Query("dateTo") dateTo: String? = null
-    ): Response<ApiResponse<PaginatedResponse<ReceivablePaymentHistoryResponseDto>>>
-
-    @GET("/api/receivable/payments/{id}/receipt")
-    suspend fun getReceivablePaymentReceipt(
-        @Path("id") id: String
-    ): Response<ApiResponse<ReceivablePaymentHistoryResponseDto>>
 
     @POST("/api/receivable/payments/{id}/reversal")
     suspend fun reverseReceivablePayment(
@@ -169,28 +121,6 @@ data class CreateStandaloneReceivableRequestDto(
 )
 
 @Serializable
-data class CustomerReceivableSummaryResponseDto(
-    val customerId: String,
-    val customerName: String,
-    @Serializable(with = BigDecimalStringSerializer::class) val totalAmount: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val totalPaid: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val totalRemaining: BigDecimal,
-    val unpaidCount: Long,
-    val overdueCount: Long,
-    val nearestDueDate: String? = null
-)
-
-@Serializable
-data class ReceivablePaymentRequestDto(
-    val receivableId: String,
-    @Serializable(with = BigDecimalStringSerializer::class) val amount: BigDecimal,
-    val method: String,
-    val reference: String? = null,
-    val notes: String? = null,
-    val idempotencyKey: String
-)
-
-@Serializable
 data class ReverseReceivablePaymentRequestDto(
     val idempotencyKey: String,
     val reason: String
@@ -220,28 +150,3 @@ data class ReceivablePaymentResponseDto(
     val idempotentReplay: Boolean = false
 )
 
-@Serializable
-data class ReceivablePaymentHistoryResponseDto(
-    val id: String,
-    val paymentNumber: String,
-    val receivableId: String,
-    val customerId: String,
-    val customerName: String,
-    val transactionId: String? = null,
-    val source: String = "SALE",
-    @Serializable(with = BigDecimalStringSerializer::class) val amount: BigDecimal,
-    val method: String,
-    val reference: String?,
-    val notes: String?,
-    val paidAt: String,
-    val paymentDate: String,
-    val entryType: String,
-    val reversedPaymentId: String? = null,
-    val receivedBy: String,
-    val receivedByName: String,
-    @Serializable(with = BigDecimalStringSerializer::class) val balanceBefore: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val balanceAfter: BigDecimal,
-    val isReversed: Boolean = false,
-    val receivableStatus: String,
-    @Serializable(with = BigDecimalStringSerializer::class) val receivableRemainingAmount: BigDecimal
-)

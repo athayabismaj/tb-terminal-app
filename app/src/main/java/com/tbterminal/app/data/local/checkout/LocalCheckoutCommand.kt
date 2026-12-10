@@ -1,6 +1,26 @@
 package com.tbterminal.app.data.local.checkout
 
+import com.tbterminal.app.data.remote.v1.CheckoutDiscountDto
+import com.tbterminal.app.data.remote.v1.CheckoutPaymentRequestDto
+import com.tbterminal.app.data.remote.v1.SyncCheckoutItemRequestDto
+import com.tbterminal.app.data.remote.v1.SyncCheckoutTotalsDto
+import com.tbterminal.app.data.remote.v1.SyncEntityRefDto
 import java.math.BigDecimal
+
+/**
+ * Bagian body `/api/v1/sync/checkouts` hasil mesin harga lokal saat checkout offline. Identitas
+ * (clientGeneratedId, receiptNumber, occurredAt, sessionRef) dilengkapi [LocalCheckoutService].
+ */
+data class OfflineCheckoutV1Data(
+    val items: List<SyncCheckoutItemRequestDto>,
+    val transactionDiscount: CheckoutDiscountDto? = null,
+    val paymentType: String,
+    val payments: List<CheckoutPaymentRequestDto> = emptyList(),
+    val totals: SyncCheckoutTotalsDto,
+    val customerRef: SyncEntityRefDto? = null,
+    val dueDays: Int? = null,
+    val notes: String? = null,
+)
 
 data class LocalCheckoutPaymentLineCommand(
     val method: String,
@@ -34,6 +54,7 @@ data class LocalCheckoutCommand(
     val note: String? = null,
     val preAllocatedClientGeneratedId: String? = null,
     val preAllocatedReceiptNumber: String? = null,
+    val v1: OfflineCheckoutV1Data? = null,
 )
 
 data class LocalCheckoutItemCommand(

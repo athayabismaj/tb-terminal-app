@@ -373,6 +373,51 @@ data class ManagerApprovalDto(
     val usedAt: String? = null,
 )
 
+@Serializable
+data class VoidTransactionV1RequestDto(
+    val idempotencyKey: String,
+    val reason: String,
+    val managerApprovalId: String? = null,
+)
+
+@Serializable
+data class RefundTransactionV1RequestDto(
+    val idempotencyKey: String,
+    val reason: String,
+    val returnDisposition: String,
+    val managerApprovalId: String? = null,
+)
+
+@Serializable
+data class TransactionVoidV1Dto(
+    val voidId: String = "",
+    val voidNumber: String? = null,
+    val transactionId: String = "",
+    val receiptNumber: String? = null,
+    val transactionStatus: String = "VOIDED",
+    val reason: String = "",
+    val voidedByName: String? = null,
+    val managerApprovalId: String? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class TransactionRefundV1Dto(
+    val refundId: String = "",
+    val refundNumber: String = "",
+    val transactionId: String = "",
+    val receiptNumber: String? = null,
+    val transactionStatus: String = "REFUNDED",
+    val transactionAmount: Long = 0,
+    val refundType: String = "FULL",
+    val refundedAmount: Long = 0,
+    val returnDisposition: String = "",
+    val reason: String = "",
+    val requestedByName: String? = null,
+    val managerApprovalId: String? = null,
+    val createdAt: String = "",
+)
+
 // endregion
 
 // region transactions

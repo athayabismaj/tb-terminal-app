@@ -39,5 +39,7 @@ data class LocalCashSessionEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val syncedAt: Long? = null,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    /** v14: nomor SHF- dari server (null untuk sesi offline yang belum tersinkron). */
+    val sessionNumber: String? = null,
 )

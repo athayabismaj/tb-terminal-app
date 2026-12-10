@@ -18,6 +18,14 @@ fun LocalCashSessionEntity.hasUnsyncedLocalChanges(): Boolean {
     return syncStatus != SyncStatus.SYNCED || serverId.isNullOrBlank()
 }
 
+/** Label sementara sesi yang dibuka offline: nomor SHF- baru terbit dari server saat sync. */
+const val OFFLINE_SESSION_PENDING_LABEL = "Sesi offline – belum tersinkron"
+
+/** Nomor sesi untuk ditampilkan: SHF-… dari server, atau label sementara sesi offline. */
+fun LocalCashSessionEntity.displaySessionNumber(): String? =
+    sessionNumber?.takeIf(String::isNotBlank)
+        ?: OFFLINE_SESSION_PENDING_LABEL.takeIf { serverId.isNullOrBlank() }
+
 fun CashSession.toLocalCashSessionEntity(
     existing: LocalCashSessionEntity? = null,
     now: Long = System.currentTimeMillis()

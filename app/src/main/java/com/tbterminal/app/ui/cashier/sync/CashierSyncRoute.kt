@@ -1,5 +1,7 @@
 package com.tbterminal.app.ui.cashier.sync
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -12,10 +14,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tbterminal.app.data.repository.CashierSyncItemUi
 import com.tbterminal.app.data.repository.CashierSyncRepository
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.SyncManager
+import com.tbterminal.app.data.sync.v1.V1SyncEngine
 import com.tbterminal.app.navigation.AppAccessPolicy
 import com.tbterminal.app.navigation.AppCapability
 import com.tbterminal.app.ui.dashboard.admin.AdminDashboardShell
@@ -34,6 +38,8 @@ fun CashierSyncRoute(
     offlineSyncScheduler: OfflineSyncScheduler,
     syncManager: SyncManager,
     backendHealthMonitor: BackendHealthMonitor,
+    syncEngine: V1SyncEngine?,
+    ownerUserIdProvider: () -> String?,
     onBack: () -> Unit,
     onDashboardClick: () -> Unit,
     onPosClick: () -> Unit,
@@ -50,8 +56,12 @@ fun CashierSyncRoute(
             offlineSyncScheduler = offlineSyncScheduler,
             syncManager = syncManager,
             backendHealthMonitor = backendHealthMonitor,
+            syncEngine = syncEngine,
+            ownerUserIdProvider = ownerUserIdProvider,
         )
     }
+    val activityContext = LocalContext.current
+    val shareData: (CashierSyncItemUi) -> Unit = { item -> shareSyncPayload(activityContext, item) }
     val viewModel: CashierSyncViewModel = viewModel(
         factory = CashierSyncViewModel.factory(
             repository = cashierSyncRepository,
@@ -104,6 +114,8 @@ fun CashierSyncRoute(
                 onSyncNowClick = viewModel::onSyncNowClick,
                 onRefreshServerStatus = viewModel::refreshServerStatus,
                 onDismissFeedback = viewModel::clearFeedback,
+                onShareData = shareData,
+                onDeleteItem = viewModel::deleteItem,
                 modifier = contentModifier,
             )
         }
@@ -129,8 +141,22 @@ fun CashierSyncRoute(
                 onSyncNowClick = viewModel::onSyncNowClick,
                 onRefreshServerStatus = viewModel::refreshServerStatus,
                 onDismissFeedback = viewModel::clearFeedback,
+                onShareData = shareData,
+                onDeleteItem = viewModel::deleteItem,
                 modifier = contentModifier,
             )
         }
     }
+}
+
+/** "Salin/Bagikan data": kirim payload JSON beku apa adanya lewat share sheet Android. */
+private fun shareSyncPayload(context: Context, item: CashierSyncItemUi) {
+    val payload = item.payloadJson?.takeIf(String::isNotBlank) ?: return
+    val subject = listOfNotNull(item.title, item.documentNumber, item.errorCode).joinToString(" · ")
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, payload)
+    }
+    runCatching { context.startActivity(Intent.createChooser(send, "Salin/Bagikan data")) }
 }

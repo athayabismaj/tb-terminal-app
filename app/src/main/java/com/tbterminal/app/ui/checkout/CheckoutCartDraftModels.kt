@@ -38,7 +38,9 @@ internal data class PersistedCartItemDraft(
     val contractorBaseUnitPrice: String = "0",
     val masterUnitDiscount: String = "0",
     val isMasterDiscountApplied: Boolean = false,
-    val isContractorPriceApplied: Boolean = false
+    val isContractorPriceApplied: Boolean = false,
+    val catalogDiscountType: String? = null,
+    val catalogDiscountValue: String? = null,
 )
 
 @Serializable
@@ -84,7 +86,9 @@ internal fun CartItem.toPersistedDraft(): PersistedCartItemDraft {
         contractorBaseUnitPrice = contractorBaseUnitPrice.toPlainString(),
         masterUnitDiscount = masterUnitDiscount.toPlainString(),
         isMasterDiscountApplied = isMasterDiscountApplied,
-        isContractorPriceApplied = isContractorPriceApplied
+        isContractorPriceApplied = isContractorPriceApplied,
+        catalogDiscountType = catalogDiscountType,
+        catalogDiscountValue = catalogDiscountValue?.toPlainString(),
     )
 }
 
@@ -131,7 +135,9 @@ internal fun PersistedCartItemDraft.toFallbackCartItemOrNull(): CartItem? {
         masterUnitDiscount = parsedMasterDiscount,
         hasManualDiscountOverride = hasManualDiscountOverride,
         isMasterDiscountApplied = isMasterDiscountApplied,
-        baseUnitId = baseUnitId
+        baseUnitId = baseUnitId,
+        catalogDiscountType = catalogDiscountType,
+        catalogDiscountValue = catalogDiscountValue?.toBigDecimalOrNull(),
     )
 }
 

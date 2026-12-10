@@ -47,9 +47,6 @@ import com.tbterminal.app.data.repository.CheckoutRepository
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.data.repository.RepositoryResult
-import com.tbterminal.app.data.sync.OfflineCashExpenseSyncResult
-import com.tbterminal.app.data.sync.OfflineCashExpenseSyncService
-import com.tbterminal.app.data.sync.OfflineCashSessionSyncService
 import com.tbterminal.app.ui.cash.components.applyPettyCashQuickChip
 import com.tbterminal.app.ui.checkout.CheckoutViewModel
 import com.tbterminal.app.ui.checkout.PaymentMethod
@@ -123,90 +120,6 @@ class CashReconciliationMoneyInputTest {
         server.shutdown()
         database.close()
         Dispatchers.resetMain()
-    }
-
-    @Test
-    fun offlineExpense_parsesPlainAndThousandSeparatedInputs_andSyncsExactAmount() = runTest(testDispatcher) {
-        val sessionLocalId = database.cashSessionDao().upsert(
-            LocalCashSessionEntity(
-                serverId = "srv-sess-1",
-                clientGeneratedId = "sess-local-1",
-                deviceId = "android-dev-1",
-                cashierUserId = "kasir-1",
-                status = "OPEN",
-                openedAt = 1_700_000_000_000L,
-                startingCash = ScaledDecimal2.ofWhole(500_000L),
-                syncStatus = SyncStatus.SYNCED
-            )
-        )
-
-        val localSessionService = LocalCashSessionService(database, deviceId = "android-dev-1")
-        val localExpenseService = LocalCashExpenseService(database, deviceId = "android-dev-1")
-        val vm = CashReconciliationViewModel(
-            repository = OfflineCashRepo(),
-            cashSessionLocalDataSource = CashSessionLocalDataSource(database.cashSessionDao()),
-            localCashSessionService = localSessionService,
-            localCashExpenseService = localExpenseService,
-            cashierUserId = "kasir-1",
-            actorRole = "KASIR"
-        )
-        advanceUntilIdle()
-
-        val sessionSync = OfflineCashSessionSyncService(database, salesApi, "android-dev-1")
-        val expenseSync = OfflineCashExpenseSyncService(database, salesApi, "android-dev-1", sessionSync)
-
-        val cases = listOf(
-            Triple("20000", ScaledDecimal2.ofWhole(20_000L), "20000.00"),
-            Triple("20.000", ScaledDecimal2.ofWhole(20_000L), "20000.00"),
-            Triple("1.250.000", ScaledDecimal2.ofWhole(1_250_000L), "1250000.00"),
-            Triple("20000,00", ScaledDecimal2.ofWhole(20_000L), "20000.00"),
-            Triple("20.000,0", ScaledDecimal2.ofWhole(20_000L), "20000.00"),
-            Triple(applyPettyCashQuickChip("", 20_000L), ScaledDecimal2.ofWhole(20_000L), "20000.00"),
-        )
-
-        cases.forEachIndexed { index, (input, expectedScaled, expectedSyncAmount) ->
-            vm.showPettyCashDialog(CashMovementType.CASH_OUT)
-            vm.onPettyCashAmountChanged(input)
-            vm.onPettyCashDescriptionChanged("Bensin $index")
-            vm.addPettyCash()
-            advanceUntilIdle()
-
-            assertNull("Unexpected error for input '$input': ${vm.uiState.value.errorMessage}", vm.uiState.value.errorMessage)
-
-            val savedExpenses = database.cashExpenseDao().getByCashSession(sessionLocalId)
-            assertEquals(index + 1, savedExpenses.size)
-            val saved = savedExpenses.maxBy { it.localId }
-            assertEquals("Wrong Room amount for input '$input'", expectedScaled, saved.amount)
-
-            server.enqueue(
-                MockResponse()
-                    .setResponseCode(200)
-                    .setBody(
-                        """{"success":true,"data":{"syncStatus":"CREATED","serverExpenseId":"srv-exp-$index","syncedAt":"2026-11-26T09:00:00Z"}}"""
-                    )
-            )
-            val syncResult = expenseSync.syncExpense(saved.localId)
-            assertTrue(
-                "Expected sync success for '$input', got ${(syncResult as? OfflineCashExpenseSyncResult.Failed)?.message}",
-                syncResult is OfflineCashExpenseSyncResult.Success
-            )
-            val requestJson = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-            assertEquals("Wrong synced amount for input '$input'", expectedSyncAmount, requestJson["amount"]?.jsonPrimitive?.content)
-        }
-
-        val countBeforeRejected = database.cashExpenseDao().getByCashSession(sessionLocalId).size
-        vm.showPettyCashDialog(CashMovementType.CASH_OUT)
-        vm.onPettyCashAmountChanged("0")
-        vm.onPettyCashDescriptionChanged("Bensin 0")
-        vm.addPettyCash()
-        advanceUntilIdle()
-        assertEquals("Nominal harus lebih besar dari nol.", vm.uiState.value.errorMessage)
-
-        vm.onPettyCashAmountChanged("1.500,50")
-        vm.addPettyCash()
-        advanceUntilIdle()
-        assertEquals("Nominal wajib diisi dengan angka valid.", vm.uiState.value.errorMessage)
-        assertEquals(countBeforeRejected, database.cashExpenseDao().getByCashSession(sessionLocalId).size)
     }
 
     @Test

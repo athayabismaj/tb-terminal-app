@@ -65,6 +65,7 @@ internal fun CheckoutUiState.buildPreviewCommand(
         customerId = selectedCustomer?.id,
         paymentType = paymentType,
         hasCashPayment = hasCash,
+        quotationId = activeQuotationId?.takeIf(String::isNotBlank),
     )
 }
 

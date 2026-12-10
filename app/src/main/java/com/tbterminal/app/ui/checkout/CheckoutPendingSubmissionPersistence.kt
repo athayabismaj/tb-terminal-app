@@ -20,7 +20,8 @@ internal data class PersistedCheckoutSubmitItem(
     val quantity: String,
     val discountType: String? = null,
     val discountValue: String? = null,
-    val note: String? = null
+    val note: String? = null,
+    val unitId: String? = null,
 )
 
 @Serializable
@@ -49,6 +50,7 @@ internal data class PersistedCheckoutSubmitCommand(
     val deviceId: String? = null,
     val clientGeneratedId: String? = null,
     val expectedTotal: Long? = null,
+    val quotationId: String? = null,
 )
 
 @Serializable
@@ -290,7 +292,8 @@ private fun CheckoutSubmitCommand.toPersisted(): PersistedCheckoutSubmitCommand 
                 quantity = item.quantity.stripTrailingZeros().toPlainString(),
                 discountType = item.discountRequest?.type?.name,
                 discountValue = item.discountRequest?.value?.stripTrailingZeros()?.toPlainString(),
-                note = item.note
+                note = item.note,
+                unitId = item.unitId,
             )
         },
         paymentMethod = paymentMethod,
@@ -314,6 +317,7 @@ private fun CheckoutSubmitCommand.toPersisted(): PersistedCheckoutSubmitCommand 
         deviceId = deviceId,
         clientGeneratedId = clientGeneratedId,
         expectedTotal = expectedTotal,
+        quotationId = quotationId,
     )
 }
 
@@ -331,7 +335,8 @@ private fun PersistedCheckoutSubmitCommand.toDomainOrNull(expectedKey: String): 
             productId = item.productId,
             quantity = qty,
             discountRequest = itemDiscount,
-            note = item.note
+            note = item.note,
+            unitId = item.unitId,
         )
     }
 
@@ -364,5 +369,6 @@ private fun PersistedCheckoutSubmitCommand.toDomainOrNull(expectedKey: String): 
         deviceId = deviceId,
         clientGeneratedId = clientGeneratedId,
         expectedTotal = expectedTotal,
+        quotationId = quotationId,
     )
 }

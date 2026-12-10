@@ -102,6 +102,7 @@ import com.tbterminal.app.ui.dashboard.owner.OwnerIcons
 import com.tbterminal.app.ui.dashboard.owner.OwnerVectorIcon
 import com.tbterminal.app.ui.dashboard.owner.ownerTextStyle
 import com.tbterminal.app.ui.offline.OfflineStatusIndicatorHost
+import com.tbterminal.app.ui.components.notifications.StatusBannerHost
 import com.tbterminal.app.ui.theme.Brand
 import com.tbterminal.app.ui.theme.BrandTint
 import com.tbterminal.app.ui.theme.ChipBg
@@ -384,6 +385,7 @@ fun CashierDashboardShell(
                         .weight(1f)
                         .fillMaxHeight()
                 ) {
+                    StatusBannerHost(offlineStatus = offlineStatus, onBannerClick = openSyncData)
                     content(Modifier.weight(1f))
                 }
             }
@@ -431,6 +433,7 @@ fun CashierDashboardShell(
                         )
                     }
                 }
+                StatusBannerHost(offlineStatus = offlineStatus, onBannerClick = openSyncData)
                 content(Modifier.weight(1f))
                 if (showBottomBar) {
                     CashierBottomNavigation(

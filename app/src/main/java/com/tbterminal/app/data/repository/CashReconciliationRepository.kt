@@ -1,26 +1,19 @@
 package com.tbterminal.app.data.repository
 
-import com.tbterminal.app.data.local.database.TransactionHistoryCacheStore
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.CashSessionPage
 import com.tbterminal.app.data.model.CashExpense
 import com.tbterminal.app.data.model.CashExpensePage
-import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.model.CashTransactionDetail
-import com.tbterminal.app.data.model.CashTransactionItem
 import com.tbterminal.app.data.model.CashTransactionPage
 import com.tbterminal.app.data.model.TransactionVoidResult
 import com.tbterminal.app.data.model.TransactionRefundResult
 import com.tbterminal.app.data.model.RefundDisposition
 import com.tbterminal.app.data.remote.CashSessionResponseDto
 import com.tbterminal.app.data.remote.CloseSessionRequestDto
-import com.tbterminal.app.data.remote.OpenSessionRequestDto
 import com.tbterminal.app.data.remote.PaginatedResponse
 import com.tbterminal.app.data.remote.SalesApi
-import com.tbterminal.app.data.remote.SalesTransactionSummaryDto
 import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
-import com.tbterminal.app.data.remote.TransactionDetailDto
-import com.tbterminal.app.data.remote.TransactionItemDto
 import com.tbterminal.app.data.remote.safeApiCall
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import java.math.BigDecimal
@@ -89,10 +82,14 @@ interface CashReconciliationRepository {
     ): RepositoryResult<CashTransactionDetail>
 }
 
+/**
+ * Sisa endpoint Ktor khusus OWNER (riwayat sesi, tutup paksa, riwayat pengeluaran). Semua alur kasir
+ * (sesi aktif, buka/tutup, pengeluaran, transaksi, void/refund, pelunasan) sudah lewat `/api/v1`
+ * di `V1CashReconciliationRepository`; pemanggilan ke sini berarti wiring v1 hilang.
+ */
 class RemoteCashReconciliationRepository(
     private val salesApi: SalesApi,
     private val backendHealthMonitor: BackendHealthMonitor? = null,
-    private val transactionHistoryCacheStore: TransactionHistoryCacheStore? = null,
 ) : CashReconciliationRepository {
     override suspend fun getSessions(
         page: Int,
@@ -115,20 +112,6 @@ class RemoteCashReconciliationRepository(
             }
     }
 
-    override suspend fun getActiveSession(): RepositoryResult<CashSession?> {
-        return safeApiCall { salesApi.getActiveSession() }
-            .toRepositoryResult { response ->
-                if (!response.success) {
-                    RepositoryResult.Error(
-                        code = response.code ?: "CASH_SESSION_FAILED",
-                        message = response.message ?: response.error ?: "Sesi kas gagal dimuat."
-                    )
-                } else {
-                    RepositoryResult.Success(response.data?.toCashSession())
-                }
-            }.updateBackendHealth()
-    }
-
     override suspend fun getSessionById(id: String): RepositoryResult<CashSession> {
         return safeApiCall { salesApi.getSessionById(id) }
             .toRepositoryResult { response ->
@@ -142,43 +125,6 @@ class RemoteCashReconciliationRepository(
                     RepositoryResult.Success(session.toCashSession())
                 }
             }
-    }
-
-    override suspend fun openSession(startingCash: BigDecimal): RepositoryResult<CashSession> {
-        return safeApiCall { salesApi.openSession(OpenSessionRequestDto(startingCash)) }
-            .toRepositoryResult { response ->
-                val session = response.data
-                if (!response.success || session == null) {
-                    RepositoryResult.Error(
-                        code = response.code ?: "OPEN_CASH_SESSION_FAILED",
-                        message = response.message ?: response.error ?: "Sesi kas gagal dibuka."
-                    )
-                } else {
-                    RepositoryResult.Success(session.toCashSession())
-                }
-            }.updateBackendHealth()
-    }
-
-    override suspend fun closeSession(
-        endingCashPhysical: BigDecimal,
-        notes: String?
-    ): RepositoryResult<CashSession> {
-        val request = CloseSessionRequestDto(
-            endingCashPhysical = endingCashPhysical,
-            notes = notes
-        )
-        return safeApiCall { salesApi.closeSession(request) }
-            .toRepositoryResult { response ->
-                val session = response.data
-                if (!response.success || session == null) {
-                    RepositoryResult.Error(
-                        code = response.code ?: "CLOSE_CASH_SESSION_FAILED",
-                        message = response.message ?: response.error ?: "Sesi kas gagal ditutup."
-                    )
-                } else {
-                    RepositoryResult.Success(session.toCashSession())
-                }
-            }.updateBackendHealth()
     }
 
     override suspend fun forceCloseSession(
@@ -204,6 +150,9 @@ class RemoteCashReconciliationRepository(
             }.updateBackendHealth()
     }
 
+    override suspend fun getActiveSession(): RepositoryResult<CashSession?> = migrated()
+    override suspend fun openSession(startingCash: BigDecimal): RepositoryResult<CashSession> = migrated()
+    override suspend fun closeSession(endingCashPhysical: BigDecimal, notes: String?): RepositoryResult<CashSession> = migrated()
     override suspend fun getTransactions(
         page: Int,
         limit: Int,
@@ -215,159 +164,28 @@ class RemoteCashReconciliationRepository(
         paymentMethod: String?,
         status: String?,
         startDate: String?,
-        endDate: String?
-    ): RepositoryResult<CashTransactionPage> {
-        return safeApiCall {
-            salesApi.getTransactions(
-                page = page, 
-                limit = limit, 
-                sessionId = sessionId,
-                search = search,
-                receiptNumber = receiptNumber,
-                cashierId = cashierId,
-                customerId = customerId,
-                paymentMethod = paymentMethod,
-                status = status,
-                startDate = startDate,
-                endDate = endDate
-            )
-        }.toRepositoryResult { response ->
-            val transactionPage = response.data
-            if (!response.success || transactionPage == null) {
-                RepositoryResult.Error(
-                    code = response.code ?: "CASH_TRANSACTIONS_FAILED",
-                    message = response.message ?: response.error ?: "Transaksi kas gagal dimuat."
-                )
-            } else {
-                val pageData = transactionPage.toCashTransactionPage()
-                transactionHistoryCacheStore?.upsertSummaries(pageData.data)
-                RepositoryResult.Success(pageData)
-            }
-        }.updateBackendHealth()
-    }
-
-    override suspend fun voidTransaction(
-        id: String,
-        reason: String,
-        idempotencyKey: String,
-        managerApprovalId: String?,
-    ): RepositoryResult<TransactionVoidResult> {
-        val request = buildVoidTransactionRequest(idempotencyKey, reason, managerApprovalId)
-        return safeApiCall { salesApi.voidTransaction(id, request) }.toRepositoryResult { response ->
-            val result = response.data
-            if (!response.success || result == null) {
-                RepositoryResult.Error(
-                    response.code ?: "VOID_TRANSACTION_FAILED",
-                    response.message ?: response.error ?: "Transaksi gagal dibatalkan."
-                )
-            } else {
-                val voidResult = TransactionVoidResult(
-                    voidId = result.voidId,
-                    transactionId = result.transactionId,
-                    receiptId = result.receiptId,
-                    reason = result.reason,
-                    voidedAt = result.voidedAt,
-                    idempotentReplay = result.idempotentReplay,
-                    voidedByName = result.voidedByName,
-                )
-                transactionHistoryCacheStore?.markVoided(
-                    serverId = id,
-                    voidedAt = result.voidedAt,
-                    voidReason = result.reason,
-                    voidedByName = result.voidedByName,
-                )
-                RepositoryResult.Success(voidResult)
-            }
-        }
-    }
-
+        endDate: String?,
+    ): RepositoryResult<CashTransactionPage> = migrated()
+    override suspend fun getTransactionById(id: String): RepositoryResult<CashTransactionDetail> = migrated()
+    override suspend fun voidTransaction(id: String, reason: String, idempotencyKey: String, managerApprovalId: String?): RepositoryResult<TransactionVoidResult> = migrated()
     override suspend fun refundTransaction(
         id: String,
         reason: String,
         disposition: RefundDisposition,
         idempotencyKey: String,
         managerApprovalId: String?,
-    ): RepositoryResult<TransactionRefundResult> {
-        val request = buildRefundTransactionRequest(
-            idempotencyKey,
-            reason,
-            disposition,
-            managerApprovalId,
-        )
-        return safeApiCall { salesApi.refundTransaction(id, request) }.toRepositoryResult { response ->
-            val result = response.data
-            if (!response.success || result == null) {
-                RepositoryResult.Error(
-                    response.code ?: "REFUND_TRANSACTION_FAILED",
-                    response.message ?: response.error ?: "Transaksi gagal direfund.",
-                )
-            } else {
-                val parsedDisposition = RefundDisposition.entries.firstOrNull {
-                    it.apiValue.equals(result.returnDisposition, ignoreCase = true)
-                }
-                if (parsedDisposition == null) {
-                    RepositoryResult.Error(
-                        code = "INVALID_RESPONSE",
-                        message = "Disposisi refund dari server tidak valid.",
-                    )
-                } else {
-                    val refundResult = TransactionRefundResult(
-                        refundId = result.refundId,
-                        refundNumber = result.refundNumber,
-                        transactionId = result.transactionId,
-                        status = result.status,
-                        transactionAmount = result.transactionAmount,
-                        refundedAmount = result.refundedAmount,
-                        returnDisposition = parsedDisposition,
-                        reason = result.reason,
-                        createdAt = result.createdAt,
-                        idempotentReplay = result.idempotentReplay,
-                    )
-                    transactionHistoryCacheStore?.markRefunded(
-                        serverId = id,
-                        refundResult = refundResult,
-                    )
-                    RepositoryResult.Success(refundResult)
-                }
-            }
-        }
-    }
+    ): RepositoryResult<TransactionRefundResult> = migrated()
+    override suspend fun addExpense(amount: BigDecimal, description: String): RepositoryResult<CashExpense> = migrated()
+    override suspend fun getExpenses(sessionId: String): RepositoryResult<List<CashExpense>> = migrated()
+    override suspend fun payTransactionDebt(
+        transactionId: String,
+        amount: BigDecimal,
+        method: String,
+        idempotencyKey: String?,
+    ): RepositoryResult<CashTransactionDetail> = migrated()
 
-    override suspend fun getTransactionById(id: String): RepositoryResult<CashTransactionDetail> {
-        return safeApiCall { salesApi.getTransactionById(id) }
-            .toRepositoryResult { response ->
-                val transaction = response.data
-                if (!response.success || transaction == null) {
-                    RepositoryResult.Error(
-                        code = response.code ?: "TRANSACTION_DETAIL_FAILED",
-                        message = response.message ?: response.error ?: "Detail transaksi gagal dimuat."
-                    )
-                } else {
-                    val detail = transaction.toCashTransactionDetail()
-                    transactionHistoryCacheStore?.upsertDetail(detail)
-                    RepositoryResult.Success(detail)
-                }
-            }.updateBackendHealth()
-    }
-
-    override suspend fun addExpense(amount: BigDecimal, description: String): RepositoryResult<CashExpense> {
-        val request = com.tbterminal.app.data.remote.CashExpenseRequestDto(
-            amount = amount,
-            description = description
-        )
-        return safeApiCall { salesApi.addExpense(request) }
-            .toRepositoryResult { response ->
-                val expense = response.data
-                if (!response.success || expense == null) {
-                    RepositoryResult.Error(
-                        code = response.code ?: "ADD_EXPENSE_FAILED",
-                        message = response.message ?: response.error ?: "Gagal mencatat pengeluaran."
-                    )
-                } else {
-                    RepositoryResult.Success(expense.toCashExpense())
-                }
-            }.updateBackendHealth()
-    }
+    private fun migrated(): RepositoryResult.Error =
+        RepositoryResult.Error("ENDPOINT_MIGRATED", "Fitur ini memakai API v1. Muat ulang aplikasi.")
 
     private fun <T> RepositoryResult<T>.updateBackendHealth(): RepositoryResult<T> {
         when {
@@ -375,21 +193,6 @@ class RemoteCashReconciliationRepository(
             ServerUnavailabilityClassifier.isServerUnavailable(this) -> backendHealthMonitor?.markUnreachable()
         }
         return this
-    }
-
-    override suspend fun getExpenses(sessionId: String): RepositoryResult<List<CashExpense>> {
-        return safeApiCall { salesApi.getExpenses(sessionId) }
-            .toRepositoryResult { response ->
-                val expenses = response.data ?: emptyList()
-                if (!response.success) {
-                    RepositoryResult.Error(
-                        code = response.code ?: "GET_EXPENSES_FAILED",
-                        message = response.message ?: response.error ?: "Gagal memuat pengeluaran."
-                    )
-                } else {
-                    RepositoryResult.Success(expenses.map { it.toCashExpense() })
-                }
-            }
     }
 
     override suspend fun getExpenseHistory(
@@ -413,65 +216,7 @@ class RemoteCashReconciliationRepository(
             }
     }
 
-    override suspend fun payTransactionDebt(
-        transactionId: String,
-        amount: BigDecimal,
-        method: String,
-        idempotencyKey: String?
-    ): RepositoryResult<CashTransactionDetail> {
-        val request = buildPayDebtRequest(
-            amount = amount,
-            method = method,
-            idempotencyKey = idempotencyKey
-        )
-        return safeApiCall { salesApi.payTransactionDebt(transactionId, request) }
-            .toRepositoryResult { response ->
-                val transaction = response.data
-                if (!response.success || transaction == null) {
-                    RepositoryResult.Error(
-                        code = response.code ?: "PAY_DEBT_FAILED",
-                        message = response.message ?: response.error ?: "Gagal mencatat pelunasan."
-                    )
-                } else {
-                    val detail = transaction.toCashTransactionDetail()
-                    transactionHistoryCacheStore?.upsertDetail(detail)
-                    RepositoryResult.Success(detail)
-                }
-            }
-    }
 }
-
-internal fun buildPayDebtRequest(
-    amount: BigDecimal,
-    method: String,
-    idempotencyKey: String? = null,
-) = com.tbterminal.app.data.remote.PayDebtRequestDto(
-    amount = amount,
-    method = method,
-    idempotencyKey = idempotencyKey,
-)
-
-internal fun buildVoidTransactionRequest(
-    idempotencyKey: String,
-    reason: String,
-    managerApprovalId: String?,
-) = com.tbterminal.app.data.remote.VoidTransactionRequestDto(
-    idempotencyKey = idempotencyKey,
-    reason = reason.trim(),
-    managerApprovalId = managerApprovalId,
-)
-
-internal fun buildRefundTransactionRequest(
-    idempotencyKey: String,
-    reason: String,
-    disposition: RefundDisposition,
-    managerApprovalId: String?,
-) = com.tbterminal.app.data.remote.RefundTransactionRequestDto(
-    idempotencyKey = idempotencyKey,
-    reason = reason.trim(),
-    returnDisposition = disposition.apiValue,
-    managerApprovalId = managerApprovalId,
-)
 
 private fun com.tbterminal.app.data.remote.CashExpenseResponseDto.toCashExpense(): CashExpense {
     return CashExpense(
@@ -515,101 +260,6 @@ private fun CashSessionResponseDto.toCashSession(): CashSession {
 private fun PaginatedResponse<CashSessionResponseDto>.toCashSessionPage(): CashSessionPage {
     return CashSessionPage(
         data = data.map { it.toCashSession() },
-        total = total,
-        page = page,
-        limit = limit,
-        totalPages = totalPages
-    )
-}
-
-private fun SalesTransactionSummaryDto.toCashTransaction(): CashTransaction {
-    return CashTransaction(
-        id = id,
-        receiptId = receiptId.orGeneratedReceiptId(id),
-        sessionId = sessionId,
-        customerId = customerId,
-        customerName = customerName,
-        cashierId = cashierId,
-        cashierName = cashierName,
-        paymentMethods = paymentMethods,
-        type = type,
-        status = status,
-        total = total,
-        paidAmount = paidAmount,
-        remainingAmount = remainingAmount,
-        createdAt = createdAt,
-        voidedAt = voidedAt,
-        voidReason = voidReason
-    )
-}
-
-private fun TransactionDetailDto.toCashTransactionDetail(): CashTransactionDetail {
-    return CashTransactionDetail(
-        id = id,
-        receiptId = receiptId.orGeneratedReceiptId(id),
-        sessionId = sessionId,
-        customerId = customerId,
-        customerName = customerName,
-        userId = userId,
-        cashierName = cashierName,
-        paymentMethods = paymentMethods,
-        payments = payments.map {
-            com.tbterminal.app.data.model.TransactionPaymentDetail(
-                id = it.id,
-                method = it.method,
-                amount = it.amount,
-                reference = it.reference,
-                paymentSource = it.paymentSource,
-                paidAt = it.paidAt
-            )
-        },
-        type = type,
-        status = status,
-        grossSubtotal = grossSubtotal,
-        itemDiscountTotal = itemDiscountTotal,
-        transactionDiscountAmount = transactionDiscountAmount,
-        totalDiscountAmount = totalDiscountAmount,
-        taxEnabled = taxEnabled,
-        taxMode = taxMode,
-        taxRate = taxRate,
-        taxLabel = taxLabel,
-        taxableBase = taxableBase,
-        taxAmount = taxAmount,
-        roundingAmount = roundingAmount,
-        total = total,
-        paidAmount = paidAmount,
-        amountTendered = amountTendered,
-        changeAmount = changeAmount,
-        createdAt = createdAt,
-        voidedAt = voidedAt,
-        voidedByName = voidedByName,
-        voidReason = voidReason,
-        notes = notes,
-        items = items.map { it.toCashTransactionItem() }
-    )
-}
-
-private fun String?.orGeneratedReceiptId(transactionId: String): String {
-    return this?.takeIf(String::isNotBlank)
-        ?: "TRX-${transactionId.take(8).uppercase()}"
-}
-
-private fun TransactionItemDto.toCashTransactionItem(): CashTransactionItem {
-    return CashTransactionItem(
-        productId = productId,
-        productName = productName,
-        unitId = unitId,
-        unitName = unitName?.trim()?.takeIf(String::isNotBlank),
-        quantity = quantity,
-        priceAtTransaction = priceAtTransaction,
-        subtotal = subtotal,
-        note = note
-    )
-}
-
-private fun PaginatedResponse<SalesTransactionSummaryDto>.toCashTransactionPage(): CashTransactionPage {
-    return CashTransactionPage(
-        data = data.map { it.toCashTransaction() },
         total = total,
         page = page,
         limit = limit,

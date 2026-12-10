@@ -737,9 +737,9 @@ class SubmissionIdempotencyPersistenceTest {
         vm2.submitRefund()
         assertEquals(ManagerApprovalAction.REFUND_TRANSACTION, vm2.uiState.value.pendingManagerApprovalAction)
 
-        // Simulate backend answering 409 DUPLICATE_DATA (uq_transaction_refund_transaction) -> recovers cleanly
+        // Backend answers 409 TRANSACTION_ALREADY_FINAL (status REFUNDED) -> recovers cleanly
         cashRepo.detail = cashRepo.detail.copy(status = "REFUNDED")
-        cashRepo.nextRefundResult = RepositoryResult.Error("DUPLICATE_DATA", "Data sudah ada")
+        cashRepo.nextRefundResult = RepositoryResult.Error("TRANSACTION_ALREADY_FINAL", "Transaksi sudah final", details = kotlinx.serialization.json.buildJsonObject { put("status", kotlinx.serialization.json.JsonPrimitive("REFUNDED")) })
         vm2.onManagerApprovalGranted(
             ManagerApprovalGrant(
                 approvalId = "approval-2",
@@ -760,7 +760,7 @@ class SubmissionIdempotencyPersistenceTest {
         assertEquals("Transaksi sudah pernah direfund.", vm2.uiState.value.receiptMessage)
         assertEquals("REFUNDED", vm2.uiState.value.selectedTransaction?.status)
 
-        // 2. Void: expired approval preserves key across restart and recovers on TRANSACTION_ALREADY_VOIDED
+        // 2. Void: expired approval preserves key across restart and recovers on TRANSACTION_ALREADY_FINAL (VOIDED)
         cashRepo.detail = cashRepo.detail.copy(status = "LUNAS")
         val vm3 = CashierTransactionHistoryViewModel(
             repository = cashRepo,
@@ -801,7 +801,7 @@ class SubmissionIdempotencyPersistenceTest {
         vm4.showVoidDialog()
         vm4.submitVoid()
         cashRepo.detail = cashRepo.detail.copy(status = "VOIDED")
-        cashRepo.nextVoidResult = RepositoryResult.Error("TRANSACTION_ALREADY_VOIDED", "Transaksi sudah pernah dibatalkan")
+        cashRepo.nextVoidResult = RepositoryResult.Error("TRANSACTION_ALREADY_FINAL", "Transaksi sudah final", details = kotlinx.serialization.json.buildJsonObject { put("status", kotlinx.serialization.json.JsonPrimitive("VOIDED")) })
         vm4.onManagerApprovalGranted(
             ManagerApprovalGrant(
                 approvalId = "approval-v2",

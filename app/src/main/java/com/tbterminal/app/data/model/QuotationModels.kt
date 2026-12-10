@@ -88,6 +88,8 @@ data class CreateQuotationItemCommand(
     val qty: BigDecimal,
     val discountRequest: CheckoutDiscount? = null,
     val note: String? = null,
+    /** Satuan sekunder (null = satuan dasar); [qty] dalam satuan ini. */
+    val unitId: String? = null,
 )
 
 data class CreateQuotationCommand(

@@ -91,8 +91,9 @@ class OnlineCheckoutQuantityResolverTest {
 
         assertTrue(result is OnlineCheckoutItemsResult.Success)
         val item = (result as OnlineCheckoutItemsResult.Success).items.single()
-        assertEquals(0, BigDecimal("7.5").compareTo(item.quantity))
-        assertEquals("7.5", item.quantity.toPlainString())
+        // Dikirim dalam satuan sekunder: 3 kaleng + unitId; server mengonversi ke 7,5 liter.
+        assertEquals("3", item.quantity.toPlainString())
+        assertEquals("unit-kaleng", item.unitId)
     }
 
     @Test
@@ -113,7 +114,8 @@ class OnlineCheckoutQuantityResolverTest {
             )
         )
         assertTrue(validResult is OnlineCheckoutItemsResult.Success)
-        assertEquals("3.75", (validResult as OnlineCheckoutItemsResult.Success).items.single().quantity.toPlainString())
+        assertEquals("3", (validResult as OnlineCheckoutItemsResult.Success).items.single().quantity.toPlainString())
+        assertEquals("unit-btg", validResult.items.single().unitId)
 
         val invalidResult = resolveOnlineCheckoutItems(
             listOf(
@@ -138,7 +140,7 @@ class OnlineCheckoutQuantityResolverTest {
     }
 
     @Test
-    fun `duplicate productId with base and secondary units is blocked`() {
+    fun `same product in base and secondary units becomes two lines`() {
         val result = resolveOnlineCheckoutItems(
             listOf(
                 CartItem(
@@ -164,15 +166,13 @@ class OnlineCheckoutQuantityResolverTest {
             )
         )
 
-        assertTrue(result is OnlineCheckoutItemsResult.Error)
-        assertEquals(
-            "Produk yang sama tidak boleh muncul lebih dari sekali dalam keranjang",
-            (result as OnlineCheckoutItemsResult.Error).message,
-        )
+        val items = (result as OnlineCheckoutItemsResult.Success).items
+        assertEquals(listOf(null, "unit-dus"), items.map { it.unitId })
+        assertEquals(listOf("2", "1"), items.map { it.quantity.toPlainString() })
     }
 
     @Test
-    fun `checkoutViewModel sends exact 7_5 quantity for 3x2_5 in both preview and submit`() = runTest(testDispatcher) {
+    fun `checkoutViewModel sends secondary qty and unitId in both preview and submit`() = runTest(testDispatcher) {
         val fakeRepo = RecordingCheckoutRepository()
         val vm = buildViewModel(
             checkoutRepository = fakeRepo,
@@ -201,15 +201,17 @@ class OnlineCheckoutQuantityResolverTest {
         advanceUntilIdle()
 
         val previewCmd = fakeRepo.previewCommands.single()
-        assertEquals("7.5", previewCmd.items.single().quantity.toPlainString())
+        assertEquals("3", previewCmd.items.single().quantity.toPlainString())
+        assertEquals("unit-kaleng", previewCmd.items.single().unitId)
 
         val submitCmd = fakeRepo.submitCommands.single()
-        assertEquals("7.5", submitCmd.items.single().quantity.toPlainString())
+        assertEquals("3", submitCmd.items.single().quantity.toPlainString())
+        assertEquals("unit-kaleng", submitCmd.items.single().unitId)
         assertNull(vm.uiState.value.errorEvent)
     }
 
     @Test
-    fun `checkoutViewModel blocks duplicate base and secondary product before hitting preview or submit`() = runTest(testDispatcher) {
+    fun `checkoutViewModel sends base and secondary lines of the same product`() = runTest(testDispatcher) {
         val fakeRepo = RecordingCheckoutRepository()
         val vm = buildViewModel(
             checkoutRepository = fakeRepo,
@@ -235,10 +237,8 @@ class OnlineCheckoutQuantityResolverTest {
         vm.submitCheckout(PaymentMethod.TUNAI, BigDecimal("35000"))
         advanceUntilIdle()
 
-        assertTrue(fakeRepo.previewCommands.isEmpty())
-        assertTrue(fakeRepo.submitCommands.isEmpty())
-        val errorMsg = (vm.uiState.value.errorEvent as? com.tbterminal.app.ui.common.UiText.DynamicString)?.value
-        assertEquals("Produk yang sama tidak boleh muncul lebih dari sekali dalam keranjang", errorMsg)
+        val previewItems = fakeRepo.previewCommands.single().items
+        assertEquals(listOf(null, "unit-kaleng"), previewItems.map { it.unitId })
     }
 
     @Test

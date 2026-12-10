@@ -3,8 +3,6 @@ package com.tbterminal.app.ui.cashier.sync
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.sync.CashSessionActiveBlockingMatcher
 import com.tbterminal.app.data.sync.OfflineTimeConflictPolicy
-import com.tbterminal.app.data.sync.SyncErrorCategory
-import com.tbterminal.app.data.sync.SyncErrorClassifier
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -46,37 +44,9 @@ object CashierSyncErrorFormatter {
             }
         }
 
-        val classification = SyncErrorClassifier.classifyMessage(
-            message = rawMessage,
-            errorCode = normalizedCode.ifBlank { null },
-        )
-
-        return when (classification.category) {
-            SyncErrorCategory.NETWORK ->
-                "Koneksi ke server terputus saat mengirim data. Data akan dikirim ulang saat server tersambung."
-            SyncErrorCategory.AUTH ->
-                "Sesi login sudah berakhir. Silakan login ulang untuk melanjutkan pengiriman data."
-            SyncErrorCategory.CONFLICT -> formatConflictMessage(rawMessage, classification.recommendation)
-            SyncErrorCategory.VALIDATION -> cleanTechnicalText(rawMessage)
-                .ifBlank { "Data tidak sesuai ketentuan server. Periksa kembali lalu coba lagi." }
-            SyncErrorCategory.UNKNOWN -> cleanTechnicalText(rawMessage)
-                .ifBlank { "Data belum bisa dikirim ke server. Coba sinkronkan ulang." }
-        }
-    }
-
-    private fun formatConflictMessage(rawMessage: String, defaultRecommendation: String): String {
-        val lower = rawMessage.lowercase(Locale.ROOT)
-        return when {
-            lower.contains("stok") || lower.contains("stock") || lower.contains("insufficient") ->
-                "Stok barang di server tidak mencukupi. Minta owner mengecek stok sebelum kirim ulang."
-            lower.contains("pelanggan") || lower.contains("customer") ->
-                "Data pelanggan belum terdaftar atau berubah di server. Perlu dicek oleh owner."
-            lower.contains("sesi kas") || lower.contains("cash session") || lower.contains("already closed") || lower.contains("sudah ditutup") ->
-                "Sesi kas di server sudah ditutup atau berbeda. Minta owner meninjau data ini."
-            lower.contains("produk") || lower.contains("product") ->
-                "Produk tidak ditemukan atau berubah di server. Perlu dicek oleh owner."
-            else -> defaultRecommendation
-        }
+        // Keputusan hanya dari error.code; pesan server ditampilkan apa adanya (dirapikan).
+        return cleanTechnicalText(rawMessage)
+            .ifBlank { "Data belum bisa dikirim ke server. Coba sinkronkan ulang." }
     }
 
     private fun cleanTechnicalText(raw: String): String {
@@ -87,6 +57,16 @@ object CashierSyncErrorFormatter {
     }
 
     private val KNOWN_CODE_MESSAGES = mapOf(
+        "OFFLINE_TIME_IN_FUTURE" to "Waktu data lebih maju dari jam server. Periksa jam perangkat lalu hubungi owner.",
+        "OFFLINE_TIME_BEFORE_SESSION" to "Waktu data lebih awal dari pembukaan sesi kas. Perlu dicek owner.",
+        "OFFLINE_SESSION_TOO_OLD" to "Sesi kas offline melewati batas waktu sinkron. Perlu dicek owner.",
+        "OFFLINE_AFTER_SESSION_CLOSED" to "Data dibuat setelah sesi kas ditutup di server. Perlu dicek owner.",
+        "OFFLINE_DEPENDENCY_MISSING" to "Menunggu data sebelumnya (pelanggan/sesi kas) tersinkron. Akan dicoba lagi otomatis.",
+        "ACTIVE_CASH_SESSION_EXISTS" to "Masih ada sesi kas aktif di server. Akan dicoba lagi setelah sesi itu ditutup.",
+        "OFFLINE_MANUAL_DISCOUNT_NOT_ALLOWED" to "Diskon manual tidak diizinkan untuk transaksi offline. Perlu dicek owner.",
+        "OFFLINE_STOCK_INSUFFICIENT" to "Stok di server tidak mencukupi. Menunggu keputusan pemilik.",
+        "STOCK_INSUFFICIENT" to "Stok di server tidak mencukupi. Menunggu keputusan pemilik.",
+        "REVIEW_DISMISSED" to "Ditolak pemilik saat peninjauan. Simpan/bagikan datanya untuk ditindaklanjuti.",
         "OFFLINE_PRICE_CONFLICT" to "Harga produk di server berubah. Minta owner meninjau transaksi ini.",
         "OFFLINE_ROUNDING_CONFLICT" to "Aturan pembulatan kas di server berubah. Perlu dicek owner.",
         "OFFLINE_TAX_CONFLICT" to "Aturan pajak di server berubah. Perlu dicek owner.",

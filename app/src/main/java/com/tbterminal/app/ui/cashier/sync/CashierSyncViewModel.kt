@@ -18,8 +18,10 @@ import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.SyncManager
 import com.tbterminal.app.data.sync.SyncNowScheduleResult
 import com.tbterminal.app.data.sync.SyncRunOutcome
+import com.tbterminal.app.data.remote.ApiErrorCodes
 import com.tbterminal.app.data.sync.SyncRunSummary
 import com.tbterminal.app.data.sync.SyncWorker
+import com.tbterminal.app.data.sync.v1.V1SyncEngine
 import com.tbterminal.app.ui.common.viewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +39,12 @@ interface CashierSyncRunner {
     val lastRunSummary: Flow<SyncRunSummary?>
     suspend fun triggerManualSyncNow(): SyncNowScheduleResult
     suspend fun refreshServerStatus(): BackendStatus
+
+    /** `GET /sync/reviews` untuk item IN_REVIEW (tanpa efek bila tidak ada). */
+    suspend fun refreshReviews() {}
+
+    /** Hapus satu item antrean atas aksi eksplisit kasir. */
+    suspend fun deleteQueueItem(queueId: Long): Boolean = false
 }
 
 class WorkManagerCashierSyncRunner(
@@ -44,6 +52,8 @@ class WorkManagerCashierSyncRunner(
     private val offlineSyncScheduler: OfflineSyncScheduler,
     private val syncManager: SyncManager,
     private val backendHealthMonitor: BackendHealthMonitor,
+    private val syncEngine: V1SyncEngine? = null,
+    private val ownerUserIdProvider: () -> String? = { null },
 ) : CashierSyncRunner {
     private val workManager = WorkManager.getInstance(appContext.applicationContext)
 
@@ -70,6 +80,14 @@ class WorkManagerCashierSyncRunner(
     override suspend fun refreshServerStatus(): BackendStatus {
         return backendHealthMonitor.refresh(force = true)
     }
+
+    override suspend fun refreshReviews() {
+        val owner = ownerUserIdProvider()?.takeIf(String::isNotBlank) ?: return
+        if (backendHealthMonitor.status.value != BackendStatus.CONNECTED) return
+        syncEngine?.refreshReviews(owner)
+    }
+
+    override suspend fun deleteQueueItem(queueId: Long): Boolean = syncEngine?.deleteItem(queueId) == true
 }
 
 data class CashierSyncUiState(
@@ -260,6 +278,22 @@ class CashierSyncViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             repository.refreshClockCheck()
             runner.refreshServerStatus()
+            runCatching { runner.refreshReviews() }
+        }
+    }
+
+    /** Dipanggil setelah kasir mengonfirmasi penghapusan (hanya item FAILED / IN_REVIEW). */
+    fun deleteItem(item: CashierSyncItemUi) {
+        val queueId = item.queueId ?: return
+        if (!item.canDelete) return
+        viewModelScope.launch {
+            val deleted = runner.deleteQueueItem(queueId)
+            _uiState.update {
+                it.copy(
+                    feedbackMessage = if (deleted) "Data dihapus dari antrean." else "Data tidak bisa dihapus saat sedang dikirim.",
+                    isFeedbackError = !deleted,
+                )
+            }
         }
     }
 
@@ -333,6 +367,18 @@ class CashierSyncViewModel(
 
             SyncRunOutcome.SKIPPED -> {
                 (summary.reason ?: "Sinkronisasi dilewati.") to false
+            }
+
+            SyncRunOutcome.PAUSED -> {
+                // reason = error.code dari server; teks ditentukan dari kode, bukan dari pesan server.
+                val cause = when (summary.reason) {
+                    ApiErrorCodes.TENANT_SUSPENDED -> "akun usaha sedang ditangguhkan"
+                    ApiErrorCodes.MEMBERSHIP_DISABLED -> "akses akun ini dinonaktifkan pemilik"
+                    ApiErrorCodes.PASSWORD_CHANGE_REQUIRED -> "password wajib diganti terlebih dahulu"
+                    ApiErrorCodes.APP_UPDATE_REQUIRED -> "aplikasi wajib diperbarui"
+                    else -> "server menahan sinkronisasi"
+                }
+                "Sinkron dijeda karena $cause. Data tetap tersimpan dan akan dikirim otomatis setelah beres." to true
             }
 
             SyncRunOutcome.FAILED -> {

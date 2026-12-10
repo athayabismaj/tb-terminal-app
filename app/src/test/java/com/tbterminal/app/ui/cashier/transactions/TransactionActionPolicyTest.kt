@@ -10,6 +10,8 @@ import com.tbterminal.app.ui.salestransactions.buildReceiptShareText
 import com.tbterminal.app.ui.salestransactions.getStatusBadgeStyle
 import com.tbterminal.app.ui.salestransactions.statusColor
 import java.math.BigDecimal
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -77,8 +79,32 @@ class TransactionActionPolicyTest {
     @Test
     fun expiredApprovalRequiresNewApproval() {
         assertTrue(requiresNewActionApproval("MANAGER_APPROVAL_EXPIRED"))
-        assertTrue(requiresNewActionApproval("MANAGER_APPROVAL_SCOPE_MISMATCH"))
-        assertFalse(requiresNewActionApproval("TRANSACTION_NOT_REFUNDABLE"))
+        assertTrue(requiresNewActionApproval("MANAGER_APPROVAL_RESOURCE_MISMATCH"))
+        assertTrue(requiresNewActionApproval("MANAGER_APPROVAL_NOT_FOUND"))
+        assertFalse(requiresNewActionApproval("TRANSACTION_ALREADY_FINAL"))
+    }
+
+    @Test
+    fun alreadyFinalIsDecidedByCodeAndDetailsStatusNotMessageText() {
+        val voided = buildJsonObject { put("status", JsonPrimitive("VOIDED")) }
+        val refunded = buildJsonObject { put("status", JsonPrimitive("REFUNDED")) }
+        assertTrue(isTransactionAlreadyVoidedError("TRANSACTION_ALREADY_FINAL", voided))
+        assertFalse(isTransactionAlreadyVoidedError("TRANSACTION_ALREADY_FINAL", refunded))
+        assertTrue(isTransactionAlreadyRefundedError("TRANSACTION_ALREADY_FINAL", refunded))
+        assertFalse(isTransactionAlreadyRefundedError("TRANSACTION_ALREADY_FINAL", null))
+        // Kode lain dengan teks "sudah dibatalkan" tidak boleh dianggap final.
+        assertFalse(isTransactionAlreadyVoidedError("VALIDATION_ERROR", null))
+        assertTrue(isTransactionActionIdempotencyConflictError("IDEMPOTENCY_KEY_REUSED"))
+        assertFalse(isTransactionActionIdempotencyConflictError("VALIDATION_ERROR"))
+    }
+
+    @Test
+    fun v1BusinessCodesHaveSpecificMessages() {
+        assertTrue(transactionActionErrorMessage("VOID_REQUIRES_OWNER", "x").contains("owner"))
+        assertTrue(transactionActionErrorMessage("TRANSACTION_HAS_RECEIVABLE_PAYMENTS", "x").contains("piutang"))
+        assertTrue(transactionActionErrorMessage("SESSION_NOT_OPEN", "x").contains("sesi kas"))
+        assertEquals("fallback", transactionActionErrorMessage("SOMETHING_NEW", "fallback"))
+        assertTrue(isAmbiguousTransactionActionError("STOCK_VERSION_CONFLICT"))
     }
 
     @Test
@@ -116,4 +142,14 @@ class TransactionActionPolicyTest {
         createdAt = "2026-09-01T00:00:00Z",
         expiresAt = "2026-09-01T00:05:00Z",
     )
+
+    @Test
+    fun v1SaleType_isEligibleForVoidAndRefund_expenseIsNot() {
+        val kasir = transactionActionAccess("KASIR", "PAID", "SALE")
+        assertTrue(kasir.canVoid)
+        assertTrue(kasir.canRefund)
+        assertTrue(kasir.requiresManagerApproval)
+        assertFalse(transactionActionAccess("KASIR", "PAID", "EXPENSE").canVoid)
+        assertFalse(transactionActionAccess("OWNER", "VOIDED", "SALE").canRefund)
+    }
 }

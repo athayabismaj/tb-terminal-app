@@ -4,19 +4,16 @@ import androidx.room.withTransaction
 import com.tbterminal.app.data.local.checkout.exceedsMaxBaseQuantityScale
 import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
+import com.tbterminal.app.data.local.entity.LocalTransactionEntity
 import com.tbterminal.app.data.local.entity.SyncQueueEntity
-import com.tbterminal.app.data.local.id.LocalIdGenerator
 import com.tbterminal.app.data.local.model.ScaledDecimal2
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
-import com.tbterminal.app.data.remote.BigDecimalStringSerializer
 import com.tbterminal.app.data.sync.TrustedOfflineClock
+import com.tbterminal.app.data.sync.v1.SyncPayloads
 import com.tbterminal.app.navigation.AppAccessPolicy
 import java.math.BigDecimal
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 class LocalCashSessionService(
     private val database: TbTerminalDatabase,
@@ -33,7 +30,7 @@ class LocalCashSessionService(
         cashierUserId: String,
         startingCash: BigDecimal,
         openingNote: String? = null,
-        adoptRemoteIfActive: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") adoptRemoteIfActive: Boolean = false, // era Ktor; diabaikan di v1
     ): LocalCashSessionResult {
         if (!AppAccessPolicy.canOpenCashSession(roleProvider())) {
             return LocalCashSessionResult.Failed("Hanya kasir yang dapat membuka sesi kas.")
@@ -52,7 +49,7 @@ class LocalCashSessionService(
                 val localId = database.cashSessionDao().upsert(
                     LocalCashSessionEntity(
                         serverId = null,
-                        clientGeneratedId = LocalIdGenerator.clientGeneratedId("SESSION"),
+                        clientGeneratedId = SyncPayloads.newClientGeneratedId(),
                         deviceId = deviceId,
                         cashierUserId = cashierUserId.trim(),
                         status = CASH_SESSION_OPEN,
@@ -78,10 +75,13 @@ class LocalCashSessionService(
                         entityType = SyncEntityType.CASH_SESSION,
                         entityLocalId = localId,
                         operation = SyncOperation.CREATE,
-                        payloadJson = session.toOpenSyncPayloadJson(adoptRemoteIfActive = adoptRemoteIfActive),
+                        payloadJson = SyncPayloads.openSession(session),
                         status = SyncStatus.PENDING,
                         createdAt = now,
-                        updatedAt = now
+                        updatedAt = now,
+                        clientGeneratedId = session.clientGeneratedId,
+                        ownerUserId = session.cashierUserId,
+                        eventAt = session.openedAt,
                     )
                 )
                 LocalCashSessionResult.Success(session)
@@ -90,6 +90,15 @@ class LocalCashSessionService(
             LocalCashSessionResult.Failed(error.message ?: "Sesi kas lokal gagal dibuka.")
         }
     }
+
+    /**
+     * Penjualan lokal sesi kas yang masih OPEN: transaksi + total pembayaran tunai.
+     * Hanya estimasi tampilan laci; angka final tetap dari server setelah sinkron.
+     */
+    suspend fun getSessionSales(localId: Long): LocalSessionSales = LocalSessionSales(
+        transactions = database.transactionDao().getByCashSession(localId),
+        cashSales = database.paymentDao().sumCashPaymentsByCashSession(localId).toBigDecimal(),
+    )
 
     suspend fun closeLocalSession(
         localId: Long,
@@ -136,15 +145,19 @@ class LocalCashSessionService(
 
                 val closedSession = database.cashSessionDao().getByLocalId(localId)
                     ?: error("Sesi kas lokal gagal dibaca ulang.")
+                val closeClientGeneratedId = SyncPayloads.newClientGeneratedId()
                 database.syncQueueDao().enqueue(
                     SyncQueueEntity(
                         entityType = SyncEntityType.CASH_SESSION,
                         entityLocalId = localId,
                         operation = SyncOperation.UPDATE,
-                        payloadJson = closedSession.toCloseSyncPayloadJson(),
+                        payloadJson = SyncPayloads.closeSession(closedSession, closeClientGeneratedId),
                         status = SyncStatus.PENDING,
                         createdAt = now,
-                        updatedAt = now
+                        updatedAt = now,
+                        clientGeneratedId = closeClientGeneratedId,
+                        ownerUserId = closedSession.cashierUserId,
+                        eventAt = closedSession.closedAt ?: now,
                     )
                 )
                 LocalCashSessionResult.Success(closedSession)
@@ -174,44 +187,9 @@ class LocalCashSessionService(
         return null
     }
 
-    internal fun LocalCashSessionEntity.toOpenSyncPayloadJson(
-        adoptRemoteIfActive: Boolean = false,
-    ): String {
-        val payload = LocalCashSessionOpenSyncPayload(
-            clientGeneratedId = clientGeneratedId,
-            deviceId = deviceId.orEmpty(),
-            cashierUserId = cashierUserId,
-            openedAt = openedAt,
-            startingCash = startingCash.toBigDecimal(),
-            openingNote = openingNote,
-            adoptRemoteIfActive = adoptRemoteIfActive,
-        )
-        return SYNC_PAYLOAD_JSON.encodeToString(payload)
-    }
-
-    internal fun LocalCashSessionEntity.toCloseSyncPayloadJson(): String {
-        val payload = LocalCashSessionCloseSyncPayload(
-            clientGeneratedId = clientGeneratedId,
-            deviceId = deviceId.orEmpty(),
-            cashierUserId = cashierUserId,
-            serverId = serverId.orEmpty(),
-            closedAt = closedAt ?: 0L,
-            actualCash = (actualCash ?: ScaledDecimal2.ZERO).toBigDecimal(),
-            expectedCash = (expectedCash ?: ScaledDecimal2.ZERO).toBigDecimal(),
-            difference = (difference ?: ScaledDecimal2.ZERO).toBigDecimal(),
-            closingNote = closingNote,
-        )
-        return SYNC_PAYLOAD_JSON.encodeToString(payload)
-    }
-
     internal companion object {
         const val CASH_SESSION_OPEN = "OPEN"
         const val CASH_SESSION_CLOSED = "CLOSED"
-        val SYNC_PAYLOAD_JSON: Json = Json {
-            encodeDefaults = false
-            ignoreUnknownKeys = true
-            isLenient = true
-        }
     }
 }
 
@@ -220,26 +198,7 @@ sealed interface LocalCashSessionResult {
     data class Failed(val message: String) : LocalCashSessionResult
 }
 
-@Serializable
-internal data class LocalCashSessionOpenSyncPayload(
-    val clientGeneratedId: String,
-    val deviceId: String,
-    val cashierUserId: String,
-    val openedAt: Long,
-    @Serializable(with = BigDecimalStringSerializer::class) val startingCash: BigDecimal,
-    val openingNote: String? = null,
-    val adoptRemoteIfActive: Boolean = false,
-)
-
-@Serializable
-internal data class LocalCashSessionCloseSyncPayload(
-    val clientGeneratedId: String,
-    val deviceId: String,
-    val cashierUserId: String,
-    val serverId: String,
-    val closedAt: Long,
-    @Serializable(with = BigDecimalStringSerializer::class) val actualCash: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val expectedCash: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val difference: BigDecimal,
-    val closingNote: String? = null,
+data class LocalSessionSales(
+    val transactions: List<LocalTransactionEntity>,
+    val cashSales: BigDecimal,
 )

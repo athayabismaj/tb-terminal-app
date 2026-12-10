@@ -170,7 +170,7 @@ class CashierRefundVoidRoomSurvivalTest {
             return repo.refundCalls.last().idempotencyKey
         }
 
-        // A. HTTP 409 DUPLICATE_DATA (backend uq_transaction_refund_transaction unique violation)
+        // A. HTTP 409 TRANSACTION_ALREADY_FINAL details.status=REFUNDED
         val vmA = CashierTransactionHistoryViewModel(
             repository = repo,
             actorRole = "OWNER",
@@ -180,7 +180,7 @@ class CashierRefundVoidRoomSurvivalTest {
         )
         seedAmbiguousRefund(vmA)
         repo.detail = repo.detail.copy(status = "REFUNDED")
-        repo.nextRefundResult = RepositoryResult.Error("DUPLICATE_DATA", "Data sudah ada")
+        repo.nextRefundResult = RepositoryResult.Error("TRANSACTION_ALREADY_FINAL", "Transaksi sudah final", details = kotlinx.serialization.json.buildJsonObject { put("status", kotlinx.serialization.json.JsonPrimitive("REFUNDED")) })
         vmA.submitRefund()
         advanceUntilIdle()
 
@@ -190,7 +190,7 @@ class CashierRefundVoidRoomSurvivalTest {
         assertEquals("Transaksi sudah pernah direfund.", vmA.uiState.value.receiptMessage)
         assertEquals("REFUNDED", vmA.uiState.value.selectedTransaction?.status)
 
-        // B. HTTP 400 VALIDATION_ERROR "Transaksi sudah pernah direfund"
+        // B. HTTP 400 VALIDATION_ERROR yang teksnya mirip "sudah direfund": teks TIDAK boleh menentukan status.
         repo.detail = repo.detail.copy(status = "LUNAS")
         val vmB = CashierTransactionHistoryViewModel(
             repository = repo,
@@ -206,11 +206,11 @@ class CashierRefundVoidRoomSurvivalTest {
         advanceUntilIdle()
 
         assertNull(store.load(PendingSubmissionScopes.CASHIER_REFUND))
-        assertFalse(vmB.uiState.value.isRefundDialogOpen)
-        assertEquals("Transaksi sudah pernah direfund.", vmB.uiState.value.receiptMessage)
-        assertEquals("REFUNDED", vmB.uiState.value.selectedTransaction?.status)
+        assertTrue(vmB.uiState.value.isRefundDialogOpen)
+        assertEquals("Transaksi sudah pernah direfund", vmB.uiState.value.refundErrorMessage)
+        vmB.hideRefundDialog()
 
-        // C. HTTP 400 VALIDATION_ERROR "idempotencyKey sudah digunakan untuk permintaan refund yang berbeda"
+        // C. HTTP 409 IDEMPOTENCY_KEY_REUSED
         //    (e.g. old refund succeeded on server with approval-1, retry reused key with approval-2)
         repo.detail = repo.detail.copy(status = "LUNAS")
         val vmC = CashierTransactionHistoryViewModel(
@@ -223,7 +223,7 @@ class CashierRefundVoidRoomSurvivalTest {
         seedAmbiguousRefund(vmC)
         repo.detail = repo.detail.copy(status = "REFUNDED")
         repo.nextRefundResult = RepositoryResult.Error(
-            "VALIDATION_ERROR",
+            "IDEMPOTENCY_KEY_REUSED",
             "idempotencyKey sudah digunakan untuk permintaan refund yang berbeda",
         )
         vmC.submitRefund()
@@ -438,7 +438,7 @@ class CashierRefundVoidRoomSurvivalTest {
         vm.onRefundReasonChanged("Barang dikembalikan pelanggan")
         repo.detail = repo.detail.copy(status = "REFUNDED")
         repo.historyItems = listOf(summaryRow("tx-hp-1", "refunded"))
-        repo.nextRefundResult = RepositoryResult.Error("TRANSACTION_ALREADY_REFUNDED", "Transaksi sudah direfund")
+        repo.nextRefundResult = RepositoryResult.Error("TRANSACTION_ALREADY_FINAL", "Transaksi sudah final", details = kotlinx.serialization.json.buildJsonObject { put("status", kotlinx.serialization.json.JsonPrimitive("REFUNDED")) })
         vm.submitRefund()
         advanceUntilIdle()
 

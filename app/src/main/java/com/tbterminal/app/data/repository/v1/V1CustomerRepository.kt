@@ -72,6 +72,13 @@ class V1CustomerRepository(
             }
     }
 
+    override suspend fun getCustomerById(id: String): RepositoryResult<Customer> =
+        safeApiCall { catalogApiProvider().getCustomer(id) }.toRepositoryResult { envelope ->
+            val dto = envelope.data ?: return@toRepositoryResult RepositoryResult.Error("CUSTOMER_NOT_FOUND", "Pelanggan tidak ditemukan.")
+            cacheBestEffort(dto)
+            RepositoryResult.Success(dto.toCustomer())
+        }
+
     private suspend fun cacheBestEffort(dto: CustomerDataDto) {
         runSuspendCatching {
             val existing = customerDao.getByServerId(dto.id)

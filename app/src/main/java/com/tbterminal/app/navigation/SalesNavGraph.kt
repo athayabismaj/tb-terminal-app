@@ -102,7 +102,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     factory = CashierTransactionHistoryViewModel.factory(
                         repository = appContainer.cashReconciliationRepository,
                         transactionDao = appContainer.localDatabase.transactionDao(),
-                        offlineCheckoutSyncService = appContainer.offlineCheckoutSyncService,
+                        offlineSyncActions = appContainer.offlineSyncActions,
                         pendingSubmissionStore = appContainer.pendingSubmissionStore,
                         offlineHistoryLoader = appContainer.offlineTransactionHistoryLoader,
                         transactionHistoryCacheStore = appContainer.transactionHistoryCacheStore,
@@ -115,7 +115,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     role = sessionUser.role,
                     cashReconciliationRepository = appContainer.cashReconciliationRepository,
                     transactionDao = appContainer.localDatabase.transactionDao(),
-                    offlineCheckoutSyncService = appContainer.offlineCheckoutSyncService,
+                    offlineSyncActions = appContainer.offlineSyncActions,
                     viewModel = historyViewModel,
                     onDashboardClick = {
                         navController.navigateToCashierPosRoot()
@@ -430,7 +430,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     factory = AdminTransactionHistoryViewModel.factory(
                         repository = appContainer.cashReconciliationRepository,
                         transactionDao = appContainer.localDatabase.transactionDao(),
-                        offlineCheckoutSyncService = appContainer.offlineCheckoutSyncService,
+                        offlineSyncActions = appContainer.offlineSyncActions,
                         offlineHistoryLoader = appContainer.offlineTransactionHistoryLoader,
                         offlineStatusRepository = appContainer.offlineStatusRepository,
                         ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
@@ -441,7 +441,7 @@ internal fun NavGraphBuilder.salesGraph(navController: NavHostController, sessio
                     role = sessionUser.role,
                     cashReconciliationRepository = appContainer.cashReconciliationRepository,
                     transactionDao = appContainer.localDatabase.transactionDao(),
-                    offlineCheckoutSyncService = appContainer.offlineCheckoutSyncService,
+                    offlineSyncActions = appContainer.offlineSyncActions,
                     viewModel = adminHistoryViewModel,
                     onReceiptClick = { transactionId ->
                         navController.navigate(AppRoute.AdminReceiptDetail.createRoute(transactionId)) { launchSingleTop = true }

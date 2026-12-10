@@ -14,7 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.local.dao.TransactionDao
 import com.tbterminal.app.data.model.CashTransaction
 import com.tbterminal.app.data.repository.CashReconciliationRepository
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.v1.OfflineSyncActions
 import com.tbterminal.app.ui.dashboard.DashboardBrandGreenDark
 import com.tbterminal.app.ui.dashboard.DashboardTextSecondary
 import com.tbterminal.app.ui.dashboard.DashboardWarningOrange
@@ -36,7 +36,7 @@ fun AdminTransactionHistoryScreen(
     role: String,
     cashReconciliationRepository: CashReconciliationRepository,
     transactionDao: TransactionDao? = null,
-    offlineCheckoutSyncService: OfflineCheckoutSyncService? = null,
+    offlineSyncActions: OfflineSyncActions? = null,
     onDashboardClick: () -> Unit,
     onProductsClick: () -> Unit,
     onAddProductClick: () -> Unit,
@@ -65,7 +65,7 @@ fun AdminTransactionHistoryScreen(
         factory = AdminTransactionHistoryViewModel.factory(
             repository = cashReconciliationRepository,
             transactionDao = transactionDao,
-            offlineCheckoutSyncService = offlineCheckoutSyncService,
+            offlineSyncActions = offlineSyncActions,
         ),
     ),
 ) {

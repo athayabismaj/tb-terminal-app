@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -510,6 +511,8 @@ private fun SummaryMetricCard(
 internal fun CashierSyncItemRow(
     item: CashierSyncItemUi,
     modifier: Modifier = Modifier,
+    onShareData: ((CashierSyncItemUi) -> Unit)? = null,
+    onDeleteRequest: ((CashierSyncItemUi) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -583,7 +586,11 @@ internal fun CashierSyncItemRow(
                 modifier = Modifier.size(13.dp),
             )
             Text(
-                text = formatTimestamp(item.createdAtMillis),
+                text = listOfNotNull(
+                    formatTimestamp(item.createdAtMillis),
+                    item.documentNumber?.takeIf(String::isNotBlank),
+                    item.errorCode?.takeIf(String::isNotBlank)?.let { "Kode $it" },
+                ).joinToString(" · "),
                 style = ownerTextStyle(
                     fontSize = 11.5.sp,
                     lineHeight = 15.sp,
@@ -692,6 +699,26 @@ internal fun CashierSyncItemRow(
                 }
             }
         }
+
+        if (item.canDelete && (onShareData != null || onDeleteRequest != null)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 42.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (onShareData != null && !item.payloadJson.isNullOrBlank()) {
+                    TextButton(onClick = { onShareData(item) }) {
+                        Text("Salin/Bagikan data", color = OwnerGreenInk)
+                    }
+                }
+                if (onDeleteRequest != null) {
+                    TextButton(onClick = { onDeleteRequest(item) }) {
+                        Text("Hapus", color = FieldErrorColor)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -702,6 +729,8 @@ private fun CashierSyncStatusBadge(status: CashierSyncItemStatus) {
         CashierSyncItemStatus.SENDING -> Triple("Sedang dikirim", BrandTint, OwnerGreenInk)
         CashierSyncItemStatus.FAILED -> Triple("Gagal", Color(0xFFFDF0F3), FieldErrorColor)
         CashierSyncItemStatus.NEEDS_CHECK -> Triple("Perlu dicek", OwnerAmberBg, OwnerAmberInk)
+        CashierSyncItemStatus.WAITING_OWNER -> Triple("Menunggu pemilik", OwnerAmberBg, OwnerAmberInk)
+        CashierSyncItemStatus.SYNCED -> Triple("Tersinkron", BrandTint, OwnerGreenInk)
     }
     Surface(
         color = bg,
@@ -788,6 +817,7 @@ private fun CashierSyncItemKind.icon(): ImageVector = when (this) {
     CashierSyncItemKind.SUPPLIER_PAYMENT -> OwnerIcons.Wallet
     CashierSyncItemKind.VOID_TRANSACTION,
     CashierSyncItemKind.REFUND_TRANSACTION,
+    CashierSyncItemKind.CUSTOMER,
     CashierSyncItemKind.PURCHASE -> OwnerIcons.Receipt
     CashierSyncItemKind.OTHER_SUBMISSION -> OwnerIcons.SyncArrows
 }

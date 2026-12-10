@@ -62,9 +62,9 @@ import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.NetworkMonitor
-import com.tbterminal.app.data.sync.OfflineCashSessionSyncService
-import com.tbterminal.app.data.sync.OfflineCashExpenseSyncService
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.local.customer.LocalCustomerService
+import com.tbterminal.app.data.sync.v1.OfflineSyncActions
+import com.tbterminal.app.data.sync.v1.V1SyncEngine
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.SyncManager
@@ -99,9 +99,9 @@ interface AppContainer {
     val localCheckoutLookupService: LocalCheckoutLookupService
     val localCheckoutService: LocalCheckoutService
     val terminalReceiptSequenceManager: TerminalReceiptSequenceManager
-    val offlineCashSessionSyncService: OfflineCashSessionSyncService
-    val offlineCashExpenseSyncService: OfflineCashExpenseSyncService
-    val offlineCheckoutSyncService: OfflineCheckoutSyncService
+    val v1SyncEngine: V1SyncEngine
+    val offlineSyncActions: OfflineSyncActions
+    val localCustomerService: LocalCustomerService
     val networkMonitor: NetworkMonitor
     val backendHealthMonitor: BackendHealthMonitor
     val trustedOfflineClock: TrustedOfflineClock
@@ -360,36 +360,26 @@ class DefaultAppContainer(
         )
     }
 
-    override val offlineCashSessionSyncService: OfflineCashSessionSyncService by lazy {
-        OfflineCashSessionSyncService(
+    override val v1SyncEngine: V1SyncEngine by lazy {
+        V1SyncEngine(
             database = localDatabase,
-            salesApi = networkModule.salesApi,
+            apiProvider = { networkModule.syncV1Api },
             deviceId = deviceIdProvider.deviceId,
-            roleProvider = { sessionManager.readSessionUser()?.role },
-            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
         )
     }
 
-    override val offlineCashExpenseSyncService: OfflineCashExpenseSyncService by lazy {
-        OfflineCashExpenseSyncService(
+    override val offlineSyncActions: OfflineSyncActions by lazy {
+        OfflineSyncActions(
             database = localDatabase,
-            salesApi = networkModule.salesApi,
-            deviceId = deviceIdProvider.deviceId,
-            cashSessionSyncService = offlineCashSessionSyncService,
-            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
-            trustedOfflineClock = trustedOfflineClock,
+            engine = v1SyncEngine,
+            ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
         )
     }
 
-    override val offlineCheckoutSyncService: OfflineCheckoutSyncService by lazy {
-        OfflineCheckoutSyncService(
+    override val localCustomerService: LocalCustomerService by lazy {
+        LocalCustomerService(
             database = localDatabase,
-            salesApi = networkModule.salesApi,
             deviceId = deviceIdProvider.deviceId,
-            cashSessionSyncService = offlineCashSessionSyncService,
-            cashExpenseSyncService = offlineCashExpenseSyncService,
-            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
-            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
@@ -443,9 +433,7 @@ class DefaultAppContainer(
     override val syncMonitoringRepository: SyncMonitoringRepository by lazy {
         SyncMonitoringRepository(
             syncQueueDao = localDatabase.syncQueueDao(),
-            offlineCashSessionSyncService = offlineCashSessionSyncService,
-            offlineCheckoutSyncService = offlineCheckoutSyncService,
-            offlineCashExpenseSyncService = offlineCashExpenseSyncService,
+            offlineSyncActions = offlineSyncActions,
             cashSessionDao = localDatabase.cashSessionDao(),
             transactionDao = localDatabase.transactionDao(),
             cashExpenseDao = localDatabase.cashExpenseDao(),
@@ -476,12 +464,8 @@ class DefaultAppContainer(
             backendHealthMonitor = backendHealthMonitor,
             localAppSettingsDataSource = localAppSettingsDataSource,
             sessionManager = sessionManager,
-            offlineCashSessionSyncService = offlineCashSessionSyncService,
-            offlineCheckoutSyncService = offlineCheckoutSyncService,
-            offlineCashExpenseSyncService = offlineCashExpenseSyncService,
+            engine = v1SyncEngine,
             trustedOfflineClock = trustedOfflineClock,
-            deviceId = deviceIdProvider.deviceId,
-            offlineUploadEnabled = com.tbterminal.app.data.sync.OfflineUploadGate.ENABLED,
         )
     }
 
@@ -589,7 +573,6 @@ class DefaultAppContainer(
             legacy = RemoteCashReconciliationRepository(
                 salesApi = networkModule.salesApi,
                 backendHealthMonitor = backendHealthMonitor,
-                transactionHistoryCacheStore = transactionHistoryCacheStore,
             ),
             keyLedger = com.tbterminal.app.data.repository.v1.IdempotencyKeyLedger(pendingSubmissionStore),
             deviceIdProvider = { deviceIdProvider.deviceId },
@@ -597,12 +580,14 @@ class DefaultAppContainer(
             localTerminalCodeProvider = { terminalReceiptSequenceManager.getCachedTerminalConfig().terminalCode },
             backendHealthMonitor = backendHealthMonitor,
             transactionApiProvider = { networkModule.transactionV1Api },
+            transactionHistoryCacheStore = transactionHistoryCacheStore,
+            receivableApiProvider = { networkModule.receivableV1Api },
         )
     }
 
     override val quotationRepository: com.tbterminal.app.data.repository.QuotationRepository by lazy {
-        com.tbterminal.app.data.repository.RemoteQuotationRepository(
-            salesApi = networkModule.salesApi
+        com.tbterminal.app.data.repository.v1.V1QuotationRepository(
+            apiProvider = { networkModule.quotationV1Api },
         )
     }
 
@@ -632,19 +617,28 @@ class DefaultAppContainer(
     }
 
     override val customerRepository: CustomerRepository by lazy {
-        com.tbterminal.app.data.repository.v1.V1CustomerRepository(
-            catalogApiProvider = { networkModule.catalogV1Api },
-            legacy = RemoteCustomerRepository(
-                receivableApi = networkModule.receivableApi,
-                customerLocalDataSource = customerLocalDataSource
+        com.tbterminal.app.data.repository.v1.OfflineCapableCustomerRepository(
+            online = com.tbterminal.app.data.repository.v1.V1CustomerRepository(
+                catalogApiProvider = { networkModule.catalogV1Api },
+                legacy = RemoteCustomerRepository(
+                    receivableApi = networkModule.receivableApi,
+                    customerLocalDataSource = customerLocalDataSource
+                ),
+                customerDao = localDatabase.customerDao(),
+                deviceIdProvider = { deviceIdProvider.deviceId },
             ),
-            customerDao = localDatabase.customerDao(),
-            deviceIdProvider = { deviceIdProvider.deviceId },
+            localCustomerService = localCustomerService,
+            customerLocalDataSource = customerLocalDataSource,
+            isOffline = { offlineStatusRepository.isEffectivelyOffline() },
+            ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
         )
     }
 
     override val receivableRepository: ReceivableRepository by lazy {
-        RemoteReceivableRepository(networkModule.receivableApi)
+        com.tbterminal.app.data.repository.v1.V1ReceivableRepository(
+            apiProvider = { networkModule.receivableV1Api },
+            legacy = RemoteReceivableRepository(networkModule.receivableApi),
+        )
     }
 
     override val analyticsRepository: AnalyticsRepository by lazy {

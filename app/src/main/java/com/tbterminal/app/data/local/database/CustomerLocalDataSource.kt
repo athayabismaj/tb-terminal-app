@@ -30,6 +30,11 @@ class CustomerLocalDataSource(
         return customerDao.getByServerId(id)
     }
 
+    /** Pelanggan dibuat offline: id di UI = clientGeneratedId sampai tersinkron. */
+    suspend fun getByClientGeneratedId(clientGeneratedId: String): LocalCustomerEntity? {
+        return customerDao.getByClientGeneratedId(clientGeneratedId)
+    }
+
     suspend fun cacheCustomers(customers: List<LocalCustomerEntity>) {
         if (customers.isNotEmpty()) {
             customerDao.upsertCustomers(customers)

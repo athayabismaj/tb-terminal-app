@@ -31,7 +31,23 @@ class LocalCheckoutLookupService(
 
         return LocalCheckoutCustomerLookup(
             localId = customer.localId,
-            serverId = customer.serverId
+            serverId = customer.serverId,
+            clientGeneratedId = customer.clientGeneratedId,
+            creditLimit = customer.creditLimit.toBigDecimal(),
+            outstandingAmount = customer.outstandingAmount.toBigDecimal(),
+        )
+    }
+
+    /** Cari pelanggan lewat id di UI: serverId, atau clientGeneratedId bila dibuat offline. */
+    suspend fun findCustomer(id: String): LocalCheckoutCustomerLookup? {
+        findCustomerByServerId(id)?.let { return it }
+        val customer = customerLocalDataSource.getByClientGeneratedId(id) ?: return null
+        return LocalCheckoutCustomerLookup(
+            localId = customer.localId,
+            serverId = customer.serverId,
+            clientGeneratedId = customer.clientGeneratedId,
+            creditLimit = customer.creditLimit.toBigDecimal(),
+            outstandingAmount = customer.outstandingAmount.toBigDecimal(),
         )
     }
 
@@ -60,8 +76,16 @@ data class LocalCheckoutProductLookup(
 
 data class LocalCheckoutCustomerLookup(
     val localId: Long,
-    val serverId: String?
-)
+    val serverId: String?,
+    val clientGeneratedId: String? = null,
+    val creditLimit: BigDecimal = BigDecimal.ZERO,
+    val outstandingAmount: BigDecimal = BigDecimal.ZERO,
+) {
+    /** Rujukan sync: serverId bila sudah tersinkron, selain itu clientGeneratedId. */
+    val syncRef: com.tbterminal.app.data.remote.v1.SyncEntityRefDto?
+        get() = serverId?.takeIf(String::isNotBlank)?.let { com.tbterminal.app.data.remote.v1.SyncEntityRefDto(serverId = it) }
+            ?: clientGeneratedId?.takeIf(String::isNotBlank)?.let { com.tbterminal.app.data.remote.v1.SyncEntityRefDto(clientGeneratedId = it) }
+}
 
 data class LocalCheckoutCashSessionLookup(
     val localId: Long,

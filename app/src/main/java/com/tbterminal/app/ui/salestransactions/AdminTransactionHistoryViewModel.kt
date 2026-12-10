@@ -17,8 +17,8 @@ import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.sync.BackendStatus
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncResult
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.v1.OfflineItemSyncResult
+import com.tbterminal.app.data.sync.v1.OfflineSyncActions
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.runSuspendCatching
 import com.tbterminal.app.ui.offline.LocalPendingTransactionUi
@@ -75,7 +75,7 @@ data class AdminTransactionHistoryUiState(
 class AdminTransactionHistoryViewModel(
     private val repository: CashReconciliationRepository,
     private val transactionDao: TransactionDao? = null,
-    private val offlineCheckoutSyncService: OfflineCheckoutSyncService? = null,
+    private val offlineSyncActions: OfflineSyncActions? = null,
     private val offlineHistoryLoader: OfflineTransactionHistoryLoader? = null,
     private val offlineStatusRepository: OfflineStatusRepository? = null,
     private val ownerUserIdProvider: (() -> String?)? = null,
@@ -112,7 +112,6 @@ class AdminTransactionHistoryViewModel(
     private fun observeLocalPendingTransactions() {
         val dao = transactionDao ?: return
         viewModelScope.launch {
-            offlineCheckoutSyncService?.recoverStaleSyncing()
             val ownerUserId = ownerUserIdProvider?.invoke()?.trim()?.takeIf(String::isNotBlank)
             val flow = if (ownerUserId != null) {
                 dao.observeUnsyncedTransactionsWithErrorForUser(
@@ -371,23 +370,25 @@ class AdminTransactionHistoryViewModel(
 
     fun syncLocalTransaction(localId: Long) {
         if (_uiState.value.isBulkSyncing) return
-        val service = offlineCheckoutSyncService ?: run {
+        val service = offlineSyncActions ?: run {
             _uiState.update { it.copy(localSyncMessage = "Service sinkronisasi belum tersedia") }
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(localSyncMessage = null) }
-            when (val result = service.syncOne(localId)) {
-                is OfflineCheckoutSyncResult.Success -> {
+            when (val result = service.syncEntity(SyncEntityType.TRANSACTION, localId)) {
+                is OfflineItemSyncResult.Synced -> {
                     _uiState.update { it.copy(localSyncMessage = "Transaksi lokal berhasil disinkronkan") }
                     loadTransactions(page = 1)
                 }
-                is OfflineCheckoutSyncResult.Deferred,
-                is OfflineCheckoutSyncResult.Failed -> {
+                is OfflineItemSyncResult.InReview,
+                is OfflineItemSyncResult.Pending,
+                is OfflineItemSyncResult.Failed -> {
                     val message = when (result) {
-                        is OfflineCheckoutSyncResult.Deferred -> result.message
-                        is OfflineCheckoutSyncResult.Failed -> result.message
-                        is OfflineCheckoutSyncResult.Success -> null
+                        is OfflineItemSyncResult.InReview -> "Transaksi menunggu tinjauan pemilik."
+                        is OfflineItemSyncResult.Pending -> result.message
+                        is OfflineItemSyncResult.Failed -> result.message
+                        is OfflineItemSyncResult.Synced -> null
                     }
                     _uiState.update { it.copy(localSyncMessage = message) }
                 }
@@ -477,7 +478,7 @@ class AdminTransactionHistoryViewModel(
 
     fun syncAllLocalTransactions() {
         if (_uiState.value.isBulkSyncing) return
-        val service = offlineCheckoutSyncService ?: run {
+        val service = offlineSyncActions ?: run {
             _uiState.update { it.copy(localSyncMessage = "Service sinkronisasi belum tersedia") }
             return
         }
@@ -489,11 +490,7 @@ class AdminTransactionHistoryViewModel(
                     bulkSyncProgressMessage = "Menyiapkan sinkronisasi..."
                 )
             }
-            val result = service.syncPendingAndFailed { current, total ->
-                _uiState.update {
-                    it.copy(bulkSyncProgressMessage = "Menyinkronkan $current dari $total transaksi...")
-                }
-            }
+            val result = service.syncAll()
             val message = when {
                 result.total == 0 -> "Tidak ada transaksi offline yang perlu disinkronkan."
                 result.successCount == result.total -> "Semua transaksi berhasil disinkronkan."
@@ -659,7 +656,7 @@ class AdminTransactionHistoryViewModel(
         fun factory(
             repository: CashReconciliationRepository,
             transactionDao: TransactionDao? = null,
-            offlineCheckoutSyncService: OfflineCheckoutSyncService? = null,
+            offlineSyncActions: OfflineSyncActions? = null,
             offlineHistoryLoader: OfflineTransactionHistoryLoader? = null,
             offlineStatusRepository: OfflineStatusRepository? = null,
             ownerUserIdProvider: (() -> String?)? = null,
@@ -670,7 +667,7 @@ class AdminTransactionHistoryViewModel(
                     return AdminTransactionHistoryViewModel(
                         repository = repository,
                         transactionDao = transactionDao,
-                        offlineCheckoutSyncService = offlineCheckoutSyncService,
+                        offlineSyncActions = offlineSyncActions,
                         offlineHistoryLoader = offlineHistoryLoader,
                         offlineStatusRepository = offlineStatusRepository,
                         ownerUserIdProvider = ownerUserIdProvider,

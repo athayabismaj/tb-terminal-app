@@ -68,7 +68,6 @@ import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import com.tbterminal.app.data.sync.BackendStatus
-import com.tbterminal.app.data.sync.CashSessionAdoptionPolicy
 import com.tbterminal.app.data.sync.NetworkConnectivity
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.ui.common.UiText
@@ -388,120 +387,6 @@ class CheckoutViewModelOfflineFallbackTest {
         advanceUntilIdle()
         val err = vmAdmin.uiState.value.cashSessionError as? UiText.DynamicString
         assertEquals("Hanya kasir yang dapat membuka sesi kas.", err?.value)
-    }
-
-    @Test
-    fun openCashSession_ambiguousErrorsDoNotFallbackLocally_while502AndRefusedDo() = runTest(dispatcher) {
-        // Ambiguous errors (NETWORK_TIMEOUT, CONNECTION_INTERRUPTED, HTTP_504, SocketTimeoutException):
-        // 1) first attempt shows error without opening locally
-        // 2) retry while readiness still returns 200 stays online
-        // 3) retry without changing amount when readiness fails opens locally with adoptRemoteIfActive=true
-        listOf(
-            RepositoryResult.Error("NETWORK_TIMEOUT", "Timeout"),
-            RepositoryResult.Error("CONNECTION_INTERRUPTED", "Interrupted"),
-            RepositoryResult.Error("HTTP_504", "Gateway timeout"),
-            RepositoryResult.Exception(SocketTimeoutException("read timeout")),
-        ).forEach { ambiguous ->
-            database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
-            database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
-            healthApi.nextResponse = Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
-            backendHealthMonitor.refresh(force = true)
-            val cashRepo = FakeOfflineFallbackCashRepo().apply {
-                activeSessionResult = RepositoryResult.Success(null)
-                openSessionResult = ambiguous
-            }
-            val vm = buildVm(cashRepo = cashRepo, actorRole = "KASIR")
-            advanceUntilIdle()
-
-            vm.onStartingCashChanged("150000")
-            vm.openCashSession()
-            advanceUntilIdle()
-
-            assertFalse(vm.uiState.value.hasActiveCashSession)
-            assertNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
-            assertNotNull(vm.uiState.value.cashSessionError)
-
-            // Retry while server readiness is STILL 200 stays online
-            vm.openCashSession()
-            advanceUntilIdle()
-            assertNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
-
-            // Server now unreachable on readiness probe -> immediate retry WITHOUT changing amount opens locally
-            healthApi.nextResponse = Response.error(503, "down".toResponseBody())
-            val callsBeforeOfflineRetry = cashRepo.openSessionCalls
-            vm.openCashSession()
-            advanceUntilIdle()
-
-            assertEquals(callsBeforeOfflineRetry, cashRepo.openSessionCalls)
-            assertTrue(vm.uiState.value.hasActiveCashSession)
-            val local = cashSessionLocalDataSource.getLatestOpenSession("kasir-1")
-            assertNotNull(local)
-            val openQueue = database.syncQueueDao().getLatestForEntityAndOperation(
-                entityLocalId = local!!.localId,
-                entityType = SyncEntityType.CASH_SESSION,
-                operation = SyncOperation.CREATE,
-            )!!
-            assertTrue(CashSessionAdoptionPolicy.parseAdoptRemoteIfActive(openQueue.payloadJson))
-        }
-
-        // Ambiguous openSession when server ALREADY opened -> immediate retry adopts remote without re-calling openSession()
-        database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
-        database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
-        healthApi.nextResponse = Response.success(ApiEnvelope(data = ReadinessDataDto(status = "ready", database = "up")))
-        backendHealthMonitor.refresh(force = true)
-        val serverOpenedRepo = FakeOfflineFallbackCashRepo().apply {
-            activeSessionResult = RepositoryResult.Success(null)
-            openSessionResult = RepositoryResult.Error("HTTP_504", "Gateway timeout")
-        }
-        val serverOpenedVm = buildVm(cashRepo = serverOpenedRepo, actorRole = "KASIR")
-        advanceUntilIdle()
-
-        serverOpenedVm.onStartingCashChanged("150000")
-        serverOpenedVm.openCashSession()
-        advanceUntilIdle()
-        assertFalse(serverOpenedVm.uiState.value.hasActiveCashSession)
-
-        serverOpenedRepo.activeSessionResult = RepositoryResult.Success(
-            CashSession(
-                id = "srv-checkout-timeout-created",
-                userId = "kasir-1",
-                userName = "Kasir Satu",
-                openedAt = "2026-11-27T08:00:00+07:00",
-                closedAt = null,
-                openingCash = BigDecimal("150000"),
-                closingCash = null,
-                systemCash = BigDecimal("150000"),
-                difference = null,
-                totalExpenses = BigDecimal.ZERO,
-                notes = null,
-                status = "OPEN",
-            )
-        )
-        serverOpenedVm.openCashSession()
-        advanceUntilIdle()
-        assertEquals(1, serverOpenedRepo.openSessionCalls)
-        assertTrue(serverOpenedVm.uiState.value.hasActiveCashSession)
-        assertEquals(
-            "srv-checkout-timeout-created",
-            cashSessionLocalDataSource.getLatestOpenSession("kasir-1")?.serverId,
-        )
-
-        // Definitely unprocessed errors (HTTP_502, NETWORK_UNAVAILABLE, ConnectException, CONNECT_TIMEOUT, PreDispatchIOException) -> DO fallback locally
-        database.openHelper.writableDatabase.execSQL("DELETE FROM sync_queue")
-        database.openHelper.writableDatabase.execSQL("DELETE FROM local_cash_sessions")
-        val fallbackRepo = FakeOfflineFallbackCashRepo().apply {
-            activeSessionResult = RepositoryResult.Success(null)
-            openSessionResult = RepositoryResult.Exception(ConnectException("Connection refused"))
-        }
-        val fallbackVm = buildVm(cashRepo = fallbackRepo, actorRole = "KASIR")
-        advanceUntilIdle()
-        backendHealthMonitor.markConnected()
-        fallbackVm.onStartingCashChanged("150000")
-        fallbackVm.openCashSession()
-        advanceUntilIdle()
-
-        assertTrue(fallbackVm.uiState.value.hasActiveCashSession)
-        assertNotNull(cashSessionLocalDataSource.getLatestOpenSession("kasir-1"))
     }
 
     @Test

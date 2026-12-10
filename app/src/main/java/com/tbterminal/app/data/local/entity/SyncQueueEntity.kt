@@ -13,7 +13,8 @@ import com.tbterminal.app.data.local.model.SyncStatus
         Index("tenantId"),
         Index("status"),
         Index("entityType"),
-        Index("createdAt")
+        Index("createdAt"),
+        Index("eventAt"),
     ]
 )
 data class SyncQueueEntity(
@@ -30,5 +31,19 @@ data class SyncQueueEntity(
     val reviewId: String? = null,
     val reviewReasonCode: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    // v14 (Fase 11b-2, /api/v1/sync): payloadJson = body request v1 yang dibekukan saat dibuat.
+    /** Kunci dedupe server `(deviceId, clientGeneratedId)`; tidak pernah berubah. */
+    val clientGeneratedId: String? = null,
+    val ownerUserId: String? = null,
+    /** Waktu kejadian bisnis (urutan kirim kronologis: buka → transaksi/pengeluaran → tutup). */
+    val eventAt: Long = 0L,
+    /** Retry berikutnya tidak sebelum waktu ini (backoff / Retry-After). */
+    val nextAttemptAt: Long = 0L,
+    val serverId: String? = null,
+    /** Nomor dokumen dari server (SHF-/EXP-/TRX-/CUS-). */
+    val documentNumber: String? = null,
+    val httpStatus: Int? = null,
+    val flagsJson: String? = null,
+    val syncedAt: Long? = null,
 )

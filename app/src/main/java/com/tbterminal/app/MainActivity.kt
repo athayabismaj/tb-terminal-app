@@ -212,6 +212,7 @@ class MainActivity : FragmentActivity() {
                                         onlineFlow = onlineState,
                                         backendStatusFlow = appContainer.backendHealthMonitor.status,
                                         pinUnlockRequiredFlow = sessionManager.pinUnlockRequiredFlow,
+                                        activeUserIdFlow = sessionManager.activeUserIdFlow,
                                         onTriggerSyncNow = {
                                             appContainer.offlineSyncScheduler.scheduleSyncNowIfConnected(includeFailed = false)
                                         },

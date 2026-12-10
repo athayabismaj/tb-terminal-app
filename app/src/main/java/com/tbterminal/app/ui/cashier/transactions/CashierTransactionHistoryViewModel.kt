@@ -29,8 +29,8 @@ import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.sync.BackendStatus
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncResult
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.v1.OfflineItemSyncResult
+import com.tbterminal.app.data.sync.v1.OfflineSyncActions
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.runSuspendCatching
 import com.tbterminal.app.ui.common.parseWholeRupiahOrExactRemainingInput
@@ -93,7 +93,7 @@ private data class PersistedCashierRefundPending(
 class CashierTransactionHistoryViewModel(
     private val repository: CashReconciliationRepository,
     private val transactionDao: TransactionDao? = null,
-    private val offlineCheckoutSyncService: OfflineCheckoutSyncService? = null,
+    private val offlineSyncActions: OfflineSyncActions? = null,
     private val actorRole: String = "KASIR",
     private val idempotencyKeyGenerator: () -> String = { UUID.randomUUID().toString() },
     private val pendingSubmissionStore: PendingSubmissionStore? = null,
@@ -256,7 +256,6 @@ class CashierTransactionHistoryViewModel(
     private fun observeLocalPendingTransactions() {
         val dao = transactionDao ?: return
         viewModelScope.launch {
-            offlineCheckoutSyncService?.recoverStaleSyncing()
             val ownerUserId = ownerUserIdProvider?.invoke()?.trim()?.takeIf(String::isNotBlank)
             val flow = if (ownerUserId != null) {
                 dao.observeUnsyncedTransactionsWithErrorForUser(
@@ -576,25 +575,27 @@ class CashierTransactionHistoryViewModel(
 
     fun syncLocalTransaction(localId: Long) {
         if (_uiState.value.isBulkSyncing) return
-        val service = offlineCheckoutSyncService ?: run {
+        val service = offlineSyncActions ?: run {
             _uiState.update { it.copy(localSyncMessage = "Service sinkronisasi belum tersedia") }
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(localSyncMessage = null) }
-            when (val result = service.syncOne(localId)) {
-                is OfflineCheckoutSyncResult.Success -> {
+            when (val result = service.syncEntity(SyncEntityType.TRANSACTION, localId)) {
+                is OfflineItemSyncResult.Synced -> {
                     _uiState.update {
                         it.copy(localSyncMessage = "Transaksi lokal berhasil disinkronkan")
                     }
                     loadTransactions(page = 1)
                 }
-                is OfflineCheckoutSyncResult.Deferred,
-                is OfflineCheckoutSyncResult.Failed -> {
+                is OfflineItemSyncResult.InReview,
+                is OfflineItemSyncResult.Pending,
+                is OfflineItemSyncResult.Failed -> {
                     val message = when (result) {
-                        is OfflineCheckoutSyncResult.Deferred -> result.message
-                        is OfflineCheckoutSyncResult.Failed -> result.message
-                        is OfflineCheckoutSyncResult.Success -> null
+                        is OfflineItemSyncResult.InReview -> "Transaksi menunggu tinjauan pemilik."
+                        is OfflineItemSyncResult.Pending -> result.message
+                        is OfflineItemSyncResult.Failed -> result.message
+                        is OfflineItemSyncResult.Synced -> null
                     }
                     _uiState.update {
                         it.copy(localSyncMessage = message)
@@ -606,7 +607,7 @@ class CashierTransactionHistoryViewModel(
 
     fun syncAllLocalTransactions() {
         if (_uiState.value.isBulkSyncing) return
-        val service = offlineCheckoutSyncService ?: run {
+        val service = offlineSyncActions ?: run {
             _uiState.update { it.copy(localSyncMessage = "Service sinkronisasi belum tersedia") }
             return
         }
@@ -618,11 +619,7 @@ class CashierTransactionHistoryViewModel(
                     bulkSyncProgressMessage = "Menyiapkan sinkronisasi..."
                 )
             }
-            val result = service.syncPendingAndFailed { current, total ->
-                _uiState.update {
-                    it.copy(bulkSyncProgressMessage = "Menyinkronkan $current dari $total transaksi...")
-                }
-            }
+            val result = service.syncAll()
             val message = when {
                 result.total == 0 -> "Tidak ada transaksi offline yang perlu disinkronkan."
                 result.successCount == result.total -> "Semua transaksi berhasil disinkronkan."
@@ -1157,7 +1154,7 @@ class CashierTransactionHistoryViewModel(
                     loadTransactions(_uiState.value.page)
                 }
                 is RepositoryResult.Error -> {
-                    if (isTransactionAlreadyVoidedError(result.code, result.message)) {
+                    if (isTransactionAlreadyVoidedError(result.code, result.details)) {
                         clearPersistedVoidState()
                         syncLocalTransactionStatus(transactionId, "VOIDED")
                         transactionHistoryCacheStore?.updateStatus(transactionId, "VOIDED")
@@ -1170,14 +1167,14 @@ class CashierTransactionHistoryViewModel(
                                 voidManagerApprovalId = null,
                                 isVoidOutcomeAmbiguous = false,
                                 voidErrorMessage = null,
-                                receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_VOIDED", result.message),
+                                receiptMessage = transactionActionErrorMessage(TRANSACTION_ALREADY_VOIDED, result.message),
                             )
                         }
                         loadReceipt(transactionId, preserveMessage = true)
                         loadTransactions(_uiState.value.page)
                         return@launch
                     }
-                    if (isTransactionActionIdempotencyConflictError(result.code, result.message)) {
+                    if (isTransactionActionIdempotencyConflictError(result.code)) {
                         val latestResult = repository.getTransactionById(transactionId)
                         if (latestResult is RepositoryResult.Success &&
                             latestResult.data.status.equals("VOIDED", ignoreCase = true)
@@ -1194,7 +1191,7 @@ class CashierTransactionHistoryViewModel(
                                     voidManagerApprovalId = null,
                                     isVoidOutcomeAmbiguous = false,
                                     voidErrorMessage = null,
-                                    receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_VOIDED", result.message),
+                                    receiptMessage = transactionActionErrorMessage(TRANSACTION_ALREADY_VOIDED, result.message),
                                 )
                             }
                             loadTransactions(_uiState.value.page)
@@ -1493,7 +1490,7 @@ class CashierTransactionHistoryViewModel(
                     loadTransactions(_uiState.value.page)
                 }
                 is RepositoryResult.Error -> {
-                    if (isTransactionAlreadyRefundedError(result.code, result.message)) {
+                    if (isTransactionAlreadyRefundedError(result.code, result.details)) {
                         clearPersistedRefundState()
                         syncLocalTransactionStatus(transactionId, "REFUNDED")
                         transactionHistoryCacheStore?.updateStatus(transactionId, "REFUNDED")
@@ -1506,14 +1503,14 @@ class CashierTransactionHistoryViewModel(
                                 refundManagerApprovalId = null,
                                 isRefundOutcomeAmbiguous = false,
                                 refundErrorMessage = null,
-                                receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_REFUNDED", result.message),
+                                receiptMessage = transactionActionErrorMessage(TRANSACTION_ALREADY_REFUNDED, result.message),
                             )
                         }
                         loadReceipt(transactionId, preserveMessage = true)
                         loadTransactions(_uiState.value.page)
                         return@launch
                     }
-                    if (isTransactionActionIdempotencyConflictError(result.code, result.message)) {
+                    if (isTransactionActionIdempotencyConflictError(result.code)) {
                         val latestResult = repository.getTransactionById(transactionId)
                         if (latestResult is RepositoryResult.Success &&
                             latestResult.data.status.equals("REFUNDED", ignoreCase = true)
@@ -1530,7 +1527,7 @@ class CashierTransactionHistoryViewModel(
                                     refundManagerApprovalId = null,
                                     isRefundOutcomeAmbiguous = false,
                                     refundErrorMessage = null,
-                                    receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_REFUNDED", result.message),
+                                    receiptMessage = transactionActionErrorMessage(TRANSACTION_ALREADY_REFUNDED, result.message),
                                 )
                             }
                             loadTransactions(_uiState.value.page)
@@ -2101,7 +2098,7 @@ class CashierTransactionHistoryViewModel(
         fun factory(
             repository: CashReconciliationRepository,
             transactionDao: TransactionDao? = null,
-            offlineCheckoutSyncService: OfflineCheckoutSyncService? = null,
+            offlineSyncActions: OfflineSyncActions? = null,
             actorRole: String = "KASIR",
             pendingSubmissionStore: PendingSubmissionStore? = null,
             offlineHistoryLoader: OfflineTransactionHistoryLoader? = null,
@@ -2113,7 +2110,7 @@ class CashierTransactionHistoryViewModel(
                 CashierTransactionHistoryViewModel(
                     repository = repository,
                     transactionDao = transactionDao,
-                    offlineCheckoutSyncService = offlineCheckoutSyncService,
+                    offlineSyncActions = offlineSyncActions,
                     actorRole = actorRole,
                     pendingSubmissionStore = pendingSubmissionStore,
                     offlineHistoryLoader = offlineHistoryLoader,

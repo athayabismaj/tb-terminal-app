@@ -38,6 +38,7 @@ class SyncWorker(
         const val KEY_HAS_MORE_PENDING = "has_more_pending"
         const val KEY_REASON = "reason"
         internal const val MAX_RETRY_ATTEMPTS = 3
+        internal const val PAUSED_RECHECK_SECONDS = 15 * 60L
         internal const val MAX_TRANSIENT_WORKER_ATTEMPTS = 20
 
         internal suspend fun executeSyncWork(
@@ -97,6 +98,25 @@ class SyncWorker(
                     )
                 } else {
                     Result.success()
+                }
+                is SyncResult.Paused -> {
+                    // Kondisi global (ditangguhkan/wajib update/ganti password): item tetap PENDING,
+                    // cek ulang berkala agar antrean lanjut otomatis setelah kondisi beres.
+                    if (isSyncNow) {
+                        Result.success(
+                            buildOutputData(
+                                outcome = SyncRunOutcome.PAUSED.name,
+                                syncedCount = result.successCount,
+                                failedCount = 0,
+                                includedFailed = includeFailed,
+                                hasMorePending = false,
+                                reason = result.code,
+                            )
+                        )
+                    } else {
+                        scheduleDelayed(PAUSED_RECHECK_SECONDS)
+                        Result.success()
+                    }
                 }
                 is SyncResult.Retry -> {
                     if (isSyncNow) {
