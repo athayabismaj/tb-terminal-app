@@ -25,6 +25,9 @@ internal sealed interface OfflineCheckoutPlan {
  * hakim akhir (OFFLINE_PRICE_CONFLICT / IN_REVIEW); angka tidak pernah "disesuaikan" agar lolos.
  */
 internal object OfflineCheckoutPayloadPlanner {
+    const val QUOTATION_OFFLINE_MESSAGE =
+        "Checkout dari RAB hanya bisa online agar harga RAB berlaku. Sambungkan internet atau lepas tautan RAB."
+
     const val MANUAL_DISCOUNT_OFFLINE_MESSAGE =
         "Diskon manual tidak tersedia saat offline. Hapus diskon manual atau tunggu koneksi kembali."
     private const val DEFAULT_DUE_DAYS = 30
@@ -44,6 +47,8 @@ internal object OfflineCheckoutPayloadPlanner {
     ): OfflineCheckoutPlan {
         if (state.cartItems.isEmpty()) return OfflineCheckoutPlan.Rejected("Keranjang masih kosong.")
         if (hasManualDiscount(state)) return OfflineCheckoutPlan.Rejected(MANUAL_DISCOUNT_OFFLINE_MESSAGE)
+        // RAB wajib online: harga snapshot & konversi CONVERTED hanya bisa diputuskan server.
+        if (!state.activeQuotationId.isNullOrBlank()) return OfflineCheckoutPlan.Rejected(QUOTATION_OFFLINE_MESSAGE)
         require(unitIds.size == state.cartItems.size) { "unitIds harus sejajar dengan keranjang" }
 
         val paymentType = CartPricing.paymentTypeOf(state)

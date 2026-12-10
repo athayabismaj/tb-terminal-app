@@ -587,8 +587,8 @@ class DefaultAppContainer(
     }
 
     override val quotationRepository: com.tbterminal.app.data.repository.QuotationRepository by lazy {
-        com.tbterminal.app.data.repository.RemoteQuotationRepository(
-            salesApi = networkModule.salesApi
+        com.tbterminal.app.data.repository.v1.V1QuotationRepository(
+            apiProvider = { networkModule.quotationV1Api },
         )
     }
 

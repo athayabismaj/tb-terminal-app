@@ -50,6 +50,7 @@ internal data class PersistedCheckoutSubmitCommand(
     val deviceId: String? = null,
     val clientGeneratedId: String? = null,
     val expectedTotal: Long? = null,
+    val quotationId: String? = null,
 )
 
 @Serializable
@@ -316,6 +317,7 @@ private fun CheckoutSubmitCommand.toPersisted(): PersistedCheckoutSubmitCommand 
         deviceId = deviceId,
         clientGeneratedId = clientGeneratedId,
         expectedTotal = expectedTotal,
+        quotationId = quotationId,
     )
 }
 
@@ -367,5 +369,6 @@ private fun PersistedCheckoutSubmitCommand.toDomainOrNull(expectedKey: String): 
         deviceId = deviceId,
         clientGeneratedId = clientGeneratedId,
         expectedTotal = expectedTotal,
+        quotationId = quotationId,
     )
 }

@@ -195,6 +195,9 @@ class NetworkModule(
     val cashSessionV1Api: CashSessionV1Api by lazy { retrofit.create(CashSessionV1Api::class.java) }
     val checkoutV1Api: CheckoutV1Api by lazy { retrofit.create(CheckoutV1Api::class.java) }
     val transactionV1Api: TransactionV1Api by lazy { retrofit.create(TransactionV1Api::class.java) }
+    val quotationV1Api: com.tbterminal.app.data.remote.v1.QuotationV1Api by lazy {
+        retrofit.create(com.tbterminal.app.data.remote.v1.QuotationV1Api::class.java)
+    }
     val receivableV1Api: com.tbterminal.app.data.remote.v1.ReceivableV1Api by lazy {
         retrofit.create(com.tbterminal.app.data.remote.v1.ReceivableV1Api::class.java)
     }

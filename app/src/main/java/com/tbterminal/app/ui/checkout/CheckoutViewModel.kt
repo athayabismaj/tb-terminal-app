@@ -1320,23 +1320,11 @@ class CheckoutViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSavingQuotation = true) }
-            val command = com.tbterminal.app.data.model.CreateQuotationCommand(
-                customerId = state.selectedCustomer?.id,
-                customerName = if (state.selectedCustomer == null) {
-                    state.customerSearchQuery.trim().takeIf { it.isNotEmpty() }
-                } else null,
-                items = state.cartItems.map { item ->
-                    com.tbterminal.app.data.model.CreateQuotationItemCommand(
-                        productId = item.productId,
-                        qty = item.equivalentBaseQuantityBigDecimal,
-                        discountRequest = item.discountRequest,
-                        note = item.note,
-                    )
-                },
-                transactionDiscount = state.transactionDiscount,
-                validDays = validDays,
-                notes = state.quotationNotesInput.trim().takeIf { it.isNotEmpty() },
-            )
+            val command = state.buildCreateQuotationCommand(validDays).getOrElse { error ->
+                _uiState.update { it.copy(isSavingQuotation = false) }
+                setError(UiText.DynamicString(error.message ?: "Keranjang belum valid."))
+                return@launch
+            }
             when (val result = repo.createQuotation(command)) {
                 is RepositoryResult.Success -> {
                     _uiState.update {
@@ -2581,6 +2569,7 @@ class CheckoutViewModel(
             deviceId = allocation?.let { terminalReceiptSequenceManager.getDeviceId() },
             clientGeneratedId = if (allocation != null) idempotencyKey else null,
             expectedTotal = preview.serverTotal,
+            quotationId = state.activeQuotationId?.takeIf(String::isNotBlank),
         )
 
         val persistedInFlight = pendingSubmissionPersistence?.saveInFlight(
@@ -2613,18 +2602,6 @@ class CheckoutViewModel(
                 pendingOnlineCheckout = null
                 ambiguousOnlineCheckout = null
                 pendingSubmissionPersistence?.clear()
-                val convertedQuotationId = _uiState.value.activeQuotationId
-                if (!convertedQuotationId.isNullOrBlank()) {
-                    viewModelScope.launch {
-                        runCatching {
-                            quotationRepository?.updateQuotationStatus(
-                                id = convertedQuotationId,
-                                status = com.tbterminal.app.data.model.QuotationStatus.CONVERTED,
-                                convertedTransactionId = result.data.transactionId,
-                            )
-                        }
-                    }
-                }
                 _checkoutEvents.tryEmit(CheckoutEvent.NavigateToReceipt(result.data.transactionId))
                 val sold = soldBaseQuantities(_uiState.value.cartItems)
                 _uiState.update { current -> current.resetAfterSuccessfulCheckout() }

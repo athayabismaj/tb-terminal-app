@@ -38,6 +38,7 @@ class V1CheckoutRepository(
 
     override suspend fun previewCheckout(command: CheckoutPreviewCommand): RepositoryResult<CheckoutPreview> {
         val request = CheckoutPreviewRequestDto(
+            quotationId = command.quotationId?.takeIf(String::isNotBlank),
             customerId = command.customerId,
             items = command.items.map { it.toV1Item() },
             transactionDiscount = command.transactionDiscount.toV1Dto(),
@@ -71,6 +72,7 @@ class V1CheckoutRepository(
             idempotencyKey = command.idempotencyKey,
             receiptNumber = receiptNumber,
             receiptIssuedAt = issuedAt,
+            quotationId = command.quotationId?.takeIf(String::isNotBlank),
             customerId = command.customerId,
             items = command.items.map { it.toV1Item() },
             transactionDiscount = command.transactionDiscount.toV1Dto(),

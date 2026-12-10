@@ -36,6 +36,8 @@ data class CheckoutSubmitCommand(
     val clientGeneratedId: String? = null,
     /** Total preview server (rupiah) — dikirim sebagai `expectedTotal` agar perubahan harga terdeteksi. */
     val expectedTotal: Long? = null,
+    /** RAB yang dikonversi; server memakai harga snapshot RAB dan menandai CONVERTED secara atomik. */
+    val quotationId: String? = null,
 )
 
 data class CheckoutSubmitItem(
@@ -66,6 +68,8 @@ data class CheckoutPreviewCommand(
     /** v1: PAID / DOWN_PAYMENT / CREDIT; menentukan pembulatan & validasi kredit di preview. */
     val paymentType: String? = null,
     val hasCashPayment: Boolean = false,
+    /** RAB aktif: preview memakai harga snapshot RAB bila masih berlaku (`pricingSource` QUOTATION). */
+    val quotationId: String? = null,
 )
 
 data class CheckoutPreviewItem(

@@ -117,6 +117,21 @@ class V1CheckoutRepositoryTest {
     }
 
     @Test
+    fun quotationId_isSentInPreviewAndCheckout_andQuotationErrorsHaveMessages() = runBlocking {
+        val api = FakeApi()
+        val repository = V1CheckoutRepository({ api }, { "android-abc" })
+        repository.previewCheckout(CheckoutPreviewCommand(items = listOf(item), quotationId = "q-1"))
+        repository.submitCheckout(command().copy(quotationId = "q-1"))
+        assertEquals("q-1", api.previewRequests.single().quotationId)
+        assertEquals("q-1", api.checkoutRequests.single().quotationId)
+
+        api.checkoutResponse = { error(409, "QUOTATION_NOT_CONVERTIBLE") }
+        val rejected = repository.submitCheckout(command("idem-2").copy(quotationId = "q-1")) as RepositoryResult.Error
+        assertEquals("QUOTATION_NOT_CONVERTIBLE", rejected.code)
+        assertTrue(rejected.message.contains("RAB"))
+    }
+
+    @Test
     fun idempotentReplay_isSuccess() = runBlocking {
         val api = FakeApi()
         api.checkoutResponse = {

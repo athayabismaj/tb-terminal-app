@@ -146,6 +146,7 @@ class CashierSyncRepositoryAndViewModelTest {
             clockMillis = { fakeClockMillis },
             monotonicClockMillis = { fakeClockMillis },
             bootCountProvider = { 1L },
+            ioDispatcher = testDispatcher,
         )
     }
 
@@ -622,6 +623,7 @@ class CashierSyncRepositoryAndViewModelTest {
                 monotonicClockMillis = { elapsedMillis },
                 bootCountProvider = { currentBoot },
                 trustedOfflineClock = trustedClock,
+                ioDispatcher = testDispatcher,
             )
 
             val sess = database.cashSessionDao().upsert(
@@ -725,6 +727,7 @@ class CashierSyncRepositoryAndViewModelTest {
                 bootCountProvider = { 1L },
                 trustedOfflineClock = trustedClock,
                 isDebugBuild = true,
+                ioDispatcher = testDispatcher,
             )
 
             // -60 minutes skew on empty queue
@@ -798,6 +801,7 @@ class CashierSyncRepositoryAndViewModelTest {
                 bootCountProvider = { 1L },
                 trustedOfflineClock = resumedClock,
                 isDebugBuild = true,
+                ioDispatcher = testDispatcher,
             )
             val runner = FakeCashierSyncRunner()
             val store = ViewModelStore()
@@ -901,6 +905,7 @@ class CashierSyncRepositoryAndViewModelTest {
                 clockMillis = { fakeClockMillis },
                 monotonicClockMillis = { fakeClockMillis },
                 bootCountProvider = { 1L },
+                ioDispatcher = testDispatcher,
             )
 
             // Owner's own supplier payment + purchase pending submissions
@@ -1008,6 +1013,7 @@ class CashierSyncRepositoryAndViewModelTest {
                 bootCountProvider = { 1L },
                 trustedOfflineClock = trustedClock,
                 isDebugBuild = true,
+                ioDispatcher = testDispatcher,
             )
 
             val runner = FakeCashierSyncRunner()
@@ -1053,6 +1059,7 @@ class CashierSyncRepositoryAndViewModelTest {
                 bootCountProvider = { 1L },
                 trustedOfflineClock = trustedClock,
                 isDebugBuild = false,
+                ioDispatcher = testDispatcher,
             )
             val releaseSnapshot = releaseRepo.observeSnapshot().first()
             assertEquals(null, releaseSnapshot.debugClockInfo)
@@ -1083,6 +1090,7 @@ class CashierSyncRepositoryAndViewModelTest {
                 bootCountProvider = { 1L },
                 trustedOfflineClock = uncalibratedClock,
                 isDebugBuild = true,
+                ioDispatcher = testDispatcher,
             )
 
             healthMonitor.markConnected()
