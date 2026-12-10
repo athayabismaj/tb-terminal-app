@@ -3015,27 +3015,6 @@ class CheckoutViewModel(
         _uiState.update { state -> state.withAuthoritativePreview(preview) }
     }
 
-    private fun CheckoutUiState.resetAfterSuccessfulCheckout(): CheckoutUiState = CheckoutUiState(
-        products = products.withSoldStockDeducted(soldBaseQuantities(cartItems)),
-        productPage = productPage,
-        productLimit = productLimit,
-        productTotal = productTotal,
-        productTotalPages = productTotalPages,
-        customers = customers,
-        activeCashSession = activeCashSession,
-        hasActiveCashSession = hasActiveCashSession,
-        canOpenCashSession = canOpenCashSession,
-        heldCarts = heldCarts,
-        storeName = storeName,
-        storeNpwp = storeNpwp,
-        taxEnabled = taxEnabled,
-        taxMode = taxMode,
-        taxRate = taxRate,
-        taxLabel = taxLabel,
-        cashRoundingUnit = cashRoundingUnit,
-        cashRoundingRule = cashRoundingRule,
-    )
-
     private fun RepositoryResult.Error.requiresFreshDiscountPreview(): Boolean =
         requiresFreshDiscountPreview(code)
 
