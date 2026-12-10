@@ -142,4 +142,14 @@ class TransactionActionPolicyTest {
         createdAt = "2026-09-01T00:00:00Z",
         expiresAt = "2026-09-01T00:05:00Z",
     )
+
+    @Test
+    fun v1SaleType_isEligibleForVoidAndRefund_expenseIsNot() {
+        val kasir = transactionActionAccess("KASIR", "PAID", "SALE")
+        assertTrue(kasir.canVoid)
+        assertTrue(kasir.canRefund)
+        assertTrue(kasir.requiresManagerApproval)
+        assertFalse(transactionActionAccess("KASIR", "PAID", "EXPENSE").canVoid)
+        assertFalse(transactionActionAccess("OWNER", "VOIDED", "SALE").canRefund)
+    }
 }

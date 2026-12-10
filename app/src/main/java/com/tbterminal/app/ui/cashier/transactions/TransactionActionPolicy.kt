@@ -24,7 +24,8 @@ internal fun transactionActionAccess(
     val directCorrection = AppAccessPolicy.can(role, AppCapability.DIRECT_TRANSACTION_CORRECTION)
     val approvedCorrection = AppAccessPolicy.can(role, AppCapability.APPROVED_TRANSACTION_CORRECTION)
     val supportedRole = directCorrection || approvedCorrection
-    val eligibleSale = transactionType.equals("PENJUALAN", ignoreCase = true)
+    // API v1 memetakan penjualan sebagai "SALE"; "PENJUALAN" tetap dari cache/riwayat lokal lama.
+    val eligibleSale = transactionType.trim().uppercase() in SALE_TRANSACTION_TYPES
     val terminalStatus = normalizedStatus in setOf("VOIDED", "REFUNDED")
     val eligible = supportedRole && eligibleSale && !terminalStatus
     return TransactionActionAccess(
@@ -33,6 +34,8 @@ internal fun transactionActionAccess(
         requiresManagerApproval = eligible && !directCorrection && approvedCorrection,
     )
 }
+
+private val SALE_TRANSACTION_TYPES = setOf("SALE", "PENJUALAN")
 
 internal fun validateActionApproval(
     expectedAction: ManagerApprovalAction,
