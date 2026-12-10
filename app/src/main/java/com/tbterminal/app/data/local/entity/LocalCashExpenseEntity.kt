@@ -33,5 +33,7 @@ data class LocalCashExpenseEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val syncedAt: Long? = null,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    /** v14: nomor EXP- dari server. */
+    val expenseNumber: String? = null,
 )

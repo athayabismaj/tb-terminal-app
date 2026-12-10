@@ -788,6 +788,7 @@ private fun CashierSyncItemKind.icon(): ImageVector = when (this) {
     CashierSyncItemKind.SUPPLIER_PAYMENT -> OwnerIcons.Wallet
     CashierSyncItemKind.VOID_TRANSACTION,
     CashierSyncItemKind.REFUND_TRANSACTION,
+    CashierSyncItemKind.CUSTOMER,
     CashierSyncItemKind.PURCHASE -> OwnerIcons.Receipt
     CashierSyncItemKind.OTHER_SUBMISSION -> OwnerIcons.SyncArrows
 }

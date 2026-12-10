@@ -18,6 +18,7 @@ import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.SyncManager
 import com.tbterminal.app.data.sync.SyncNowScheduleResult
 import com.tbterminal.app.data.sync.SyncRunOutcome
+import com.tbterminal.app.data.remote.ApiErrorCodes
 import com.tbterminal.app.data.sync.SyncRunSummary
 import com.tbterminal.app.data.sync.SyncWorker
 import com.tbterminal.app.ui.common.viewModelFactory
@@ -333,6 +334,18 @@ class CashierSyncViewModel(
 
             SyncRunOutcome.SKIPPED -> {
                 (summary.reason ?: "Sinkronisasi dilewati.") to false
+            }
+
+            SyncRunOutcome.PAUSED -> {
+                // reason = error.code dari server; teks ditentukan dari kode, bukan dari pesan server.
+                val cause = when (summary.reason) {
+                    ApiErrorCodes.TENANT_SUSPENDED -> "akun usaha sedang ditangguhkan"
+                    ApiErrorCodes.MEMBERSHIP_DISABLED -> "akses akun ini dinonaktifkan pemilik"
+                    ApiErrorCodes.PASSWORD_CHANGE_REQUIRED -> "password wajib diganti terlebih dahulu"
+                    ApiErrorCodes.APP_UPDATE_REQUIRED -> "aplikasi wajib diperbarui"
+                    else -> "server menahan sinkronisasi"
+                }
+                "Sinkron dijeda karena $cause. Data tetap tersimpan dan akan dikirim otomatis setelah beres." to true
             }
 
             SyncRunOutcome.FAILED -> {

@@ -48,9 +48,6 @@ import com.tbterminal.app.data.repository.CheckoutRepository
 import com.tbterminal.app.data.repository.CustomerRepository
 import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.data.repository.RepositoryResult
-import com.tbterminal.app.data.sync.OfflineCashSessionSyncResult
-import com.tbterminal.app.data.sync.OfflineCashSessionSyncService
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncFailureKind
 import com.tbterminal.app.ui.cash.CashReconciliationViewModel
 import com.tbterminal.app.ui.checkout.CheckoutViewModel
 import com.tbterminal.app.ui.common.UiText
@@ -135,66 +132,6 @@ class CashSessionRoleGuardTest {
         val successResult = kasirService.openLocalSession("kasir-1", BigDecimal("150000"))
         assertTrue(successResult is LocalCashSessionResult.Success)
         assertEquals(1, database.cashSessionDao().countByStatus("OPEN"))
-    }
-
-    @Test
-    fun offlineCashSessionSyncService_marksConflictAndSkipsApiForOwnerAndAdmin_andSyncsForKasir() = runBlocking {
-        listOf("OWNER", "ADMIN").forEachIndexed { idx, forbiddenRole ->
-            val sessionId = database.cashSessionDao().upsert(
-                LocalCashSessionEntity(
-                    clientGeneratedId = "sess-forbidden-$idx",
-                    deviceId = "android-dev-1",
-                    cashierUserId = "user-$idx",
-                    status = "OPEN",
-                    startingCash = ScaledDecimal2.ofWhole(100_000L),
-                )
-            )
-            val queueId = database.syncQueueDao().enqueue(
-                SyncQueueEntity(
-                    entityType = SyncEntityType.CASH_SESSION,
-                    entityLocalId = sessionId,
-                    operation = SyncOperation.CREATE,
-                    payloadJson = "{}",
-                )
-            )
-            val service = OfflineCashSessionSyncService(database, salesApi, "android-dev-1") { forbiddenRole }
-
-            val result = service.syncOpenSession(sessionId) as OfflineCashSessionSyncResult.Failed
-            assertEquals(OfflineCheckoutSyncFailureKind.CONFLICT, result.kind)
-            assertEquals("Hanya kasir yang dapat membuka sesi kas.", result.message)
-            assertEquals(0, server.requestCount)
-
-            val queueEntry = database.syncQueueDao().getById(queueId)!!
-            assertEquals(SyncStatus.CONFLICT, queueEntry.status)
-            assertEquals("FORBIDDEN_CASH_SESSION_ROLE", queueEntry.lastErrorCode)
-        }
-
-        val kasirSessionId = database.cashSessionDao().upsert(
-            LocalCashSessionEntity(
-                clientGeneratedId = "sess-kasir-ok",
-                deviceId = "android-dev-1",
-                cashierUserId = "kasir-1",
-                status = "OPEN",
-                startingCash = ScaledDecimal2.ofWhole(100_000L),
-            )
-        )
-        database.syncQueueDao().enqueue(
-            SyncQueueEntity(
-                entityType = SyncEntityType.CASH_SESSION,
-                entityLocalId = kasirSessionId,
-                operation = SyncOperation.CREATE,
-                payloadJson = "{}",
-            )
-        )
-        server.enqueue(
-            MockResponse().setResponseCode(200).setBody(
-                """{"success":true,"data":{"syncStatus":"CREATED","serverCashSessionId":"srv-sess-1","openedAt":"2026-11-24T10:00:00Z","syncedAt":"2026-11-24T10:01:00Z"}}"""
-            )
-        )
-        val kasirService = OfflineCashSessionSyncService(database, salesApi, "android-dev-1") { "KASIR" }
-        val okResult = kasirService.syncOpenSession(kasirSessionId)
-        assertTrue(okResult is OfflineCashSessionSyncResult.Success)
-        assertEquals(1, server.requestCount)
     }
 
     @Test

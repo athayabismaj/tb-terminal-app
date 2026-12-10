@@ -14,20 +14,15 @@ import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
 import com.tbterminal.app.data.local.receipt.ReceiptAllocationResult
 import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
-import com.tbterminal.app.data.remote.BigDecimalStringSerializer
+import com.tbterminal.app.data.remote.v1.SyncEntityRefDto
 import com.tbterminal.app.data.sync.OfflineSessionAgePolicy
 import com.tbterminal.app.data.sync.TrustedOfflineClock
 import com.tbterminal.app.data.sync.runSuspendCatching
+import com.tbterminal.app.data.sync.v1.SyncPayloads
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 class LocalCheckoutService(
     private val database: TbTerminalDatabase,
@@ -78,7 +73,7 @@ class LocalCheckoutService(
                 val transactionClientId = command.preAllocatedClientGeneratedId
                     ?.trim()
                     ?.takeIf(String::isNotBlank)
-                    ?: LocalIdGenerator.clientGeneratedId("TRX")
+                    ?: SyncPayloads.newClientGeneratedId()
                 val transactionCode = when {
                     !command.preAllocatedReceiptNumber.isNullOrBlank() ->
                         command.preAllocatedReceiptNumber.trim()
@@ -175,12 +170,13 @@ class LocalCheckoutService(
                         entityLocalId = transactionLocalId,
                         operation = SyncOperation.CREATE,
                         payloadJson = command.toSyncPayloadJson(
-                            transactionLocalId = transactionLocalId,
                             transactionClientGeneratedId = transactionClientId,
                             transactionCode = transactionCode,
-                            remainingAmount = remainingAmount,
                             occurredAt = effectiveOccurredAt,
                         ),
+                        clientGeneratedId = transactionClientId,
+                        ownerUserId = command.cashierUserId,
+                        eventAt = effectiveOccurredAt,
                         status = SyncStatus.PENDING,
                         createdAt = now,
                         updatedAt = now
@@ -324,51 +320,27 @@ class LocalCheckoutService(
         )
     }
 
-    internal fun LocalCheckoutCommand.toSyncPayloadJson(
-        transactionLocalId: Long,
+    /** Body v1 `/sync/checkouts` (beku di antrean; tidak pernah dibangun ulang saat retry). */
+    internal suspend fun LocalCheckoutCommand.toSyncPayloadJson(
         transactionClientGeneratedId: String,
         transactionCode: String,
-        remainingAmount: BigDecimal,
-        occurredAt: Long = this.occurredAt ?: 0L,
+        occurredAt: Long,
     ): String {
-        val payload = LocalCheckoutSyncPayload(
-            transactionLocalId = transactionLocalId,
-            clientGeneratedId = transactionClientGeneratedId,
-            transactionCode = transactionCode,
-            cashierUserId = cashierUserId,
-            cashSessionLocalId = cashSessionLocalId,
-            cashSessionServerId = cashSessionServerId,
-            customerLocalId = customerLocalId,
-            customerServerId = customerServerId,
-            customerName = customerName,
-            paymentMethod = paymentMethod,
-            subtotal = subtotal.setScale(2, RoundingMode.HALF_UP),
-            discount = discount.setScale(2, RoundingMode.HALF_UP),
-            total = total.setScale(2, RoundingMode.HALF_UP),
-            paidAmount = paidAmount.setScale(2, RoundingMode.HALF_UP),
-            remainingAmount = remainingAmount.setScale(2, RoundingMode.HALF_UP),
-            occurredAt = occurredAt,
-            note = note,
-            items = items.map { it.toPayloadItem() }
-        )
-        return SYNC_PAYLOAD_JSON.encodeToString(payload)
-    }
-
-    private fun LocalCheckoutItemCommand.toPayloadItem(): LocalCheckoutSyncItemPayload {
-        return LocalCheckoutSyncItemPayload(
-            productLocalId = productLocalId,
-            productServerId = productServerId,
-            productNameSnapshot = productNameSnapshot,
-            skuSnapshot = skuSnapshot,
-            unitNameSnapshot = unitNameSnapshot,
-            unitServerId = unitServerId?.trim()?.takeIf(String::isNotBlank),
-            quantity = quantity.setScale(2, RoundingMode.HALF_UP),
-            baseQuantity = resolvedBaseQuantity,
-            conversionFactor = resolvedConversionFactor,
-            priceAtTransaction = priceAtTransaction.setScale(2, RoundingMode.HALF_UP),
-            cogsAtTransaction = cogsAtTransaction.setScale(2, RoundingMode.HALF_UP),
-            discount = discount.setScale(2, RoundingMode.HALF_UP),
-            subtotal = subtotal.setScale(2, RoundingMode.HALF_UP)
+        val session = cashSessionLocalId?.let { database.cashSessionDao().getByLocalId(it) }
+        val sessionRef = session?.let(SyncPayloads::sessionRef)
+            ?: cashSessionServerId?.takeIf(String::isNotBlank)?.let { SyncEntityRefDto(serverId = it) }
+            ?: throw IllegalStateException("Checkout offline wajib berada dalam sesi kas.")
+        val customerRef = customerLocalId?.let { database.customerDao().getByLocalId(it) }?.let(SyncPayloads::customerRef)
+            ?: customerServerId?.takeIf(String::isNotBlank)?.let { SyncEntityRefDto(serverId = it) }
+        return SyncPayloads.checkout(
+            LocalCheckoutSyncPayloadMapper.build(
+                command = this,
+                clientGeneratedId = transactionClientGeneratedId,
+                receiptNumber = transactionCode,
+                occurredAtMillis = occurredAt,
+                sessionRef = sessionRef,
+                customerRef = customerRef,
+            )
         )
     }
 
@@ -396,49 +368,5 @@ class LocalCheckoutService(
     internal companion object {
         private const val CASH_SESSION_OPEN = "OPEN"
         val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
-        val SYNC_PAYLOAD_JSON: Json = Json {
-            encodeDefaults = true
-            ignoreUnknownKeys = true
-            isLenient = true
-        }
     }
 }
-
-@Serializable
-internal data class LocalCheckoutSyncPayload(
-    val transactionLocalId: Long,
-    val clientGeneratedId: String,
-    val transactionCode: String,
-    val cashierUserId: String,
-    val cashSessionLocalId: Long? = null,
-    val cashSessionServerId: String? = null,
-    val customerLocalId: Long? = null,
-    val customerServerId: String? = null,
-    val customerName: String? = null,
-    val paymentMethod: String,
-    @Serializable(with = BigDecimalStringSerializer::class) val subtotal: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val discount: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val total: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val paidAmount: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val remainingAmount: BigDecimal,
-    val occurredAt: Long,
-    val note: String? = null,
-    val items: List<LocalCheckoutSyncItemPayload>
-)
-
-@Serializable
-internal data class LocalCheckoutSyncItemPayload(
-    val productLocalId: Long? = null,
-    val productServerId: String? = null,
-    val productNameSnapshot: String,
-    val skuSnapshot: String? = null,
-    val unitNameSnapshot: String? = null,
-    val unitServerId: String? = null,
-    @Serializable(with = BigDecimalStringSerializer::class) val quantity: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val baseQuantity: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val conversionFactor: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val priceAtTransaction: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val cogsAtTransaction: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val discount: BigDecimal,
-    @Serializable(with = BigDecimalStringSerializer::class) val subtotal: BigDecimal
-)

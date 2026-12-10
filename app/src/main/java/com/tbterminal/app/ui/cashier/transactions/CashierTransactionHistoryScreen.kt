@@ -20,7 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbterminal.app.data.local.dao.TransactionDao
 import com.tbterminal.app.data.repository.CashReconciliationRepository
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.v1.OfflineSyncActions
 import com.tbterminal.app.ui.components.TopFloatingCapsule
 import com.tbterminal.app.ui.dashboard.cashier.CashierDestination
 import com.tbterminal.app.ui.dashboard.cashier.CashierOwnerScreenHost
@@ -34,7 +34,7 @@ fun CashierTransactionHistoryScreen(
     role: String,
     cashReconciliationRepository: CashReconciliationRepository,
     transactionDao: TransactionDao? = null,
-    offlineCheckoutSyncService: OfflineCheckoutSyncService? = null,
+    offlineSyncActions: OfflineSyncActions? = null,
     onDashboardClick: () -> Unit,
     onPosClick: () -> Unit,
     onCashSessionClick: () -> Unit = {},
@@ -49,7 +49,7 @@ fun CashierTransactionHistoryScreen(
         factory = CashierTransactionHistoryViewModel.factory(
             repository = cashReconciliationRepository,
             transactionDao = transactionDao,
-            offlineCheckoutSyncService = offlineCheckoutSyncService
+            offlineSyncActions = offlineSyncActions
         )
     )
 ) {

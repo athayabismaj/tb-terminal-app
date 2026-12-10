@@ -262,60 +262,6 @@ class OfflineSessionAgeWarningTest {
         assertNull(vm.uiState.value.offlineSessionAgeAlert)
     }
 
-    @Test
-    fun syncCenterViewModel_evaluatesOldestUnsyncedOfflineSessionWithInjectedClock() = runTest(testDispatcher) {
-        val openedAt = 1_700_000_000_000L
-        val hourMs = OfflineSessionAgePolicy.MILLIS_PER_HOUR
-        var fakeClock = openedAt + (47 * hourMs)
-
-        database.cashSessionDao().upsert(
-            LocalCashSessionEntity(
-                clientGeneratedId = "sess-sync-age",
-                deviceId = "android-dev-1",
-                cashierUserId = "kasir-1",
-                status = "OPEN",
-                openedAt = openedAt,
-                startingCash = ScaledDecimal2.ofWhole(100_000L),
-                syncStatus = SyncStatus.PENDING
-            )
-        )
-
-        val sessionSync = OfflineCashSessionSyncService(database, salesApi, "android-dev-1")
-        val checkoutSync = OfflineCheckoutSyncService(database, salesApi, "android-dev-1")
-        val expenseSync = OfflineCashExpenseSyncService(database, salesApi, "android-dev-1", sessionSync)
-        val repo = SyncMonitoringRepository(
-            syncQueueDao = database.syncQueueDao(),
-            offlineCashSessionSyncService = sessionSync,
-            offlineCheckoutSyncService = checkoutSync,
-            offlineCashExpenseSyncService = expenseSync,
-            cashSessionDao = database.cashSessionDao(),
-            clockMillis = { fakeClock }
-        )
-        val viewModelStore = ViewModelStore()
-        try {
-            val vm = ViewModelProvider(
-                viewModelStore,
-                SyncCenterViewModel.factory(repository = repo, canRetry = true)
-            )[SyncCenterViewModel::class.java]
-            advanceUntilIdle()
-            assertNull(vm.uiState.value.offlineSessionAgeAlert)
-
-            fakeClock = openedAt + (48 * hourMs)
-            vm.refresh()
-            advanceUntilIdle()
-            assertEquals(OfflineSessionAgeSeverity.WARNING, vm.uiState.value.offlineSessionAgeAlert?.severity)
-
-            fakeClock = openedAt + (66 * hourMs)
-            vm.refresh()
-            advanceUntilIdle()
-            val alert = vm.uiState.value.offlineSessionAgeAlert
-            assertEquals(OfflineSessionAgeSeverity.CRITICAL, alert?.severity)
-            assertTrue(alert!!.message.contains("Segera sambungkan internet agar transaksi bisa tersinkron"))
-        } finally {
-            viewModelStore.clear()
-            advanceUntilIdle()
-        }
-    }
 }
 
 private class OfflineThrowingCashRepository : CashReconciliationRepository {

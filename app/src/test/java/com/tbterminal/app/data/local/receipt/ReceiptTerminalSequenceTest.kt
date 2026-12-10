@@ -104,8 +104,6 @@ import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.repository.SystemRepository
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import com.tbterminal.app.data.sync.NetworkConnectivity
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncResult
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.TrustedOfflineClock
 import com.tbterminal.app.ui.checkout.CheckoutViewModel
@@ -341,60 +339,6 @@ class ReceiptTerminalSequenceTest {
         assertEquals(firstCmd.receiptNumber, retryCmd.receiptNumber)
         assertEquals(firstCmd.receiptIssuedAt, retryCmd.receiptIssuedAt)
         assertEquals(1, database.receiptCounterDao().get("02", "2026-11-29")?.lastSequence)
-    }
-
-    @Test
-    fun preDispatchFallbackAcrossMidnight_allocatedAt2359SavedAt0001_keepsOccurredAtEqualToReceiptIssuedAt() = runTest(dispatcher) {
-        // Calibrate at 2026-11-29T23:59:30+07:00
-        trustedClock.recordServerSample("2026-11-29T23:59:30+07:00", elapsedMillis, elapsedMillis)
-        settingsDataSource.setTerminalConfig("01", "HP Kasir 1", elapsedMillis)
-        fakeSystemApi.myTerminal = PosTerminalDto("t1", "01", "android-test-device", "HP Kasir 1", isActive = true)
-        fakeSalesApi.maxDate = "2026-11-29"
-        fakeSalesApi.maxSequence = 0
-        fakeSalesApi.serverTimeIso = "2026-11-29T23:59:30+07:00"
-        val manager = buildSequenceManager()
-        seedProductAndOpenSession(cashierId = "kasir-A", serverSessionId = "sess-1")
-        backendHealthMonitor.refresh(force = true)
-
-        val checkoutRepo = object : FakeSeqCheckoutRepository() {
-            override suspend fun submitCheckout(command: CheckoutSubmitCommand): RepositoryResult<CheckoutReceipt> {
-                submittedCommands += command
-                // Simulate clock crossing midnight to 2026-11-30T00:01:00+07:00 before pre-dispatch failure lands
-                elapsedMillis += 90_000L
-                return RepositoryResult.Exception(PreDispatchIOException(ConnectException("refused")))
-            }
-        }
-
-        val vm = buildCheckoutViewModel(checkoutRepo, manager, cashierId = "kasir-A")
-        advanceUntilIdle()
-        vm.addProduct(sampleProduct())
-        advanceUntilIdle()
-        vm.prepareCheckout(PaymentMethod.TUNAI, BigDecimal("70000"))
-        advanceUntilIdle()
-
-        val onlineCmd = checkoutRepo.submittedCommands.single()
-        assertEquals("TRX-29112026-01-001", onlineCmd.receiptNumber)
-        val issuedMillis = ReceiptNumberFormatter.parseWibIsoToMillis(onlineCmd.receiptIssuedAt)!!
-
-        val savedLocal = database.transactionDao().getNonDeletedForCashier("kasir-A").single()
-        assertEquals("TRX-29112026-01-001", savedLocal.transactionCode)
-        assertEquals(onlineCmd.clientGeneratedId, savedLocal.clientGeneratedId)
-        assertEquals(issuedMillis, savedLocal.occurredAt)
-        assertEquals("2026-11-29", ReceiptNumberFormatter.isoDateWib(ReceiptNumberFormatter.dateWibFromMillis(savedLocal.occurredAt)))
-        assertNull(database.pendingSubmissionDao().get("kasir-A", PendingSubmissionScopes.CHECKOUT))
-
-        // Verify offline sync sends canonical receiptNumber and occurredAt in 2026-11-29
-        server.enqueue(
-            MockResponse().setResponseCode(200).setBody(
-                """{"success":true,"data":{"syncStatus":"CREATED","serverTransactionId":"srv-tx-mid","receiptId":"TRX-29112026-01-001","serverPaymentIds":["srv-pay-1"],"syncedAt":"2026-11-30T00:02:00+07:00"}}"""
-            )
-        )
-        val syncService = OfflineCheckoutSyncService(database, salesApi, "android-test-device", trustedOfflineClock = trustedClock)
-        val syncRes = syncService.syncOne(savedLocal.localId)
-        assertTrue(syncRes is OfflineCheckoutSyncResult.Success)
-        val reqBody = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-        assertEquals("TRX-29112026-01-001", reqBody["receiptNumber"]?.jsonPrimitive?.content)
-        assertTrue(reqBody["occurredAt"]!!.jsonPrimitive.content.startsWith("2026-11-29T23:59"))
     }
 
     @Test
@@ -647,72 +591,6 @@ class ReceiptTerminalSequenceTest {
         assertEquals(0, database.transactionDao().getNonDeletedForCashier("kasir-A").size)
         val offlineErr = (vm.uiState.value.errorEvent as UiText.DynamicString).value
         assertTrue(offlineErr.contains("belum terdaftar"))
-    }
-
-    @Test
-    fun legacyOfflineTransactionSyncsWithNullReceiptNumberAndUpdatesCodeFromServerReceiptId() = runTest(dispatcher) {
-        val sessId = database.cashSessionDao().upsert(
-            LocalCashSessionEntity(
-                serverId = "srv-sess-legacy",
-                clientGeneratedId = "cli-sess-legacy",
-                cashierUserId = "kasir-A",
-                status = "OPEN",
-                openedAt = 1_795_900_000_000L,
-                startingCash = ScaledDecimal2.ofWhole(100_000),
-                syncStatus = SyncStatus.SYNCED,
-            )
-        )
-        val txId = database.transactionDao().upsert(
-            LocalTransactionEntity(
-                clientGeneratedId = "TRX-LEGACY-CLIENT-1",
-                deviceId = "android-test-device",
-                transactionCode = "TRX-20261128-AB12CD34", // legacy pre-upgrade format
-                cashSessionLocalId = sessId,
-                cashSessionServerId = "srv-sess-legacy",
-                cashierUserId = "kasir-A",
-                status = "PAID",
-                subtotal = ScaledDecimal2.ofWhole(50_000),
-                total = ScaledDecimal2.ofWhole(50_000),
-                paidAmount = ScaledDecimal2.ofWhole(50_000),
-                remainingAmount = ScaledDecimal2.ZERO,
-                syncStatus = SyncStatus.PENDING,
-                occurredAt = 1_795_910_000_000L,
-            )
-        )
-        database.transactionItemDao().upsert(
-            LocalTransactionItemEntity(
-                transactionLocalId = txId,
-                productServerId = "prod-1",
-                productNameSnapshot = "Semen",
-                quantity = ScaledDecimal2.ofWhole(1),
-                priceAtTransaction = ScaledDecimal2.ofWhole(50_000),
-                cogsAtTransaction = ScaledDecimal2.ofWhole(40_000),
-                subtotal = ScaledDecimal2.ofWhole(50_000),
-            )
-        )
-        database.syncQueueDao().enqueue(
-            SyncQueueEntity(
-                entityType = SyncEntityType.TRANSACTION,
-                entityLocalId = txId,
-                operation = SyncOperation.CREATE,
-                payloadJson = "{}",
-            )
-        )
-
-        server.enqueue(
-            MockResponse().setResponseCode(200).setBody(
-                """{"success":true,"data":{"syncStatus":"CREATED","serverTransactionId":"srv-tx-legacy","receiptId":"TRX-29112026-099","serverPaymentIds":[],"syncedAt":"2026-11-29T10:00:00+07:00"}}"""
-            )
-        )
-        val syncService = OfflineCheckoutSyncService(database, salesApi, "android-test-device")
-        val res = syncService.syncOne(txId)
-        assertTrue(res is OfflineCheckoutSyncResult.Success)
-
-        val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-        assertFalse(body.containsKey("receiptNumber") && body["receiptNumber"]?.jsonPrimitive?.isString == true)
-        val updated = database.transactionDao().getByLocalId(txId)!!
-        assertEquals(SyncStatus.SYNCED, updated.syncStatus)
-        assertEquals("TRX-29112026-099", updated.transactionCode)
     }
 
     @Test

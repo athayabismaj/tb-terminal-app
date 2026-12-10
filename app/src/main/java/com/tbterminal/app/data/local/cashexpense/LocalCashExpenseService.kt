@@ -6,19 +6,16 @@ import com.tbterminal.app.data.local.database.TbTerminalDatabase
 import com.tbterminal.app.data.local.entity.LocalCashExpenseEntity
 import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
 import com.tbterminal.app.data.local.entity.SyncQueueEntity
-import com.tbterminal.app.data.local.id.LocalIdGenerator
 import com.tbterminal.app.data.local.model.ScaledDecimal2
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
-import com.tbterminal.app.data.remote.BigDecimalStringSerializer
 import com.tbterminal.app.data.sync.OfflineSessionAgePolicy
 import com.tbterminal.app.data.sync.TrustedOfflineClock
 import com.tbterminal.app.data.sync.runSuspendCatching
+import com.tbterminal.app.data.sync.v1.SyncPayloads
+import com.tbterminal.app.data.repository.v1.CashMovementPolicy
 import java.math.BigDecimal
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 enum class CashMovementType {
     CASH_IN,
@@ -45,9 +42,12 @@ class LocalCashExpenseService(
         } else {
             if (baseCategory.startsWith("CASH_OUT", ignoreCase = true)) baseCategory else "CASH_OUT: $baseCategory"
         }
-        val prefix = if (type == CashMovementType.CASH_IN) "CASH_IN" else "EXPENSE"
         val actionLabel = if (type == CashMovementType.CASH_IN) "kas masuk" else "pengeluaran"
 
+        if (type == CashMovementType.CASH_IN) {
+            // /api/v1 hanya mengenal pengeluaran kas (lihat CashMovementPolicy).
+            return LocalCashExpenseResult.Failed(CashMovementPolicy.CASH_IN_NOT_SUPPORTED_MESSAGE)
+        }
         if (cashSessionLocalId <= 0L) {
             return LocalCashExpenseResult.Failed("Sesi kas lokal belum valid.")
         }
@@ -86,7 +86,7 @@ class LocalCashExpenseService(
                 }
                 val expense = LocalCashExpenseEntity(
                     serverId = null,
-                    clientGeneratedId = LocalIdGenerator.clientGeneratedId(prefix),
+                    clientGeneratedId = SyncPayloads.newClientGeneratedId(),
                     deviceId = deviceId,
                     cashSessionLocalId = cashSessionLocalId,
                     cashSessionServerId = session.serverId,
@@ -108,10 +108,13 @@ class LocalCashExpenseService(
                         entityType = SyncEntityType.CASH_EXPENSE,
                         entityLocalId = localId,
                         operation = SyncOperation.CREATE,
-                        payloadJson = savedExpense.toSyncPayloadJson(session),
+                        payloadJson = SyncPayloads.cashExpense(savedExpense, session),
                         status = SyncStatus.PENDING,
                         createdAt = now,
-                        updatedAt = now
+                        updatedAt = now,
+                        clientGeneratedId = savedExpense.clientGeneratedId,
+                        ownerUserId = session.cashierUserId,
+                        eventAt = savedExpense.occurredAt,
                     )
                 )
                 LocalCashExpenseResult.Success(savedExpense)
@@ -138,28 +141,9 @@ class LocalCashExpenseService(
         return database.cashExpenseDao().getByCashSession(cashSessionLocalId)
     }
 
-    internal fun LocalCashExpenseEntity.toSyncPayloadJson(session: LocalCashSessionEntity): String {
-        val payload = LocalCashExpenseSyncPayload(
-            clientGeneratedId = clientGeneratedId,
-            deviceId = (deviceId ?: this@LocalCashExpenseService.deviceId).orEmpty(),
-            cashierUserId = session.cashierUserId,
-            serverCashSessionId = cashSessionServerId.orEmpty(),
-            amount = amount.toBigDecimal(),
-            category = category ?: DEFAULT_CATEGORY,
-            note = description.orEmpty(),
-            occurredAt = occurredAt,
-        )
-        return SYNC_PAYLOAD_JSON.encodeToString(payload)
-    }
-
     internal companion object {
         const val CASH_SESSION_OPEN = "OPEN"
         const val DEFAULT_CATEGORY = "OPERASIONAL"
-        val SYNC_PAYLOAD_JSON: Json = Json {
-            encodeDefaults = true
-            ignoreUnknownKeys = true
-            isLenient = true
-        }
     }
 }
 
@@ -167,15 +151,3 @@ sealed interface LocalCashExpenseResult {
     data class Success(val expense: LocalCashExpenseEntity) : LocalCashExpenseResult
     data class Failed(val message: String) : LocalCashExpenseResult
 }
-
-@Serializable
-internal data class LocalCashExpenseSyncPayload(
-    val clientGeneratedId: String,
-    val deviceId: String,
-    val cashierUserId: String,
-    val serverCashSessionId: String,
-    @Serializable(with = BigDecimalStringSerializer::class) val amount: BigDecimal,
-    val category: String,
-    val note: String,
-    val occurredAt: Long,
-)

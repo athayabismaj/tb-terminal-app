@@ -1152,6 +1152,7 @@ private fun SyncQueueRow(
         SyncEntityType.TRANSACTION -> OwnerIcons.Receipt
         SyncEntityType.CASH_SESSION -> OwnerIcons.ClipboardCheck
         SyncEntityType.CASH_EXPENSE -> OwnerIcons.Banknote
+        SyncEntityType.CUSTOMER -> OwnerIcons.Receipt
     }
 
     val updatedText = remember(item.updatedAt) { item.updatedAt.formatSyncTimestamp() }
@@ -1691,6 +1692,7 @@ private fun SyncEntityType.sectionTitle(): String = when (this) {
     SyncEntityType.TRANSACTION -> "Transaksi"
     SyncEntityType.CASH_SESSION -> "Sesi kas"
     SyncEntityType.CASH_EXPENSE -> "Pengeluaran kas"
+    SyncEntityType.CUSTOMER -> "Pelanggan"
 }
 
 private fun SyncEntityType.displayName(): String = sectionTitle()

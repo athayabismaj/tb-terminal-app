@@ -1,5 +1,7 @@
 package com.tbterminal.app.data.repository
 
+import com.tbterminal.app.data.remote.v1.CreateCustomerRequestDto
+import com.tbterminal.app.data.sync.v1.SyncPayloads
 import com.tbterminal.app.BuildConfig
 import com.tbterminal.app.data.local.dao.CashExpenseDao
 import com.tbterminal.app.data.local.dao.CashSessionDao
@@ -61,6 +63,7 @@ enum class CashierSyncItemKind {
     CLOSE_CASH_SESSION,
     CASH_EXPENSE,
     CASH_IN,
+    CUSTOMER,
     ONLINE_CHECKOUT,
     PAY_DEBT,
     VOID_TRANSACTION,
@@ -452,6 +455,25 @@ class CashierSyncRepository(
                     sessionServerId = session?.serverId ?: expense?.cashSessionServerId,
                     sessionOpenedAtMillis = session?.openedAt,
                     displayLabel = "$title · ${note ?: fallbackLabel}",
+                )
+            }
+
+            SyncEntityType.CUSTOMER -> {
+                val name = runCatching {
+                    SyncPayloads.json.decodeFromString<CreateCustomerRequestDto>(item.payloadJson).name
+                }.getOrNull()?.trim()?.takeIf(String::isNotBlank) ?: "Pelanggan #${item.entityLocalId}"
+                ResolvedQueueItem(
+                    queue = item,
+                    meta = ItemMeta(
+                        kind = CashierSyncItemKind.CUSTOMER,
+                        title = "Pelanggan Baru Offline",
+                        summary = name,
+                        createdAtMillis = item.eventAt.takeIf { it > 0 } ?: item.createdAt,
+                    ),
+                    sessionLocalId = null,
+                    sessionServerId = null,
+                    sessionOpenedAtMillis = null,
+                    displayLabel = "Pelanggan Baru · $name",
                 )
             }
         }

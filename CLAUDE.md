@@ -34,7 +34,7 @@ app/src/main/java/com/tbterminal/app/
   data/remote/      Retrofit API + DTO, NetworkInterceptors (Auth, Unauthorized, RefreshTokenAuthenticator)
   data/local/       Room (entity, dao, mapper) untuk offline
   data/repository/  jembatan remote/local → UI
-  data/sync/        offline queue & sync (checkout, sesi kas, pengeluaran), SyncErrorClassifier
+  data/sync/        offline queue & sync; v1/ = V1SyncEngine, SyncOutcomeClassifier, SyncPayloads
   data/session/     SessionManager, TokenStore (terenkripsi)
   data/di/          AppContainer (DI manual)
   ui/<fitur>/       Route + Screen + ViewModel per fitur
@@ -48,9 +48,9 @@ docs/UI_DESIGN_RULES.md   acuan wajib untuk layar baru dan refactor UI
 - Harga, diskon, batas diskon kasir, kebutuhan approval, pajak, dan total final berasal dari backend
   (`/checkout/preview`, `/checkout`). Perhitungan di aplikasi hanya estimasi UX.
 - Sync offline mengirim harga lokal, dan backend memvalidasinya (HTTP 409 berkode `OFFLINE_*`:
-  `PRICE`/`ROUNDING`/`TAX_CONFLICT`, `OCCURRED_AT`/`OPENED_AT`/`CLOSED_AT_INVALID`). Pesannya selalu memuat
-  frasa "business rule", sehingga `SyncErrorClassifier` menandainya CONFLICT. Jangan "memperbaiki" angka
-  di klien agar lolos validasi.
+  `PRICE`/`ROUNDING`/`TAX_CONFLICT`, `OCCURRED_AT`/`OPENED_AT`/`CLOSED_AT_INVALID`). `SyncOutcomeClassifier`
+  memutuskan tindakan dari status HTTP + `error.code`/`details.retryable` (bukan teks pesan). Jangan
+  "memperbaiki" angka di klien agar lolos validasi.
 - Sesi offline yang tersambung lebih lama dari `OFFLINE_MAX_SESSION_AGE_HOURS` (default 72 jam) ditolak server.
 - Hanya role KASIR yang boleh membuka sesi kas (online maupun sync). OWNER/ADMIN tidak.
 - Kontrak API mengikuti backend. Lihat `tb-terminal-service/docs/SECURITY_HARDENING.md` untuk
@@ -72,7 +72,10 @@ docs/UI_DESIGN_RULES.md   acuan wajib untuk layar baru dan refactor UI
 - Jangan commit URL production, token, password, atau signing key.
 
 ### Offline & idempotensi
-- Offline queue hanya untuk `TRANSACTION`, `CASH_SESSION`, dan `CASH_EXPENSE`. Data lain wajib online.
+- Offline queue hanya untuk `TRANSACTION`, `CASH_SESSION`, `CASH_EXPENSE`, dan `CUSTOMER` (pelanggan baru
+  offline → `POST /customers` dengan `deviceId` + `clientGeneratedId`). Data lain wajib online.
+- Sinkron lewat `data/sync/v1/V1SyncEngine` (`/api/v1/sync/…`); payload dibekukan di `sync_queue.payloadJson`.
+  Item FAILED/IN_REVIEW tidak pernah dihapus otomatis.
 - Request yang bisa di-retry (checkout, pembayaran, void, refund, sync) memakai idempotency key yang
   dibuat sekali dan DIPAKAI ULANG saat retry. Jangan membuat key baru untuk percobaan ulang.
 - Timeout pada checkout/pembayaran: cek histori dulu sebelum mengirim ulang.

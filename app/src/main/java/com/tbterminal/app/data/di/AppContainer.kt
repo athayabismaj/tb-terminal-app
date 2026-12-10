@@ -62,9 +62,9 @@ import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.sync.BackendHealthMonitor
 import com.tbterminal.app.data.sync.BackendStatus
 import com.tbterminal.app.data.sync.NetworkMonitor
-import com.tbterminal.app.data.sync.OfflineCashSessionSyncService
-import com.tbterminal.app.data.sync.OfflineCashExpenseSyncService
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.local.customer.LocalCustomerService
+import com.tbterminal.app.data.sync.v1.OfflineSyncActions
+import com.tbterminal.app.data.sync.v1.V1SyncEngine
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.OfflineStatusRepository
 import com.tbterminal.app.data.sync.SyncManager
@@ -99,9 +99,9 @@ interface AppContainer {
     val localCheckoutLookupService: LocalCheckoutLookupService
     val localCheckoutService: LocalCheckoutService
     val terminalReceiptSequenceManager: TerminalReceiptSequenceManager
-    val offlineCashSessionSyncService: OfflineCashSessionSyncService
-    val offlineCashExpenseSyncService: OfflineCashExpenseSyncService
-    val offlineCheckoutSyncService: OfflineCheckoutSyncService
+    val v1SyncEngine: V1SyncEngine
+    val offlineSyncActions: OfflineSyncActions
+    val localCustomerService: LocalCustomerService
     val networkMonitor: NetworkMonitor
     val backendHealthMonitor: BackendHealthMonitor
     val trustedOfflineClock: TrustedOfflineClock
@@ -360,36 +360,26 @@ class DefaultAppContainer(
         )
     }
 
-    override val offlineCashSessionSyncService: OfflineCashSessionSyncService by lazy {
-        OfflineCashSessionSyncService(
+    override val v1SyncEngine: V1SyncEngine by lazy {
+        V1SyncEngine(
             database = localDatabase,
-            salesApi = networkModule.salesApi,
+            apiProvider = { networkModule.syncV1Api },
             deviceId = deviceIdProvider.deviceId,
-            roleProvider = { sessionManager.readSessionUser()?.role },
-            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
         )
     }
 
-    override val offlineCashExpenseSyncService: OfflineCashExpenseSyncService by lazy {
-        OfflineCashExpenseSyncService(
+    override val offlineSyncActions: OfflineSyncActions by lazy {
+        OfflineSyncActions(
             database = localDatabase,
-            salesApi = networkModule.salesApi,
-            deviceId = deviceIdProvider.deviceId,
-            cashSessionSyncService = offlineCashSessionSyncService,
-            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
-            trustedOfflineClock = trustedOfflineClock,
+            engine = v1SyncEngine,
+            ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
         )
     }
 
-    override val offlineCheckoutSyncService: OfflineCheckoutSyncService by lazy {
-        OfflineCheckoutSyncService(
+    override val localCustomerService: LocalCustomerService by lazy {
+        LocalCustomerService(
             database = localDatabase,
-            salesApi = networkModule.salesApi,
             deviceId = deviceIdProvider.deviceId,
-            cashSessionSyncService = offlineCashSessionSyncService,
-            cashExpenseSyncService = offlineCashExpenseSyncService,
-            activeUserIdProvider = { sessionManager.resolveOwnerUserId() },
-            trustedOfflineClock = trustedOfflineClock,
         )
     }
 
@@ -443,9 +433,7 @@ class DefaultAppContainer(
     override val syncMonitoringRepository: SyncMonitoringRepository by lazy {
         SyncMonitoringRepository(
             syncQueueDao = localDatabase.syncQueueDao(),
-            offlineCashSessionSyncService = offlineCashSessionSyncService,
-            offlineCheckoutSyncService = offlineCheckoutSyncService,
-            offlineCashExpenseSyncService = offlineCashExpenseSyncService,
+            offlineSyncActions = offlineSyncActions,
             cashSessionDao = localDatabase.cashSessionDao(),
             transactionDao = localDatabase.transactionDao(),
             cashExpenseDao = localDatabase.cashExpenseDao(),
@@ -476,12 +464,8 @@ class DefaultAppContainer(
             backendHealthMonitor = backendHealthMonitor,
             localAppSettingsDataSource = localAppSettingsDataSource,
             sessionManager = sessionManager,
-            offlineCashSessionSyncService = offlineCashSessionSyncService,
-            offlineCheckoutSyncService = offlineCheckoutSyncService,
-            offlineCashExpenseSyncService = offlineCashExpenseSyncService,
+            engine = v1SyncEngine,
             trustedOfflineClock = trustedOfflineClock,
-            deviceId = deviceIdProvider.deviceId,
-            offlineUploadEnabled = com.tbterminal.app.data.sync.OfflineUploadGate.ENABLED,
         )
     }
 

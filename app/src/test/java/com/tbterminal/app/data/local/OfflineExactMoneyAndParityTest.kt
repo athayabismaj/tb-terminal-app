@@ -77,10 +77,11 @@ class OfflineExactMoneyAndParityTest {
         val expenseService = LocalCashExpenseService(database, deviceId = "android-dev-1")
         val checkoutService = LocalCheckoutService(database, deviceId = "android-dev-1")
 
-        // 100000.10 + 19999.95 + 0.05 + 1000.20 - 500.10 - 250.20 = 120250.00
+        // Kontrak v1 memakai rupiah bulat & tidak mendukung kas masuk:
+        // 100000 + 20000 - 500 - 250 = 119250
         val openResult = sessionService.openLocalSession(
             cashierUserId = "kasir-1",
-            startingCash = BigDecimal("100000.10"),
+            startingCash = BigDecimal("100000"),
         ) as LocalCashSessionResult.Success
         val sessionId = openResult.session.localId
 
@@ -90,8 +91,7 @@ class OfflineExactMoneyAndParityTest {
                 cashSessionLocalId = sessionId,
                 paymentMethod = "tunai",
                 payments = listOf(
-                    LocalCheckoutPaymentLineCommand(method = "tunai", amount = BigDecimal("19999.95")),
-                    LocalCheckoutPaymentLineCommand(method = "tunai", amount = BigDecimal("0.05")),
+                    LocalCheckoutPaymentLineCommand(method = "tunai", amount = BigDecimal("20000")),
                 ),
                 subtotal = BigDecimal("20000.00"),
                 total = BigDecimal("20000.00"),
@@ -113,15 +113,15 @@ class OfflineExactMoneyAndParityTest {
             expenseService.addLocalCashMovement(
                 cashSessionLocalId = sessionId,
                 type = CashMovementType.CASH_IN,
-                amount = BigDecimal("1000.20"),
+                amount = BigDecimal("1000"),
                 description = "Tambah modal"
-            ) is LocalCashExpenseResult.Success
+            ) is LocalCashExpenseResult.Failed
         )
         assertTrue(
             expenseService.addLocalCashMovement(
                 cashSessionLocalId = sessionId,
                 type = CashMovementType.CASH_OUT,
-                amount = BigDecimal("500.10"),
+                amount = BigDecimal("500"),
                 description = "Plastik"
             ) is LocalCashExpenseResult.Success
         )
@@ -129,29 +129,29 @@ class OfflineExactMoneyAndParityTest {
             expenseService.addLocalCashMovement(
                 cashSessionLocalId = sessionId,
                 type = CashMovementType.CASH_OUT,
-                amount = BigDecimal("250.20"),
+                amount = BigDecimal("250"),
                 description = "Lakban"
             ) is LocalCashExpenseResult.Success
         )
 
         val closeResult = sessionService.closeLocalSession(
             localId = sessionId,
-            closingCash = BigDecimal("120249.75"),
+            closingCash = BigDecimal("119249"),
             closingNote = "Cek selisih eksak"
         ) as LocalCashSessionResult.Success
 
-        assertEquals("120250.00", closeResult.session.expectedCash!!.toBigDecimal().toPlainString())
-        assertEquals("120249.75", closeResult.session.actualCash!!.toBigDecimal().toPlainString())
-        assertEquals("-0.25", closeResult.session.difference!!.toBigDecimal().toPlainString())
+        assertEquals("119250.00", closeResult.session.expectedCash!!.toBigDecimal().toPlainString())
+        assertEquals("119249.00", closeResult.session.actualCash!!.toBigDecimal().toPlainString())
+        assertEquals("-1.00", closeResult.session.difference!!.toBigDecimal().toPlainString())
 
         // Verify SQLite SUM & report projection produce the exact same integer totals
         val cashReport = database.offlineCashReportDao()
             .observeCashSessions(0L, Long.MAX_VALUE, 10)
             .first()
             .single()
-        assertEquals("100000.10", cashReport.startingCash.toBigDecimal().toPlainString())
+        assertEquals("100000.00", cashReport.startingCash.toBigDecimal().toPlainString())
         assertEquals("20000.00", cashReport.totalCashSales.toBigDecimal().toPlainString())
-        assertEquals("1750.50", cashReport.totalExpense.toBigDecimal().toPlainString())
+        assertEquals("750.00", cashReport.totalExpense.toBigDecimal().toPlainString())
 
         // Verify exact change (kembalian) calculations
         val change = checkoutChange(amountPaidInput = "50000", total = BigDecimal("19999.95"))

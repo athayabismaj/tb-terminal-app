@@ -1,6 +1,7 @@
 package com.tbterminal.app.data.local.database
 
-import com.tbterminal.app.data.local.checkout.LocalCheckoutSyncPayload
+import com.tbterminal.app.data.remote.v1.SyncCheckoutRequestDto
+import com.tbterminal.app.data.sync.v1.SyncPayloads
 import com.tbterminal.app.data.local.entity.LocalPaymentEntity
 import com.tbterminal.app.data.local.entity.LocalTransactionEntity
 import com.tbterminal.app.data.local.entity.LocalTransactionItemEntity
@@ -23,14 +24,8 @@ import java.time.ZoneId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 
 private val OFFLINE_WIB_ZONE: ZoneId = ZoneId.of("Asia/Jakarta")
-
-private val SyncPayloadReadJson = Json {
-    ignoreUnknownKeys = true
-    isLenient = true
-}
 
 object LocalTransactionRouteId {
     const val PREFIX = "local:"
@@ -383,7 +378,7 @@ class OfflineTransactionHistoryLoader(
             voidedAt = cachedOverride?.voidedAt,
             voidedByName = cachedOverride?.voidedByName,
             voidReason = cachedOverride?.voidReason,
-            notes = syncPayload?.note,
+            notes = syncPayload?.notes,
             items = mappedItems,
         )
     }
@@ -397,18 +392,16 @@ class OfflineTransactionHistoryLoader(
         return if (local.remainingAmount.isPositive) listOf("hutang") else listOf("tunai")
     }
 
-    private suspend fun readLocalSyncPayload(transactionLocalId: Long): LocalCheckoutSyncPayload? {
+    private suspend fun readLocalSyncPayload(transactionLocalId: Long): SyncCheckoutRequestDto? {
         val queue = runSuspendCatching {
             database.syncQueueDao().getLatestForEntity(transactionLocalId, SyncEntityType.TRANSACTION)
         }.getOrNull() ?: return null
-        return runCatching {
-            SyncPayloadReadJson.decodeFromString<LocalCheckoutSyncPayload>(queue.payloadJson)
-        }.getOrNull()
+        return SyncPayloads.decodeCheckout(queue.payloadJson)
     }
 
     private suspend fun resolveLocalCustomerName(
         local: LocalTransactionEntity,
-        syncPayload: LocalCheckoutSyncPayload?,
+        @Suppress("UNUSED_PARAMETER") syncPayload: SyncCheckoutRequestDto?,
     ): String? {
         val byLocal = local.customerLocalId?.let { id ->
             runSuspendCatching { database.customerDao().getByLocalId(id)?.name }.getOrNull()
@@ -420,7 +413,7 @@ class OfflineTransactionHistoryLoader(
         }?.takeIf(String::isNotBlank)
         if (byServer != null) return byServer
 
-        return syncPayload?.customerName?.trim()?.takeIf(String::isNotBlank)
+        return null
     }
 
     private fun LocalTransactionItemEntity.toCashTransactionItem(): CashTransactionItem {

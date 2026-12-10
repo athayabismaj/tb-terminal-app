@@ -18,13 +18,14 @@ enum class SyncOperation {
 enum class SyncEntityType {
     TRANSACTION,
     CASH_SESSION,
-    CASH_EXPENSE;
+    CASH_EXPENSE,
+    CUSTOMER;
 
     val isSupported: Boolean
         get() = true
 
     companion object {
-        val supported: Set<SyncEntityType> = setOf(TRANSACTION, CASH_SESSION, CASH_EXPENSE)
+        val supported: Set<SyncEntityType> = setOf(TRANSACTION, CASH_SESSION, CASH_EXPENSE, CUSTOMER)
     }
 }
 

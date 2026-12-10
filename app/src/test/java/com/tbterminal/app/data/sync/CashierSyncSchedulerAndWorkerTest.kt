@@ -268,6 +268,32 @@ class CashierSyncSchedulerAndWorkerTest {
     }
 
     @Test
+    fun pausedQueue_backgroundWorkerReschedulesRecheck_andSyncNowReportsCode() = runBlocking {
+        var delayedSeconds: Long? = null
+        val background = SyncWorker.executeSyncWork(
+            runOnce = { SyncResult.Paused(code = "TENANT_SUSPENDED", message = "x") },
+            scheduleDelayed = { delayedSeconds = it },
+            scheduleContinuation = {},
+            runAttemptCount = 0,
+        )
+        assertTrue(background is ListenableWorker.Result.Success)
+        assertEquals(SyncWorker.PAUSED_RECHECK_SECONDS, delayedSeconds)
+
+        delayedSeconds = null
+        val now = SyncWorker.executeSyncWork(
+            runOnce = { SyncResult.Paused(code = "APP_UPDATE_REQUIRED", message = "x") },
+            scheduleDelayed = { delayedSeconds = it },
+            scheduleContinuation = {},
+            runAttemptCount = 0,
+            isSyncNow = true,
+        )
+        val output = (now as ListenableWorker.Result.Success).outputData
+        assertEquals(SyncRunOutcome.PAUSED.name, output.getString(SyncWorker.KEY_OUTCOME))
+        assertEquals("APP_UPDATE_REQUIRED", output.getString(SyncWorker.KEY_REASON))
+        assertEquals(null, delayedSeconds)
+    }
+
+    @Test
     fun autoSyncTriggerFiresAfterPinUnlockedAndWhenBackendRecovers() = runBlocking {
         val onlineFlow = MutableStateFlow(true)
         val backendStatusFlow = MutableStateFlow(BackendStatus.CONNECTED)

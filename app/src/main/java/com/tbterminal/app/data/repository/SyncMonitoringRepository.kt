@@ -9,11 +9,8 @@ import com.tbterminal.app.data.local.entity.SyncQueueEntity
 import com.tbterminal.app.data.local.model.SyncEntityType
 import com.tbterminal.app.data.local.model.SyncOperation
 import com.tbterminal.app.data.local.model.SyncStatus
-import com.tbterminal.app.data.sync.OfflineCashExpenseSyncService
-import com.tbterminal.app.data.sync.OfflineCashSessionSyncResult
-import com.tbterminal.app.data.sync.OfflineCashSessionSyncService
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncResult
-import com.tbterminal.app.data.sync.OfflineCheckoutSyncService
+import com.tbterminal.app.data.sync.v1.OfflineItemSyncResult
+import com.tbterminal.app.data.sync.v1.OfflineSyncActions
 import com.tbterminal.app.data.sync.OfflineSessionAgeAlert
 import com.tbterminal.app.data.sync.OfflineSessionAgePolicy
 import com.tbterminal.app.data.sync.SyncErrorCategory
@@ -30,9 +27,7 @@ import kotlinx.coroutines.flow.flowOf
 
 class SyncMonitoringRepository(
     private val syncQueueDao: SyncQueueDao,
-    private val offlineCashSessionSyncService: OfflineCashSessionSyncService,
-    private val offlineCheckoutSyncService: OfflineCheckoutSyncService,
-    private val offlineCashExpenseSyncService: OfflineCashExpenseSyncService,
+    private val offlineSyncActions: OfflineSyncActions,
     private val cashSessionDao: CashSessionDao? = null,
     private val transactionDao: TransactionDao? = null,
     private val cashExpenseDao: CashExpenseDao? = null,
@@ -235,44 +230,11 @@ class SyncMonitoringRepository(
     }
 
     private suspend fun retryQueueItem(item: SyncQueueEntity): SyncRetryResult {
-        return when (item.entityType) {
-            SyncEntityType.TRANSACTION -> {
-                when (val result = offlineCheckoutSyncService.syncOne(item.entityLocalId)) {
-                    is OfflineCheckoutSyncResult.Success -> SyncRetryResult.Success("Transaksi tersinkron.")
-                    is OfflineCheckoutSyncResult.Deferred -> SyncRetryResult.Failed(result.message)
-                    is OfflineCheckoutSyncResult.Failed -> SyncRetryResult.Failed(result.message)
-                }
-            }
-
-            SyncEntityType.CASH_SESSION -> {
-                val result = when (item.operation) {
-                    SyncOperation.CREATE -> offlineCashSessionSyncService.syncOpenSession(item.entityLocalId)
-                    SyncOperation.UPDATE -> offlineCashSessionSyncService.syncCloseSessionIfReady(item.entityLocalId)
-                    SyncOperation.DELETE -> OfflineCashSessionSyncResult.Failed("Delete sesi kas lokal belum didukung.")
-                }
-                when (result) {
-                    is OfflineCashSessionSyncResult.Success -> SyncRetryResult.Success("Sesi kas tersinkron.")
-                    is OfflineCashSessionSyncResult.Failed -> SyncRetryResult.Failed(result.message)
-                    is OfflineCashSessionSyncResult.Skipped -> SyncRetryResult.Failed(result.message)
-                    is OfflineCashSessionSyncResult.Deferred -> SyncRetryResult.Failed(result.message)
-                }
-            }
-
-            SyncEntityType.CASH_EXPENSE -> {
-                when (val result = offlineCashExpenseSyncService.syncExpense(item.entityLocalId)) {
-                    is com.tbterminal.app.data.sync.OfflineCashExpenseSyncResult.Success -> {
-                        SyncRetryResult.Success("Pengeluaran kas tersinkron.")
-                    }
-                    is com.tbterminal.app.data.sync.OfflineCashExpenseSyncResult.Deferred -> {
-                        SyncRetryResult.Failed(result.message)
-                    }
-                    is com.tbterminal.app.data.sync.OfflineCashExpenseSyncResult.Failed -> {
-                        SyncRetryResult.Failed(result.message)
-                    }
-                }
-            }
-
-            else -> SyncRetryResult.Unsupported("Retry untuk ${item.entityType.name} belum tersedia.")
+        return when (val result = offlineSyncActions.syncEntity(item.entityType, item.entityLocalId)) {
+            OfflineItemSyncResult.Synced -> SyncRetryResult.Success("Data tersinkron.")
+            OfflineItemSyncResult.InReview -> SyncRetryResult.Failed("Menunggu tinjauan pemilik.")
+            is OfflineItemSyncResult.Pending -> SyncRetryResult.Failed(result.message)
+            is OfflineItemSyncResult.Failed -> SyncRetryResult.Failed(result.message)
         }
     }
 
