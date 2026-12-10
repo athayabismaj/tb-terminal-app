@@ -2,13 +2,10 @@ package com.tbterminal.app.data.repository
 
 import com.tbterminal.app.data.remote.ApiResponse
 import com.tbterminal.app.data.remote.CreateStandaloneReceivableRequestDto
-import com.tbterminal.app.data.remote.CustomerReceivableSummaryResponseDto
 import com.tbterminal.app.data.remote.CustomerRequestDto
 import com.tbterminal.app.data.remote.CustomerResponseDto
 import com.tbterminal.app.data.remote.PaginatedResponse
 import com.tbterminal.app.data.remote.ReceivableApi
-import com.tbterminal.app.data.remote.ReceivablePaymentHistoryResponseDto
-import com.tbterminal.app.data.remote.ReceivablePaymentRequestDto
 import com.tbterminal.app.data.remote.ReceivablePaymentResponseDto
 import com.tbterminal.app.data.remote.ReceivableResponseDto
 import com.tbterminal.app.data.remote.ReverseReceivablePaymentRequestDto
@@ -180,16 +177,6 @@ private class FakeCustomerReceivableApi : ReceivableApi {
         return activateResponse(id)
     }
 
-    override suspend fun getReceivables(
-        page: Int,
-        limit: Int,
-        customerId: String?,
-        status: String?,
-        dueFilter: String?,
-        dueFrom: String?,
-        dueTo: String?
-    ): Response<ApiResponse<PaginatedResponse<ReceivableResponseDto>>> = unsupported()
-
     override suspend fun createOpeningBalance(
         request: CreateStandaloneReceivableRequestDto
     ): Response<ApiResponse<ReceivableResponseDto>> = unsupported()
@@ -197,37 +184,6 @@ private class FakeCustomerReceivableApi : ReceivableApi {
     override suspend fun createAdjustment(
         request: CreateStandaloneReceivableRequestDto
     ): Response<ApiResponse<ReceivableResponseDto>> = unsupported()
-
-    override suspend fun getCustomerReceivableSummaries(
-        page: Int,
-        limit: Int,
-        dueFilter: String?
-    ): Response<ApiResponse<PaginatedResponse<CustomerReceivableSummaryResponseDto>>> = unsupported()
-
-    override suspend fun getReceivableById(id: String): Response<ApiResponse<ReceivableResponseDto>> =
-        unsupported()
-
-    override suspend fun createReceivablePayment(
-        request: ReceivablePaymentRequestDto
-    ): Response<ApiResponse<ReceivablePaymentResponseDto>> = unsupported()
-
-    override suspend fun getReceivablePayments(
-        page: Int,
-        limit: Int,
-        receivableId: String?,
-        customerId: String?,
-        method: String?,
-        userId: String?,
-        customerSearch: String?,
-        receiverSearch: String?,
-        status: String?,
-        dateFrom: String?,
-        dateTo: String?
-    ): Response<ApiResponse<PaginatedResponse<ReceivablePaymentHistoryResponseDto>>> = unsupported()
-
-    override suspend fun getReceivablePaymentReceipt(
-        id: String
-    ): Response<ApiResponse<ReceivablePaymentHistoryResponseDto>> = unsupported()
 
     override suspend fun reverseReceivablePayment(
         id: String,

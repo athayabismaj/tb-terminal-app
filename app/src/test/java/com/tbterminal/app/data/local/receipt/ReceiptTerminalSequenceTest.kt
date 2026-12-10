@@ -69,21 +69,10 @@ import com.tbterminal.app.data.model.UpdateStoreSettingsCommand
 import com.tbterminal.app.data.model.UpdateTerminalRequestDto
 import com.tbterminal.app.data.network.SystemApi
 import com.tbterminal.app.data.remote.ApiResponse
-import com.tbterminal.app.data.remote.CashExpenseRequestDto
-import com.tbterminal.app.data.remote.CloseSessionRequestDto
-import com.tbterminal.app.data.remote.CreateQuotationRequestDto
 import com.tbterminal.app.data.remote.HealthApi
 import com.tbterminal.app.data.remote.ApiEnvelope
 import com.tbterminal.app.data.remote.dto.ReadinessDataDto
-import com.tbterminal.app.data.remote.OfflineCashExpenseSyncRequestDto
-import com.tbterminal.app.data.remote.OfflineCashSessionCloseSyncRequestDto
-import com.tbterminal.app.data.remote.OfflineCashSessionOpenSyncRequestDto
-import com.tbterminal.app.data.remote.OfflineCheckoutSyncRequestDto
-import com.tbterminal.app.data.remote.OpenSessionRequestDto
-import com.tbterminal.app.data.remote.PayDebtRequestDto
 import com.tbterminal.app.data.remote.PreDispatchIOException
-import com.tbterminal.app.data.remote.ReceiptSequenceMaxDto
-import com.tbterminal.app.data.remote.RefundTransactionRequestDto
 import com.tbterminal.app.data.remote.SalesApi
 import com.tbterminal.app.data.remote.dto.TerminalV1Dto
 import com.tbterminal.app.data.remote.v1.CheckoutPreviewRequestDto
@@ -94,8 +83,6 @@ import com.tbterminal.app.data.remote.v1.CreateTerminalRequestDto
 import com.tbterminal.app.data.remote.v1.ReassignTerminalV1Dto
 import com.tbterminal.app.data.remote.v1.ReceiptSequenceDto
 import com.tbterminal.app.data.remote.v1.TerminalV1Api
-import com.tbterminal.app.data.remote.UpdateQuotationStatusRequestDto
-import com.tbterminal.app.data.remote.VoidTransactionRequestDto
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.CheckoutRepository
 import com.tbterminal.app.data.repository.CustomerRepository
@@ -999,55 +986,11 @@ class ReceiptTerminalSequenceTest {
         }
     }
 
-    private class FakeSeqSalesApi : SalesApi {
+    /** Status urutan nota server yang dibaca [FakeSeqCheckoutV1Api] (`/sales/receipt-sequence/next`). */
+    private class FakeSeqSalesApi {
         var maxSequence: Int = 0
         var maxDate: String = "2026-11-29"
         var serverTimeIso: String = "2026-11-29T12:00:00+07:00"
-
-        override suspend fun getReceiptSequenceMax(
-            deviceId: String?,
-            terminalCode: String?,
-            date: String?,
-            headerDeviceId: String?,
-        ): Response<ApiResponse<ReceiptSequenceMaxDto>> {
-            val code = terminalCode ?: "01"
-            return Response.success(
-                ApiResponse(
-                    success = true,
-                    data = ReceiptSequenceMaxDto(
-                        terminalCode = code,
-                        deviceId = deviceId,
-                        date = date ?: maxDate,
-                        maxSequence = maxSequence,
-                        nextSequence = maxSequence + 1,
-                        serverTime = serverTimeIso,
-                    ),
-                )
-            )
-        }
-
-        override suspend fun syncOfflineCheckout(request: OfflineCheckoutSyncRequestDto) = error("unused")
-        override suspend fun syncOpenCashSession(request: OfflineCashSessionOpenSyncRequestDto) = error("unused")
-        override suspend fun syncCloseCashSession(request: OfflineCashSessionCloseSyncRequestDto) = error("unused")
-        override suspend fun syncCashExpense(request: OfflineCashExpenseSyncRequestDto) = error("unused")
-        override suspend fun getSessions(page: Int, limit: Int, status: String?, startDate: String?, endDate: String?) = error("unused")
-        override suspend fun getActiveSession() = error("unused")
-        override suspend fun getSessionById(sessionId: String) = error("unused")
-        override suspend fun openSession(request: OpenSessionRequestDto) = error("unused")
-        override suspend fun closeSession(request: CloseSessionRequestDto) = error("unused")
-        override suspend fun forceCloseSession(sessionId: String, request: CloseSessionRequestDto) = error("unused")
-        override suspend fun addExpense(request: CashExpenseRequestDto) = error("unused")
-        override suspend fun getExpenseHistory(page: Int, limit: Int, sessionId: String?, startDate: String?, endDate: String?) = error("unused")
-        override suspend fun getExpenses(sessionId: String) = error("unused")
-        override suspend fun payTransactionDebt(id: String, request: PayDebtRequestDto) = error("unused")
-        override suspend fun getTransactions(page: Int, limit: Int, sessionId: String?, search: String?, receiptNumber: String?, cashierId: String?, customerId: String?, paymentMethod: String?, status: String?, startDate: String?, endDate: String?) = error("unused")
-        override suspend fun getTransactionById(id: String) = error("unused")
-        override suspend fun voidTransaction(id: String, request: VoidTransactionRequestDto) = error("unused")
-        override suspend fun refundTransaction(id: String, request: RefundTransactionRequestDto) = error("unused")
-        override suspend fun getQuotations(page: Int, limit: Int, status: String?, search: String?, startDate: String?, endDate: String?) = error("unused")
-        override suspend fun createQuotation(request: CreateQuotationRequestDto) = error("unused")
-        override suspend fun getQuotationById(id: String) = error("unused")
-        override suspend fun updateQuotationStatus(id: String, request: UpdateQuotationStatusRequestDto) = error("unused")
     }
 
     /** Adapter v1 di atas state [FakeSeqSystemApi] (terminals/me, POST/GET terminals, reassign). */

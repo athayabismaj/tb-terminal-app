@@ -573,7 +573,6 @@ class DefaultAppContainer(
             legacy = RemoteCashReconciliationRepository(
                 salesApi = networkModule.salesApi,
                 backendHealthMonitor = backendHealthMonitor,
-                transactionHistoryCacheStore = transactionHistoryCacheStore,
             ),
             keyLedger = com.tbterminal.app.data.repository.v1.IdempotencyKeyLedger(pendingSubmissionStore),
             deviceIdProvider = { deviceIdProvider.deviceId },

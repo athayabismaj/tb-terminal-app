@@ -71,6 +71,10 @@ interface CatalogV1Api {
         @Query("search") search: String? = null,
     ): Response<ApiEnvelope<List<CustomerDataDto>>>
 
+    /** KASIR & OWNER. */
+    @GET("/api/v1/customers/{id}")
+    suspend fun getCustomer(@Path("id") id: String): Response<ApiEnvelope<CustomerDataDto>>
+
     @POST("/api/v1/customers")
     suspend fun createCustomer(
         @Body request: CreateCustomerRequestDto,
