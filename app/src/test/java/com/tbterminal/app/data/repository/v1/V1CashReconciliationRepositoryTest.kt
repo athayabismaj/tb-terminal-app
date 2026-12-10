@@ -12,12 +12,21 @@ import com.tbterminal.app.data.remote.v1.CashSessionV1Api
 import com.tbterminal.app.data.remote.v1.CloseCashSessionRequestDto
 import com.tbterminal.app.data.remote.v1.CreateCashExpenseRequestDto
 import com.tbterminal.app.data.remote.v1.OpenCashSessionRequestDto
+import com.tbterminal.app.data.model.RefundDisposition
+import com.tbterminal.app.data.remote.v1.CashierTransactionDto
+import com.tbterminal.app.data.remote.v1.RefundTransactionV1RequestDto
+import com.tbterminal.app.data.remote.v1.TransactionRefundV1Dto
+import com.tbterminal.app.data.remote.v1.TransactionV1Api
+import com.tbterminal.app.data.remote.v1.TransactionVoidV1Dto
+import com.tbterminal.app.data.remote.v1.VoidTransactionV1RequestDto
 import com.tbterminal.app.data.repository.CashReconciliationRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import java.lang.reflect.Proxy
 import java.math.BigDecimal
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -199,5 +208,109 @@ class V1CashReconciliationRepositoryTest {
     fun fractionalRupiah_isRejectedLocally() = runBlocking {
         val result = repo(FakeApi(), MemoryStore()).openSession(BigDecimal("100.50"))
         assertEquals("VALIDATION_ERROR", (result as RepositoryResult.Error).code)
+    }
+
+    private class FakeTransactionApi : TransactionV1Api {
+        val voidRequests = mutableListOf<Pair<String, VoidTransactionV1RequestDto>>()
+        val refundRequests = mutableListOf<Pair<String, RefundTransactionV1RequestDto>>()
+        var voidResponse: () -> Response<ApiEnvelope<TransactionVoidV1Dto>> = { error("unused") }
+        var refundResponse: () -> Response<ApiEnvelope<TransactionRefundV1Dto>> = { error("unused") }
+        override suspend fun list(page: Int, limit: Int, search: String?, status: String?, sessionId: String?, startDate: String?, endDate: String?, includeItems: Boolean?) = error("unused")
+        override suspend fun detail(id: String): Response<ApiEnvelope<CashierTransactionDto>> = error("unused")
+        val receiptLookups = mutableListOf<String>()
+        var byReceiptResponse: () -> Response<ApiEnvelope<CashierTransactionDto>> = { error("unused") }
+        override suspend fun byReceipt(receiptNumber: String): Response<ApiEnvelope<CashierTransactionDto>> {
+            receiptLookups += receiptNumber
+            return byReceiptResponse()
+        }
+        override suspend fun void(id: String, request: VoidTransactionV1RequestDto): Response<ApiEnvelope<TransactionVoidV1Dto>> {
+            voidRequests += id to request
+            return voidResponse()
+        }
+        override suspend fun refund(id: String, request: RefundTransactionV1RequestDto): Response<ApiEnvelope<TransactionRefundV1Dto>> {
+            refundRequests += id to request
+            return refundResponse()
+        }
+    }
+
+    private fun correctionRepo(txApi: FakeTransactionApi) = V1CashReconciliationRepository(
+        apiProvider = { FakeApi() },
+        legacy = unusedLegacy,
+        keyLedger = IdempotencyKeyLedger(MemoryStore()),
+        deviceIdProvider = { "android-test" },
+        currentUserIdProvider = { "kasir-1" },
+        localTerminalCodeProvider = { "01" },
+        transactionApiProvider = { txApi },
+    )
+
+    @Test
+    fun void_sendsCallerKeyAndApproval_andReadsIdempotentReplay() = runBlocking {
+        val txApi = FakeTransactionApi()
+        txApi.voidResponse = {
+            Response.success(
+                ApiEnvelope(
+                    TransactionVoidV1Dto(voidId = "v-1", voidNumber = "VOD-1", transactionId = "tx-1", receiptNumber = "TRX-01-000001", reason = "Salah input", createdAt = "2026-12-10T01:00:00Z"),
+                    meta = buildJsonObject { put("idempotentReplay", JsonPrimitive(true)) },
+                )
+            )
+        }
+        val result = correctionRepo(txApi).voidTransaction("tx-1", "  Salah input  ", "void-key-1", "appr-1")
+        val data = (result as RepositoryResult.Success).data
+        assertTrue(data.idempotentReplay)
+        assertEquals("TRX-01-000001", data.receiptId)
+        assertEquals("tx-1" to VoidTransactionV1RequestDto("void-key-1", "Salah input", "appr-1"), txApi.voidRequests.single())
+    }
+
+    @Test
+    fun void_errorKeepsCodeAndDetailsForPolicy() = runBlocking {
+        val txApi = FakeTransactionApi()
+        txApi.voidResponse = {
+            Response.error(409, """{"error":{"code":"TRANSACTION_ALREADY_FINAL","message":"x","details":{"status":"VOIDED"}}}""".toResponseBody("application/json".toMediaType()))
+        }
+        val error = correctionRepo(txApi).voidTransaction("tx-1", "Salah input", "void-key-1", null) as RepositoryResult.Error
+        assertEquals("TRANSACTION_ALREADY_FINAL", error.code)
+        assertEquals(JsonPrimitive("VOIDED"), error.details?.get("status"))
+    }
+
+    @Test
+    fun refund_sendsDispositionAndMapsRfdNumber() = runBlocking {
+        val txApi = FakeTransactionApi()
+        txApi.refundResponse = {
+            Response.success(
+                ApiEnvelope(
+                    TransactionRefundV1Dto(
+                        refundId = "r-1", refundNumber = "RFD-10122026-01-001", transactionId = "tx-1",
+                        transactionAmount = 150_000, refundedAmount = 150_000, returnDisposition = "RETURN_TO_STOCK",
+                        reason = "Barang tidak cocok", createdAt = "2026-12-10T01:00:00Z",
+                    )
+                )
+            )
+        }
+        val result = correctionRepo(txApi).refundTransaction("tx-1", "Barang tidak cocok", RefundDisposition.RETURN_TO_STOCK, "refund-key-1", "appr-2")
+        val data = (result as RepositoryResult.Success).data
+        assertEquals("RFD-10122026-01-001", data.refundNumber)
+        assertEquals(0, BigDecimal("150000").compareTo(data.refundedAmount))
+        assertEquals(RefundDisposition.RETURN_TO_STOCK, data.returnDisposition)
+        assertEquals(false, data.idempotentReplay)
+        val sent = txApi.refundRequests.single().second
+        assertEquals("RETURN_TO_STOCK", sent.returnDisposition)
+        assertEquals("refund-key-1", sent.idempotencyKey)
+        assertEquals("appr-2", sent.managerApprovalId)
+    }
+
+    @Test
+    fun fullReceiptNumberSearch_usesByReceipt_andNotFoundIsEmptyPage() = runBlocking {
+        val txApi = FakeTransactionApi()
+        txApi.byReceiptResponse = { Response.success(ApiEnvelope(CashierTransactionDto(id = "tx-old"))) }
+        val repository = correctionRepo(txApi)
+        val found = repository.getTransactions(page = 1, limit = 20, sessionId = null, search = " trx-01122026-01-007 ") as RepositoryResult.Success
+        assertEquals(listOf("tx-old"), found.data.data.map { it.id })
+        assertEquals(listOf("TRX-01122026-01-007"), txApi.receiptLookups)
+
+        txApi.byReceiptResponse = {
+            Response.error(404, """{"error":{"code":"TRANSACTION_NOT_FOUND","message":"x"}}""".toResponseBody("application/json".toMediaType()))
+        }
+        val missing = repository.getTransactions(page = 1, limit = 20, sessionId = null, search = "TRX-01122026-01-999") as RepositoryResult.Success
+        assertTrue(missing.data.data.isEmpty())
     }
 }

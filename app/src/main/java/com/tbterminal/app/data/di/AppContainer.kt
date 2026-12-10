@@ -581,6 +581,7 @@ class DefaultAppContainer(
             localTerminalCodeProvider = { terminalReceiptSequenceManager.getCachedTerminalConfig().terminalCode },
             backendHealthMonitor = backendHealthMonitor,
             transactionApiProvider = { networkModule.transactionV1Api },
+            transactionHistoryCacheStore = transactionHistoryCacheStore,
         )
     }
 

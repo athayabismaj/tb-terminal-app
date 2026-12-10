@@ -1154,7 +1154,7 @@ class CashierTransactionHistoryViewModel(
                     loadTransactions(_uiState.value.page)
                 }
                 is RepositoryResult.Error -> {
-                    if (isTransactionAlreadyVoidedError(result.code, result.message)) {
+                    if (isTransactionAlreadyVoidedError(result.code, result.details)) {
                         clearPersistedVoidState()
                         syncLocalTransactionStatus(transactionId, "VOIDED")
                         transactionHistoryCacheStore?.updateStatus(transactionId, "VOIDED")
@@ -1167,14 +1167,14 @@ class CashierTransactionHistoryViewModel(
                                 voidManagerApprovalId = null,
                                 isVoidOutcomeAmbiguous = false,
                                 voidErrorMessage = null,
-                                receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_VOIDED", result.message),
+                                receiptMessage = transactionActionErrorMessage(TRANSACTION_ALREADY_VOIDED, result.message),
                             )
                         }
                         loadReceipt(transactionId, preserveMessage = true)
                         loadTransactions(_uiState.value.page)
                         return@launch
                     }
-                    if (isTransactionActionIdempotencyConflictError(result.code, result.message)) {
+                    if (isTransactionActionIdempotencyConflictError(result.code)) {
                         val latestResult = repository.getTransactionById(transactionId)
                         if (latestResult is RepositoryResult.Success &&
                             latestResult.data.status.equals("VOIDED", ignoreCase = true)
@@ -1191,7 +1191,7 @@ class CashierTransactionHistoryViewModel(
                                     voidManagerApprovalId = null,
                                     isVoidOutcomeAmbiguous = false,
                                     voidErrorMessage = null,
-                                    receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_VOIDED", result.message),
+                                    receiptMessage = transactionActionErrorMessage(TRANSACTION_ALREADY_VOIDED, result.message),
                                 )
                             }
                             loadTransactions(_uiState.value.page)
@@ -1490,7 +1490,7 @@ class CashierTransactionHistoryViewModel(
                     loadTransactions(_uiState.value.page)
                 }
                 is RepositoryResult.Error -> {
-                    if (isTransactionAlreadyRefundedError(result.code, result.message)) {
+                    if (isTransactionAlreadyRefundedError(result.code, result.details)) {
                         clearPersistedRefundState()
                         syncLocalTransactionStatus(transactionId, "REFUNDED")
                         transactionHistoryCacheStore?.updateStatus(transactionId, "REFUNDED")
@@ -1503,14 +1503,14 @@ class CashierTransactionHistoryViewModel(
                                 refundManagerApprovalId = null,
                                 isRefundOutcomeAmbiguous = false,
                                 refundErrorMessage = null,
-                                receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_REFUNDED", result.message),
+                                receiptMessage = transactionActionErrorMessage(TRANSACTION_ALREADY_REFUNDED, result.message),
                             )
                         }
                         loadReceipt(transactionId, preserveMessage = true)
                         loadTransactions(_uiState.value.page)
                         return@launch
                     }
-                    if (isTransactionActionIdempotencyConflictError(result.code, result.message)) {
+                    if (isTransactionActionIdempotencyConflictError(result.code)) {
                         val latestResult = repository.getTransactionById(transactionId)
                         if (latestResult is RepositoryResult.Success &&
                             latestResult.data.status.equals("REFUNDED", ignoreCase = true)
@@ -1527,7 +1527,7 @@ class CashierTransactionHistoryViewModel(
                                     refundManagerApprovalId = null,
                                     isRefundOutcomeAmbiguous = false,
                                     refundErrorMessage = null,
-                                    receiptMessage = transactionActionErrorMessage("TRANSACTION_ALREADY_REFUNDED", result.message),
+                                    receiptMessage = transactionActionErrorMessage(TRANSACTION_ALREADY_REFUNDED, result.message),
                                 )
                             }
                             loadTransactions(_uiState.value.page)

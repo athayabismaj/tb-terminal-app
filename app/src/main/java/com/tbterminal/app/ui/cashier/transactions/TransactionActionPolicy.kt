@@ -5,6 +5,9 @@ import com.tbterminal.app.data.model.ManagerApprovalAction
 import com.tbterminal.app.data.model.ManagerApprovalGrant
 import com.tbterminal.app.navigation.AppAccessPolicy
 import com.tbterminal.app.navigation.AppCapability
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 internal data class TransactionActionAccess(
     val canVoid: Boolean,
@@ -41,25 +44,44 @@ internal fun validateActionApproval(
     else -> null
 }
 
-internal fun transactionActionErrorMessage(code: String, fallback: String): String = when (code) {
+internal fun transactionActionErrorMessage(code: String, fallback: String): String = when (code.trim().uppercase()) {
     "MANAGER_APPROVAL_REQUIRED" -> "Tindakan ini memerlukan persetujuan owner."
     "MANAGER_APPROVAL_EXPIRED" -> "Persetujuan telah kedaluwarsa. Minta persetujuan baru."
     "MANAGER_APPROVAL_ALREADY_USED" -> "Persetujuan sudah digunakan. Minta persetujuan baru."
-    "MANAGER_APPROVAL_SCOPE_MISMATCH" -> "Persetujuan tidak cocok dengan transaksi atau tindakan ini."
-    "TRANSACTION_ALREADY_VOIDED" -> "Transaksi sudah pernah dibatalkan."
-    "TRANSACTION_ALREADY_REFUNDED" -> "Transaksi sudah pernah direfund."
-    "TRANSACTION_NOT_VOIDABLE" -> "Status transaksi ini tidak dapat dibatalkan."
-    "TRANSACTION_NOT_REFUNDABLE" -> "Status transaksi ini tidak dapat direfund."
+    "MANAGER_APPROVAL_NOT_FOUND" -> "Persetujuan tidak ditemukan. Minta persetujuan baru."
+    "MANAGER_APPROVAL_ACTION_MISMATCH",
+    "MANAGER_APPROVAL_RESOURCE_MISMATCH",
+    "MANAGER_APPROVAL_RESOURCE_TYPE_MISMATCH",
+    "MANAGER_APPROVAL_REQUESTER_MISMATCH" -> "Persetujuan tidak cocok dengan transaksi atau tindakan ini."
+    TRANSACTION_ALREADY_VOIDED -> "Transaksi sudah pernah dibatalkan."
+    TRANSACTION_ALREADY_REFUNDED -> "Transaksi sudah pernah direfund."
+    "TRANSACTION_ALREADY_FINAL" -> "Transaksi sudah berstatus final dan tidak dapat diproses ulang."
+    "VOID_REQUIRES_OWNER" -> "Void transaksi ini hanya bisa dilakukan owner (bukan transaksi Anda atau sesi kasnya sudah ditutup)."
+    "TRANSACTION_HAS_RECEIVABLE_PAYMENTS" -> "Transaksi sudah memiliki pembayaran piutang sehingga tidak dapat dibatalkan/direfund."
+    "SESSION_NOT_OPEN" -> "Buka sesi kas terlebih dahulu untuk memproses refund."
+    "STOCK_INSUFFICIENT" -> "Stok tidak mencukupi untuk memproses tindakan ini."
+    "STOCK_VERSION_CONFLICT" -> "Stok sedang diperbarui. Coba lagi."
+    "TRANSACTION_NOT_FOUND" -> "Transaksi tidak ditemukan di server."
     else -> fallback
 }
 
-internal fun requiresNewActionApproval(code: String): Boolean = code in setOf(
+internal const val TRANSACTION_ALREADY_VOIDED = "TRANSACTION_ALREADY_VOIDED"
+internal const val TRANSACTION_ALREADY_REFUNDED = "TRANSACTION_ALREADY_REFUNDED"
+
+private val NEW_APPROVAL_CODES = setOf(
     "MANAGER_APPROVAL_REQUIRED",
     "MANAGER_APPROVAL_EXPIRED",
     "MANAGER_APPROVAL_ALREADY_USED",
-    "MANAGER_APPROVAL_SCOPE_MISMATCH",
+    "MANAGER_APPROVAL_NOT_FOUND",
+    "MANAGER_APPROVAL_ACTION_MISMATCH",
+    "MANAGER_APPROVAL_RESOURCE_MISMATCH",
+    "MANAGER_APPROVAL_RESOURCE_TYPE_MISMATCH",
+    "MANAGER_APPROVAL_REQUESTER_MISMATCH",
 )
 
+internal fun requiresNewActionApproval(code: String): Boolean = code.trim().uppercase() in NEW_APPROVAL_CODES
+
+/** Hasil belum pasti atau konflik sementara: idempotencyKey yang sama wajib dipakai ulang. */
 internal fun isAmbiguousTransactionActionError(code: String): Boolean =
     code.startsWith("HTTP_5") || code in setOf(
         "NETWORK_TIMEOUT",
@@ -69,38 +91,22 @@ internal fun isAmbiguousTransactionActionError(code: String): Boolean =
         "CONNECTION_INTERRUPTED",
         "INVALID_RESPONSE",
         "EMPTY_BODY",
+        "STOCK_VERSION_CONFLICT",
     )
 
-internal fun isTransactionAlreadyRefundedError(code: String, message: String): Boolean {
-    val normalizedCode = code.trim().uppercase()
-    if (normalizedCode == "TRANSACTION_ALREADY_REFUNDED" || normalizedCode == "DUPLICATE_DATA") {
-        return true
-    }
-    val lowerMessage = message.trim().lowercase()
-    return normalizedCode in setOf("VALIDATION_ERROR", "HTTP_400", "HTTP_409") &&
-        (lowerMessage.contains("sudah pernah direfund") ||
-            lowerMessage.contains("sudah direfund") ||
-            lowerMessage.contains("already refunded"))
-}
+/** `409 TRANSACTION_ALREADY_FINAL` dengan `details.status = REFUNDED` (keputusan dari code + details). */
+internal fun isTransactionAlreadyRefundedError(code: String, details: JsonObject?): Boolean =
+    finalStatusOf(code, details) == "REFUNDED"
 
-internal fun isTransactionAlreadyVoidedError(code: String, message: String): Boolean {
-    val normalizedCode = code.trim().uppercase()
-    if (normalizedCode == "TRANSACTION_ALREADY_VOIDED" || normalizedCode == "DUPLICATE_DATA") {
-        return true
-    }
-    val lowerMessage = message.trim().lowercase()
-    return normalizedCode in setOf("VALIDATION_ERROR", "HTTP_400", "HTTP_409") &&
-        (lowerMessage.contains("sudah pernah dibatalkan") ||
-            lowerMessage.contains("sudah dibatalkan") ||
-            lowerMessage.contains("sudah di-void") ||
-            lowerMessage.contains("sudah divoid"))
-}
+/** `409 TRANSACTION_ALREADY_FINAL` dengan `details.status = VOIDED`. */
+internal fun isTransactionAlreadyVoidedError(code: String, details: JsonObject?): Boolean =
+    finalStatusOf(code, details) == "VOIDED"
 
-internal fun isTransactionActionIdempotencyConflictError(code: String, message: String): Boolean {
-    val normalizedCode = code.trim().uppercase()
-    if (normalizedCode !in setOf("VALIDATION_ERROR", "HTTP_400", "IDEMPOTENCY_CONFLICT")) {
-        return false
-    }
-    val lowerMessage = message.trim().lowercase()
-    return lowerMessage.contains("idempotencykey") || lowerMessage.contains("idempotency key")
+/** Key yang sama dipakai untuk payload berbeda: cek status terbaru sebelum membuat key baru. */
+internal fun isTransactionActionIdempotencyConflictError(code: String): Boolean =
+    code.trim().uppercase() == "IDEMPOTENCY_KEY_REUSED"
+
+private fun finalStatusOf(code: String, details: JsonObject?): String? {
+    if (code.trim().uppercase() != "TRANSACTION_ALREADY_FINAL") return null
+    return (details?.get("status") as? JsonPrimitive)?.contentOrNull?.trim()?.uppercase()
 }

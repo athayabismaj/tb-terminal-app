@@ -164,4 +164,18 @@ interface TransactionV1Api {
 
     @GET("/api/v1/sales/transactions/by-receipt/{receiptNumber}")
     suspend fun byReceipt(@Path("receiptNumber") receiptNumber: String): Response<ApiEnvelope<CashierTransactionDto>>
+
+    /** OWNER langsung; KASIR hanya transaksi miliknya di sesi OPEN + approval VOID_TRANSACTION. */
+    @POST("/api/v1/sales/transactions/{id}/void")
+    suspend fun void(
+        @Path("id") id: String,
+        @Body request: VoidTransactionV1RequestDto,
+    ): Response<ApiEnvelope<TransactionVoidV1Dto>>
+
+    /** Refund penuh; KASIR wajib sesi OPEN + approval REFUND_TRANSACTION. */
+    @POST("/api/v1/sales/transactions/{id}/refund")
+    suspend fun refund(
+        @Path("id") id: String,
+        @Body request: RefundTransactionV1RequestDto,
+    ): Response<ApiEnvelope<TransactionRefundV1Dto>>
 }

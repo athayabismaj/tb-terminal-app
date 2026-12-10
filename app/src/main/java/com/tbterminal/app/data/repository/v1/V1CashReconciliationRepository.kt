@@ -4,6 +4,14 @@ import com.tbterminal.app.data.model.CashExpense
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.CashTransactionDetail
 import com.tbterminal.app.data.model.CashTransactionPage
+import com.tbterminal.app.data.model.RefundDisposition
+import com.tbterminal.app.data.model.TransactionRefundResult
+import com.tbterminal.app.data.model.TransactionVoidResult
+import com.tbterminal.app.data.local.database.TransactionHistoryCacheStore
+import com.tbterminal.app.data.remote.v1.RefundTransactionV1RequestDto
+import com.tbterminal.app.data.remote.v1.TransactionRefundV1Dto
+import com.tbterminal.app.data.remote.v1.TransactionVoidV1Dto
+import com.tbterminal.app.data.remote.v1.VoidTransactionV1RequestDto
 import com.tbterminal.app.data.remote.v1.TransactionV1Api
 import com.tbterminal.app.data.remote.ApiEnvelope
 import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
@@ -24,7 +32,7 @@ import java.math.RoundingMode
 
 /**
  * Sesi kas kasir online lewat `/api/v1/sales/cash-sessions/…` (Fase 11b-1).
- * Metode yang belum dimigrasi (riwayat sesi owner, void/refund, bayar piutang) didelegasikan
+ * Metode yang belum dimigrasi (riwayat sesi owner, bayar piutang) didelegasikan
  * ke [legacy] sampai fasenya.
  *
  * - open: idempotencyKey dibuat sekali per niat (modal awal) dan dipakai ulang saat retry.
@@ -42,6 +50,7 @@ class V1CashReconciliationRepository(
     private val localTerminalCodeProvider: suspend () -> String?,
     private val backendHealthMonitor: BackendHealthMonitor? = null,
     private val transactionApiProvider: (() -> TransactionV1Api)? = null,
+    private val transactionHistoryCacheStore: TransactionHistoryCacheStore? = null,
 ) : CashReconciliationRepository by legacy {
 
     private val api: CashSessionV1Api get() = apiProvider()
@@ -142,6 +151,10 @@ class V1CashReconciliationRepository(
             ?: return legacy.getTransactions(page, limit, sessionId, search, receiptNumber, cashierId, customerId, paymentMethod, status, startDate, endDate)
         val serverSessionId = sessionId?.trim()?.takeUnless { it.isEmpty() || it.startsWith("LOCAL-", ignoreCase = true) }
         val query = (receiptNumber ?: search)?.trim()?.takeIf(String::isNotEmpty)
+        // Nomor nota lengkap: cari lewat by-receipt (lintas tanggal, satu outlet) agar nota lama bisa direfund.
+        if (page == 1 && query != null && FULL_RECEIPT_NUMBER.matches(query)) {
+            return findByReceipt(api, query.uppercase(), limit)
+        }
         return safeApiCall {
             api.list(page, limit, search = query, status = status, sessionId = serverSessionId, startDate = startDate, endDate = endDate)
         }.toRepositoryResult { envelope ->
@@ -159,10 +172,64 @@ class V1CashReconciliationRepository(
         }.updateBackendHealth()
     }
 
+    private suspend fun findByReceipt(api: TransactionV1Api, receiptNumber: String, limit: Int): RepositoryResult<CashTransactionPage> {
+        val result = safeApiCall { api.byReceipt(receiptNumber) }.toRepositoryResult { envelope ->
+            val rows = listOfNotNull(envelope.data?.toCashTransaction())
+            RepositoryResult.Success(CashTransactionPage(data = rows, total = rows.size.toLong(), page = 1, limit = limit, totalPages = 1))
+        }.updateBackendHealth()
+        val notFound = result is RepositoryResult.Error && result.code in setOf("TRANSACTION_NOT_FOUND", "NOT_FOUND")
+        return if (notFound) {
+            RepositoryResult.Success(CashTransactionPage(data = emptyList(), total = 0, page = 1, limit = limit, totalPages = 1))
+        } else {
+            result
+        }
+    }
+
     override suspend fun getTransactionById(id: String): RepositoryResult<CashTransactionDetail> {
         val api = transactionApiProvider?.invoke() ?: return legacy.getTransactionById(id)
         return safeApiCall { api.detail(id) }.toRepositoryResult { envelope ->
             envelope.data?.let { RepositoryResult.Success(it.toCashTransactionDetail()) } ?: emptyBody("TRANSACTION_DETAIL_FAILED")
+        }.updateBackendHealth()
+    }
+
+    /** `POST /sales/transactions/{id}/void`: idempotencyKey dari pemanggil, dipakai ulang saat retry. */
+    override suspend fun voidTransaction(
+        id: String,
+        reason: String,
+        idempotencyKey: String,
+        managerApprovalId: String?,
+    ): RepositoryResult<TransactionVoidResult> {
+        val api = transactionApiProvider?.invoke() ?: return legacy.voidTransaction(id, reason, idempotencyKey, managerApprovalId)
+        val request = VoidTransactionV1RequestDto(idempotencyKey, reason.trim(), managerApprovalId)
+        return safeApiCall { api.void(id, request) }.toRepositoryResult { envelope ->
+            val data = envelope.data ?: return@toRepositoryResult emptyBody("VOID_TRANSACTION_FAILED")
+            val result = data.toVoidResult(fallbackTransactionId = id, replay = envelope.isIdempotentReplay())
+            transactionHistoryCacheStore?.markVoided(
+                serverId = id,
+                voidedAt = result.voidedAt,
+                voidReason = result.reason,
+                voidedByName = result.voidedByName,
+            )
+            RepositoryResult.Success(result)
+        }.updateBackendHealth()
+    }
+
+    /** `POST /sales/transactions/{id}/refund`: refund penuh (Fase 11b-2), disposisi wajib. */
+    override suspend fun refundTransaction(
+        id: String,
+        reason: String,
+        disposition: RefundDisposition,
+        idempotencyKey: String,
+        managerApprovalId: String?,
+    ): RepositoryResult<TransactionRefundResult> {
+        val api = transactionApiProvider?.invoke()
+            ?: return legacy.refundTransaction(id, reason, disposition, idempotencyKey, managerApprovalId)
+        val request = RefundTransactionV1RequestDto(idempotencyKey, reason.trim(), disposition.apiValue, managerApprovalId)
+        return safeApiCall { api.refund(id, request) }.toRepositoryResult { envelope ->
+            val data = envelope.data ?: return@toRepositoryResult emptyBody("REFUND_TRANSACTION_FAILED")
+            val result = data.toRefundResult(fallbackTransactionId = id, requested = disposition, replay = envelope.isIdempotentReplay())
+            transactionHistoryCacheStore?.markRefunded(serverId = id, refundResult = result)
+            RepositoryResult.Success(result)
         }.updateBackendHealth()
     }
 
@@ -213,6 +280,9 @@ class V1CashReconciliationRepository(
         const val SCOPE_CLOSE = "v1-cash-close:"
         const val SCOPE_EXPENSE = "v1-cash-expense:"
 
+        /** `TRX-DDMMYYYY-TT-NNN` (dagara-be ARCHITECTURE.md, penomoran dokumen). */
+        val FULL_RECEIPT_NUMBER = Regex("^TRX-\\d{8}-[A-Za-z0-9]{1,10}-\\d{3,}$", RegexOption.IGNORE_CASE)
+
         fun sessionOnOtherTerminalMessage(sessionNumber: String?, terminalCode: String): String {
             val label = sessionNumber?.takeIf(String::isNotBlank) ?: "Sesi kas Anda"
             return "$label masih terbuka di terminal $terminalCode. Tutup sesi itu di terminal $terminalCode terlebih dahulu."
@@ -235,6 +305,33 @@ private fun <T> RepositoryResult<*>.castError(): RepositoryResult<T> = when (thi
     is RepositoryResult.Error -> this
     is RepositoryResult.Exception -> this
 }
+
+internal fun TransactionVoidV1Dto.toVoidResult(fallbackTransactionId: String, replay: Boolean) = TransactionVoidResult(
+    voidId = voidId,
+    transactionId = transactionId.ifBlank { fallbackTransactionId },
+    receiptId = receiptNumber.orEmpty(),
+    reason = reason,
+    voidedAt = createdAt,
+    idempotentReplay = replay,
+    voidedByName = voidedByName,
+)
+
+internal fun TransactionRefundV1Dto.toRefundResult(
+    fallbackTransactionId: String,
+    requested: RefundDisposition,
+    replay: Boolean,
+) = TransactionRefundResult(
+    refundId = refundId,
+    refundNumber = refundNumber,
+    transactionId = transactionId.ifBlank { fallbackTransactionId },
+    status = transactionStatus,
+    transactionAmount = BigDecimal.valueOf(transactionAmount),
+    refundedAmount = BigDecimal.valueOf(refundedAmount),
+    returnDisposition = RefundDisposition.entries.firstOrNull { it.apiValue.equals(returnDisposition, ignoreCase = true) } ?: requested,
+    reason = reason,
+    createdAt = createdAt,
+    idempotentReplay = replay,
+)
 
 internal fun BigDecimal.toWholeRupiahOrNull(): Long? {
     if (signum() < 0) return null
