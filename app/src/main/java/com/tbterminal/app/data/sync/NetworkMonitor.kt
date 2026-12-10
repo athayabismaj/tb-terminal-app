@@ -22,8 +22,8 @@ class NetworkMonitor(
     private val context: Context,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : NetworkConnectivity {
-    @Volatile
-    private var isObserving: Boolean = false
+    private val observerCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val isObserving: Boolean get() = observerCount.get() > 0
 
     @Volatile
     private var cachedOnline: Boolean? = null
@@ -54,27 +54,25 @@ class NetworkMonitor(
 
         val initialOnline = connectivityManager.isOnline()
         cachedOnline = initialOnline
-        isObserving = true
+        observerCount.incrementAndGet()
         trySend(initialOnline)
 
+        // Jangan query ConnectivityManager di dalam callback: activeNetwork bisa basi (dokumentasi
+        // Android), sehingga onLost terakhir bisa tetap terbaca "online". Pakai argumen callback saja.
+        val tracker = OnlineNetworkTracker<Network>()
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                val online = connectivityManager.isOnline()
-                cachedOnline = online
-                trySend(online)
-            }
-
-            override fun onLost(network: Network) {
-                val online = connectivityManager.isOnline()
-                cachedOnline = online
-                trySend(online)
-            }
-
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities
             ) {
-                val online = networkCapabilities.hasInternet()
+                publish(tracker.onCapabilitiesChanged(network, networkCapabilities.hasInternet()))
+            }
+
+            override fun onLost(network: Network) {
+                publish(tracker.onLost(network))
+            }
+
+            private fun publish(online: Boolean) {
                 cachedOnline = online
                 trySend(online)
             }
@@ -86,8 +84,10 @@ class NetworkMonitor(
         connectivityManager.registerNetworkCallback(request, callback)
 
         awaitClose {
-            isObserving = false
-            cachedOnline = null
+            if (observerCount.decrementAndGet() <= 0) {
+                observerCount.set(0)
+                cachedOnline = null
+            }
             runCatching { connectivityManager.unregisterNetworkCallback(callback) }
         }
     }.distinctUntilChanged().flowOn(ioDispatcher)
@@ -100,5 +100,23 @@ class NetworkMonitor(
 
     private fun NetworkCapabilities.hasInternet(): Boolean {
         return hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+}
+
+/**
+ * Status online dari himpunan jaringan yang dilaporkan callback (minSdk 28: onCapabilitiesChanged
+ * selalu menyusul onAvailable). Online bila masih ada satu jaringan dengan kapabilitas internet.
+ */
+internal class OnlineNetworkTracker<N : Any> {
+    private val networks = java.util.concurrent.ConcurrentHashMap.newKeySet<N>()
+
+    fun onCapabilitiesChanged(network: N, hasInternet: Boolean): Boolean {
+        if (hasInternet) networks.add(network) else networks.remove(network)
+        return networks.isNotEmpty()
+    }
+
+    fun onLost(network: N): Boolean {
+        networks.remove(network)
+        return networks.isNotEmpty()
     }
 }
