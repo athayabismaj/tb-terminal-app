@@ -582,6 +582,7 @@ class DefaultAppContainer(
             backendHealthMonitor = backendHealthMonitor,
             transactionApiProvider = { networkModule.transactionV1Api },
             transactionHistoryCacheStore = transactionHistoryCacheStore,
+            receivableApiProvider = { networkModule.receivableV1Api },
         )
     }
 
@@ -635,7 +636,10 @@ class DefaultAppContainer(
     }
 
     override val receivableRepository: ReceivableRepository by lazy {
-        RemoteReceivableRepository(networkModule.receivableApi)
+        com.tbterminal.app.data.repository.v1.V1ReceivableRepository(
+            apiProvider = { networkModule.receivableV1Api },
+            legacy = RemoteReceivableRepository(networkModule.receivableApi),
+        )
     }
 
     override val analyticsRepository: AnalyticsRepository by lazy {

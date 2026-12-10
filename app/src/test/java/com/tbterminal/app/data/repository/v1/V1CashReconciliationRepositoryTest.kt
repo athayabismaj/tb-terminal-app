@@ -14,6 +14,10 @@ import com.tbterminal.app.data.remote.v1.CreateCashExpenseRequestDto
 import com.tbterminal.app.data.remote.v1.OpenCashSessionRequestDto
 import com.tbterminal.app.data.model.RefundDisposition
 import com.tbterminal.app.data.remote.v1.CashierTransactionDto
+import com.tbterminal.app.data.remote.v1.CreateReceivablePaymentV1RequestDto
+import com.tbterminal.app.data.remote.v1.ReceivablePaymentV1Dto
+import com.tbterminal.app.data.remote.v1.ReceivableV1Api
+import com.tbterminal.app.data.remote.v1.TransactionReceivableDto
 import com.tbterminal.app.data.remote.v1.RefundTransactionV1RequestDto
 import com.tbterminal.app.data.remote.v1.TransactionRefundV1Dto
 import com.tbterminal.app.data.remote.v1.TransactionV1Api
@@ -216,7 +220,8 @@ class V1CashReconciliationRepositoryTest {
         var voidResponse: () -> Response<ApiEnvelope<TransactionVoidV1Dto>> = { error("unused") }
         var refundResponse: () -> Response<ApiEnvelope<TransactionRefundV1Dto>> = { error("unused") }
         override suspend fun list(page: Int, limit: Int, search: String?, status: String?, sessionId: String?, startDate: String?, endDate: String?, includeItems: Boolean?) = error("unused")
-        override suspend fun detail(id: String): Response<ApiEnvelope<CashierTransactionDto>> = error("unused")
+        var details: ArrayDeque<CashierTransactionDto> = ArrayDeque()
+        override suspend fun detail(id: String): Response<ApiEnvelope<CashierTransactionDto>> = Response.success(ApiEnvelope(details.removeFirst()))
         val receiptLookups = mutableListOf<String>()
         var byReceiptResponse: () -> Response<ApiEnvelope<CashierTransactionDto>> = { error("unused") }
         override suspend fun byReceipt(receiptNumber: String): Response<ApiEnvelope<CashierTransactionDto>> {
@@ -231,6 +236,45 @@ class V1CashReconciliationRepositoryTest {
             refundRequests += id to request
             return refundResponse()
         }
+    }
+
+    private class FakeReceivableApi : ReceivableV1Api {
+        val paymentRequests = mutableListOf<CreateReceivablePaymentV1RequestDto>()
+        override suspend fun list(page: Int, limit: Int, customerId: String?, status: String?, dueFilter: String?, dueFrom: String?, dueTo: String?, search: String?) = error("unused")
+        override suspend fun customerSummaries() = error("unused")
+        override suspend fun detail(id: String) = error("unused")
+        override suspend fun createPayment(request: CreateReceivablePaymentV1RequestDto): Response<ApiEnvelope<ReceivablePaymentV1Dto>> {
+            paymentRequests += request
+            return Response.success(ApiEnvelope(ReceivablePaymentV1Dto(id = "p-1", paymentNumber = "RCP-1")))
+        }
+        override suspend fun listPayments(page: Int, limit: Int, dateFrom: String?, dateTo: String?, method: String?, receivedByUserId: String?, customerId: String?, receivableId: String?) = error("unused")
+        override suspend fun paymentReceipt(id: String) = error("unused")
+    }
+
+    @Test
+    fun payTransactionDebt_paysTransactionReceivableViaV1_andReturnsFreshDetail() = runBlocking {
+        val txApi = FakeTransactionApi()
+        val receivableApi = FakeReceivableApi()
+        txApi.details += CashierTransactionDto(id = "tx-1", total = 300_000, paidAmount = 100_000, receivable = TransactionReceivableDto(id = "rcv-1", remainingAmount = 200_000))
+        txApi.details += CashierTransactionDto(id = "tx-1", total = 300_000, paidAmount = 150_000, receivable = TransactionReceivableDto(id = "rcv-1", remainingAmount = 150_000))
+        val repository = V1CashReconciliationRepository(
+            apiProvider = { FakeApi() },
+            legacy = unusedLegacy,
+            keyLedger = IdempotencyKeyLedger(MemoryStore()),
+            deviceIdProvider = { "android-test" },
+            currentUserIdProvider = { "kasir-1" },
+            localTerminalCodeProvider = { "01" },
+            transactionApiProvider = { txApi },
+            receivableApiProvider = { receivableApi },
+        )
+        val result = repository.payTransactionDebt("tx-1", BigDecimal("50000"), "TUNAI", "pay-key-1") as RepositoryResult.Success
+        assertEquals(0, BigDecimal("150000").compareTo(result.data.paidAmount))
+        assertEquals(CreateReceivablePaymentV1RequestDto("pay-key-1", "rcv-1", 50_000, "CASH"), receivableApi.paymentRequests.single())
+
+        txApi.details += CashierTransactionDto(id = "tx-2", total = 10_000, paidAmount = 10_000)
+        val noReceivable = repository.payTransactionDebt("tx-2", BigDecimal("1000"), "TUNAI", "pay-key-2") as RepositoryResult.Error
+        assertEquals("RECEIVABLE_NOT_FOUND", noReceivable.code)
+        assertEquals(1, receivableApi.paymentRequests.size)
     }
 
     private fun correctionRepo(txApi: FakeTransactionApi) = V1CashReconciliationRepository(

@@ -12,6 +12,8 @@ import com.tbterminal.app.data.remote.v1.RefundTransactionV1RequestDto
 import com.tbterminal.app.data.remote.v1.TransactionRefundV1Dto
 import com.tbterminal.app.data.remote.v1.TransactionVoidV1Dto
 import com.tbterminal.app.data.remote.v1.VoidTransactionV1RequestDto
+import com.tbterminal.app.data.remote.v1.CreateReceivablePaymentV1RequestDto
+import com.tbterminal.app.data.remote.v1.ReceivableV1Api
 import com.tbterminal.app.data.remote.v1.TransactionV1Api
 import com.tbterminal.app.data.remote.ApiEnvelope
 import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
@@ -32,7 +34,7 @@ import java.math.RoundingMode
 
 /**
  * Sesi kas kasir online lewat `/api/v1/sales/cash-sessions/…` (Fase 11b-1).
- * Metode yang belum dimigrasi (riwayat sesi owner, bayar piutang) didelegasikan
+ * Metode yang belum dimigrasi (riwayat sesi owner, tutup paksa) didelegasikan
  * ke [legacy] sampai fasenya.
  *
  * - open: idempotencyKey dibuat sekali per niat (modal awal) dan dipakai ulang saat retry.
@@ -51,6 +53,7 @@ class V1CashReconciliationRepository(
     private val backendHealthMonitor: BackendHealthMonitor? = null,
     private val transactionApiProvider: (() -> TransactionV1Api)? = null,
     private val transactionHistoryCacheStore: TransactionHistoryCacheStore? = null,
+    private val receivableApiProvider: (() -> ReceivableV1Api)? = null,
 ) : CashReconciliationRepository by legacy {
 
     private val api: CashSessionV1Api get() = apiProvider()
@@ -231,6 +234,46 @@ class V1CashReconciliationRepository(
             transactionHistoryCacheStore?.markRefunded(serverId = id, refundResult = result)
             RepositoryResult.Success(result)
         }.updateBackendHealth()
+    }
+
+    /**
+     * Pelunasan dari detail transaksi: `receivable.id` transaksi → `POST /receivable-payments`
+     * (pengganti `/sales/transactions/{id}/pay`), lalu detail transaksi terbaru dimuat ulang.
+     */
+    override suspend fun payTransactionDebt(
+        transactionId: String,
+        amount: BigDecimal,
+        method: String,
+        idempotencyKey: String?,
+    ): RepositoryResult<CashTransactionDetail> {
+        val txApi = transactionApiProvider?.invoke()
+        val receivableApi = receivableApiProvider?.invoke()
+        if (txApi == null || receivableApi == null) return legacy.payTransactionDebt(transactionId, amount, method, idempotencyKey)
+        val wholeAmount = amount.toWholeRupiahOrNull()?.takeIf { it > 0 }
+            ?: return validationError("Nominal pembayaran harus rupiah bulat lebih dari 0.")
+        val detail = safeApiCall { txApi.detail(transactionId) }.toRepositoryResult { envelope ->
+            envelope.data?.let { RepositoryResult.Success(it) } ?: emptyBody("TRANSACTION_DETAIL_FAILED")
+        }
+        val transaction = (detail as? RepositoryResult.Success)?.data ?: return detail.castError()
+        val receivable = transaction.receivable?.takeIf { it.id.isNotBlank() && it.isActive }
+            ?: return RepositoryResult.Error("RECEIVABLE_NOT_FOUND", "Transaksi ini tidak memiliki piutang aktif.")
+        val request = CreateReceivablePaymentV1RequestDto(
+            idempotencyKey = idempotencyKey?.takeIf(String::isNotBlank) ?: java.util.UUID.randomUUID().toString(),
+            receivableId = receivable.id,
+            amount = wholeAmount,
+            method = V1ReceivableRepository.toApiPaymentMethod(method),
+        )
+        val paid = safeApiCall { receivableApi.createPayment(request) }.toRepositoryResult { envelope ->
+            envelope.data?.let { RepositoryResult.Success(it) } ?: emptyBody("RECEIVABLE_PAYMENT_FAILED")
+        }.withReceivablePaymentMessage().updateBackendHealth()
+        if (paid !is RepositoryResult.Success) return paid.castError()
+        return when (val refreshed = getTransactionById(transactionId)) {
+            is RepositoryResult.Success -> refreshed
+            // Pembayaran sudah tercatat; detail lama + nominal baru lebih baik daripada error.
+            else -> RepositoryResult.Success(
+                transaction.toCashTransactionDetail().let { it.copy(paidAmount = it.paidAmount + BigDecimal.valueOf(wholeAmount)) }
+            )
+        }
     }
 
     override suspend fun getExpenses(sessionId: String): RepositoryResult<List<CashExpense>> =
