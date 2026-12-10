@@ -1,0 +1,94 @@
+package com.tbterminal.app.data.repository.v1
+
+import com.tbterminal.app.data.local.dao.CustomerDao
+import com.tbterminal.app.data.local.mapper.toLocalCustomerEntity
+import com.tbterminal.app.data.model.Customer
+import com.tbterminal.app.data.model.CustomerCommand
+import com.tbterminal.app.data.model.CustomerPage
+import com.tbterminal.app.data.remote.safeApiCall
+import com.tbterminal.app.data.remote.v1.CatalogV1Api
+import com.tbterminal.app.data.remote.v1.CreateCustomerRequestDto
+import com.tbterminal.app.data.remote.v1.CustomerDataDto
+import com.tbterminal.app.data.repository.CustomerRepository
+import com.tbterminal.app.data.repository.RepositoryResult
+import com.tbterminal.app.data.repository.toRepositoryResult
+import com.tbterminal.app.data.sync.runSuspendCatching
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.UUID
+
+/**
+ * Pelanggan kasir lewat `/api/v1/customers` (daftar + tambah cepat). Hasil disimpan ke Room
+ * agar tersedia untuk sesi offline. Fitur pelanggan owner lainnya tetap lewat [legacy].
+ */
+class V1CustomerRepository(
+    private val catalogApiProvider: () -> CatalogV1Api,
+    private val legacy: CustomerRepository,
+    private val customerDao: CustomerDao,
+    private val deviceIdProvider: () -> String,
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+) : CustomerRepository by legacy {
+
+    override suspend fun getCustomers(page: Int, limit: Int, search: String?, status: String?): RepositoryResult<CustomerPage> {
+        val isActive = when (status?.trim()?.uppercase()) {
+            "INACTIVE" -> false
+            "ALL" -> null
+            else -> true
+        }
+        return safeApiCall {
+            catalogApiProvider().listCustomers(page, limit, isActive = isActive, search = search?.trim()?.takeIf(String::isNotEmpty))
+        }.toRepositoryResult { envelope ->
+            val meta = envelope.paginationMeta()
+            val rows = envelope.data.orEmpty()
+            rows.forEach { cacheBestEffort(it) }
+            RepositoryResult.Success(
+                CustomerPage(
+                    data = rows.map { it.toCustomer() },
+                    total = meta?.total ?: rows.size.toLong(),
+                    page = meta?.page ?: page,
+                    limit = meta?.limit ?: limit,
+                    totalPages = meta?.totalPages?.coerceAtLeast(1) ?: 1,
+                )
+            )
+        }
+    }
+
+    override suspend fun createCustomer(command: CustomerCommand): RepositoryResult<Customer> {
+        val request = CreateCustomerRequestDto(
+            name = command.name.trim(),
+            phone = command.phone?.trim()?.takeIf(String::isNotEmpty),
+            address = command.address?.trim()?.takeIf(String::isNotEmpty),
+            isContractor = command.isContractor,
+            creditLimit = command.creditLimit.setScale(0, RoundingMode.DOWN).toLong().takeIf { it > 0 },
+            paymentTermDays = command.paymentTermDays.takeIf { it > 0 },
+            deviceId = deviceIdProvider(),
+            clientGeneratedId = UUID.randomUUID().toString(),
+        )
+        return safeApiCall { catalogApiProvider().createCustomer(request, deviceIdProvider()) }
+            .toRepositoryResult { envelope ->
+                val dto = envelope.data ?: return@toRepositoryResult RepositoryResult.Error("EMPTY_BODY", "Respons pelanggan kosong.")
+                cacheBestEffort(dto)
+                RepositoryResult.Success(dto.toCustomer())
+            }
+    }
+
+    private suspend fun cacheBestEffort(dto: CustomerDataDto) {
+        runSuspendCatching {
+            val existing = customerDao.getByServerId(dto.id)
+            customerDao.upsert(dto.toLocalCustomerEntity(existing, clockMillis()))
+        }
+    }
+}
+
+internal fun CustomerDataDto.toCustomer(): Customer = Customer(
+    id = id,
+    name = name,
+    phone = phone,
+    address = address,
+    isContractor = isContractor,
+    creditLimit = BigDecimal.valueOf(creditLimit),
+    paymentTermDays = paymentTermDays,
+    isActive = isActive,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)

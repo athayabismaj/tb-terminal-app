@@ -152,6 +152,7 @@ fun CashierCashSessionScreen(
                 hasActiveSession = uiState.hasActiveSession,
                 openedAt = uiState.activeSession?.openedAt,
                 isOfflineLocal = uiState.isUsingLocalActiveSession,
+                sessionNumber = uiState.activeSession?.sessionNumber,
                 omzet = omzet,
                 transactionCount = totalTransactions,
                 expectedCash = expectedCash,

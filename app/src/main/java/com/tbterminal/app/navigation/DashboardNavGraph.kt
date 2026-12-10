@@ -3,14 +3,9 @@ package com.tbterminal.app.navigation
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import com.tbterminal.app.ui.theme.OwnerHeroGreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -134,14 +129,12 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     }
 
                     "kasir" -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(OwnerHeroGreen)
+                        // Fase 11b-1: POS hanya untuk perangkat yang terdaftar sebagai terminal.
+                        com.tbterminal.app.ui.terminal.TerminalGateRoute(
+                            terminalManager = appContainer.terminalReceiptSequenceManager,
+                            onRegistered = { navController.navigateToCashierPosRoot() },
+                            onLogout = logout,
                         )
-                        LaunchedEffect(Unit) {
-                            navController.navigateToCashierPosRoot()
-                        }
                     }
 
                     else -> {

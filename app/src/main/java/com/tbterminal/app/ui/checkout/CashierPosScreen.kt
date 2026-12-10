@@ -224,7 +224,11 @@ fun CashierPosScreen(
         } else {
             val openedTime = state.activeCashSession?.openedAt?.let { formatShiftOpenedTime(it) }
             val prefix = if (cashierName.isNotBlank()) "Shift $cashierName" else "Shift aktif"
-            if (!openedTime.isNullOrBlank()) "$prefix · $openedTime" else prefix
+            listOfNotNull(
+                prefix,
+                state.activeCashSession?.sessionNumber?.takeIf(String::isNotBlank),
+                openedTime?.takeIf(String::isNotBlank),
+            ).joinToString(" · ")
         }
     }
 

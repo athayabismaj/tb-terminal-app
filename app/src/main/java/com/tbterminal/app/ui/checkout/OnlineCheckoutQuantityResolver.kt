@@ -46,7 +46,9 @@ internal fun resolveOnlineCheckoutItems(cartItems: List<CartItem>): OnlineChecko
         resolvedItems += CheckoutSubmitItem(
             productId = item.productId,
             quantity = effectiveQty,
-            discountRequest = item.discountRequest,
+            // Diskon katalog diterapkan server (discountSource CATALOG); mengirimnya sebagai diskon
+            // manual akan salah dihitung sebagai override kasir dan memicu persetujuan owner.
+            discountRequest = item.discountRequest.takeUnless { item.isMasterDiscountApplied },
             note = item.note,
         )
     }

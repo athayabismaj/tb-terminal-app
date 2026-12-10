@@ -46,5 +46,15 @@ data class LocalProductEntity(
     val remoteUpdatedAt: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    // v13 (Fase 11b-1, katalog Go /api/v1): data untuk mesin harga lokal.
+    val categoryName: String? = null,
+    val baseUnitSymbol: String? = null,
+    val secondaryUnitSymbol: String? = null,
+    /** `PERCENTAGE` | `FIXED_AMOUNT` | null. Nilai di [catalogDiscountValue]. */
+    val catalogDiscountType: String? = null,
+    val catalogDiscountValue: BigDecimal? = null,
+    /** JSON `[{"minQty":"10.00","unitPrice":9000}]` (tier berbasis satuan dasar). */
+    val priceTiersJson: String? = null,
+    val photoUrl: String? = null
 )

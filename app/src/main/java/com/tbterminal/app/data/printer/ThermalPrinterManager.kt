@@ -45,10 +45,17 @@ class ThermalPrinterManager(
                 .ifBlank { "Terima kasih telah berbelanja." },
             paperSize = prefs.paperSize,
             openDrawer = prefs.openCashDrawer,
-            autoCut = prefs.autoCutPaper
+            autoCut = prefs.autoCutPaper,
+            bankAccounts = receiptBankLines(),
         )
 
         sendDataToConfiguredPrinter(context, prefs.printerConnectionType, prefs.printerBluetoothAddress, receiptBytes)
+    }
+
+    private suspend fun receiptBankLines(): List<ReceiptBankLine> {
+        val extras = runCatching { localAppSettingsDataSource.getReceiptIdentityExtras() }.getOrNull() ?: return emptyList()
+        return com.tbterminal.app.data.sync.catalog.CatalogSyncRepository.decodeBankAccounts(extras.bankAccountsJson)
+            .map { ReceiptBankLine(it.bankName, it.accountNumber, it.accountHolder) }
     }
 
     suspend fun printTestReceipt(

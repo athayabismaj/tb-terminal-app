@@ -330,6 +330,7 @@ private fun cashierCheckoutViewModel(
             cashierNameFallback = appContainer.sessionManager.readSessionUser()?.name,
             sessionManager = appContainer.sessionManager,
             terminalReceiptSequenceManager = appContainer.terminalReceiptSequenceManager,
+            catalogRefresher = { appContainer.catalogSyncRepository.syncAll() },
         )
     )
 }

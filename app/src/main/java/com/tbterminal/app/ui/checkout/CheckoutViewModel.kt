@@ -1,5 +1,7 @@
 package com.tbterminal.app.ui.checkout
 
+import com.tbterminal.app.data.repository.v1.CheckoutV1Errors
+import com.tbterminal.app.data.repository.v1.CashMovementPolicy
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -35,7 +37,6 @@ import com.tbterminal.app.data.model.CheckoutSubmitCommand
 import com.tbterminal.app.data.model.CheckoutSubmitItem
 import com.tbterminal.app.data.model.CheckoutDiscount
 import com.tbterminal.app.data.model.CheckoutPreview
-import com.tbterminal.app.data.model.CheckoutPreviewCommand
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.data.remote.NetworkResult
@@ -123,6 +124,8 @@ class CheckoutViewModel(
     private val sessionManager: SessionManager? = null,
     private val logoutFlushDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
+    /** Pull-to-refresh: tarik delta katalog dari server sebelum memuat ulang daftar produk. */
+    private val catalogRefresher: (suspend () -> Unit)? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         CheckoutUiState(
@@ -753,7 +756,12 @@ class CheckoutViewModel(
 
     fun refreshProducts() {
         _uiState.update { it.copy(productPage = 1) }
-        loadProducts()
+        val refresher = catalogRefresher ?: return loadProducts()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProductLoading = true) }
+            runSuspendCatching { refresher() }
+            loadProducts()
+        }
     }
 
     fun loadMoreProducts() {
@@ -1831,7 +1839,9 @@ class CheckoutViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isPettyCashSubmitting = true, pettyCashError = null) }
+            // Sesi lokal/offline → antrean lokal; sesi server saat online → langsung ke /api/v1.
             val localSession = state.activeCashSession?.localId
+                ?.takeIf { state.activeCashSession.isLocalOnlySession() || shouldUseLocalForMutation() }
             if (localSession != null && localCashExpenseService != null) {
                 when (val res = localCashExpenseService.addLocalCashMovement(localSession, type, amount, desc, cat)) {
                     is com.tbterminal.app.data.local.cashexpense.LocalCashExpenseResult.Success -> {
@@ -1848,11 +1858,7 @@ class CheckoutViewModel(
                     }
                 }
             } else {
-                when (val res = if (type == com.tbterminal.app.data.local.cashexpense.CashMovementType.CASH_IN) {
-                    cashReconciliationRepository.addExpense(amount, "KAS MASUK: $desc ($cat)")
-                } else {
-                    cashReconciliationRepository.addExpense(amount, "$desc ($cat)")
-                }) {
+                when (val res = CashMovementPolicy.submitOnline(cashReconciliationRepository, type, amount, cat, desc)) {
                     is RepositoryResult.Success -> {
                         _uiState.update {
                             it.copy(
@@ -2271,15 +2277,18 @@ class CheckoutViewModel(
                     return@launch
                 }
             }
-            val previewCommand = CheckoutPreviewCommand(
-                items = resolvedItems,
-                transactionDiscount = _uiState.value.transactionDiscount,
-                customerId = _uiState.value.selectedCustomer?.id,
-            )
+            val previewCommand = _uiState.value.buildPreviewCommand(resolvedItems, paymentMethod)
+            val shownPreview = _uiState.value.checkoutPreview
             when (val result = checkoutRepository.previewCheckout(previewCommand)) {
                 is RepositoryResult.Success -> {
                     applyAuthoritativePreview(result.data)
-                    if (result.data.nextStep() == CheckoutPreviewDecision.MANAGER_APPROVAL) {
+                    val priceChange = detectPriceChangeBeforeSubmit(shownPreview, result.data)
+                    if (priceChange != null) {
+                        invalidatePendingCheckout()
+                        _uiState.update {
+                            it.copy(isLoading = false, isPreviewLoading = false, priceChangeNotice = priceChange)
+                        }
+                    } else if (result.data.nextStep() == CheckoutPreviewDecision.MANAGER_APPROVAL) {
                         _uiState.update { it.copy(isLoading = false, isPreviewLoading = false) }
                     } else {
                         submitOnlineCheckout(
@@ -2355,6 +2364,41 @@ class CheckoutViewModel(
         submitLocalCheckout()
     }
 
+    /**
+     * Preview server saat layar bayar dibuka / keranjang berubah (debounce di Route). Hanya
+     * memperbarui tampilan total; tidak pernah mengirim checkout.
+     */
+    fun refreshPaymentPreview() {
+        val state = _uiState.value
+        if (state.cartItems.isEmpty() || !state.canStartCheckout() || ambiguousOnlineCheckout != null) return
+        if (state.approvedManagerApprovalId != null) return
+        viewModelScope.launch {
+            if (shouldUseLocalCheckout()) return@launch
+            val items = (resolveOnlineCheckoutItems(state.cartItems) as? OnlineCheckoutItemsResult.Success)?.items
+                ?: return@launch
+            val command = state.buildPreviewCommand(items, state.selectedPaymentMethod)
+            val result = checkoutRepository.previewCheckout(command)
+            if (result is RepositoryResult.Success && _uiState.value.cartItems == state.cartItems &&
+                _uiState.value.canStartCheckout()
+            ) {
+                applyAuthoritativePreview(result.data)
+            }
+        }
+    }
+
+    /** Kasir menyetujui total baru setelah PRICE_CHANGED: tarik katalog terbaru lalu preview ulang. */
+    fun acknowledgePriceChange() {
+        _uiState.update { it.copy(priceChangeNotice = null, checkoutPreview = null) }
+        viewModelScope.launch {
+            catalogRefresher?.let { refresher -> runSuspendCatching { refresher() } }
+            refreshPaymentPreview()
+        }
+    }
+
+    fun dismissPriceChange() {
+        _uiState.update { it.copy(priceChangeNotice = null) }
+    }
+
     fun continueCheckoutWithApproval(
         approvalId: String,
         checkoutAttemptId: String,
@@ -2381,7 +2425,7 @@ class CheckoutViewModel(
         viewModelScope.launch {
             submitOnlineCheckout(
                 paymentMethod = _uiState.value.selectedPaymentMethod,
-                fallbackAmount = preview.netTotal,
+                fallbackAmount = preview.payableTotal,
                 preview = preview,
                 managerApprovalId = approvalId,
             )
@@ -2530,6 +2574,7 @@ class CheckoutViewModel(
             receiptIssuedAt = allocation?.issuedAtIso,
             deviceId = allocation?.let { terminalReceiptSequenceManager.getDeviceId() },
             clientGeneratedId = if (allocation != null) idempotencyKey else null,
+            expectedTotal = preview.serverTotal,
         )
 
         val persistedInFlight = pendingSubmissionPersistence?.saveInFlight(
@@ -2555,6 +2600,7 @@ class CheckoutViewModel(
     private suspend fun executeOnlineCheckout(
         command: CheckoutSubmitCommand,
         allowPreDispatchOfflineFallback: Boolean = false,
+        receiptConflictAttempt: Int = 0,
     ) {
         when (val result = checkoutRepository.submitCheckout(command)) {
             is RepositoryResult.Success -> {
@@ -2579,10 +2625,29 @@ class CheckoutViewModel(
             }
             is RepositoryResult.Error -> {
                 if (result.code.equals("RECEIPT_NUMBER_CONFLICT", ignoreCase = true)) {
+                    val manager = terminalReceiptSequenceManager
+                    val reissued = if (manager != null && receiptConflictAttempt < MAX_RECEIPT_CONFLICT_RETRIES) {
+                        reissueReceiptAfterConflict(
+                            command = command,
+                            recover = { manager.recoverAfterConflict(it) },
+                            allocate = { (manager.allocateForOnlineCheckout() as? ReceiptAllocationResult.Success)?.allocation },
+                        )
+                    } else {
+                        null
+                    }
+                    if (reissued != null) {
+                        ambiguousOnlineCheckout = reissued
+                        pendingSubmissionPersistence?.saveInFlight(
+                            command = reissued,
+                            fingerprint = pendingOnlineCheckout?.fingerprint.orEmpty(),
+                            state = _uiState.value,
+                        )
+                        executeOnlineCheckout(reissued, allowPreDispatchOfflineFallback, receiptConflictAttempt + 1)
+                        return
+                    }
                     pendingOnlineCheckout = null
                     ambiguousOnlineCheckout = null
                     pendingSubmissionPersistence?.clear()
-                    runSuspendCatching { terminalReceiptSequenceManager?.syncFromServer() }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -2634,6 +2699,7 @@ class CheckoutViewModel(
                         checkoutPreview = if (refreshRequired) null else it.checkoutPreview,
                         approvedManagerApprovalId = if (refreshRequired) null else it.approvedManagerApprovalId,
                         hasAmbiguousCheckout = ambiguous,
+                        priceChangeNotice = CheckoutV1Errors.priceChange(result.code, result.details),
                         errorEvent = result.toUiText(),
                     )
                 }
@@ -2991,7 +3057,6 @@ class CheckoutViewModel(
 
     private fun RepositoryResult.Error.toUiText(): UiText {
         val message = when (code) {
-            "CREDIT_LIMIT_EXCEEDED" -> "Limit kredit pelanggan terlampaui."
             "INVALID_DISCOUNT" -> "Diskon tidak valid. Periksa jenis dan nilainya."
             "DISCOUNT_EXCEEDS_AMOUNT" -> "Diskon melebihi nilai barang atau transaksi."
             "DISCOUNT_OVERRIDE_REQUIRED", "MANAGER_APPROVAL_REQUIRED" -> {
@@ -3334,6 +3399,7 @@ class CheckoutViewModel(
             cashierNameFallback: String? = null,
             sessionManager: SessionManager? = null,
             terminalReceiptSequenceManager: TerminalReceiptSequenceManager? = null,
+            catalogRefresher: (suspend () -> Unit)? = null,
         ): ViewModelProvider.Factory {
             return viewModelFactory {
                 CheckoutViewModel(
@@ -3362,6 +3428,7 @@ class CheckoutViewModel(
                     cashierNameFallback = cashierNameFallback,
                     sessionManager = sessionManager,
                     terminalReceiptSequenceManager = terminalReceiptSequenceManager,
+                    catalogRefresher = catalogRefresher,
                 )
             }
         }
@@ -3500,7 +3567,8 @@ private fun CashSession.toActiveCashSessionUi(localId: Long? = null): ActiveCash
         cashierUserId = userId,
         openedAt = openedAt,
         startingCash = openingCash,
-        status = status
+        status = status,
+        sessionNumber = sessionNumber,
     )
 }
 

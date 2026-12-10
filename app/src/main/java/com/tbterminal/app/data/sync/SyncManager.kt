@@ -45,6 +45,7 @@ class SyncManager(
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val trustedOfflineClock: TrustedOfflineClock? = null,
     private val deviceId: String? = null,
+    private val offlineUploadEnabled: Boolean = true,
 ) {
     private val runCounter = AtomicLong(0L)
     private val _lastRunSummary = MutableStateFlow<SyncRunSummary?>(null)
@@ -79,6 +80,17 @@ class SyncManager(
                 outcome = SyncRunOutcome.SKIPPED,
                 reason = "Mode sinkronisasi server belum aktif.",
             ) { SyncResult.Skipped("Mode sinkronisasi server belum aktif.") }
+        }
+
+        if (!offlineUploadEnabled) {
+            return recordSummary(
+                ownerUserId = sessionManager.resolveOwnerUserId(),
+                includedFailed = includeFailed,
+                syncedCount = 0,
+                failedCount = 0,
+                outcome = SyncRunOutcome.SKIPPED,
+                reason = OfflineUploadGate.DISABLED_REASON,
+            ) { SyncResult.Skipped(OfflineUploadGate.DISABLED_REASON) }
         }
 
         if (!sessionManager.hasAccessToken()) {

@@ -1,5 +1,6 @@
 package com.tbterminal.app.ui.cash
 
+import com.tbterminal.app.data.repository.v1.CashMovementPolicy
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -627,11 +628,7 @@ class CashReconciliationViewModel(
                 return@launch
             }
 
-            when (val result = if (type == com.tbterminal.app.data.local.cashexpense.CashMovementType.CASH_IN) {
-                repository.addExpense(amount, "KAS MASUK: $desc ($cat)")
-            } else {
-                repository.addExpense(amount, "$desc ($cat)")
-            }) {
+            when (val result = CashMovementPolicy.submitOnline(repository, type, amount, cat, desc)) {
                 is RepositoryResult.Success -> {
                     hasAmbiguousPettyCashSubmit = false
                     _uiState.update {

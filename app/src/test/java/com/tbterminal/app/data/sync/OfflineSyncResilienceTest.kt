@@ -160,6 +160,29 @@ class OfflineSyncResilienceTest {
     }
 
     @Test
+    fun offlineUploadGateDisabled_skipsWithoutNetworkAndKeepsQueuePending() = runBlocking {
+        val sessionId = insertOpenSession("sess-gated", openedAt = fakeClockMillis - 60_000L)
+        val gated = SyncManager(
+            database = database,
+            networkMonitor = AlwaysOnlineConnectivity,
+            backendHealthMonitor = healthMonitor,
+            localAppSettingsDataSource = settings,
+            sessionManager = sessionManager,
+            offlineCashSessionSyncService = cashSessionSync,
+            offlineCheckoutSyncService = checkoutSync,
+            offlineCashExpenseSyncService = cashExpenseSync,
+            clockMillis = { fakeClockMillis },
+            offlineUploadEnabled = false,
+        )
+
+        val result = gated.runOnce()
+
+        assertEquals(SyncResult.Skipped(OfflineUploadGate.DISABLED_REASON), result)
+        assertEquals(0, server.requestCount)
+        assertEquals(SyncStatus.PENDING, database.cashSessionDao().getByLocalId(sessionId)!!.syncStatus)
+    }
+
+    @Test
     fun transientFailuresOnSessionExpenseAndCheckoutStayPendingPastRetryCount3AndSyncOnRetry() = runBlocking {
         // 1. Offline open session: 4 consecutive 503 transient failures (> old limit of 3) stay PENDING and then sync
         val openSessionId = insertOpenSession("sess-open-retry", openedAt = fakeClockMillis - 4_000_000L)

@@ -43,10 +43,8 @@ import com.tbterminal.app.data.repository.OfflineDashboardRepository
 import com.tbterminal.app.data.repository.OfflineReportRepository
 import com.tbterminal.app.data.repository.RemoteAuthRepository
 import com.tbterminal.app.data.repository.RemoteCashReconciliationRepository
-import com.tbterminal.app.data.repository.RemoteCheckoutRepository
 import com.tbterminal.app.data.repository.RemoteCustomerRepository
 import com.tbterminal.app.data.repository.RemoteInventoryRepository
-import com.tbterminal.app.data.repository.RemoteManagerApprovalRepository
 import com.tbterminal.app.data.repository.RemotePurchasingRepository
 import com.tbterminal.app.data.repository.RemoteReceivableRepository
 import com.tbterminal.app.data.repository.RemoteSecurityLogRepository
@@ -114,6 +112,8 @@ interface AppContainer {
     val offlineReportRepository: OfflineReportRepository
     val syncManager: SyncManager
     val offlineSyncScheduler: OfflineSyncScheduler
+    val catalogSyncRepository: com.tbterminal.app.data.sync.catalog.CatalogSyncRepository
+    val catalogSyncScheduler: com.tbterminal.app.data.sync.catalog.CatalogSyncScheduler
     val pinUnlockService: PinUnlockService
     val authRepository: AuthRepository
     val cashReconciliationRepository: CashReconciliationRepository
@@ -174,6 +174,7 @@ class DefaultAppContainer(
             offlinePinVerifierStore.clearAll()
             posReorderBridge.clear()
             idleLockTracker.clearAsync()
+            runCatching { catalogSyncScheduler.cancelAll() }
         }
     }
 
@@ -282,6 +283,21 @@ class DefaultAppContainer(
         )
     }
 
+    override val catalogSyncRepository: com.tbterminal.app.data.sync.catalog.CatalogSyncRepository by lazy {
+        com.tbterminal.app.data.sync.catalog.CatalogSyncRepository(
+            database = localDatabase,
+            catalogApiProvider = { networkModule.catalogV1Api },
+            settingsApiProvider = { networkModule.settingsV1Api },
+            localAppSettingsDataSource = localAppSettingsDataSource,
+            trustedOfflineClock = trustedOfflineClock,
+            elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
+        )
+    }
+
+    override val catalogSyncScheduler: com.tbterminal.app.data.sync.catalog.CatalogSyncScheduler by lazy {
+        com.tbterminal.app.data.sync.catalog.CatalogSyncScheduler(appContext)
+    }
+
     override val trustedOfflineClock: TrustedOfflineClock by lazy {
         TrustedOfflineClock(
             localAppSettingsDataSource = localAppSettingsDataSource,
@@ -324,10 +340,16 @@ class DefaultAppContainer(
             deviceIdProvider = { deviceIdProvider.deviceId },
             trustedOfflineClock = trustedOfflineClock,
             elapsedRealtimeMillis = { SystemClock.elapsedRealtime() },
-            systemApiProvider = { networkModule.systemApi },
-            salesApiProvider = { networkModule.salesApi },
+            terminalApiProvider = { networkModule.terminalV1Api },
+            checkoutApiProvider = { networkModule.checkoutV1Api },
+            businessZoneProvider = { businessZone() },
         )
     }
+
+    /** Zona waktu usaha dari sesi login (fallback WIB) untuk tanggal bisnis nota/sesi. */
+    private fun businessZone(): java.time.ZoneId = runCatching {
+        java.time.ZoneId.of(sessionManager.readSessionUser()?.tenantTimezone ?: "Asia/Jakarta")
+    }.getOrDefault(com.tbterminal.app.data.local.receipt.ReceiptNumberFormatter.WIB_ZONE)
 
     override val localCheckoutService: LocalCheckoutService by lazy {
         LocalCheckoutService(
@@ -459,6 +481,7 @@ class DefaultAppContainer(
             offlineCashExpenseSyncService = offlineCashExpenseSyncService,
             trustedOfflineClock = trustedOfflineClock,
             deviceId = deviceIdProvider.deviceId,
+            offlineUploadEnabled = com.tbterminal.app.data.sync.OfflineUploadGate.ENABLED,
         )
     }
 
@@ -548,9 +571,11 @@ class DefaultAppContainer(
     }
 
     override val checkoutRepository: CheckoutRepository by lazy {
-        RemoteCheckoutRepository(
-            checkoutApi = networkModule.checkoutApi,
-            previewApi = networkModule.checkoutPreviewApi,
+        com.tbterminal.app.data.repository.v1.V1CheckoutRepository(
+            apiProvider = { networkModule.checkoutV1Api },
+            deviceIdProvider = { deviceIdProvider.deviceId },
+            previewApiProvider = { networkModule.checkoutV1PreviewApi },
+            productNameLookup = { serverId -> localDatabase.productDao().getByServerId(serverId)?.name },
             backendHealthMonitor = backendHealthMonitor,
             onOnlineCheckoutSuccess = { transactionId ->
                 transactionHistoryDetailPrefetcher.prefetchSingleAsync(transactionId)
@@ -559,10 +584,19 @@ class DefaultAppContainer(
     }
 
     override val cashReconciliationRepository: CashReconciliationRepository by lazy {
-        RemoteCashReconciliationRepository(
-            salesApi = networkModule.salesApi,
+        com.tbterminal.app.data.repository.v1.V1CashReconciliationRepository(
+            apiProvider = { networkModule.cashSessionV1Api },
+            legacy = RemoteCashReconciliationRepository(
+                salesApi = networkModule.salesApi,
+                backendHealthMonitor = backendHealthMonitor,
+                transactionHistoryCacheStore = transactionHistoryCacheStore,
+            ),
+            keyLedger = com.tbterminal.app.data.repository.v1.IdempotencyKeyLedger(pendingSubmissionStore),
+            deviceIdProvider = { deviceIdProvider.deviceId },
+            currentUserIdProvider = { sessionManager.readSessionUser()?.userId },
+            localTerminalCodeProvider = { terminalReceiptSequenceManager.getCachedTerminalConfig().terminalCode },
             backendHealthMonitor = backendHealthMonitor,
-            transactionHistoryCacheStore = transactionHistoryCacheStore,
+            transactionApiProvider = { networkModule.transactionV1Api },
         )
     }
 
@@ -581,11 +615,15 @@ class DefaultAppContainer(
     }
 
     override val inventoryRepository: InventoryRepository by lazy {
-        RemoteInventoryRepository(
-            inventoryApi = networkModule.inventoryApi,
-            productLocalDataSource = productLocalDataSource,
-            categoryLocalDataSource = categoryLocalDataSource,
-            unitLocalDataSource = unitLocalDataSource
+        com.tbterminal.app.data.repository.v1.V1InventoryRepository(
+            catalogApiProvider = { networkModule.catalogV1Api },
+            legacy = RemoteInventoryRepository(
+                inventoryApi = networkModule.inventoryApi,
+                productLocalDataSource = productLocalDataSource,
+                categoryLocalDataSource = categoryLocalDataSource,
+                unitLocalDataSource = unitLocalDataSource
+            ),
+            productDao = localDatabase.productDao(),
         )
     }
 
@@ -594,9 +632,14 @@ class DefaultAppContainer(
     }
 
     override val customerRepository: CustomerRepository by lazy {
-        RemoteCustomerRepository(
-            receivableApi = networkModule.receivableApi,
-            customerLocalDataSource = customerLocalDataSource
+        com.tbterminal.app.data.repository.v1.V1CustomerRepository(
+            catalogApiProvider = { networkModule.catalogV1Api },
+            legacy = RemoteCustomerRepository(
+                receivableApi = networkModule.receivableApi,
+                customerLocalDataSource = customerLocalDataSource
+            ),
+            customerDao = localDatabase.customerDao(),
+            deviceIdProvider = { deviceIdProvider.deviceId },
         )
     }
 
@@ -609,7 +652,10 @@ class DefaultAppContainer(
     }
 
     override val managerApprovalRepository: ManagerApprovalRepository by lazy {
-        RemoteManagerApprovalRepository(networkModule.managerApprovalApi)
+        com.tbterminal.app.data.repository.v1.V1ManagerApprovalRepository(
+            apiProvider = { networkModule.checkoutV1Api },
+            deviceIdProvider = { deviceIdProvider.deviceId },
+        )
     }
 
     override val systemRepository: com.tbterminal.app.data.repository.SystemRepository by lazy {

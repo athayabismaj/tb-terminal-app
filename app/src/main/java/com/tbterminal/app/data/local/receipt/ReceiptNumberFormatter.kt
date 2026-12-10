@@ -31,9 +31,10 @@ object ReceiptNumberFormatter {
         return TERMINAL_CODE_REGEX.matches(trimmed)
     }
 
-    fun dateWibFromMillis(epochMillis: Long): LocalDate {
+    /** Tanggal bisnis di zona usaha (default WIB) untuk counter nota per terminal. */
+    fun dateWibFromMillis(epochMillis: Long, zone: ZoneId = WIB_ZONE): LocalDate {
         return Instant.ofEpochMilli(epochMillis)
-            .atZone(WIB_ZONE)
+            .atZone(zone)
             .toLocalDate()
     }
 
@@ -57,9 +58,9 @@ object ReceiptNumberFormatter {
         return "TRX-${ddMMyyyy(date)}-$normalizedCode-$seqPart"
     }
 
-    fun toWibOffsetIso(epochMillis: Long): String {
+    fun toWibOffsetIso(epochMillis: Long, zone: ZoneId = WIB_ZONE): String {
         return Instant.ofEpochMilli(epochMillis)
-            .atZone(WIB_ZONE)
+            .atZone(zone)
             .toOffsetDateTime()
             .toString()
     }

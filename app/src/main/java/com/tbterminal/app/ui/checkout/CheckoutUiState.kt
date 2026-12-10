@@ -58,6 +58,8 @@ data class CheckoutUiState(
     val productError: UiText? = null,
     val customerError: UiText? = null,
     val errorEvent: UiText? = null,
+    /** PRICE_CHANGED dari checkout: total server berbeda dari preview; kasir wajib konfirmasi. */
+    val priceChangeNotice: com.tbterminal.app.data.repository.v1.PriceChangeNotice? = null,
     val scanNotification: String? = null,
     val heldCarts: List<HeldCart> = emptyList(),
     val isHoldCartDialogOpen: Boolean = false,
@@ -141,8 +143,15 @@ data class ActiveCashSessionUi(
     val cashierUserId: String,
     val openedAt: String,
     val startingCash: BigDecimal,
-    val status: String
+    val status: String,
+    val sessionNumber: String? = null,
 )
+
+/** Sesi yang hanya ada di perangkat (belum punya id server) → mutasi kas wajib lewat antrean lokal. */
+fun ActiveCashSessionUi?.isLocalOnlySession(): Boolean {
+    val id = this?.serverId?.trim().orEmpty()
+    return id.isEmpty() || id.startsWith("LOCAL-", ignoreCase = true)
+}
 
 data class Product(
     val productId: String,

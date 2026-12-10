@@ -66,6 +66,13 @@ interface CashReconciliationRepository {
         managerApprovalId: String? = null,
     ): RepositoryResult<TransactionRefundResult>
     suspend fun addExpense(amount: BigDecimal, description: String): RepositoryResult<CashExpense>
+
+    /** Pengeluaran berkategori (v1 memisahkan `category` dan `description`). */
+    suspend fun addCategorizedExpense(
+        amount: BigDecimal,
+        category: String,
+        description: String,
+    ): RepositoryResult<CashExpense> = addExpense(amount, "$description ($category)")
     suspend fun getExpenses(sessionId: String): RepositoryResult<List<CashExpense>>
     suspend fun getExpenseHistory(
         page: Int,
