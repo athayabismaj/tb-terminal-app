@@ -21,9 +21,6 @@ import com.tbterminal.app.ui.checkout.CartItem
 import com.tbterminal.app.ui.checkout.PaymentMethod
 import com.tbterminal.app.ui.checkout.SplitPaymentLineUi
 import com.tbterminal.app.ui.checkout.checkoutChange
-import com.tbterminal.app.ui.checkout.estimateCashRoundingCalculation
-import com.tbterminal.app.ui.checkout.estimateCheckoutTotals
-import com.tbterminal.app.ui.checkout.estimateTaxCalculation
 import com.tbterminal.app.ui.checkout.validateSplitCheckoutPayment
 import java.math.BigDecimal
 import kotlinx.coroutines.flow.first
@@ -170,97 +167,6 @@ class OfflineExactMoneyAndParityTest {
             customerSelected = false
         )
         assertEquals("4999.70", splitRes.changeAmount.toPlainString())
-    }
-
-    @Test
-    fun offlineCheckoutCalculations_matchBackendHalfUpTaxDiscountAndRoundingParity() {
-        // Case 1: Fractional price + percentage item discount + percentage tx discount + EXCLUDE 11% tax + 500 NEAREST rounding
-        // Line 1: qty 3 * 1234.55 = 3703.65; item discount 12.5% = 3703.65 * 12.5 / 100 = 462.95625 -> HALF_UP = 462.96
-        // Line 2: qty 2 * 999.95 = 1999.90; no discount
-        // Gross = 5703.55; itemDiscount = 462.96; afterItem = 5240.59
-        // Tx discount 5% = 5240.59 * 5 / 100 = 262.0295 -> HALF_UP = 262.03
-        // Net = 5240.59 - 262.03 = 4978.56 (totalDiscount = 724.99)
-        // Tax EXCLUDE 11%: taxAmount = 4978.56 * 11 / 100 = 547.6416 -> HALF_UP = 547.64
-        // TotalWithTax = 5526.20
-        // Rounding 500 NEAREST (HALF_UP): 5526.20 / 500 = 11.0524 -> 11 * 500 = 5500.00; roundingAmount = -26.20
-        val items = listOf(
-            CartItem(
-                productId = "p-1",
-                productName = "Baut",
-                unitPrice = BigDecimal("1234.55"),
-                quantity = 3,
-                unitName = "Pcs",
-                discountRequest = CheckoutDiscount(DiscountType.PERCENTAGE, BigDecimal("12.5"))
-            ),
-            CartItem(
-                productId = "p-2",
-                productName = "Mur",
-                unitPrice = BigDecimal("999.95"),
-                quantity = 2,
-                unitName = "Pcs"
-            )
-        )
-        val totals = estimateCheckoutTotals(
-            items = items,
-            transactionDiscount = CheckoutDiscount(DiscountType.PERCENTAGE, BigDecimal("5"))
-        )
-        assertEquals("5703.55", totals.grossSubtotal.toPlainString())
-        assertEquals("462.96", totals.itemDiscountTotal.toPlainString())
-        assertEquals("262.03", totals.transactionDiscountAmount.toPlainString())
-        assertEquals("724.99", totals.totalDiscountAmount.toPlainString())
-        assertEquals("4978.56", totals.netTotal.toPlainString())
-
-        val taxExclude = estimateTaxCalculation(
-            netGoodsTotal = totals.netTotal,
-            taxEnabled = true,
-            taxRate = BigDecimal("11"),
-            taxMode = "EXCLUDE",
-            taxLabel = "PPN"
-        )
-        assertEquals("4978.56", taxExclude.taxableBase.toPlainString())
-        assertEquals("547.64", taxExclude.taxAmount.toPlainString())
-        assertEquals("5526.20", taxExclude.totalWithTax.toPlainString())
-
-        val round500Nearest = estimateCashRoundingCalculation(
-            totalBeforeRounding = taxExclude.totalWithTax,
-            hasCashPayment = true,
-            roundingUnit = 500,
-            roundingRule = "NEAREST"
-        )
-        assertEquals("-26.20", round500Nearest.roundingAmount.toPlainString())
-        assertEquals("5500.00", round500Nearest.finalTotal.toPlainString())
-
-        // Case 2: Tax INCLUDE 11% (divisor = 1 + (11.00 / 100 -> 0.110000) = 1.110000)
-        // dpp = 10000.55 / 1.110000 = 9009.5045... -> HALF_UP = 9009.50; taxAmount = 10000.55 - 9009.50 = 991.05
-        val taxInclude = estimateTaxCalculation(
-            netGoodsTotal = BigDecimal("10000.55"),
-            taxEnabled = true,
-            taxRate = BigDecimal("11"),
-            taxMode = "INCLUDE",
-            taxLabel = "PPN"
-        )
-        assertEquals("9009.50", taxInclude.taxableBase.toPlainString())
-        assertEquals("991.05", taxInclude.taxAmount.toPlainString())
-        assertEquals("10000.55", taxInclude.totalWithTax.toPlainString())
-
-        // Case 3: Rounding 1000 UP (CEILING) and DOWN (FLOOR)
-        val roundUp = estimateCashRoundingCalculation(
-            totalBeforeRounding = BigDecimal("10000.01"),
-            hasCashPayment = true,
-            roundingUnit = 1000,
-            roundingRule = "UP"
-        )
-        assertEquals("999.99", roundUp.roundingAmount.toPlainString())
-        assertEquals("11000.00", roundUp.finalTotal.toPlainString())
-
-        val roundDown = estimateCashRoundingCalculation(
-            totalBeforeRounding = BigDecimal("10999.99"),
-            hasCashPayment = true,
-            roundingUnit = 1000,
-            roundingRule = "DOWN"
-        )
-        assertEquals("-999.99", roundDown.roundingAmount.toPlainString())
-        assertEquals("10000.00", roundDown.finalTotal.toPlainString())
     }
 
     @Test

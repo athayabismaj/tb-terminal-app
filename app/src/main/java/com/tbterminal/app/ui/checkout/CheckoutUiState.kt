@@ -33,6 +33,9 @@ data class CheckoutUiState(
     val taxAmount: BigDecimal = BigDecimal.ZERO,
     val cashRoundingUnit: Int = 0,
     val cashRoundingRule: String = "NEAREST",
+    val cashierDiscountLimitPct: BigDecimal = BigDecimal.ZERO,
+    /** Hasil mesin harga lokal terakhir (dipakai checkout offline & sync). */
+    val localPricing: com.tbterminal.app.domain.pricing.CalculateResult? = null,
     val roundingAmount: BigDecimal = BigDecimal.ZERO,
     val finalTotal: BigDecimal = BigDecimal.ZERO,
     val checkoutPreview: CheckoutPreview? = null,
@@ -169,7 +172,9 @@ data class Product(
     val priceTiers: List<ProductPriceTier> = emptyList(),
     val masterDiscount: BigDecimal = BigDecimal.ZERO,
     val photoUrl: String? = null,
-    val baseUnitId: String? = null
+    val baseUnitId: String? = null,
+    val catalogDiscountType: String? = null,
+    val catalogDiscountValue: BigDecimal? = null,
 )
 
 data class CartItem(
@@ -196,7 +201,10 @@ data class CartItem(
     val masterUnitDiscount: BigDecimal = BigDecimal.ZERO,
     val hasManualDiscountOverride: Boolean = false,
     val isMasterDiscountApplied: Boolean = false,
-    val baseUnitId: String? = null
+    val baseUnitId: String? = null,
+    /** Diskon katalog produk (`PERCENTAGE` | `FIXED_AMOUNT`), dihitung mesin harga. */
+    val catalogDiscountType: String? = null,
+    val catalogDiscountValue: BigDecimal? = null,
 ) {
     val hasSecondaryUnit: Boolean
         get() = secondaryUnitFactor != null && secondaryUnitFactor > BigDecimal.ONE

@@ -82,7 +82,9 @@ data class ProductStock(
     val secondaryUnitFactor: BigDecimal? = null,
     val priceTiers: List<ProductPriceTier> = emptyList(),
     val photoUrl: String? = null,
-    val baseUnitId: String? = null
+    val baseUnitId: String? = null,
+    val catalogDiscountType: String? = null,
+    val catalogDiscountValue: BigDecimal? = null,
 )
 
 data class ProductStockPage(

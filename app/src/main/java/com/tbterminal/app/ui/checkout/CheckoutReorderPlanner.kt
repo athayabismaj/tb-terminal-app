@@ -89,11 +89,13 @@ internal fun buildCheckoutReorderPlan(
 
         val cleanNote = txItem.note?.trim()?.takeIf { it.isNotBlank() }
         val existingSameIdx = resultItems.indexOfFirst {
-            it.productId == product.productId && !it.isSecondaryUnit && (it.note ?: "") == (cleanNote ?: "")
+            // Server menolak pasangan produk+satuan ganda: gabungkan baris walau catatannya beda.
+            it.productId == product.productId && !it.isSecondaryUnit
         }
         if (existingSameIdx >= 0) {
             val prev = resultItems[existingSameIdx]
-            resultItems[existingSameIdx] = prev.copy(quantity = prev.quantity + acceptedQty)
+            val mergedNote = listOfNotNull(prev.note, cleanNote).distinct().joinToString("; ").takeIf(String::isNotBlank)
+            resultItems[existingSameIdx] = prev.copy(quantity = prev.quantity + acceptedQty, note = mergedNote)
         } else {
             val candidateId = if (seenCartIds.add(product.productId)) {
                 product.productId
@@ -121,6 +123,8 @@ internal fun buildCheckoutReorderPlan(
                 priceTiers = product.priceTiers,
                 masterUnitDiscount = product.masterDiscount,
                 baseUnitId = product.baseUnitId,
+                catalogDiscountType = product.catalogDiscountType,
+                catalogDiscountValue = product.catalogDiscountValue,
             )
         }
     }

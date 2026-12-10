@@ -234,7 +234,6 @@ class CheckoutViewModel(
             if (userModifiedActive) {
                 state.copy(heldCarts = mergedHeldCarts)
             } else {
-                val deliveryFeeAmount = if (restored.isDeliveryEnabled) restored.deliveryFee else BigDecimal.ZERO
                 state.copy(
                     heldCarts = mergedHeldCarts,
                     selectedCustomer = restored.selectedCustomer,
@@ -254,7 +253,6 @@ class CheckoutViewModel(
                 ).recalculateCheckoutState(
                     items = restored.activeItems,
                     discount = restored.transactionDiscount,
-                    deliveryFeeAmount = deliveryFeeAmount,
                     preserveAmbiguousCheckout = true,
                 )
             }
@@ -272,7 +270,6 @@ class CheckoutViewModel(
             if (state.cartItems.isNotEmpty()) {
                 state.copy(hasAmbiguousCheckout = true)
             } else {
-                val deliveryFeeAmount = if (restored.isDeliveryEnabled) restored.deliveryFee else BigDecimal.ZERO
                 val recalculated = state.copy(
                     selectedCustomer = restored.customer,
                     customerSearchQuery = restored.customerSearchQuery,
@@ -294,7 +291,6 @@ class CheckoutViewModel(
                 ).recalculateCheckoutState(
                     items = restored.cartItems,
                     discount = restored.transactionDiscount,
-                    deliveryFeeAmount = deliveryFeeAmount,
                     preserveAmbiguousCheckout = true,
                 )
                 recalculated.copy(
@@ -308,9 +304,11 @@ class CheckoutViewModel(
     fun loadStoreConfig() {
         viewModelScope.launch {
             localAppSettingsDataSource?.let { ds ->
+                val limitPct = runCatching { ds.getReceiptIdentityExtras().cashierDiscountLimitPct }.getOrNull()
                 runCatching { ds.getCachedStoreConfig() }.getOrNull()?.let { cached ->
                     _uiState.update { state ->
                         state.copy(
+                            cashierDiscountLimitPct = limitPct ?: state.cashierDiscountLimitPct,
                             storeName = cached.storeName,
                             storeNpwp = cached.storeNpwp,
                             taxEnabled = cached.taxEnabled,
@@ -1393,7 +1391,6 @@ class CheckoutViewModel(
             ).recalculateCheckoutState(
                 items = plan.items,
                 discount = transactionDiscount,
-                deliveryFeeAmount = BigDecimal.ZERO,
             )
         }
     }
@@ -1459,6 +1456,8 @@ class CheckoutViewModel(
                     priceTiers = product.priceTiers,
                     masterUnitDiscount = product.masterDiscount,
                     baseUnitId = product.baseUnitId,
+                    catalogDiscountType = product.catalogDiscountType,
+                    catalogDiscountValue = product.catalogDiscountValue,
                 )
             } else {
                 state.cartItems.map { item ->
@@ -1748,8 +1747,7 @@ class CheckoutViewModel(
                 quickFeedbackMessage = "Pesanan \"$resolvedNote\" berhasil diparkir."
             ).recalculateCheckoutState(
                 items = emptyList(),
-                discount = null,
-                deliveryFeeAmount = BigDecimal.ZERO
+                discount = null
             ).copy(
                 selectedCustomer = null,
                 customerSearchQuery = "",
@@ -1915,8 +1913,7 @@ class CheckoutViewModel(
                 quickFeedbackMessage = "Pesanan \"${target.note}\" dimuat ke keranjang."
             ).recalculateCheckoutState(
                 items = target.items,
-                discount = target.transactionDiscount,
-                deliveryFeeAmount = if (target.isDeliveryEnabled) target.deliveryFee else BigDecimal.ZERO
+                discount = target.transactionDiscount
             )
         }
         cartDraftCoordinator?.let { coordinator ->
@@ -1938,11 +1935,9 @@ class CheckoutViewModel(
 
     fun toggleDelivery(enabled: Boolean) {
         _uiState.update { state ->
-            val fee = if (enabled) state.deliveryFee else BigDecimal.ZERO
             state.copy(isDeliveryEnabled = enabled).recalculateCheckoutState(
                 items = state.cartItems,
-                discount = state.transactionDiscount,
-                deliveryFeeAmount = fee
+                discount = state.transactionDiscount
             )
         }
     }
@@ -1956,8 +1951,7 @@ class CheckoutViewModel(
                 deliveryFee = feeAmount,
             ).recalculateCheckoutState(
                 items = state.cartItems,
-                discount = state.transactionDiscount,
-                deliveryFeeAmount = if (state.isDeliveryEnabled) feeAmount else BigDecimal.ZERO
+                discount = state.transactionDiscount
             )
         }
     }
@@ -3231,5 +3225,7 @@ private fun com.tbterminal.app.data.model.ProductStock.toCheckoutProduct(): Prod
     priceTiers = priceTiers,
     masterDiscount = discount,
     photoUrl = photoUrl,
-    baseUnitId = baseUnitId
+    baseUnitId = baseUnitId,
+    catalogDiscountType = catalogDiscountType,
+    catalogDiscountValue = catalogDiscountValue,
 )

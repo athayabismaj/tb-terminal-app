@@ -93,7 +93,7 @@ class CheckoutReorderPlannerTest {
     }
 
     @Test
-    fun `buildCheckoutReorderPlan tracks stock across multiple lines of same product`() {
+    fun `buildCheckoutReorderPlan merges same product lines and tracks stock`() {
         val plan = buildCheckoutReorderPlan(
             transactionItems = listOf(
                 sampleTxItem("p1", "Kabel NYM", "3", note = "Potong 3m"),
@@ -104,11 +104,10 @@ class CheckoutReorderPlannerTest {
             ),
         )
 
-        assertEquals(2, plan.items.size)
-        assertEquals(3, plan.items[0].quantity)
-        assertEquals(2, plan.items[1].quantity)
-        assertEquals("Potong 3m", plan.items[0].note)
-        assertEquals("Potong 4m", plan.items[1].note)
+        // Server menolak pasangan produk+satuan ganda → satu baris, catatan digabung.
+        assertEquals(1, plan.items.size)
+        assertEquals(5, plan.items[0].quantity)
+        assertEquals("Potong 3m; Potong 4m", plan.items[0].note)
         assertEquals(1, plan.adjustedItems.size)
     }
 

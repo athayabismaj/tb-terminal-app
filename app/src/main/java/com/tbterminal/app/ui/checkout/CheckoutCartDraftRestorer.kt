@@ -30,7 +30,9 @@ internal class CheckoutCartDraftRestorer(
         val retailBaseUnitPrice: BigDecimal,
         val contractorBaseUnitPrice: BigDecimal,
         val masterUnitDiscount: BigDecimal,
-        val priceTiers: List<ProductPriceTier>
+        val priceTiers: List<ProductPriceTier>,
+        val catalogDiscountType: String? = null,
+        val catalogDiscountValue: BigDecimal? = null,
     )
 
     suspend fun restoreCartItems(drafts: List<PersistedCartItemDraft>): List<CartItem> {
@@ -77,12 +79,16 @@ internal class CheckoutCartDraftRestorer(
             val customer = restoreCustomer(heldDraft.customer)
             val txDiscount = heldDraft.parsedTransactionDiscount()
             val deliveryFee = heldDraft.parsedDeliveryFee()
-            val repricedItems = repriceCartItemsForCheckout(
+            val priced = CartPricing.price(
                 items = items,
-                isContractorCustomer = customer?.isContractor == true
+                transactionDiscount = txDiscount,
+                customerId = customer?.id,
+                isContractor = customer?.isContractor == true,
+                paymentType = com.tbterminal.app.domain.pricing.PaymentType.PAID,
+                hasCashPayment = false,
+                settings = com.tbterminal.app.domain.pricing.PricingSettings(),
             )
-            val totals = estimateCheckoutTotals(repricedItems, txDiscount)
-            val effectiveDelivery = if (heldDraft.isDeliveryEnabled) deliveryFee else BigDecimal.ZERO
+            val repricedItems = priced?.items ?: items
             HeldCart(
                 id = heldDraft.id,
                 note = heldDraft.note,
@@ -97,8 +103,8 @@ internal class CheckoutCartDraftRestorer(
                 deliveryVehiclePlate = heldDraft.deliveryVehiclePlate,
                 deliverySpecialInstructions = heldDraft.deliverySpecialInstructions,
                 isDeliveryEnabled = heldDraft.isDeliveryEnabled,
-                subtotal = totals.grossSubtotal,
-                finalTotal = totals.netTotal.add(effectiveDelivery).coerceAtLeast(BigDecimal.ZERO),
+                subtotal = BigDecimal.valueOf(priced?.result?.grossSubtotal ?: 0L),
+                finalTotal = BigDecimal.valueOf(priced?.result?.total ?: 0L),
                 createdAt = heldDraft.createdAt
             )
         }
@@ -161,6 +167,8 @@ internal class CheckoutCartDraftRestorer(
             contractorBaseUnitPrice = resolved.contractorBaseUnitPrice,
             priceTiers = resolved.priceTiers,
             masterUnitDiscount = resolved.masterUnitDiscount,
+            catalogDiscountType = resolved.catalogDiscountType ?: fallback.catalogDiscountType,
+            catalogDiscountValue = resolved.catalogDiscountValue ?: fallback.catalogDiscountValue,
             baseUnitId = resolved.baseUnitId ?: fallback.baseUnitId
         )
     }
@@ -178,7 +186,11 @@ internal class CheckoutCartDraftRestorer(
             retailBaseUnitPrice = retail,
             contractorBaseUnitPrice = priceContractor.toBigDecimal(),
             masterUnitDiscount = discount.toBigDecimal(),
-            priceTiers = emptyList()
+            priceTiers = com.tbterminal.app.data.local.mapper.decodePriceTiers(priceTiersJson).map {
+                ProductPriceTier(minQty = BigDecimal(it.minQty), unitPrice = BigDecimal.valueOf(it.unitPrice))
+            },
+            catalogDiscountType = catalogDiscountType,
+            catalogDiscountValue = catalogDiscountValue,
         )
     }
 

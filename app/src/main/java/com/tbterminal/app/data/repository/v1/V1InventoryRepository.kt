@@ -108,6 +108,8 @@ internal fun StockLevelCashierDto.toProductStock(local: LocalProductEntity?): Pr
         priceTiers = local.tiers(),
         photoUrl = local?.photoUrl,
         baseUnitId = baseUnitId.ifBlank { null },
+        catalogDiscountType = local?.catalogDiscountType,
+        catalogDiscountValue = local?.catalogDiscountValue,
     )
 }
 
@@ -132,5 +134,7 @@ internal fun LocalProductEntity.toProductStock(): ProductStock {
         priceTiers = tiers(),
         photoUrl = photoUrl,
         baseUnitId = unitServerId,
+        catalogDiscountType = catalogDiscountType,
+        catalogDiscountValue = catalogDiscountValue,
     )
 }

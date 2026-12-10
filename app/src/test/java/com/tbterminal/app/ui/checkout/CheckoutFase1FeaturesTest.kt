@@ -12,7 +12,7 @@ import org.junit.Test
 class CheckoutFase1FeaturesTest {
 
     @Test
-    fun `recalculateCheckoutState includes delivery fee when delivery is enabled`() {
+    fun `delivery fee is not part of v1 transaction total`() {
         val items = listOf(
             CartItem(
                 productId = "prod-semen",
@@ -21,29 +21,20 @@ class CheckoutFase1FeaturesTest {
                 quantity = 2
             )
         )
-
-        // Tanpa ongkir
         val stateWithoutDelivery = CheckoutUiState(isDeliveryEnabled = false).recalculateCheckoutState(
             items = items,
             discount = null,
-            deliveryFeeAmount = BigDecimal.ZERO
         )
-        assertEquals(0, BigDecimal("140000").compareTo(stateWithoutDelivery.subtotal))
         assertEquals(0, BigDecimal("140000").compareTo(stateWithoutDelivery.finalTotal))
 
-        // Dengan ongkir Rp 35.000
-        val deliveryFee = BigDecimal("35000")
+        // /api/v1 tidak mengenal ongkir: total transaksi = mesin harga (ongkir hanya di catatan).
         val stateWithDelivery = stateWithoutDelivery.copy(
             isDeliveryEnabled = true,
-            deliveryFee = deliveryFee
-        ).recalculateCheckoutState(
-            items = items,
-            discount = null,
-            deliveryFeeAmount = deliveryFee
-        )
+            deliveryFee = BigDecimal("35000")
+        ).recalculateCheckoutState(items = items, discount = null)
         assertEquals(0, BigDecimal("140000").compareTo(stateWithDelivery.subtotal))
-        assertEquals(0, BigDecimal("175000").compareTo(stateWithDelivery.finalTotal))
-        assertEquals("175000", stateWithDelivery.amountPaidInput)
+        assertEquals(0, BigDecimal("140000").compareTo(stateWithDelivery.finalTotal))
+        assertEquals("140000", stateWithDelivery.amountPaidInput)
     }
 
     @Test
