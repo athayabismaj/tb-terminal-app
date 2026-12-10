@@ -108,6 +108,7 @@ class V1ReceivableRepositoryTest {
         assertEquals("CASH", api.lastListMethod)
         assertEquals(listOf("p-1"), page.data.data.map { it.id })
         assertEquals("tunai", page.data.data.single().method)
+        assertEquals("TRX-10122026-01-005", page.data.data.single().transactionId)
     }
 
     @Test
@@ -137,4 +138,5 @@ private fun payment(id: String, customer: String, receiver: String, method: Stri
         id = id, paymentNumber = "RCP-10122026-01-001", receivableId = "r-1", customerName = customer,
         amount = 100_000, method = method, balanceBefore = 300_000, balanceAfter = 200_000,
         statusAfter = statusAfter, paidAt = "2026-12-10T02:00:00Z", receivedByName = receiver,
+        transactionId = "01a25f09-e6b8-73a1-950e-b28c27469048", transactionReceiptNumber = "TRX-10122026-01-005",
     )

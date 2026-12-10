@@ -267,7 +267,9 @@ internal fun ReceivablePaymentV1Dto.toHistory() = ReceivablePaymentHistory(
     receivableId = receivableId,
     customerId = customerId,
     customerName = customerName,
-    transactionId = transactionId,
+    // Field ini hanya ditampilkan ("No. nota / sumber") & dicari di riwayat: pakai nomor struk,
+    // bukan UUID internal (OpenAPI: id tidak untuk ditampilkan).
+    transactionId = transactionReceiptNumber?.takeIf(String::isNotBlank) ?: transactionId,
     source = receivableSource,
     amount = amount.rp(),
     method = V1ReceivableRepository.toUiPaymentMethod(method),
