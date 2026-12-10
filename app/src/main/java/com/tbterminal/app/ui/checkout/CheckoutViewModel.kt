@@ -8,15 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.tbterminal.app.data.auth.PinUnlockService
 import com.tbterminal.app.data.local.cashsession.LocalCashSessionResult
 import com.tbterminal.app.data.local.cashsession.LocalCashSessionService
-import com.tbterminal.app.data.local.checkout.LocalCheckoutCommand
-import com.tbterminal.app.data.local.checkout.LocalCheckoutItemCommand
 import com.tbterminal.app.data.local.checkout.LocalCheckoutLookupService
-import com.tbterminal.app.data.local.checkout.LocalCheckoutPaymentLineCommand
 import com.tbterminal.app.data.local.checkout.LocalCheckoutResult
 import com.tbterminal.app.data.local.checkout.LocalCheckoutService
-import com.tbterminal.app.data.local.checkout.OfflineItemUnitResolution
-import com.tbterminal.app.data.local.checkout.normalizeExactDecimal
-import com.tbterminal.app.data.local.checkout.resolveOfflineCheckoutItemUnit
 import com.tbterminal.app.data.local.database.CashSessionLocalDataSource
 import com.tbterminal.app.data.local.database.CheckoutDraftStore
 import com.tbterminal.app.data.local.database.CustomerLocalDataSource
@@ -34,13 +28,11 @@ import com.tbterminal.app.data.local.receipt.TerminalReceiptSequenceManager
 import com.tbterminal.app.data.local.receipt.TerminalSyncResult
 import com.tbterminal.app.data.model.CheckoutPaymentLine
 import com.tbterminal.app.data.model.CheckoutSubmitCommand
-import com.tbterminal.app.data.model.CheckoutSubmitItem
 import com.tbterminal.app.data.model.CheckoutDiscount
 import com.tbterminal.app.data.model.CheckoutPreview
 import com.tbterminal.app.data.model.CashSession
 import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.data.remote.NetworkResult
-import com.tbterminal.app.data.remote.PreDispatchIOException
 import com.tbterminal.app.data.remote.ServerUnavailabilityClassifier
 import com.tbterminal.app.data.remote.UserFacingErrorMapper
 import com.tbterminal.app.data.repository.CheckoutRepository
@@ -65,9 +57,6 @@ import com.tbterminal.app.ui.common.sanitizeWholeRupiahInput
 import com.tbterminal.app.ui.common.toWholeRupiahInputText
 import com.tbterminal.app.ui.common.viewModelFactory
 import java.math.BigDecimal
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.UnknownHostException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -171,6 +160,7 @@ class CheckoutViewModel(
     private var reorderedProductsCache: Map<String, ReorderResolvedProduct> = emptyMap()
     private val pendingSubmissionPersistence: CheckoutPendingSubmissionPersistence? =
         pendingSubmissionStore?.let { CheckoutPendingSubmissionPersistence(it, clockMillis) }
+    private val localCommandBuilder = CheckoutLocalCommandAssembler(localCheckoutLookupService)
     private val cartDraftCoordinator: CheckoutCartDraftCoordinator? = checkoutDraftStore?.let { store ->
         CheckoutCartDraftCoordinator(
             store = store,
@@ -2301,14 +2291,14 @@ class CheckoutViewModel(
                 }
                 is RepositoryResult.Error -> {
                     if (ServerUnavailabilityClassifier.isServerUnavailable(result)) {
-                        handlePreviewServerUnavailable(result.toUiText())
+                        handlePreviewServerUnavailable(result.toCheckoutUiText())
                     } else {
                         invalidatePendingCheckout()
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
                                 isPreviewLoading = false,
-                                errorEvent = result.toUiText(),
+                                errorEvent = result.toCheckoutUiText(),
                             )
                         }
                     }
@@ -2520,7 +2510,7 @@ class CheckoutViewModel(
                 return
             }
         }
-        val notes = checkoutCustomerNote(typedCustomerName)
+        val notes = checkoutCustomerNote(_uiState.value, typedCustomerName)
         val approvalAttemptId = preview.checkoutAttemptId.takeIf { preview.approvalRequired }
         val idempotencyKey = resolveIdempotencyKey(
             items = cartSnapshot,
@@ -2664,7 +2654,7 @@ class CheckoutViewModel(
                     markBackendUnreachableAndSyncState()
                 }
                 if (allowPreDispatchOfflineFallback &&
-                    isPreDispatchOfflineFallbackError(result) &&
+                    result.isPreDispatchOfflineFallback() &&
                     !_uiState.value.hasDiscountRequest() &&
                     localCheckoutService != null &&
                     !command.receiptNumber.isNullOrBlank()
@@ -2700,7 +2690,7 @@ class CheckoutViewModel(
                         approvedManagerApprovalId = if (refreshRequired) null else it.approvedManagerApprovalId,
                         hasAmbiguousCheckout = ambiguous,
                         priceChangeNotice = CheckoutV1Errors.priceChange(result.code, result.details),
-                        errorEvent = result.toUiText(),
+                        errorEvent = result.toCheckoutUiText(),
                     )
                 }
             }
@@ -2765,7 +2755,7 @@ class CheckoutViewModel(
             receiptNumber = receiptNo,
             occurredAtMillis = ReceiptNumberFormatter.parseWibIsoToMillis(command.receiptIssuedAt),
         )
-        return when (val buildResult = buildLocalCheckoutCommand(preAllocated)) {
+        return when (val buildResult = localCommandBuilder.build(_uiState.value, preAllocated)) {
             is LocalCheckoutCommandBuildResult.Failed -> false
             is LocalCheckoutCommandBuildResult.Success -> {
                 when (service.saveCheckout(buildResult.command)) {
@@ -2800,7 +2790,7 @@ class CheckoutViewModel(
                 return
             }
         }
-        when (val buildResult = buildLocalCheckoutCommand(preAllocated)) {
+        when (val buildResult = localCommandBuilder.build(_uiState.value, preAllocated)) {
             is LocalCheckoutCommandBuildResult.Failed -> {
                 _uiState.update { state ->
                     state.copy(
@@ -2936,28 +2926,6 @@ class CheckoutViewModel(
         return null
     }
 
-    private fun checkoutCustomerNote(typedCustomerName: String): String? {
-        val state = _uiState.value
-        val customerName = state.selectedCustomer?.name
-            ?: typedCustomerName.takeIf(String::isNotBlank)
-
-        val parts = mutableListOf<String>()
-        customerName?.let { parts.add("Pelanggan: $it") }
-        if (state.isDeliveryEnabled) {
-            val deliveryInfo = buildString {
-                append("[PENGIRIMAN] Ongkir: Rp ${state.deliveryFee.toPlainString()}")
-                if (state.deliveryAddress.isNotBlank()) append(" | Alamat: ${state.deliveryAddress.trim()}")
-                if (state.deliveryFleet.isNotBlank()) append(" | Armada: ${state.deliveryFleet.trim()}")
-                if (state.deliveryCourier.isNotBlank()) append(" | Supir: ${state.deliveryCourier.trim()}")
-                if (state.deliveryRecipientPhone.isNotBlank()) append(" | Telp: ${state.deliveryRecipientPhone.trim()}")
-                if (state.deliveryVehiclePlate.isNotBlank()) append(" | Plat: ${state.deliveryVehiclePlate.trim()}")
-                if (state.deliverySpecialInstructions.isNotBlank()) append(" | Catatan: ${state.deliverySpecialInstructions.trim()}")
-            }
-            parts.add(deliveryInfo)
-        }
-        return if (parts.isNotEmpty()) parts.joinToString(" • ") else null
-    }
-
     private fun resolveAmountPaid(
         paymentMethod: PaymentMethod,
         fallbackAmount: BigDecimal
@@ -3055,89 +3023,8 @@ class CheckoutViewModel(
         cashRoundingRule = cashRoundingRule,
     )
 
-    private fun RepositoryResult.Error.toUiText(): UiText {
-        val message = when (code) {
-            "INVALID_DISCOUNT" -> "Diskon tidak valid. Periksa jenis dan nilainya."
-            "DISCOUNT_EXCEEDS_AMOUNT" -> "Diskon melebihi nilai barang atau transaksi."
-            "DISCOUNT_OVERRIDE_REQUIRED", "MANAGER_APPROVAL_REQUIRED" -> {
-                "Diskon ini memerlukan persetujuan owner."
-            }
-            "DISCOUNT_APPROVAL_SCOPE_MISMATCH", "MANAGER_APPROVAL_SCOPE_MISMATCH" -> {
-                "Persetujuan tidak lagi cocok karena keranjang atau harga berubah. Buat preview ulang."
-            }
-            "MANAGER_APPROVAL_EXPIRED" -> "Persetujuan telah kedaluwarsa. Minta persetujuan baru."
-            "MANAGER_APPROVAL_ALREADY_USED" -> "Persetujuan sudah digunakan. Minta persetujuan baru."
-            "FINANCIAL_CONSTRAINT_VIOLATION" -> {
-                "Checkout ditolak karena melanggar aturan finansial."
-            }
-            "TERMINAL_NOT_REGISTERED" -> {
-                "Perangkat belum terdaftar ke kode terminal. Buka Pengaturan Perangkat untuk mendaftarkan terminal terlebih dahulu."
-            }
-            "TERMINAL_DEVICE_MISMATCH" -> {
-                "Kode terminal pada perangkat tidak cocok dengan data server. Buka Pengaturan Perangkat lalu sinkronkan status terminal."
-            }
-            "RECEIPT_DATE_MISMATCH" -> {
-                "Tanggal nomor nota tidak cocok dengan jam server. Periksa sinkronisasi waktu perangkat lalu coba lagi."
-            }
-            "RECEIPT_NUMBER_CONFLICT" -> {
-                "Nomor nota sudah terpakai di server. Urutan nota telah disinkronkan; silakan tekan bayar lagi."
-            }
-            "INVALID_RECEIPT_NUMBER_FORMAT" -> "Format nomor nota tidak valid."
-            "INVALID_TERMINAL_CODE" -> "Kode terminal tidak valid. Gunakan angka 01 sampai 99."
-            "DEVICE_ID_REQUIRED" -> "ID perangkat tidak terbaca. Muat ulang aplikasi lalu coba lagi."
-            "RECEIPT_ISSUED_AT_REQUIRED", "INVALID_RECEIPT_ISSUED_AT" -> {
-                "Waktu penerbitan nomor nota tidak valid. Silakan coba bayar ulang."
-            }
-            else -> message
-        }
-
-        return UiText.DynamicString(message)
-    }
-
     private fun RepositoryResult.Error.requiresFreshDiscountPreview(): Boolean =
         requiresFreshDiscountPreview(code)
-
-    private fun RepositoryResult.Error.isCustomerLookupAccessDenied(): Boolean {
-        val normalizedMessage = message.lowercase()
-        val normalizedCode = code.lowercase()
-        return normalizedCode.contains("forbidden") ||
-            normalizedCode.contains("unauthorized") ||
-            normalizedMessage.contains("akses ditolak") ||
-            normalizedMessage.contains("admin atau owner")
-    }
-
-    private fun RepositoryResult.Error.isAmbiguousCheckoutFailure(): Boolean {
-        val normalized = code.uppercase()
-        return normalized.startsWith("HTTP_5") || normalized in setOf(
-            "NETWORK_TIMEOUT", "NETWORK_UNAVAILABLE", "CONNECTION_FAILED",
-            "CONNECT_TIMEOUT", "CONNECTION_INTERRUPTED", "INVALID_RESPONSE", "EMPTY_BODY"
-        )
-    }
-
-    private fun isPreDispatchOfflineFallbackError(error: RepositoryResult.Error): Boolean {
-        return error.code.uppercase() in setOf(
-            "CONNECTION_FAILED",
-            "CONNECT_TIMEOUT",
-            "NETWORK_UNAVAILABLE",
-        )
-    }
-
-    private fun isPreDispatchOfflineFallbackThrowable(throwable: Throwable?): Boolean {
-        var current = throwable
-        var depth = 0
-        while (current != null && depth < 16) {
-            if (current is PreDispatchIOException ||
-                current is ConnectException ||
-                current is UnknownHostException ||
-                current is NoRouteToHostException
-            ) {
-                return true
-            }
-            current = current.cause
-            depth++
-        }
-        return false
-    }
 
     private suspend fun ensureTerminalReadyForCheckout(isOffline: Boolean): String? {
         val manager = terminalReceiptSequenceManager ?: return null
@@ -3179,195 +3066,6 @@ class CheckoutViewModel(
             )
         }
         return true
-    }
-
-    private suspend fun buildLocalCheckoutCommand(
-        preAllocated: PreAllocatedLocalReceipt? = null,
-    ): LocalCheckoutCommandBuildResult {
-        val state = _uiState.value
-        if (state.cartItems.isEmpty()) {
-            return LocalCheckoutCommandBuildResult.Failed("Keranjang masih kosong.")
-        }
-
-        val lookupService = localCheckoutLookupService
-            ?: return LocalCheckoutCommandBuildResult.Failed("Lookup data lokal belum tersedia.")
-
-        val activeSession = state.activeCashSession
-            ?: return LocalCheckoutCommandBuildResult.Failed("Sesi kasir aktif belum tersedia.")
-
-        if (activeSession.cashierUserId.isBlank()) {
-            return LocalCheckoutCommandBuildResult.Failed("Kasir sesi aktif belum valid.")
-        }
-
-        val cashSessionLocalId = activeSession.localId
-            ?: lookupService.findCashSessionByServerId(activeSession.serverId)?.localId
-            ?: return LocalCheckoutCommandBuildResult.Failed("Sesi kasir lokal belum tersedia.")
-
-        val subtotal = state.subtotal
-        val discount = state.totalDiscount
-        val total = state.finalTotal
-        val selectedCustomer = state.selectedCustomer
-        val splitValidation = if (state.isSplitPaymentEnabled) {
-            validateSplitCheckoutPayment(
-                lines = state.splitPaymentLines,
-                total = state.finalTotal,
-                isDpMode = state.isSplitDpMode,
-                customerSelected = selectedCustomer != null
-            )
-        } else null
-        if (splitValidation?.error != null) {
-            return LocalCheckoutCommandBuildResult.Failed(splitValidation.error)
-        }
-        val paidAmount = if (state.isSplitPaymentEnabled) {
-            if (state.isSplitDpMode) splitValidation!!.totalTendered else state.finalTotal
-        } else {
-            resolveLocalCheckoutPaidAmount(state)
-                ?: return LocalCheckoutCommandBuildResult.Failed("Nominal bayar belum valid.")
-        }
-
-        if (subtotal < BigDecimal.ZERO || discount < BigDecimal.ZERO || total < BigDecimal.ZERO) {
-            return LocalCheckoutCommandBuildResult.Failed("Nilai transaksi lokal belum valid.")
-        }
-        if (paidAmount < BigDecimal.ZERO) {
-            return LocalCheckoutCommandBuildResult.Failed("Nominal bayar tidak boleh negatif.")
-        }
-        if (paidAmount > total) {
-            return LocalCheckoutCommandBuildResult.Failed("Nominal bayar melebihi total transaksi.")
-        }
-
-        if (!state.isSplitPaymentEnabled && state.selectedPaymentMethod.requiresRegisteredCustomer() && selectedCustomer == null) {
-            return LocalCheckoutCommandBuildResult.Failed("Hutang/DP wajib memakai pelanggan terdaftar.")
-        }
-
-        val customerLookup = selectedCustomer?.let { customer ->
-            lookupService.findCustomerByServerId(customer.id)
-        }
-        val typedCustomerName = state.customerSearchQuery.trim()
-        val items = mutableListOf<LocalCheckoutItemCommand>()
-
-        for (cartItem in state.cartItems) {
-            if (cartItem.quantity <= 0) {
-                return LocalCheckoutCommandBuildResult.Failed("Qty ${cartItem.productName} belum valid.")
-            }
-
-            val productLookup = lookupService.findProductByServerId(cartItem.productId)
-                ?: return LocalCheckoutCommandBuildResult.Failed(
-                    "Data lokal produk ${cartItem.productName} belum tersedia."
-                )
-            val quantity = cartItem.quantity.toBigDecimal()
-            val unitResolution = resolveOfflineCheckoutItemUnit(
-                productName = cartItem.productName,
-                quantity = cartItem.quantity,
-                isSecondaryUnit = cartItem.isSecondaryUnit,
-                cartBaseUnitId = cartItem.baseUnitId,
-                cartSecondaryUnitId = cartItem.secondaryUnitId,
-                cartSecondaryUnitFactor = cartItem.secondaryUnitFactor,
-                cachedBaseUnitId = productLookup.baseUnitServerId,
-                cachedSecondaryUnitId = productLookup.secondaryUnitServerId,
-                cachedSecondaryUnitFactor = productLookup.secondaryUnitFactor
-            )
-            if (unitResolution is OfflineItemUnitResolution.Error) {
-                return LocalCheckoutCommandBuildResult.Failed(unitResolution.reason)
-            }
-            unitResolution as OfflineItemUnitResolution.Success
-            val totalProductBaseQty = state.cartItems
-                .filter { it.productId == cartItem.productId }
-                .fold(BigDecimal.ZERO) { acc, item ->
-                    val itemFactor = if (item.isSecondaryUnit) {
-                        item.secondaryUnitFactor ?: productLookup.secondaryUnitFactor ?: BigDecimal.ONE
-                    } else {
-                        BigDecimal.ONE
-                    }
-                    acc.add(item.quantity.toBigDecimal().multiply(itemFactor))
-                }
-            if (productLookup.stock < totalProductBaseQty) {
-                return LocalCheckoutCommandBuildResult.Failed(
-                    "Stok lokal ${cartItem.productName} tidak cukup."
-                )
-            }
-
-            val lineSubtotal = cartItem.unitPrice
-                .multiply(quantity)
-                .setScale(2, java.math.RoundingMode.HALF_UP)
-            val lineCogs = productLookup.cogsAtTransaction
-                .multiply(unitResolution.conversionFactor)
-                .setScale(2, java.math.RoundingMode.HALF_UP)
-            items += LocalCheckoutItemCommand(
-                productLocalId = productLookup.localId,
-                productServerId = cartItem.productId,
-                productNameSnapshot = cartItem.productName,
-                skuSnapshot = cartItem.sku.takeIf(String::isNotBlank),
-                unitNameSnapshot = cartItem.unitName.takeIf(String::isNotBlank),
-                quantity = quantity,
-                baseQuantity = unitResolution.baseQuantity,
-                conversionFactor = unitResolution.conversionFactor,
-                priceAtTransaction = cartItem.unitPrice,
-                cogsAtTransaction = lineCogs,
-                discount = BigDecimal.ZERO,
-                subtotal = lineSubtotal,
-                note = cartItem.note,
-                unitServerId = unitResolution.unitServerId,
-                baseQuantityExact = unitResolution.baseQuantity,
-                conversionFactorExact = unitResolution.conversionFactor
-            )
-        }
-
-        val remainingAmount = total.subtract(paidAmount).coerceAtLeast(BigDecimal.ZERO)
-        val localSplitLines = if (state.isSplitPaymentEnabled) {
-            val remainingCashApplied = if (!state.isSplitDpMode) {
-                state.finalTotal.subtract(splitValidation!!.nonCashPaid).coerceAtLeast(BigDecimal.ZERO)
-            } else null
-            state.splitPaymentLines.mapNotNull { line ->
-                val rawAmt = parseWholeRupiahInput(line.amountInput) ?: return@mapNotNull null
-                val appliedAmt = if (line.method == PaymentMethod.TUNAI && remainingCashApplied != null) {
-                    remainingCashApplied
-                } else rawAmt
-                LocalCheckoutPaymentLineCommand(
-                    method = line.method.apiValue(),
-                    amount = appliedAmt,
-                    reference = line.reference.trim().takeIf { it.isNotEmpty() }
-                )
-            }
-        } else null
-        return LocalCheckoutCommandBuildResult.Success(
-            LocalCheckoutCommand(
-                cashierUserId = activeSession.cashierUserId,
-                cashSessionLocalId = cashSessionLocalId,
-                cashSessionServerId = activeSession.serverId,
-                customerLocalId = customerLookup?.localId,
-                customerServerId = selectedCustomer?.id,
-                customerName = selectedCustomer?.name ?: typedCustomerName.takeIf(String::isNotBlank),
-                paymentMethod = if (state.isSplitPaymentEnabled) {
-                    if (state.isSplitDpMode) "dp" else "tunai"
-                } else state.selectedPaymentMethod.apiValue(),
-                payments = localSplitLines,
-                subtotal = subtotal,
-                discount = discount,
-                taxEnabled = state.taxEnabled,
-                taxMode = if (state.taxEnabled) state.taxMode else null,
-                taxRate = if (state.taxEnabled) state.taxRate else BigDecimal.ZERO,
-                taxLabel = if (state.taxEnabled) state.taxLabel else null,
-                taxableBase = if (state.taxEnabled) state.taxableBase else BigDecimal.ZERO,
-                taxAmount = if (state.taxEnabled) state.taxAmount else BigDecimal.ZERO,
-                roundingAmount = state.roundingAmount,
-                total = total,
-                paidAmount = paidAmount,
-                remainingAmount = remainingAmount,
-                items = items,
-                occurredAt = preAllocated?.occurredAtMillis,
-                note = checkoutCustomerNote(typedCustomerName),
-                preAllocatedClientGeneratedId = preAllocated?.clientGeneratedId,
-                preAllocatedReceiptNumber = preAllocated?.receiptNumber,
-            )
-        )
-    }
-
-    private fun resolveLocalCheckoutPaidAmount(state: CheckoutUiState): BigDecimal? {
-        return when (state.selectedPaymentMethod) {
-            PaymentMethod.HUTANG -> BigDecimal.ZERO
-            PaymentMethod.DP -> parseWholeRupiahInput(state.amountPaidInput)
-            else -> state.finalTotal
-        }
     }
 
     companion object {
@@ -3442,10 +3140,6 @@ class CheckoutViewModel(
     private fun CheckoutUiState.withTransactionDiscount(discount: CheckoutDiscount?): CheckoutUiState =
         recalculateCheckoutState(cartItems, discount)
 
-    private fun PaymentMethod.requiresRegisteredCustomer(): Boolean {
-        return this == PaymentMethod.HUTANG || this == PaymentMethod.DP
-    }
-
     private suspend fun CashSession.toResolvedRemoteActiveCashSessionUi(): ActiveCashSessionUi? {
         val mirroredEntity = mirrorCashSessionEntitySafely(this)
         if (mirroredEntity != null &&
@@ -3483,17 +3177,6 @@ class CheckoutViewModel(
     }
 }
 
-private sealed interface LocalCheckoutCommandBuildResult {
-    data class Success(val command: LocalCheckoutCommand) : LocalCheckoutCommandBuildResult
-    data class Failed(val reason: String) : LocalCheckoutCommandBuildResult
-}
-
-private data class PreAllocatedLocalReceipt(
-    val clientGeneratedId: String,
-    val receiptNumber: String,
-    val occurredAtMillis: Long?,
-)
-
 private data class PendingOnlineCheckout(
     val idempotencyKey: String,
     val fingerprint: String
@@ -3501,64 +3184,6 @@ private data class PendingOnlineCheckout(
 
 private fun CheckoutUiState.hasDiscountRequest(): Boolean =
     transactionDiscount != null || cartItems.any { it.discountRequest != null }
-
-internal fun CheckoutUiState.recalculateCheckoutState(
-    items: List<CartItem>,
-    discount: CheckoutDiscount?,
-    deliveryFeeAmount: BigDecimal = if (isDeliveryEnabled) deliveryFee else BigDecimal.ZERO,
-    preserveAmbiguousCheckout: Boolean = false,
-): CheckoutUiState {
-    val repricedItems = repriceCartItemsForCheckout(
-        items = items,
-        isContractorCustomer = selectedCustomer?.isContractor == true,
-    )
-    val totals = estimateCheckoutTotals(repricedItems, discount)
-    val taxCalc = estimateTaxCalculation(
-        netGoodsTotal = totals.netTotal,
-        taxEnabled = taxEnabled,
-        taxRate = taxRate,
-        taxMode = taxMode,
-        taxLabel = taxLabel,
-    )
-    val totalBeforeRounding = taxCalc.totalWithTax.add(deliveryFeeAmount).coerceAtLeast(BigDecimal.ZERO)
-    val hasCashPayment = if (isSplitPaymentEnabled) {
-        splitPaymentLines.any {
-            it.method == PaymentMethod.TUNAI &&
-                (parseWholeRupiahInput(it.amountInput) ?: BigDecimal.ZERO) > BigDecimal.ZERO
-        }
-    } else {
-        selectedPaymentMethod == PaymentMethod.TUNAI
-    }
-    val roundingCalc = estimateCashRoundingCalculation(
-        totalBeforeRounding = totalBeforeRounding,
-        hasCashPayment = hasCashPayment,
-        roundingUnit = cashRoundingUnit,
-        roundingRule = cashRoundingRule,
-    )
-    val calculatedFinalTotal = roundingCalc.finalTotal
-    return copy(
-        cartItems = repricedItems,
-        subtotal = totals.grossSubtotal,
-        itemDiscountTotal = totals.itemDiscountTotal,
-        transactionDiscount = discount,
-        transactionDiscountAmount = totals.transactionDiscountAmount,
-        totalDiscount = totals.totalDiscountAmount,
-        taxableBase = taxCalc.taxableBase,
-        taxAmount = taxCalc.taxAmount,
-        roundingAmount = roundingCalc.roundingAmount,
-        finalTotal = calculatedFinalTotal,
-        checkoutPreview = null,
-        approvedManagerApprovalId = null,
-        hasAmbiguousCheckout = if (preserveAmbiguousCheckout) hasAmbiguousCheckout else false,
-        isPreviewLoading = false,
-        amountPaidInput = when (selectedPaymentMethod) {
-            PaymentMethod.HUTANG -> "0"
-            PaymentMethod.DP -> amountPaidInput
-            else -> calculatedFinalTotal.toWholeRupiahInputText()
-        },
-        errorEvent = null,
-    )
-}
 
 private fun CashSession.toActiveCashSessionUi(localId: Long? = null): ActiveCashSessionUi {
     return ActiveCashSessionUi(
