@@ -20,6 +20,8 @@ internal suspend fun resolveSyncQueueOwnerUserId(
     transactionDao: TransactionDao?,
     cashExpenseDao: CashExpenseDao?,
 ): String? {
+    // v14: pemilik dicatat langsung di antrean.
+    item.ownerUserId?.trim()?.takeIf(String::isNotBlank)?.let { return it }
     val rawOwner = when (item.entityType) {
         SyncEntityType.CASH_SESSION -> {
             sessionsById[item.entityLocalId]?.cashierUserId

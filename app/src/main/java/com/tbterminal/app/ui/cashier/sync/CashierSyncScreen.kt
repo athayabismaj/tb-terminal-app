@@ -17,6 +17,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.tbterminal.app.ui.components.AppAlertDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +55,24 @@ fun CashierSyncScreen(
     onRefreshServerStatus: () -> Unit,
     onDismissFeedback: () -> Unit,
     modifier: Modifier = Modifier,
+    onShareData: (CashierSyncItemUi) -> Unit = {},
+    onDeleteItem: (CashierSyncItemUi) -> Unit = {},
 ) {
+    var pendingDelete by remember { mutableStateOf<CashierSyncItemUi?>(null) }
+    pendingDelete?.let { target ->
+        AppAlertDialog(
+            title = "Hapus data dari antrean?",
+            message = "\"${target.title}\" tidak akan dikirim ke server dan tidak bisa dikembalikan. " +
+                "Simpan/bagikan datanya terlebih dahulu bila masih diperlukan.",
+            confirmText = "Hapus",
+            isDestructive = true,
+            onConfirm = {
+                pendingDelete = null
+                onDeleteItem(target)
+            },
+            onDismiss = { pendingDelete = null },
+        )
+    }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -141,7 +163,11 @@ fun CashierSyncScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 uiState.items.forEachIndexed { index, item ->
-                                    CashierSyncItemRow(item = item)
+                                    CashierSyncItemRow(
+                                        item = item,
+                                        onShareData = onShareData,
+                                        onDeleteRequest = { pendingDelete = it },
+                                    )
                                     if (index < uiState.items.lastIndex) {
                                         HorizontalDivider(
                                             color = OwnerLine,

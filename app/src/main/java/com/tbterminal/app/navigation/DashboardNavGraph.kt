@@ -433,6 +433,8 @@ internal fun NavGraphBuilder.dashboardGraph(navController: NavHostController, se
                     offlineSyncScheduler = appContainer.offlineSyncScheduler,
                     syncManager = appContainer.syncManager,
                     backendHealthMonitor = appContainer.backendHealthMonitor,
+                    syncEngine = appContainer.v1SyncEngine,
+                    ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
                     onBack = {
                         if (!navController.popBackStack()) {
                             navController.navigate(AppRoute.Dashboard.route) {

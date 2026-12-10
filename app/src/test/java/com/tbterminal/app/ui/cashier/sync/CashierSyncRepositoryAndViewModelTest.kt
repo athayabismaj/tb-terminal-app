@@ -1097,6 +1097,108 @@ class CashierSyncRepositoryAndViewModelTest {
         }
     }
 
+    @Test
+    fun inReviewAndRecentSyncedItemsShowBadgesDetailsAndOnlyStuckItemsAreDeletable() = runBlocking {
+        withTimeout(10_000L) {
+            val sess = database.cashSessionDao().upsert(
+                LocalCashSessionEntity(
+                    clientGeneratedId = "sess-review",
+                    cashierUserId = "kasir-a",
+                    status = "OPEN",
+                    startingCash = ScaledDecimal2.ofWhole(100_000L),
+                    syncStatus = SyncStatus.SYNCED,
+                    serverId = "srv-sess",
+                )
+            )
+            val txReview = database.transactionDao().upsert(
+                LocalTransactionEntity(
+                    clientGeneratedId = "tx-review",
+                    transactionCode = "TRX-01-000123",
+                    cashSessionLocalId = sess,
+                    cashierUserId = "kasir-a",
+                    status = "PAID",
+                    total = ScaledDecimal2.ofWhole(60_000L),
+                    paidAmount = ScaledDecimal2.ofWhole(60_000L),
+                    syncStatus = SyncStatus.IN_REVIEW,
+                )
+            )
+            database.syncQueueDao().enqueue(
+                SyncQueueEntity(
+                    entityType = SyncEntityType.TRANSACTION,
+                    entityLocalId = txReview,
+                    operation = SyncOperation.CREATE,
+                    payloadJson = "{\"clientGeneratedId\":\"tx-review\"}",
+                    status = SyncStatus.IN_REVIEW,
+                    lastErrorCode = "OFFLINE_STOCK_INSUFFICIENT",
+                    ownerUserId = "kasir-a",
+                )
+            )
+            val expSynced = database.cashExpenseDao().upsert(
+                LocalCashExpenseEntity(
+                    clientGeneratedId = "exp-synced",
+                    cashSessionLocalId = sess,
+                    category = "Bensin",
+                    description = "Bensin",
+                    amount = ScaledDecimal2.ofWhole(20_000L),
+                    syncStatus = SyncStatus.SYNCED,
+                    expenseNumber = "EXP-20261210-0001",
+                )
+            )
+            database.syncQueueDao().enqueue(
+                SyncQueueEntity(
+                    entityType = SyncEntityType.CASH_EXPENSE,
+                    entityLocalId = expSynced,
+                    operation = SyncOperation.CREATE,
+                    payloadJson = "{}",
+                    status = SyncStatus.SYNCED,
+                    ownerUserId = "kasir-a",
+                    syncedAt = fakeClockMillis - 60_000L,
+                    documentNumber = "EXP-20261210-0001",
+                )
+            )
+            // Tersinkron lebih dari 24 jam lalu: tidak ditampilkan lagi.
+            database.syncQueueDao().enqueue(
+                SyncQueueEntity(
+                    entityType = SyncEntityType.CASH_EXPENSE,
+                    entityLocalId = expSynced,
+                    operation = SyncOperation.CREATE,
+                    payloadJson = "{}",
+                    status = SyncStatus.SYNCED,
+                    ownerUserId = "kasir-a",
+                    syncedAt = fakeClockMillis - 25L * 3_600_000L,
+                )
+            )
+
+            val snapshot = repository.observeSnapshot().first { it.items.size == 2 }
+            val review = snapshot.items.first { it.status == CashierSyncItemStatus.WAITING_OWNER }
+            assertEquals("OFFLINE_STOCK_INSUFFICIENT", review.errorCode)
+            assertEquals("TRX-01-000123", review.documentNumber)
+            assertEquals("{\"clientGeneratedId\":\"tx-review\"}", review.payloadJson)
+            assertTrue(review.canDelete)
+            assertNotNull(review.queueId)
+            assertEquals(1, snapshot.needsCheckCount)
+
+            val synced = snapshot.items.first { it.status == CashierSyncItemStatus.SYNCED }
+            assertEquals("EXP-20261210-0001", synced.documentNumber)
+            assertEquals(null, synced.errorCode)
+            assertFalse(synced.canDelete)
+            assertEquals(0, snapshot.pendingCount)
+
+            val runner = FakeCashierSyncRunner()
+            val store = ViewModelStore()
+            try {
+                val viewModel = createViewModel(store, runner)
+                viewModel.uiState.first { !it.isInitialLoading }
+                viewModel.deleteItem(synced)
+                viewModel.deleteItem(review)
+                viewModel.uiState.first { it.feedbackMessage == "Data dihapus dari antrean." }
+                assertEquals(listOf(review.queueId), runner.deletedQueueIds)
+            } finally {
+                store.clear()
+            }
+        }
+    }
+
     private fun createViewModel(
         store: ViewModelStore,
         runner: CashierSyncRunner,
@@ -1125,6 +1227,13 @@ class CashierSyncRepositoryAndViewModelTest {
         }
 
         override suspend fun refreshServerStatus(): BackendStatus = BackendStatus.CONNECTED
+
+        val deletedQueueIds = mutableListOf<Long?>()
+
+        override suspend fun deleteQueueItem(queueId: Long): Boolean {
+            deletedQueueIds += queueId
+            return true
+        }
 
         fun setRunning(running: Boolean) {
             runningFlow.value = running

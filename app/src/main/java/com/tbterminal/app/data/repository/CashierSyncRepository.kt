@@ -79,6 +79,10 @@ enum class CashierSyncItemStatus {
     SENDING,
     FAILED,
     NEEDS_CHECK,
+    /** 202 IN_REVIEW: menunggu keputusan pemilik di server. */
+    WAITING_OWNER,
+    /** Tersinkron (ditampilkan sementara agar nomor dokumen server terlihat). */
+    SYNCED,
 }
 
 enum class CashierClockWarningKind {
@@ -105,6 +109,15 @@ data class CashierSyncItemUi(
     val isDeferredByClock: Boolean = false,
     val blockingCount: Int = 0,
     val blockedByLabel: String? = null,
+    /** Id baris `sync_queue` (null untuk pending submission online). */
+    val queueId: Long? = null,
+    val errorCode: String? = null,
+    /** Nomor nota/sesi/pengeluaran (dari server bila sudah tersinkron). */
+    val documentNumber: String? = null,
+    /** Payload JSON beku untuk "Salin/Bagikan data". */
+    val payloadJson: String? = null,
+    /** Hapus hanya lewat aksi eksplisit + konfirmasi, dan hanya untuk FAILED/IN_REVIEW. */
+    val canDelete: Boolean = false,
 )
 
 data class CashierSyncSnapshot(
@@ -226,13 +239,15 @@ class CashierSyncRepository(
         )
 
         val sessionsById = sessions.associateBy { it.localId }
+        val recentSyncedCutoff = clockMillis() - RECENT_SYNCED_WINDOW_MILLIS
         val supportedQueueItems = partitioned.ownItems
-            .filter { it.status != SyncStatus.SYNCED && it.entityType.isSupported }
+            .filter { it.entityType.isSupported }
+            .filter { it.status != SyncStatus.SYNCED || (it.syncedAt ?: 0L) >= recentSyncedCutoff }
         val resolvedItems = supportedQueueItems.map { item ->
             resolveQueueItemMeta(item, sessionsById)
         }
         val blockingByQueueId = CashierSyncBlockingAnalyzer.analyze(
-            resolvedItems.map { resolved ->
+            resolvedItems.filter { it.queue.status != SyncStatus.SYNCED }.map { resolved ->
                 SyncBlockingNode(
                     queueId = resolved.queue.id,
                     entityType = resolved.queue.entityType,
@@ -307,7 +322,9 @@ class CashierSyncRepository(
             pendingCount = allItems.count { it.status == CashierSyncItemStatus.PENDING },
             sendingCount = allItems.count { it.status == CashierSyncItemStatus.SENDING },
             failedCount = allItems.count { it.status == CashierSyncItemStatus.FAILED },
-            needsCheckCount = allItems.count { it.status == CashierSyncItemStatus.NEEDS_CHECK },
+            needsCheckCount = allItems.count {
+                it.status == CashierSyncItemStatus.NEEDS_CHECK || it.status == CashierSyncItemStatus.WAITING_OWNER
+            },
             blockedCount = queueUiItems.count { !it.blockedByLabel.isNullOrBlank() },
             deferredClockCount = queueUiItems.count { it.isDeferredByClock },
             items = allItems,
@@ -390,6 +407,7 @@ class CashierSyncRepository(
                     sessionServerId = session?.serverId ?: tx?.cashSessionServerId,
                     sessionOpenedAtMillis = session?.openedAt,
                     displayLabel = "Transaksi Offline · $code",
+                    localDocumentNumber = tx?.transactionCode?.takeIf(String::isNotBlank),
                 )
             }
 
@@ -410,6 +428,7 @@ class CashierSyncRepository(
                         sessionServerId = session?.serverId,
                         sessionOpenedAtMillis = session?.openedAt,
                         displayLabel = "Tutup Sesi Kas (${formatShortTime(closedAt)})",
+                        localDocumentNumber = session?.sessionNumber,
                     )
                 } else {
                     val openingText = (session?.startingCash ?: ScaledDecimal2.ZERO).toBigDecimal().toRupiahText()
@@ -426,6 +445,7 @@ class CashierSyncRepository(
                         sessionServerId = session?.serverId,
                         sessionOpenedAtMillis = session?.openedAt,
                         displayLabel = "Buka Sesi Kas (${formatShortTime(openedAt)})",
+                        localDocumentNumber = session?.sessionNumber,
                     )
                 }
             }
@@ -455,6 +475,7 @@ class CashierSyncRepository(
                     sessionServerId = session?.serverId ?: expense?.cashSessionServerId,
                     sessionOpenedAtMillis = session?.openedAt,
                     displayLabel = "$title · ${note ?: fallbackLabel}",
+                    localDocumentNumber = expense?.expenseNumber,
                 )
             }
 
@@ -488,8 +509,9 @@ class CashierSyncRepository(
             SyncStatus.PENDING -> CashierSyncItemStatus.PENDING
             SyncStatus.SYNCING -> CashierSyncItemStatus.SENDING
             SyncStatus.FAILED -> CashierSyncItemStatus.FAILED
-            SyncStatus.CONFLICT, SyncStatus.IN_REVIEW -> CashierSyncItemStatus.NEEDS_CHECK
-            SyncStatus.SYNCED -> CashierSyncItemStatus.PENDING
+            SyncStatus.CONFLICT -> CashierSyncItemStatus.NEEDS_CHECK
+            SyncStatus.IN_REVIEW -> CashierSyncItemStatus.WAITING_OWNER
+            SyncStatus.SYNCED -> CashierSyncItemStatus.SYNCED
         }
 
         val isDeferredByClock = item.status == SyncStatus.PENDING &&
@@ -520,6 +542,11 @@ class CashierSyncRepository(
             isDeferredByClock = isDeferredByClock,
             blockingCount = blockingInfo?.blockingCount ?: 0,
             blockedByLabel = blockingInfo?.blockedByRootLabel,
+            queueId = item.id,
+            errorCode = item.lastErrorCode?.takeIf { item.status != SyncStatus.SYNCED },
+            documentNumber = item.documentNumber?.takeIf(String::isNotBlank) ?: resolved.localDocumentNumber,
+            payloadJson = item.payloadJson,
+            canDelete = item.status == SyncStatus.FAILED || item.status == SyncStatus.IN_REVIEW,
         )
     }
 
@@ -660,9 +687,12 @@ class CashierSyncRepository(
         val sessionServerId: String?,
         val sessionOpenedAtMillis: Long?,
         val displayLabel: String,
+        /** Nomor yang dicetak/ditampilkan di perangkat (nota TRX offline, SHF, kode pelanggan). */
+        val localDocumentNumber: String? = null,
     )
 
     private companion object {
+        const val RECENT_SYNCED_WINDOW_MILLIS = 24 * 60 * 60 * 1000L
         val SHORT_TIME_FORMATTER: DateTimeFormatter =
             DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("id-ID"))
     }
@@ -671,6 +701,8 @@ class CashierSyncRepository(
 private fun CashierSyncItemStatus.sortPriority(): Int = when (this) {
     CashierSyncItemStatus.FAILED -> 0
     CashierSyncItemStatus.NEEDS_CHECK -> 1
-    CashierSyncItemStatus.SENDING -> 2
-    CashierSyncItemStatus.PENDING -> 3
+    CashierSyncItemStatus.WAITING_OWNER -> 2
+    CashierSyncItemStatus.SENDING -> 3
+    CashierSyncItemStatus.PENDING -> 4
+    CashierSyncItemStatus.SYNCED -> 5
 }
