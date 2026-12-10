@@ -40,9 +40,11 @@ data class CheckoutSubmitCommand(
 
 data class CheckoutSubmitItem(
     val productId: String,
+    /** Qty dalam satuan [unitId] (null = satuan dasar). */
     val quantity: BigDecimal,
     val discountRequest: CheckoutDiscount? = null,
     val note: String? = null,
+    val unitId: String? = null,
 ) {
     constructor(
         productId: String,

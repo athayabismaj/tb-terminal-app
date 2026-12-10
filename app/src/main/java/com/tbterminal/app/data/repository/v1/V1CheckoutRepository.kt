@@ -124,10 +124,10 @@ class V1CheckoutRepository(
     }
 }
 
-/** Qty dikirim dalam satuan dasar (unitId kosong = satuan dasar); diskon katalog diterapkan server. */
+/** Qty dalam satuan [CheckoutSubmitItem.unitId] (null = satuan dasar); diskon katalog diterapkan server. */
 internal fun CheckoutSubmitItem.toV1Item(): CheckoutItemRequestDto = CheckoutItemRequestDto(
     productId = productId,
-    unitId = null,
+    unitId = unitId?.trim()?.takeIf(String::isNotEmpty),
     qty = normalizeExactDecimal(quantity),
     discount = discountRequest.toV1Dto(),
     note = note?.trim()?.takeIf(String::isNotEmpty),

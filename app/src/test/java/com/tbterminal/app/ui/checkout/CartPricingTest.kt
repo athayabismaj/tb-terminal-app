@@ -4,6 +4,7 @@ import com.tbterminal.app.data.model.CheckoutDiscount
 import com.tbterminal.app.data.model.Customer
 import com.tbterminal.app.data.model.DiscountType
 import com.tbterminal.app.data.model.ProductPriceTier
+import com.tbterminal.app.data.repository.v1.toV1Item
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -123,5 +124,16 @@ class CartPricingTest {
         )
         assertEquals(BigDecimal("12000"), state.transactionDiscountAmount)
         assertEquals(BigDecimal("108000"), state.finalTotal)
+    }
+}
+
+class CheckoutUnitIdMappingTest {
+    @Test
+    fun `v1 item carries unitId and qty in that unit`() {
+        val item = com.tbterminal.app.data.model.CheckoutSubmitItem(productId = "p", quantity = BigDecimal("2"), unitId = " unit-palet ")
+        val dto = item.toV1Item()
+        assertEquals("unit-palet", dto.unitId)
+        assertEquals(0, BigDecimal("2").compareTo(dto.qty))
+        assertNull(com.tbterminal.app.data.model.CheckoutSubmitItem("p", BigDecimal.ONE).toV1Item().unitId)
     }
 }

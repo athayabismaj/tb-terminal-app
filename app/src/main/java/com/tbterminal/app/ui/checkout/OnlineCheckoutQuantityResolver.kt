@@ -12,32 +12,37 @@ sealed interface OnlineCheckoutItemsResult {
     data class Error(val message: String) : OnlineCheckoutItemsResult
 }
 
+/**
+ * Baris keranjang → item `/sales/checkout[/preview]`: qty dalam satuan yang dipilih kasir dan
+ * `unitId` satuan sekunder (null = satuan dasar). Produk sama boleh 2 baris bila satuannya beda;
+ * server menghitung tier dari total qty dasar per produk.
+ */
 internal fun resolveOnlineCheckoutItems(cartItems: List<CartItem>): OnlineCheckoutItemsResult {
-    val seenProductIds = mutableSetOf<String>()
+    val seenProductUnits = mutableSetOf<Pair<String, Boolean>>()
     val resolvedItems = mutableListOf<CheckoutSubmitItem>()
 
     for (item in cartItems) {
-        if (!seenProductIds.add(item.productId.trim().lowercase())) {
+        val secondary = item.isSecondaryUnit
+        if (!seenProductUnits.add(item.productId.trim().lowercase() to secondary)) {
             return OnlineCheckoutItemsResult.Error(
-                "Produk yang sama tidak boleh muncul lebih dari sekali dalam keranjang"
+                "Produk dengan satuan yang sama tidak boleh muncul lebih dari sekali dalam keranjang"
             )
         }
-
-        val effectiveQty = if (item.isSecondaryUnit) {
+        val unitId = if (secondary) {
             val factor = item.secondaryUnitFactor?.takeIf { it > BigDecimal.ZERO }
+            item.secondaryUnitId?.trim()?.takeIf { it.isNotEmpty() && factor != null }
                 ?: return OnlineCheckoutItemsResult.Error(
-                    "Faktor konversi satuan sekunder ${item.productName} belum tersedia."
+                    "Satuan sekunder ${item.productName} belum tersedia. Muat ulang katalog."
                 )
-            normalizeExactDecimal(item.quantity.toBigDecimal().multiply(factor))
         } else {
-            normalizeExactDecimal(item.quantity.toBigDecimal())
+            null
         }
-
-        if (effectiveQty <= BigDecimal.ZERO) {
+        val qty = normalizeExactDecimal(item.quantity.toBigDecimal())
+        if (qty <= BigDecimal.ZERO) {
             return OnlineCheckoutItemsResult.Error("Qty ${item.productName} belum valid.")
         }
-
-        if (exceedsMaxBaseQuantityScale(effectiveQty)) {
+        val baseQty = normalizeExactDecimal(qty.multiply(if (secondary) item.secondaryUnitFactor!! else BigDecimal.ONE))
+        if (exceedsMaxBaseQuantityScale(baseQty)) {
             return OnlineCheckoutItemsResult.Error(
                 "Jumlah satuan dasar ${item.productName} melebihi 2 angka desimal"
             )
@@ -45,11 +50,12 @@ internal fun resolveOnlineCheckoutItems(cartItems: List<CartItem>): OnlineChecko
 
         resolvedItems += CheckoutSubmitItem(
             productId = item.productId,
-            quantity = effectiveQty,
+            quantity = qty,
             // Diskon katalog diterapkan server (discountSource CATALOG); mengirimnya sebagai diskon
             // manual akan salah dihitung sebagai override kasir dan memicu persetujuan owner.
-            discountRequest = item.discountRequest.takeUnless { item.isMasterDiscountApplied },
+            discountRequest = CartPricing.manualDiscountOf(item),
             note = item.note,
+            unitId = unitId,
         )
     }
 

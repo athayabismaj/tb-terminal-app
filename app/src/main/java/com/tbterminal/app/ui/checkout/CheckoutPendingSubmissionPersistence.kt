@@ -20,7 +20,8 @@ internal data class PersistedCheckoutSubmitItem(
     val quantity: String,
     val discountType: String? = null,
     val discountValue: String? = null,
-    val note: String? = null
+    val note: String? = null,
+    val unitId: String? = null,
 )
 
 @Serializable
@@ -290,7 +291,8 @@ private fun CheckoutSubmitCommand.toPersisted(): PersistedCheckoutSubmitCommand 
                 quantity = item.quantity.stripTrailingZeros().toPlainString(),
                 discountType = item.discountRequest?.type?.name,
                 discountValue = item.discountRequest?.value?.stripTrailingZeros()?.toPlainString(),
-                note = item.note
+                note = item.note,
+                unitId = item.unitId,
             )
         },
         paymentMethod = paymentMethod,
@@ -331,7 +333,8 @@ private fun PersistedCheckoutSubmitCommand.toDomainOrNull(expectedKey: String): 
             productId = item.productId,
             quantity = qty,
             discountRequest = itemDiscount,
-            note = item.note
+            note = item.note,
+            unitId = item.unitId,
         )
     }
 
