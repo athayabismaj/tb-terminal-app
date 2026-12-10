@@ -88,3 +88,8 @@ internal fun isPreDispatchOfflineFallbackThrowable(throwable: Throwable?): Boole
     }
     return false
 }
+
+internal fun offlineSavedMessage(warning: String?): String {
+    val base = "Transaksi disimpan lokal. Data akan disinkronkan saat server tersedia."
+    return warning?.let { "$base $it" } ?: base
+}

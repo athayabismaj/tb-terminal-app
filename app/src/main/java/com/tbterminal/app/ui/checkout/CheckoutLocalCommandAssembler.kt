@@ -2,15 +2,19 @@ package com.tbterminal.app.ui.checkout
 
 import com.tbterminal.app.data.local.checkout.LocalCheckoutCommand
 import com.tbterminal.app.data.local.checkout.LocalCheckoutItemCommand
+import com.tbterminal.app.data.local.checkout.LocalCheckoutCustomerLookup
 import com.tbterminal.app.data.local.checkout.LocalCheckoutLookupService
+import com.tbterminal.app.data.local.checkout.LocalCheckoutProductLookup
 import com.tbterminal.app.data.local.checkout.LocalCheckoutPaymentLineCommand
 import com.tbterminal.app.data.local.checkout.OfflineItemUnitResolution
 import com.tbterminal.app.data.local.checkout.resolveOfflineCheckoutItemUnit
+import com.tbterminal.app.data.repository.v1.CheckoutV1PaymentMapper
 import com.tbterminal.app.ui.common.parseWholeRupiahInput
 import java.math.BigDecimal
 
 internal sealed interface LocalCheckoutCommandBuildResult {
-    data class Success(val command: LocalCheckoutCommand) : LocalCheckoutCommandBuildResult
+    /** [warning]: peringatan non-blokir (mis. melewati limit kredit cache). */
+    data class Success(val command: LocalCheckoutCommand, val warning: String? = null) : LocalCheckoutCommandBuildResult
     data class Failed(val reason: String) : LocalCheckoutCommandBuildResult
 }
 
@@ -18,6 +22,11 @@ internal data class PreAllocatedLocalReceipt(
     val clientGeneratedId: String,
     val receiptNumber: String,
     val occurredAtMillis: Long?,
+)
+
+private data class LocalCheckoutProductLookupAndUnit(
+    val product: LocalCheckoutProductLookup,
+    val unit: OfflineItemUnitResolution.Success,
 )
 
 internal fun PaymentMethod.requiresRegisteredCustomer(): Boolean =
@@ -49,47 +58,30 @@ internal class CheckoutLocalCommandAssembler(
             ?: lookupService.findCashSessionByServerId(activeSession.serverId)?.localId
             ?: return LocalCheckoutCommandBuildResult.Failed("Sesi kasir lokal belum tersedia.")
 
-        val subtotal = state.subtotal
-        val discount = state.totalDiscount
-        val total = state.finalTotal
         val selectedCustomer = state.selectedCustomer
-        val splitValidation = if (state.isSplitPaymentEnabled) {
-            validateSplitCheckoutPayment(
+        if (state.isSplitPaymentEnabled) {
+            val splitValidation = validateSplitCheckoutPayment(
                 lines = state.splitPaymentLines,
                 total = state.finalTotal,
                 isDpMode = state.isSplitDpMode,
                 customerSelected = selectedCustomer != null
             )
-        } else null
-        if (splitValidation?.error != null) {
-            return LocalCheckoutCommandBuildResult.Failed(splitValidation.error)
+            splitValidation.error?.let { return LocalCheckoutCommandBuildResult.Failed(it) }
         }
-        val paidAmount = if (state.isSplitPaymentEnabled) {
-            if (state.isSplitDpMode) splitValidation!!.totalTendered else state.finalTotal
-        } else {
-            resolveLocalCheckoutPaidAmount(state)
-                ?: return LocalCheckoutCommandBuildResult.Failed("Nominal bayar belum valid.")
+        if (OfflineCheckoutPayloadPlanner.hasManualDiscount(state)) {
+            return LocalCheckoutCommandBuildResult.Failed(OfflineCheckoutPayloadPlanner.MANUAL_DISCOUNT_OFFLINE_MESSAGE)
         }
-
-        if (subtotal < BigDecimal.ZERO || discount < BigDecimal.ZERO || total < BigDecimal.ZERO) {
-            return LocalCheckoutCommandBuildResult.Failed("Nilai transaksi lokal belum valid.")
-        }
-        if (paidAmount < BigDecimal.ZERO) {
-            return LocalCheckoutCommandBuildResult.Failed("Nominal bayar tidak boleh negatif.")
-        }
-        if (paidAmount > total) {
-            return LocalCheckoutCommandBuildResult.Failed("Nominal bayar melebihi total transaksi.")
-        }
-
-        if (!state.isSplitPaymentEnabled && state.selectedPaymentMethod.requiresRegisteredCustomer() && selectedCustomer == null) {
+        val needsCustomer = if (state.isSplitPaymentEnabled) state.isSplitDpMode else state.selectedPaymentMethod.requiresRegisteredCustomer()
+        if (needsCustomer && selectedCustomer == null) {
             return LocalCheckoutCommandBuildResult.Failed("Hutang/DP wajib memakai pelanggan terdaftar.")
         }
 
-        val customerLookup = selectedCustomer?.let { customer ->
-            lookupService.findCustomerByServerId(customer.id)
+        val customerLookup = selectedCustomer?.let { customer -> lookupService.findCustomer(customer.id) }
+        if (selectedCustomer != null && customerLookup == null) {
+            return LocalCheckoutCommandBuildResult.Failed("Data lokal pelanggan ${selectedCustomer.name} belum tersedia.")
         }
         val typedCustomerName = state.customerSearchQuery.trim()
-        val items = mutableListOf<LocalCheckoutItemCommand>()
+        val resolvedUnits = mutableListOf<Pair<LocalCheckoutProductLookupAndUnit, CartItem>>()
 
         for (cartItem in state.cartItems) {
             if (cartItem.quantity <= 0) {
@@ -100,7 +92,6 @@ internal class CheckoutLocalCommandAssembler(
                 ?: return LocalCheckoutCommandBuildResult.Failed(
                     "Data lokal produk ${cartItem.productName} belum tersedia."
                 )
-            val quantity = cartItem.quantity.toBigDecimal()
             val unitResolution = resolveOfflineCheckoutItemUnit(
                 productName = cartItem.productName,
                 quantity = cartItem.quantity,
@@ -116,52 +107,54 @@ internal class CheckoutLocalCommandAssembler(
                 return LocalCheckoutCommandBuildResult.Failed(unitResolution.reason)
             }
             unitResolution as OfflineItemUnitResolution.Success
-            val totalProductBaseQty = state.cartItems
-                .filter { it.productId == cartItem.productId }
-                .fold(BigDecimal.ZERO) { acc, item ->
-                    val itemFactor = if (item.isSecondaryUnit) {
-                        item.secondaryUnitFactor ?: productLookup.secondaryUnitFactor ?: BigDecimal.ONE
-                    } else {
-                        BigDecimal.ONE
-                    }
-                    acc.add(item.quantity.toBigDecimal().multiply(itemFactor))
-                }
-            if (productLookup.stock < totalProductBaseQty) {
-                return LocalCheckoutCommandBuildResult.Failed(
-                    "Stok lokal ${cartItem.productName} tidak cukup."
-                )
-            }
+            // Stok lokal TIDAK memblokir penjualan offline: konflik stok diputuskan server (IN_REVIEW).
+            resolvedUnits += LocalCheckoutProductLookupAndUnit(productLookup, unitResolution) to cartItem
+        }
 
-            val lineSubtotal = cartItem.unitPrice
-                .multiply(quantity)
-                .setScale(2, java.math.RoundingMode.HALF_UP)
-            val lineCogs = productLookup.cogsAtTransaction
-                .multiply(unitResolution.conversionFactor)
-                .setScale(2, java.math.RoundingMode.HALF_UP)
-            items += LocalCheckoutItemCommand(
-                productLocalId = productLookup.localId,
+        val notes = checkoutCustomerNote(state, typedCustomerName)
+        val plan = OfflineCheckoutPayloadPlanner.plan(
+            state = state,
+            unitIds = resolvedUnits.map { (resolved, _) -> resolved.unit.unitServerId },
+            customerRef = customerLookup?.syncRef,
+            notes = notes,
+        )
+        if (plan is OfflineCheckoutPlan.Rejected) return LocalCheckoutCommandBuildResult.Failed(plan.reason)
+        plan as OfflineCheckoutPlan.Ready
+        val pricing = plan.pricing
+        val totals = plan.data.totals
+
+        val items = resolvedUnits.mapIndexed { index, (resolved, cartItem) ->
+            val calc = pricing.items[index]
+            val unit = resolved.unit
+            LocalCheckoutItemCommand(
+                productLocalId = resolved.product.localId,
                 productServerId = cartItem.productId,
                 productNameSnapshot = cartItem.productName,
                 skuSnapshot = cartItem.sku.takeIf(String::isNotBlank),
                 unitNameSnapshot = cartItem.unitName.takeIf(String::isNotBlank),
-                quantity = quantity,
-                baseQuantity = unitResolution.baseQuantity,
-                conversionFactor = unitResolution.conversionFactor,
-                priceAtTransaction = cartItem.unitPrice,
-                cogsAtTransaction = lineCogs,
-                discount = BigDecimal.ZERO,
-                subtotal = lineSubtotal,
+                quantity = calc.quantity,
+                baseQuantity = unit.baseQuantity,
+                conversionFactor = unit.conversionFactor,
+                priceAtTransaction = BigDecimal.valueOf(calc.unitPrice),
+                cogsAtTransaction = resolved.product.cogsAtTransaction
+                    .multiply(unit.conversionFactor)
+                    .setScale(2, java.math.RoundingMode.HALF_UP),
+                discount = BigDecimal.valueOf(calc.discountAmount),
+                subtotal = BigDecimal.valueOf(calc.subtotal),
                 note = cartItem.note,
-                unitServerId = unitResolution.unitServerId,
-                baseQuantityExact = unitResolution.baseQuantity,
-                conversionFactorExact = unitResolution.conversionFactor
+                unitServerId = unit.unitServerId,
+                baseQuantityExact = unit.baseQuantity,
+                conversionFactorExact = unit.conversionFactor
             )
         }
 
-        val remainingAmount = total.subtract(paidAmount).coerceAtLeast(BigDecimal.ZERO)
+        val total = BigDecimal.valueOf(totals.total)
+        val paidAmount = BigDecimal.valueOf(totals.paidAmount)
+        val remainingAmount = BigDecimal.valueOf(totals.remainingAmount)
         val localSplitLines = if (state.isSplitPaymentEnabled) {
+            val nonCashPaid = plan.data.payments.filter { it.method != CheckoutV1PaymentMapper.CASH }.sumOf { it.amount }
             val remainingCashApplied = if (!state.isSplitDpMode) {
-                state.finalTotal.subtract(splitValidation!!.nonCashPaid).coerceAtLeast(BigDecimal.ZERO)
+                total.subtract(BigDecimal.valueOf(nonCashPaid)).coerceAtLeast(BigDecimal.ZERO)
             } else null
             state.splitPaymentLines.mapNotNull { line ->
                 val rawAmt = parseWholeRupiahInput(line.amountInput) ?: return@mapNotNull null
@@ -181,31 +174,44 @@ internal class CheckoutLocalCommandAssembler(
                 cashSessionLocalId = cashSessionLocalId,
                 cashSessionServerId = activeSession.serverId,
                 customerLocalId = customerLookup?.localId,
-                customerServerId = selectedCustomer?.id,
+                customerServerId = customerLookup?.serverId,
                 customerName = selectedCustomer?.name ?: typedCustomerName.takeIf(String::isNotBlank),
                 paymentMethod = if (state.isSplitPaymentEnabled) {
                     if (state.isSplitDpMode) "dp" else "tunai"
                 } else state.selectedPaymentMethod.apiValue(),
                 payments = localSplitLines,
-                subtotal = subtotal,
-                discount = discount,
+                subtotal = BigDecimal.valueOf(totals.grossSubtotal),
+                discount = BigDecimal.valueOf(pricing.totalDiscount),
                 taxEnabled = state.taxEnabled,
                 taxMode = if (state.taxEnabled) state.taxMode else null,
                 taxRate = if (state.taxEnabled) state.taxRate else BigDecimal.ZERO,
                 taxLabel = if (state.taxEnabled) state.taxLabel else null,
-                taxableBase = if (state.taxEnabled) state.taxableBase else BigDecimal.ZERO,
-                taxAmount = if (state.taxEnabled) state.taxAmount else BigDecimal.ZERO,
-                roundingAmount = state.roundingAmount,
+                taxableBase = BigDecimal.valueOf(totals.taxableBase),
+                taxAmount = BigDecimal.valueOf(totals.taxAmount),
+                roundingAmount = BigDecimal.valueOf(totals.roundingAmount),
                 total = total,
                 paidAmount = paidAmount,
                 remainingAmount = remainingAmount,
                 items = items,
                 occurredAt = preAllocated?.occurredAtMillis,
-                note = checkoutCustomerNote(state, typedCustomerName),
+                note = notes,
                 preAllocatedClientGeneratedId = preAllocated?.clientGeneratedId,
                 preAllocatedReceiptNumber = preAllocated?.receiptNumber,
-            )
+                v1 = plan.data,
+            ),
+            warning = creditLimitWarning(customerLookup, remainingAmount),
         )
+    }
+
+    /**
+     * Limit kredit dari cache lokal hanya peringatan saat offline: penjualan tetap jalan dan server
+     * memberi flag saat sync.
+     */
+    internal fun creditLimitWarning(customer: LocalCheckoutCustomerLookup?, newDebt: BigDecimal): String? {
+        if (customer == null || newDebt.signum() <= 0 || customer.creditLimit.signum() <= 0) return null
+        val projected = customer.outstandingAmount.add(newDebt)
+        if (projected <= customer.creditLimit) return null
+        return "Piutang pelanggan melewati limit kredit (data offline). Transaksi tetap disimpan dan akan ditandai saat sinkron."
     }
 
     internal fun resolveLocalCheckoutPaidAmount(state: CheckoutUiState): BigDecimal? {

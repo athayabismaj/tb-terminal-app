@@ -36,6 +36,8 @@ data class CheckoutUiState(
     val cashierDiscountLimitPct: BigDecimal = BigDecimal.ZERO,
     /** Hasil mesin harga lokal terakhir (dipakai checkout offline & sync). */
     val localPricing: com.tbterminal.app.domain.pricing.CalculateResult? = null,
+    /** Internet/server tidak tersedia: checkout disimpan lokal, diskon manual & fitur online dinonaktifkan. */
+    val isOfflineMode: Boolean = false,
     val roundingAmount: BigDecimal = BigDecimal.ZERO,
     val finalTotal: BigDecimal = BigDecimal.ZERO,
     val checkoutPreview: CheckoutPreview? = null,

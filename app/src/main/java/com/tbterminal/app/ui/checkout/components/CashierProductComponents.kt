@@ -97,7 +97,8 @@ internal fun PosProductList(
     listState: LazyListState = rememberLazyListState(),
     isLoadingMore: Boolean = false,
     canLoadMore: Boolean = false,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    sellWithoutStock: Boolean = false,
 ) {
     if (products.isEmpty()) {
         ProductGridEmptyState(modifier)
@@ -132,7 +133,8 @@ internal fun PosProductList(
             PosProductListRow(
                 product = product,
                 cartQty = cartQty,
-                onClick = { onProductClick(product) }
+                onClick = { onProductClick(product) },
+                sellWithoutStock = sellWithoutStock,
             )
         }
 
@@ -160,12 +162,14 @@ private fun PosProductListRow(
     product: Product,
     cartQty: Int,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sellWithoutStock: Boolean = false,
 ) {
-    val isOutOfStock = product.stockQty <= BigDecimal.ZERO
+    // Offline: stok lokal boleh minus; kartu tetap bisa dipilih (konflik diputuskan server).
+    val isOutOfStock = !sellWithoutStock && product.stockQty <= BigDecimal.ZERO
     val isInCart = cartQty > 0
-    val supportingAnnotated = remember(product.sku, product.stockQty, product.unitName) {
-        buildProductSupportingText(product)
+    val supportingAnnotated = remember(product.sku, product.stockQty, product.unitName, sellWithoutStock) {
+        buildProductSupportingText(product, sellWithoutStock)
     }
 
     Surface(
@@ -243,7 +247,8 @@ internal fun ProductCardGrid(
     modifier: Modifier = Modifier,
     isLoadingMore: Boolean = false,
     canLoadMore: Boolean = false,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    sellWithoutStock: Boolean = false,
 ) {
     if (products.isEmpty()) {
         ProductGridEmptyState(modifier)
@@ -279,7 +284,8 @@ internal fun ProductCardGrid(
             PosProductCompactCard(
                 product = product,
                 cartQty = cartQty,
-                onClick = { onProductClick(product) }
+                onClick = { onProductClick(product) },
+                sellWithoutStock = sellWithoutStock,
             )
         }
 
@@ -311,12 +317,14 @@ internal fun PosProductCompactCard(
     product: Product,
     cartQty: Int,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sellWithoutStock: Boolean = false,
 ) {
-    val isOutOfStock = product.stockQty <= BigDecimal.ZERO
+    // Offline: stok lokal boleh minus; kartu tetap bisa dipilih (konflik diputuskan server).
+    val isOutOfStock = !sellWithoutStock && product.stockQty <= BigDecimal.ZERO
     val isInCart = cartQty > 0
-    val supportingAnnotated = remember(product.sku, product.stockQty, product.unitName) {
-        buildProductSupportingText(product)
+    val supportingAnnotated = remember(product.sku, product.stockQty, product.unitName, sellWithoutStock) {
+        buildProductSupportingText(product, sellWithoutStock)
     }
 
     Surface(
@@ -394,11 +402,13 @@ private fun posProductCardBorder(
     }
 }
 
-private fun buildProductSupportingText(product: Product): AnnotatedString {
+private fun buildProductSupportingText(product: Product, sellWithoutStock: Boolean = false): AnnotatedString {
     val isOutOfStock = product.stockQty <= BigDecimal.ZERO
     val isLowStock = !isOutOfStock && product.stockQty <= BigDecimal(5)
     val unitSuffix = if (product.unitName.isNotBlank()) " ${product.unitName}" else ""
     val (stockText, stockColor) = when {
+        // Stok lokal minus/habis saat offline: tampil 0 + tanda peringatan, penjualan tetap boleh.
+        isOutOfStock && sellWithoutStock -> "\u26A0 Stok 0$unitSuffix" to OwnerAmberInk
         isOutOfStock -> "Habis" to FieldErrorColor
         isLowStock -> "Sisa ${product.stockQty.qtyText()}$unitSuffix" to OwnerAmberInk
         else -> "Stok ${product.stockQty.qtyText()}$unitSuffix" to OwnerTextMuted

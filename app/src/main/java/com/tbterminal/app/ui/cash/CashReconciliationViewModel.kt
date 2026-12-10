@@ -11,6 +11,7 @@ import com.tbterminal.app.data.local.cashsession.LocalCashSessionService
 import com.tbterminal.app.data.local.database.CashSessionLocalDataSource
 import com.tbterminal.app.data.local.entity.LocalCashExpenseEntity
 import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
+import com.tbterminal.app.data.local.mapper.displaySessionNumber
 import com.tbterminal.app.data.local.mapper.hasUnsyncedLocalChanges
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.model.SyncStatus
@@ -1029,7 +1030,8 @@ private fun LocalCashSessionEntity.toCashSession(
         totalExpenses = totalExpenses,
         totalCashIn = totalCashIn,
         notes = openingNote,
-        status = status
+        status = status,
+        sessionNumber = displaySessionNumber(),
     )
 }
 

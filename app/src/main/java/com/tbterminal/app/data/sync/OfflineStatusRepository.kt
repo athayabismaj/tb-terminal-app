@@ -219,3 +219,10 @@ private data class SyncQueueStatus(
     val syncingCount: Int,
     val otherUsersPendingSyncCount: Int = 0,
 )
+
+/** Offline efektif untuk UI kasir: tanpa internet, server tak terjangkau, atau mode data lokal. */
+fun OfflineStatus.isEffectivelyOffline(): Boolean =
+    !isInternetOnline ||
+        internetStatus == InternetStatus.OFFLINE ||
+        backendStatus == BackendStatus.UNREACHABLE ||
+        appDataMode == AppDataMode.OFFLINE_ONLY

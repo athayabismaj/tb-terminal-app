@@ -616,14 +616,20 @@ class DefaultAppContainer(
     }
 
     override val customerRepository: CustomerRepository by lazy {
-        com.tbterminal.app.data.repository.v1.V1CustomerRepository(
-            catalogApiProvider = { networkModule.catalogV1Api },
-            legacy = RemoteCustomerRepository(
-                receivableApi = networkModule.receivableApi,
-                customerLocalDataSource = customerLocalDataSource
+        com.tbterminal.app.data.repository.v1.OfflineCapableCustomerRepository(
+            online = com.tbterminal.app.data.repository.v1.V1CustomerRepository(
+                catalogApiProvider = { networkModule.catalogV1Api },
+                legacy = RemoteCustomerRepository(
+                    receivableApi = networkModule.receivableApi,
+                    customerLocalDataSource = customerLocalDataSource
+                ),
+                customerDao = localDatabase.customerDao(),
+                deviceIdProvider = { deviceIdProvider.deviceId },
             ),
-            customerDao = localDatabase.customerDao(),
-            deviceIdProvider = { deviceIdProvider.deviceId },
+            localCustomerService = localCustomerService,
+            customerLocalDataSource = customerLocalDataSource,
+            isOffline = { offlineStatusRepository.isEffectivelyOffline() },
+            ownerUserIdProvider = { sessionManager.resolveOwnerUserId() },
         )
     }
 

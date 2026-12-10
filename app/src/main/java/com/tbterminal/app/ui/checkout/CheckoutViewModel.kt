@@ -20,6 +20,7 @@ import com.tbterminal.app.data.local.database.PendingSubmissionStore
 import com.tbterminal.app.data.session.SessionManager
 import com.tbterminal.app.data.local.database.ProductLocalDataSource
 import com.tbterminal.app.data.local.entity.LocalCashSessionEntity
+import com.tbterminal.app.data.local.mapper.displaySessionNumber
 import com.tbterminal.app.data.local.mapper.hasUnsyncedLocalChanges
 import com.tbterminal.app.data.local.model.AppDataMode
 import com.tbterminal.app.data.local.receipt.ReceiptAllocationResult
@@ -42,6 +43,7 @@ import com.tbterminal.app.data.repository.InventoryRepository
 import com.tbterminal.app.data.repository.RepositoryResult
 import com.tbterminal.app.data.repository.SystemRepository
 import com.tbterminal.app.data.sync.BackendStatus
+import com.tbterminal.app.data.sync.isEffectivelyOffline
 import com.tbterminal.app.data.sync.InternetStatus
 import com.tbterminal.app.data.sync.OfflineSyncScheduler
 import com.tbterminal.app.data.sync.SyncNowScheduleResult
@@ -359,6 +361,10 @@ class CheckoutViewModel(
         viewModelScope.launch {
             repository.status.collect { status ->
                 latestOfflineStatus = status
+                val offline = status.isEffectivelyOffline()
+                if (_uiState.value.isOfflineMode != offline) {
+                    _uiState.update { it.copy(isOfflineMode = offline) }
+                }
             }
         }
     }
@@ -1395,8 +1401,14 @@ class CheckoutViewModel(
         }
     }
 
+    /**
+     * Stok lokal hanya membatasi saat online. Saat offline penjualan tetap jalan meski stok tampilan
+     * habis/minus; konflik stok diputuskan server saat sync (IN_REVIEW).
+     */
+    private fun enforcesLocalStock(): Boolean = !_uiState.value.isOfflineMode
+
     fun addProduct(product: Product, isSecondary: Boolean = false) {
-        if (product.stockQty <= BigDecimal.ZERO) {
+        if (enforcesLocalStock() && product.stockQty <= BigDecimal.ZERO) {
             com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.playErrorBeep()
             setError(UiText.DynamicString("Stok ${product.name} kosong."))
             return
@@ -1410,7 +1422,7 @@ class CheckoutViewModel(
             .fold(BigDecimal.ZERO) { acc, item -> acc.add(item.equivalentBaseQuantityBigDecimal) }
 
         val neededBaseQty = currentConsumedBaseQty.add(factor)
-        if (neededBaseQty > product.stockQty) {
+        if (enforcesLocalStock() && neededBaseQty > product.stockQty) {
             val sisa = product.stockQty.subtract(currentConsumedBaseQty).coerceAtLeast(BigDecimal.ZERO)
             com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.playErrorBeep()
             setError(
@@ -1485,7 +1497,7 @@ class CheckoutViewModel(
         }
 
         if (matchedProduct != null) {
-            if (matchedProduct.stockQty <= BigDecimal.ZERO) {
+            if (enforcesLocalStock() && matchedProduct.stockQty <= BigDecimal.ZERO) {
                 com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.playErrorBeep()
                 setError(UiText.DynamicString("Stok ${matchedProduct.name} kosong."))
                 return
@@ -1508,7 +1520,7 @@ class CheckoutViewModel(
                     } ?: result.data.data.firstOrNull { it.isActive }
 
                     if (found != null) {
-                        if (found.quantity <= BigDecimal.ZERO) {
+                        if (enforcesLocalStock() && found.quantity <= BigDecimal.ZERO) {
                             com.tbterminal.app.ui.barcode.BarcodeFeedbackHelper.playErrorBeep()
                             setError(UiText.DynamicString("Stok ${found.productName} kosong."))
                             return@launch
@@ -1558,7 +1570,7 @@ class CheckoutViewModel(
             val newThisItemBaseQty = quantity.toBigDecimal().multiply(thisItemFactor)
             val totalNeededBaseQty = otherItemsConsumedBaseQty.add(newThisItemBaseQty)
 
-            if (totalNeededBaseQty > product.stockQty) {
+            if (enforcesLocalStock() && totalNeededBaseQty > product.stockQty) {
                 val sisa = product.stockQty.subtract(otherItemsConsumedBaseQty).coerceAtLeast(BigDecimal.ZERO)
                 setError(
                     UiText.DynamicString(
@@ -1605,7 +1617,7 @@ class CheckoutViewModel(
         val newThisItemBaseQty = currentItem.quantity.toBigDecimal().multiply(newFactor)
         val totalNeeded = otherItemsConsumedBaseQty.add(newThisItemBaseQty)
 
-        if (product != null && totalNeeded > product.stockQty) {
+        if (enforcesLocalStock() && product != null && totalNeeded > product.stockQty) {
             val sisa = product.stockQty.subtract(otherItemsConsumedBaseQty).coerceAtLeast(BigDecimal.ZERO)
             setError(
                 UiText.DynamicString(
@@ -1666,6 +1678,10 @@ class CheckoutViewModel(
     fun setItemDiscount(cartItemId: String, discount: CheckoutDiscount?) {
         val item = _uiState.value.cartItems.firstOrNull { it.cartItemId == cartItemId }
             ?: return
+        if (discount != null && _uiState.value.isOfflineMode) {
+            setError(UiText.DynamicString(OfflineCheckoutPayloadPlanner.MANUAL_DISCOUNT_OFFLINE_MESSAGE))
+            return
+        }
         val lineGross = item.unitPrice.multiply(item.quantity.toBigDecimal())
         validateCheckoutDiscount(lineGross, discount)?.let { message ->
             setError(UiText.DynamicString(message))
@@ -1690,6 +1706,10 @@ class CheckoutViewModel(
     }
 
     fun setTransactionDiscount(discount: CheckoutDiscount?) {
+        if (discount != null && _uiState.value.isOfflineMode) {
+            setError(UiText.DynamicString(OfflineCheckoutPayloadPlanner.MANUAL_DISCOUNT_OFFLINE_MESSAGE))
+            return
+        }
         val itemTotals = estimateCheckoutTotals(_uiState.value.cartItems, null)
         val afterItem = itemTotals.grossSubtotal.subtract(itemTotals.itemDiscountTotal)
         validateCheckoutDiscount(afterItem, discount)?.let { message ->
@@ -2245,6 +2265,7 @@ class CheckoutViewModel(
                 }
                 return@launch
             }
+            if (!adoptSyncedCustomerForOnline()) return@launch
 
             val cartSnapshot = _uiState.value.cartItems
             val resolvedItems = when (val resolution = resolveOnlineCheckoutItems(cartSnapshot)) {
@@ -2358,6 +2379,7 @@ class CheckoutViewModel(
         if (state.approvedManagerApprovalId != null) return
         viewModelScope.launch {
             if (shouldUseLocalCheckout()) return@launch
+            if (checkOnlineCustomer(state.selectedCustomer, localCheckoutLookupService) is OnlineCustomerCheck.PendingSync) return@launch
             val items = (resolveOnlineCheckoutItems(state.cartItems) as? OnlineCheckoutItemsResult.Success)?.items
                 ?: return@launch
             val command = state.buildPreviewCommand(items, state.selectedPaymentMethod)
@@ -2763,7 +2785,7 @@ class CheckoutViewModel(
                         _uiState.update { state ->
                             state.resetAfterSuccessfulCheckout().copy(
                                 errorEvent = UiText.DynamicString(
-                                    "Transaksi disimpan lokal. Data akan disinkronkan saat server tersedia."
+                                    offlineSavedMessage(buildResult.warning)
                                 )
                             )
                         }
@@ -2816,7 +2838,7 @@ class CheckoutViewModel(
                         _uiState.update { state ->
                             state.resetAfterSuccessfulCheckout().copy(
                                 errorEvent = UiText.DynamicString(
-                                    "Transaksi disimpan lokal. Data akan disinkronkan saat server tersedia."
+                                    offlineSavedMessage(buildResult.warning)
                                 )
                             )
                         }
@@ -2906,6 +2928,21 @@ class CheckoutViewModel(
             isServerReachable = false,
         )
     }
+
+    /** Tukar pelanggan offline ke id server; false (dengan pesan) bila belum tersinkron. */
+    private suspend fun adoptSyncedCustomerForOnline(): Boolean =
+        when (val check = checkOnlineCustomer(_uiState.value.selectedCustomer, localCheckoutLookupService)) {
+            is OnlineCustomerCheck.Ready -> {
+                _uiState.update { it.copy(selectedCustomer = check.customer) }
+                true
+            }
+            is OnlineCustomerCheck.PendingSync -> {
+                _uiState.update {
+                    it.copy(isLoading = false, isPreviewLoading = false, errorEvent = UiText.DynamicString(check.message))
+                }
+                false
+            }
+        }
 
     private fun resolveCustomerIdBeforeCheckout(): String? {
         _uiState.value.selectedCustomer?.let { customer -> return customer.id }
@@ -3203,7 +3240,8 @@ private fun LocalCashSessionEntity.toActiveCashSessionUi(): ActiveCashSessionUi 
         cashierUserId = cashierUserId,
         openedAt = openedAt.toOffsetDateTimeString(),
         startingCash = startingCash.toBigDecimal(),
-        status = status
+        status = status,
+        sessionNumber = displaySessionNumber(),
     )
 }
 
