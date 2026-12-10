@@ -23,6 +23,17 @@ class ProductLocalDataSource(
         return CachedPage(data, total, safePage, safeLimit)
     }
 
+    /** Kurangi stok cache setelah checkout online (nilai server menimpa saat penyegaran berikutnya). */
+    suspend fun decrementStockByServerId(soldBaseQty: Map<String, java.math.BigDecimal>, updatedAt: Long) {
+        soldBaseQty.forEach { (serverId, qty) ->
+            val local = productDao.getByServerId(serverId) ?: return@forEach
+            val scaled = runCatching {
+                com.tbterminal.app.data.local.model.ScaledDecimal2.ofExact(qty.setScale(2, java.math.RoundingMode.HALF_UP))
+            }.getOrNull() ?: return@forEach
+            productDao.decrementStock(local.localId, scaled, local.syncStatus, updatedAt)
+        }
+    }
+
     suspend fun getCachedProductByServerId(id: String): LocalProductEntity? {
         return productDao.getByServerId(id)
     }

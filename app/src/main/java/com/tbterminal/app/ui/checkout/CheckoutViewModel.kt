@@ -2604,7 +2604,12 @@ class CheckoutViewModel(
                     }
                 }
                 _checkoutEvents.tryEmit(CheckoutEvent.NavigateToReceipt(result.data.transactionId))
+                val sold = soldBaseQuantities(_uiState.value.cartItems)
                 _uiState.update { current -> current.resetAfterSuccessfulCheckout() }
+                viewModelScope.launch {
+                    productLocalDataSource?.let { ds -> runSuspendCatching { ds.decrementStockByServerId(sold, clockMillis()) } }
+                    refreshProducts()
+                }
                 cartDraftCoordinator?.flushNow(_uiState.value)
             }
             is RepositoryResult.Error -> {
@@ -2997,7 +3002,7 @@ class CheckoutViewModel(
     }
 
     private fun CheckoutUiState.resetAfterSuccessfulCheckout(): CheckoutUiState = CheckoutUiState(
-        products = products,
+        products = products.withSoldStockDeducted(soldBaseQuantities(cartItems)),
         productPage = productPage,
         productLimit = productLimit,
         productTotal = productTotal,
