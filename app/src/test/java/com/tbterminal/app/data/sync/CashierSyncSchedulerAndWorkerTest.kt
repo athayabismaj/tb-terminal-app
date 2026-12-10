@@ -294,6 +294,37 @@ class CashierSyncSchedulerAndWorkerTest {
     }
 
     @Test
+    fun autoSyncTriggerFiresOnLoginWhenAlreadyConnected_notWhileLoggedOut() = runBlocking {
+        val onlineFlow = MutableStateFlow(true)
+        val backendStatusFlow = MutableStateFlow(BackendStatus.CONNECTED)
+        val pinRequiredFlow = MutableStateFlow(false)
+        // clearSession setelah unlock gagal: PIN tidak lagi diminta, tetapi belum ada user.
+        val activeUserIdFlow = MutableStateFlow<String?>(null)
+        val triggers = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+
+        val job = launch {
+            observeAutoSyncTriggers(
+                onlineFlow = onlineFlow,
+                backendStatusFlow = backendStatusFlow,
+                pinUnlockRequiredFlow = pinRequiredFlow,
+                activeUserIdFlow = activeUserIdFlow,
+                logger = {},
+                onTriggerSyncNow = { triggers.send(Unit) },
+            )
+        }
+        kotlinx.coroutines.delay(50)
+        assertTrue(triggers.tryReceive().isFailure)
+
+        activeUserIdFlow.value = "kasir-1"
+        kotlinx.coroutines.withTimeout(2_000) { triggers.receive() }
+
+        // Ganti user saat tetap tersambung juga memicu sync antrean user baru.
+        activeUserIdFlow.value = "kasir-2"
+        kotlinx.coroutines.withTimeout(2_000) { triggers.receive() }
+        job.cancel()
+    }
+
+    @Test
     fun autoSyncTriggerFiresAfterPinUnlockedAndWhenBackendRecovers() = runBlocking {
         val onlineFlow = MutableStateFlow(true)
         val backendStatusFlow = MutableStateFlow(BackendStatus.CONNECTED)
